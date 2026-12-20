@@ -1,0 +1,11 @@
+# The controller files an App Store build ships (`--features store`, set by
+# OPENDJ_STORE=1 in the Xcode build): openDJ's own mappings only, no code
+# from Mixxx's mappings, whose authors gave no App Store permission (see
+# NOTICE). Each file comes from res/macos/lite/ (openDJ Lite's own files)
+# if it is there, else from res/controllers/; common-controller-scripts.js
+# is res/macos/lite-common-controller-scripts.js under the name every
+# mapping loads first. Device files are all bundled, as in controllers.txt.
+common-controller-scripts.js
+Pioneer-DDJ-FLX4-Lite.opendj-mapping
+Pioneer-DDJ-FLX4-Lite-script.js
+Allen and Heath Xone K2 - 2 Decks.opendj-mapping

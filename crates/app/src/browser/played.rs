@@ -14,11 +14,13 @@ use opendj_control::{ControlHandle, ControlRegistry};
 use opendj_engine::{deck_group, NUM_DECKS};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
-use super::{history, Browser};
+use super::{history, Browser, LINKED_TAB, TONIGHT_TAB};
 use crate::{broadcast, wall_clock, DeckActions, LibraryEdit};
 
 /// How long a deck shows "Played 23:41" after loading a played track.
 const NOTE_FOR: Duration = Duration::from_secs(3);
+/// How long a deck says a track is on the Requests tab's Do not play list.
+const NEVER_NOTE_FOR: Duration = Duration::from_secs(8);
 
 /// How often to look whether the session ran out (an hour with nothing
 /// played, or 6:00), in seconds of [`Browser::keep`] time.
@@ -151,6 +153,21 @@ impl Browser {
     /// Notes a play in this session's marks.
     pub(super) fn mark_played(&mut self, id: usize, at: i64) {
         self.played.at.entry(id).or_insert(at);
+        self.played_changed();
+    }
+
+    /// Tonight, Match and Requests follow what was played.
+    fn played_changed(&mut self) {
+        let tab = self.side_tab();
+        if tab == TONIGHT_TAB || tab == LINKED_TAB {
+            self.refresh_side();
+        }
+        self.refresh_requests_shown();
+    }
+
+    /// A play time as the lists show it ("23:41" or "11:41 PM").
+    pub(super) fn played_clock(&self, at: i64) -> String {
+        clock_time(at, self.played.twenty_four)
     }
 
     /// Ends this session: the marks clear and the next track played starts
@@ -167,6 +184,7 @@ impl Browser {
         self.played.notes = [None; NUM_DECKS];
         self.show_notes();
         self.refresh_rows_keeping_current();
+        self.played_changed();
     }
 
     /// Takes the tracks in rows `first..=last` out of this session.
@@ -194,15 +212,18 @@ impl Browser {
         }
         self.show_notes();
         self.refresh_rows_keeping_current();
+        self.played_changed();
     }
 
     /// A track arrived on `deck`: a short note if it was played already.
     pub(super) fn note_load(&mut self, deck: usize, id: usize) {
-        self.played.notes[deck] = self
-            .played
-            .at
-            .contains_key(&id)
-            .then(|| (Instant::now() + NOTE_FOR, id));
+        let never = self.never_play(id);
+        self.played.notes[deck] = (self.played.at.contains_key(&id) || never).then(|| {
+            (
+                Instant::now() + if never { NEVER_NOTE_FOR } else { NOTE_FOR },
+                id,
+            )
+        });
         self.show_notes();
     }
 
@@ -241,14 +262,18 @@ impl Browser {
             return;
         };
         let notes: Vec<SharedString> = (0..NUM_DECKS)
-            .map(
-                |d| match self.played.notes[d].and_then(|(_, id)| self.played.at.get(&id)) {
+            .map(|d| {
+                let Some((_, id)) = self.played.notes[d] else {
+                    return SharedString::new();
+                };
+                match self.played.at.get(&id) {
                     Some(&at) => {
                         format!("Played {}", clock_time(at, self.played.twenty_four)).into()
                     }
+                    None if self.never_on_list(id) => "On Do not play".into(),
                     None => SharedString::new(),
-                },
-            )
+                }
+            })
             .collect();
         app.global::<DeckActions>()
             .set_played_notes(ModelRc::new(VecModel::from(notes)));

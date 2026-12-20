@@ -1,0 +1,18 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Daybreak"
+base = "light"
+
+[base-colors]
+background = "#e9eef7"
+panel = "#f5f8fc"
+raised = "#ffffff"
+line = "#cfd8e8"
+text = "#111a2c"
+muted-text = "#4b5a78"
+accent = "#0f7d5f"
+selection = "#0f7d5f"
+deck-1 = "#0f7d5f"
+deck-2 = "#3a66d6"
+deck-3 = "#a046b3"
+deck-4 = "#a2770a"
+waveform-bg = "#edf1f8"

@@ -1,17 +1,18 @@
-//! Two side panel tabs for building lists while browsing anywhere else: the
-//! Shortlist, a scratch list kept across restarts, and Playlist, one of the
-//! DJ's playlists picked to work on. What is dropped, reordered or removed
-//! in the Playlist tab goes straight into that playlist. Two tabs, so the
-//! tab itself says whether a saved list is being changed.
+//! The side panel's Lists tab, for building lists while browsing anywhere
+//! else: Picks, a scratch list kept across restarts, or one of the DJ's
+//! playlists picked to work on. What is dropped, reordered or removed
+//! while a playlist shows goes straight into that playlist. The two keep
+//! their own tab numbers, so the code can tell them apart; the tab bar
+//! shows one Lists tab with a picker that names which one is open.
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{Browser, COLLECTION};
 use crate::{Choice, SidelistUi};
 
-/// The side panel's Shortlist tab.
+/// The Lists tab showing Picks.
 pub(super) const SIDELIST_TAB: usize = 1;
-/// The side panel's Playlist tab.
+/// The Lists tab showing a playlist.
 pub(super) const PLAYLIST_TAB: usize = 7;
 
 /// Whether side panel tab `tab` holds one of these lists.
@@ -150,7 +151,7 @@ impl Browser {
             .map(|p| p.name)
             .collect();
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-        let name = super::untaken_name("Shortlist", &taken);
+        let name = super::untaken_name("Picks", &taken);
         let made = db
             .create_top_playlist(&name)
             .and_then(|list| db.add_to_playlist(list, &ids).map(|_| list));
@@ -160,7 +161,7 @@ impl Browser {
                 self.reload_tree(None);
                 self.show_in_sidelist(list);
             }
-            Err(e) => eprintln!("can't save the Shortlist: {e}"),
+            Err(e) => eprintln!("can't save Picks: {e}"),
         }
     }
 
@@ -178,8 +179,11 @@ impl Browser {
             value,
         };
         // The DJ's lists are only known while the collection's tree is up.
-        if self.tree == COLLECTION && !self.menu_lists.is_empty() {
-            let mut choices = vec![choice("PLAYLISTS".into(), true, -1)];
+        if self.tree == COLLECTION {
+            let mut choices = vec![
+                choice("Picks".into(), false, 0),
+                choice("PLAYLISTS".into(), true, -1),
+            ];
             for (i, l) in self.menu_lists.iter().enumerate() {
                 if !l.is_crate {
                     let text = if l.folder.is_empty() {
@@ -211,7 +215,12 @@ impl Browser {
 
     /// The Playlist tab's picker line `value` was picked.
     pub(super) fn pick_sidelist(&mut self, value: i32) {
-        if value > 0 {
+        if value == 0 {
+            if let Some(app) = self.app.upgrade() {
+                app.set_side_tab(SIDELIST_TAB as i32);
+            }
+            self.refresh_side();
+        } else if value > 0 {
             if let Some(list) = self.menu_lists.get(value as usize - 1).map(|l| l.id) {
                 self.show_in_sidelist(list);
             }

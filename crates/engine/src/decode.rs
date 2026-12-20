@@ -98,8 +98,43 @@ struct HeaderFrame {
     samples: u32,
 }
 
-/// The header frame `file` starts with, if any.
-fn header_frame(file: &mut File) -> Option<HeaderFrame> {
+/// How much later the same sound is in Serato DJ than in openDJ, in
+/// seconds, for the file at `path`, like [`rekordbox_offset`]: one MP3
+/// frame (1152 samples for MPEG-1, 576 for MPEG-2), whatever its header.
+/// This is what Mixxx measured for its FFmpeg and MAD decoders (26 ms at
+/// 44.1 kHz, 24 ms at 48 kHz; Mixxx's `SeratoTags::guessTimingOffsetMillis`),
+/// which cut a LAME tag's delay as openDJ does; still to be checked against
+/// Serato itself. 0 for other files and for files that can't be read.
+pub fn serato_offset(path: &Path) -> f64 {
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
+    if !ext.eq_ignore_ascii_case("mp3") {
+        return 0.0;
+    }
+    let Ok(mut file) = File::open(path) else {
+        return 0.0;
+    };
+    first_frame(&mut file).map_or(0.0, |(buf, start)| {
+        let (samples, rate) = frame_samples(&buf[start..]);
+        f64::from(samples) / f64::from(rate)
+    })
+}
+
+/// The samples in the MPEG Layer III frame `b` starts with, and its rate.
+fn frame_samples(b: &[u8]) -> (u32, u32) {
+    let version = (b[1] >> 3) & 3;
+    let rates = match version {
+        3 => [44100, 48000, 32000],
+        2 => [22050, 24000, 16000],
+        _ => [11025, 12000, 8000],
+    };
+    let samples = if version == 3 { 1152 } else { 576 };
+    (samples, rates[usize::from((b[2] >> 2) & 3).min(2)])
+}
+
+/// The first MP3 frame of `file` that another follows, so a stray sync
+/// isn't taken for it, after any ID3v2 tag: the bytes read from where the
+/// tag ends, and where the frame starts in them.
+fn first_frame(file: &mut File) -> Option<(Vec<u8>, usize)> {
     use std::io::{Read, Seek, SeekFrom};
     let mut head = |at: u64| -> Option<Vec<u8>> {
         file.seek(SeekFrom::Start(at)).ok()?;
@@ -115,11 +150,16 @@ fn header_frame(file: &mut File) -> Option<HeaderFrame> {
         let footer = if buf[5] & 0x10 != 0 { 10 } else { 0 };
         buf = head(10 + size + footer)?;
     }
-    // The first frame that another follows, so a stray sync isn't taken for it.
     let start = (0..buf.len()).find(|&i| {
         mp3_frame(&buf[i..])
             .is_some_and(|(len, _)| buf.get(i + len..).and_then(mp3_frame).is_some())
     })?;
+    Some((buf, start))
+}
+
+/// The header frame `file` starts with, if any.
+fn header_frame(file: &mut File) -> Option<HeaderFrame> {
+    let (buf, start) = first_frame(file)?;
     let (_, side_info) = mp3_frame(&buf[start..])?;
     let mpeg1 = (buf[start + 1] >> 3) & 3 == 3;
     let samples = if mpeg1 { 1152 } else { 576 };
@@ -194,6 +234,13 @@ impl Decoder {
         let file = crate::growing::GrowingFile::open(path, size, wanted)
             .map_err(|e| format!("{}: {e}", path.display()))?;
         Decoder::open_source(path, Box::new(file))
+    }
+
+    /// Opens audio held in memory: a streamed track's bytes, which are
+    /// never written to disk. `name` names it in errors and its extension
+    /// helps tell the format.
+    pub fn open_memory(name: &str, bytes: Vec<u8>) -> Result<Decoder, String> {
+        Decoder::open_source(Path::new(name), Box::new(std::io::Cursor::new(bytes)))
     }
 
     /// Reads the headers of `source`, the bytes of `path`.
@@ -715,6 +762,25 @@ pub(crate) mod tests {
         write_wav(&wav, 44_100, 2, &[0; 64]);
         assert_eq!(rekordbox_offset(&wav), 0.0);
         assert_eq!(rekordbox_offset(&dir.join("gone.mp3")), 0.0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn serato_runs_one_frame_later() {
+        let dir = std::env::temp_dir().join(format!("opendj-sr-offset-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let offset = |name: &str, tag: Option<&[u8; 4]>| {
+            let path = dir.join(name);
+            write_mp3(&path, tag);
+            (serato_offset(&path) * 44_100.0).round()
+        };
+        assert_eq!(offset("xing.mp3", Some(b"Xing")), 1152.0);
+        assert_eq!(offset("info.mp3", Some(b"Info")), 1152.0);
+        assert_eq!(offset("plain.mp3", None), 1152.0);
+        let wav = dir.join("a.wav");
+        write_wav(&wav, 44_100, 2, &[0; 64]);
+        assert_eq!(serato_offset(&wav), 0.0);
+        assert_eq!(serato_offset(&dir.join("gone.mp3")), 0.0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

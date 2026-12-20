@@ -7,8 +7,8 @@
 use std::sync::Arc;
 
 use opendj_waveform::{
-    steady_grid, wgpu, Extras, Frame, GpuTrack, KeyLabel, Mode, Palette, PhraseKind, StemLayout,
-    StemRole, Style, TempoLabel, WaveformRenderer, WaveformView,
+    steady_grid, wgpu, Extras, Frame, GpuTrack, KeyLabel, MemoryMark, Mode, Palette, PhraseKind,
+    Quality, StemLayout, StemRole, Style, TempoLabel, WaveformRenderer, WaveformView,
 };
 
 /// Builds the coarser levels the way the analyser does (peaks by maximum;
@@ -115,6 +115,7 @@ fn renders_scrolling_and_overview() {
                     h[7] = Some(60.0);
                     h
                 },
+                memory: Vec::new(),
                 slip: None,
                 gain: 1.0,
                 tempos: Vec::new(),
@@ -169,6 +170,7 @@ fn long_tracks_fall_back_to_a_coarser_level() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -220,6 +222,7 @@ fn draws_beat_grid() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -286,6 +289,7 @@ fn draws_every_tempo_section_in_a_wide_view() {
             loop_range: None,
             loop_marking: None,
             hotcues: [None; 16],
+            memory: Vec::new(),
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -333,6 +337,7 @@ fn draws_bar_numbers() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -367,6 +372,77 @@ fn draws_bar_numbers() {
 /// Phrases show as a bar along the bottom of the overview in their colours:
 /// deep blue for the intro, rose for the drop, with the minute dots above it.
 /// Each starts exactly on its bar, with the gap at the end of the one before.
+/// Memory cues draw a line with a triangle on the bottom edge, and a saved
+/// loop a band along the bottom, in their own colour.
+#[test]
+fn draws_memory_cues_and_saved_loops() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = WaveformRenderer::new(&device, &queue);
+    let track = Arc::new(GpuTrack::new(
+        &device,
+        &queue,
+        &renderer,
+        1,
+        &levels(vec![[0; 8]; 100_000]),
+        1000.0,
+    ));
+    let (w, h) = (512u32, 40u32);
+    let mut view = WaveformView::new(&device, Mode::Overview, w, h);
+    view.set_track(&device, &renderer, Some(&track));
+    let frame = Frame {
+        play_seconds: 0.0,
+        visible_seconds: 8.0,
+        duration: 100.0,
+        first_bar_beat: 0.0,
+        grid: steady_grid(0.0, 0.0),
+        cue: None,
+        loop_range: None,
+        loop_marking: None,
+        hotcues: [None; 16],
+        memory: vec![
+            MemoryMark {
+                seconds: 25.0,
+                end: Some(35.0),
+                color: 0x00FF00,
+            },
+            MemoryMark {
+                seconds: 75.0,
+                end: None,
+                color: 0xFF0000,
+            },
+        ],
+        slip: None,
+        gain: 1.0,
+        tempos: Vec::new(),
+        keys: Vec::new(),
+        phrases: Vec::new(),
+    };
+    view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+    let data = read_back(&device, &queue, &view);
+    let px = |x: u32, y: u32| {
+        let i = ((y * w + x) * 4) as usize;
+        [data[i], data[i + 1], data[i + 2]]
+    };
+    // The memory cue at 75 s (x 384): its triangle on the bottom edge,
+    // nothing a few pixels to the side.
+    let bottom = (h - 8..h).map(|y| px(384, y)).max_by_key(|p| p[0]).unwrap();
+    assert!(
+        bottom[0] > 150 && bottom[1] < 80,
+        "memory cue triangle: {bottom:?}"
+    );
+    let beside = px(396, h - 2);
+    assert!(beside[0] < 60, "nothing beside it: {beside:?}");
+    // The saved loop from 25 to 35 s (x 128 to 179): a green band along the
+    // bottom in its middle, not up top.
+    let band = (h - 8..h).map(|y| px(154, y)).max_by_key(|p| p[1]).unwrap();
+    assert!(band[1] > 100 && band[0] < 80, "saved loop band: {band:?}");
+    let top = px(154, 2);
+    assert!(top[1] < 60, "band only along the bottom: {top:?}");
+}
+
 #[test]
 fn draws_phrase_bars() {
     let Some((device, queue)) = gpu() else {
@@ -395,6 +471,7 @@ fn draws_phrase_bars() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -466,6 +543,7 @@ fn short_overview_draws_no_phrase_bar() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -517,6 +595,7 @@ fn draws_mono_played_rest_and_mix() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -618,6 +697,7 @@ fn draws_live_lanes() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -704,6 +784,7 @@ fn draws_knob_levels() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -773,6 +854,7 @@ fn draws_phrase_flags() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         // The drop starts at x = 768 (2 s right of the middle, 128 px a second).
@@ -872,6 +954,7 @@ fn peaks_keep_their_height_between_pixels() {
             loop_range: None,
             loop_marking: None,
             hotcues: [None; 16],
+            memory: Vec::new(),
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -940,6 +1023,7 @@ fn glides_between_pixels_zoomed_right_out() {
             loop_range: None,
             loop_marking: None,
             hotcues: [None; 16],
+            memory: Vec::new(),
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -1080,6 +1164,7 @@ fn tints_the_sung_parts() {
             loop_range: None,
             loop_marking: None,
             hotcues: [None; 16],
+            memory: Vec::new(),
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -1139,6 +1224,7 @@ fn draws_each_stem_in_its_color() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1239,6 +1325,7 @@ fn lays_stems_out_in_lanes_or_stacked() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1309,6 +1396,7 @@ fn three_band_keeps_the_highs_small() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1386,6 +1474,7 @@ fn three_band_overview_follows_loudness() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1460,6 +1549,7 @@ fn overview_holds_the_highs_down() {
             loop_range: None,
             loop_marking: None,
             hotcues: [None; 16],
+            memory: Vec::new(),
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -1568,6 +1658,7 @@ fn scrolling_stays_crisp_in_every_look() {
                 loop_range: None,
                 loop_marking: None,
                 hotcues: [None; 16],
+                memory: Vec::new(),
                 slip: None,
                 gain: 1.0,
                 tempos: Vec::new(),
@@ -1646,6 +1737,7 @@ fn draws_tempo_labels_alone_and_in_phrase_flags() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         phrases: vec![(0.0, PhraseKind::Intro), (32.0, PhraseKind::Drop)],
@@ -1732,6 +1824,7 @@ fn draws_key_labels_on_phrase_flags_and_alone() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         phrases: vec![(0.0, PhraseKind::Intro), (32.0, PhraseKind::Drop)],
@@ -1845,6 +1938,7 @@ fn draws_the_real_wave_zoomed_right_in() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -1903,6 +1997,18 @@ fn draws_the_real_wave_zoomed_right_in() {
             assert!(
                 (a - b).abs() <= 0.05 * a.max(b),
                 "{style:?} at {x}: {a} {b}"
+            );
+        }
+        // At Low quality, with the audio: the summary too.
+        view.set_samples(Some(Arc::new(Sine)));
+        view.set_quality(Quality::Low);
+        view.render(&device, &queue, &renderer, Some(&frame(0.4)), 1.0);
+        let px = read_back(&device, &queue, &view);
+        for x in (0..w).step_by(37) {
+            let (a, b) = halves(&px, x);
+            assert!(
+                (a - b).abs() <= 0.05 * a.max(b),
+                "{style:?} Low at {x}: {a} {b}"
             );
         }
     }
@@ -1971,6 +2077,7 @@ fn keeps_the_summary_zoomed_out() {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -2019,6 +2126,7 @@ fn live_frame() -> Frame {
         loop_range: None,
         loop_marking: None,
         hotcues: [None; 16],
+        memory: Vec::new(),
         slip: None,
         gain: 1.0,
         tempos: Vec::new(),
@@ -2218,6 +2326,7 @@ fn rgb_fades_quiet_parts_to_grey_and_leaves_headroom() {
             loop_range: None,
             loop_marking: None,
             hotcues: [None; 16],
+            memory: Vec::new(),
             slip: None,
             gain: 1.0,
             tempos: Vec::new(),
@@ -2253,5 +2362,163 @@ fn rgb_fades_quiet_parts_to_grey_and_leaves_headroom() {
     assert!(
         r.min(g).min(b) > 150,
         "all bands at once is near white: {r} {g} {b}"
+    );
+}
+
+/// The Wave panel's Mono keeps its tint on a loud mix with strong mids
+/// and highs (the analyser lifts both): it lightens a little where the
+/// highs are loud, never to near white.
+#[test]
+fn mono_keeps_its_tint_on_a_bright_mix() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = WaveformRenderer::new(&device, &queue);
+    let track = Arc::new(GpuTrack::new(
+        &device,
+        &queue,
+        &renderer,
+        1,
+        &levels(vec![[200, 220, 190, 240, 180, 190, 160, 205]; 30_000]),
+        1000.0,
+    ));
+    let (w, h) = (256u32, 100u32);
+    let mut view = WaveformView::new(&device, Mode::Scrolling, w, h);
+    view.set_style(Style::Tone);
+    view.set_palette(Palette {
+        // Lilac.
+        low: [0.714, 0.612, 1.0, 1.0],
+        ..Palette::default()
+    });
+    view.set_track(&device, &renderer, Some(&track));
+    let frame = Frame {
+        play_seconds: 15.0,
+        visible_seconds: 4.0,
+        duration: 30.0,
+        first_bar_beat: 0.0,
+        grid: steady_grid(0.0, 0.0),
+        cue: None,
+        loop_range: None,
+        loop_marking: None,
+        hotcues: [None; 16],
+        memory: Vec::new(),
+        slip: None,
+        gain: 1.0,
+        tempos: Vec::new(),
+        keys: Vec::new(),
+        phrases: Vec::new(),
+    };
+    view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+    let px = read_back(&device, &queue, &view);
+    // A quarter in, just off the centre line.
+    let i = (((h / 2 + 3) * w + w / 4) * 4) as usize;
+    let (r, g, b) = (px[i] as i32, px[i + 1] as i32, px[i + 2] as i32);
+    assert!(b > 150, "lit: {r} {g} {b}");
+    assert!(b - g > 40, "still lilac, not white: {r} {g} {b}");
+}
+
+/// Follow EQ: a killed band leaves the scrolling waveform, which shrinks
+/// to what is left, over a faint grey outline of the shape as analysed;
+/// flat EQ draws it as without; the overview never follows.
+#[test]
+fn follows_the_eq() {
+    let Some((device, queue)) = gpu() else {
+        eprintln!("no GPU adapter; skipping");
+        return;
+    };
+    let renderer = WaveformRenderer::new(&device, &queue);
+    // Mostly bass, a little mids and highs.
+    let base = (0..10_000)
+        .map(|_| [220, 90, 70, 225, 210, 80, 60, 215])
+        .collect();
+    let track = Arc::new(GpuTrack::new(
+        &device,
+        &queue,
+        &renderer,
+        1,
+        &levels(base),
+        1000.0,
+    ));
+    let (w, h) = (256u32, 100u32);
+    let frame = Frame {
+        play_seconds: 5.0,
+        visible_seconds: 4.0,
+        duration: 10.0,
+        first_bar_beat: 0.0,
+        grid: [None; opendj_waveform::GRID_SECTIONS],
+        cue: None,
+        loop_range: None,
+        loop_marking: None,
+        hotcues: [None; 16],
+        memory: Vec::new(),
+        slip: None,
+        gain: 1.0,
+        tempos: Vec::new(),
+        keys: Vec::new(),
+        phrases: vec![],
+    };
+    let draw = |mode: Mode, style: Style, eq: Option<[f32; 3]>| {
+        let mut view = WaveformView::new(&device, mode, w, h);
+        view.set_style(style);
+        view.set_eq(eq);
+        view.set_track(&device, &renderer, Some(&track));
+        view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+        read_back(&device, &queue, &view)
+    };
+    let at = |px: &[u8], y: u32| -> [u8; 3] {
+        let i = ((y * w + 60) * 4) as usize;
+        [px[i], px[i + 1], px[i + 2]]
+    };
+    // Rows down the column at x = 60 in colour (one channel well apart
+    // from another) and rows lit at all (the grey outline included).
+    let colored = |px: &[u8]| {
+        (0..h)
+            .filter(|&y| {
+                let c = at(px, y);
+                c.iter().max().unwrap() - c.iter().min().unwrap() > 40
+            })
+            .count()
+    };
+    let lit = |px: &[u8]| {
+        (0..h)
+            .filter(|&y| at(px, y).iter().any(|&v| v > 45))
+            .count()
+    };
+    for style in [Style::Rgb, Style::Bands, Style::Tone] {
+        let off = draw(Mode::Scrolling, style, None);
+        let flat = draw(Mode::Scrolling, style, Some([1.0, 1.0, 1.0]));
+        assert_eq!(
+            colored(&off),
+            colored(&flat),
+            "{style:?}: flat EQ as analysed"
+        );
+        let killed = draw(Mode::Scrolling, style, Some([0.0, 1.0, 1.0]));
+        assert!(
+            colored(&killed) * 2 < colored(&off),
+            "{style:?}: low killed shrinks the shape: {} of {}",
+            colored(&killed),
+            colored(&off)
+        );
+        assert!(
+            lit(&killed) + 4 >= lit(&off),
+            "{style:?}: the grey outline keeps the full shape: {} of {}",
+            lit(&killed),
+            lit(&off)
+        );
+        let half = draw(Mode::Scrolling, style, Some([0.5, 1.0, 1.0]));
+        assert!(
+            colored(&killed) < colored(&half) && colored(&half) < colored(&off),
+            "{style:?}: a turned-down knob shrinks it part way: {} {} {}",
+            colored(&killed),
+            colored(&half),
+            colored(&off)
+        );
+    }
+    let overview = draw(Mode::Overview, Style::Rgb, None);
+    let overview_killed = draw(Mode::Overview, Style::Rgb, Some([0.0, 1.0, 1.0]));
+    assert_eq!(
+        overview, overview_killed,
+        "the overview keeps the whole track"
     );
 }

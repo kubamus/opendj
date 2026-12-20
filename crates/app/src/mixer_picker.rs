@@ -1,4 +1,4 @@
-//! The Mixer strips' input picker (`MixerStrip` in `ui/deck.slint`): the
+//! The Mixer strips' input picker (`MixerStrip` in `ui/deck_strips.slint`): the
 //! ▼ on a strip, or + for a new one, lists its interface's channel pairs
 //! then its single channels, each with a live meter, so the input that
 //! moves is the one to pick. Picking saves the strip's route and opens the

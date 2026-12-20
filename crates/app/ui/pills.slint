@@ -6,6 +6,7 @@
 import { Theme } from "theme.slint";
 import { KnobArc } from "controls.slint";
 import { MapMark } from "mapmark.slint";
+import { Icons } from "icons.slint";
 
 // Three short bars, high on top and low at the bottom: the bands an effect
 // works on, each lit in its band's color, or all lilac for the whole signal.
@@ -21,7 +22,7 @@ export component BandIcon inherits Rectangle {
         y: i * 3px;
         width: 10px;
         height: 2px;
-        border-radius: 1px;
+        border-radius: Theme.corner(1px);
         background: !lit ? Theme.n-48484c
             : mask == 0 || mask == 7 ? Theme.lilac-text
             : i == 0 ? Theme.band-high : i == 1 ? Theme.band-mid : Theme.band-low;
@@ -35,7 +36,7 @@ export component ValuePill inherits Rectangle {
     out property <bool> hovered: ta.has-hover;
     callback clicked();
     height: 22px;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     background: ta.has-hover || open ? Theme.pill-hover : Theme.pill;
     border-width: 1px;
     border-color: ta.has-hover || open ? Theme.n-6e58a8 : Theme.n-2c2c31;
@@ -48,13 +49,11 @@ export component ValuePill inherits Rectangle {
 }
 
 // The small ▾ in a value pill.
-export component PillCaret inherits Path {
+export component PillCaret inherits Image {
     width: 7px;
     height: 4px;
-    viewbox-width: 7;
-    viewbox-height: 4;
-    commands: "M 0 0 L 7 0 L 3.5 4 Z";
-    fill: Theme.lilac-text.with-alpha(0.7);
+    source: Icons.caret;
+    colorize: Theme.lilac-text.with-alpha(0.7);
 }
 
 // A row in a titled list: lit (tinted, the text in its color) when it is
@@ -66,7 +65,7 @@ export component ListRow inherits Rectangle {
     out property <color> ink: ta.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
     callback clicked();
     height: 28px;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: ta.has-hover ? Theme.n-38373d : selected ? Theme.n-313036 : transparent;
     @children
     ta := TouchArea {
@@ -79,7 +78,7 @@ export component ListRow inherits Rectangle {
 export component TitledList inherits Rectangle {
     in property <string> title;
     background: Theme.pill-list;
-    border-radius: 9px;
+    border-radius: Theme.corner(9px);
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 14px;
@@ -125,16 +124,11 @@ export component StepArrow inherits Rectangle {
     in property <string> map-key;
     callback clicked();
     width: 22px;
-    Path {
+    Image {
         width: 5px;
         height: 9px;
-        viewbox-width: 5;
-        viewbox-height: 9;
-        commands: root.next ? "M 1 1 L 4 4.5 L 1 8" : "M 4 1 L 1 4.5 L 4 8";
-        stroke: !root.enabled ? Theme.n-3a3a3e : ta.pressed ? Theme.text-dim : ta.has-hover ? Theme.text : Theme.n-a8a8ad;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        fill: transparent;
+        source: root.next ? Icons.step-right : Icons.step-left;
+        colorize: !root.enabled ? Theme.n-3a3a3e : ta.pressed ? Theme.text-dim : ta.has-hover ? Theme.text : Theme.n-a8a8ad;
     }
     ta := TouchArea {
         mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
@@ -159,7 +153,7 @@ export component StepperPill inherits Rectangle {
     callback next();
     height: 24px;
     min-width: 0px;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     background: Theme.pill;
     border-width: 1px;
     border-color: Theme.n-2c2c31;
@@ -193,18 +187,13 @@ export component PowerButton inherits Rectangle {
     // The shared glow of a lit round button (see Theme.glow).
     drop-shadow-blur: on ? Theme.glow-blur : 0px;
     drop-shadow-color: on && filled ? lit.with-alpha(0.55) : Theme.glow;
-    border-width: 1.5px;
+    border-width: 1.5px * Theme.ring-width;
     border-color: on ? (filled ? lit : Theme.accent) : Theme.n-48484c;
-    Path {
+    Image {
         width: root.size * 0.5;
         height: root.size * 0.5;
-        viewbox-width: 20;
-        viewbox-height: 20;
-        commands: "M 10 2 L 10 9 M 5.4 5 A 7 7 0 1 0 14.6 5";
-        stroke: root.on && root.filled ? root.ink : root.on ? Theme.lilac-text : root.active ? Theme.n-a8a8ad : Theme.n-58585d;
-        stroke-width: 2px;
-        stroke-line-cap: round;
-        fill: transparent;
+        source: Icons.power;
+        colorize: root.on && root.filled ? root.ink : root.on ? Theme.lilac-text : root.active ? Theme.n-a8a8ad : Theme.n-58585d;
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -232,14 +221,14 @@ export component ArcKnob inherits Rectangle {
         from: -135deg;
         to: 135deg;
         stroke: root.hover ? Theme.n-48484c : Theme.n-2c2c31;
-        stroke-width: max(3px, root.size / 7);
+        stroke-width: max(3px, root.size / 7) * Theme.arc-width;
     }
     if abs(root.value - root.origin) > 0.004: KnobArc {
         r: 40;
         from: -135deg + root.origin * 270deg;
         to: -135deg + root.value * 270deg;
         stroke: root.tint;
-        stroke-width: max(3px, root.size / 7);
+        stroke-width: max(3px, root.size / 7) * Theme.arc-width;
     }
     @children
 }
@@ -258,7 +247,7 @@ export component SwitchPill inherits Rectangle {
     min-width: label.preferred-width + 20px;
     // A button that lights up: filled lilac while on, plain grey while off
     // (so with `on: false` it is just a grey button for an action).
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: !root.enabled ? Theme.segment-on.with-alpha(0.5)
         : root.on ? (ta.pressed ? Theme.accent.darker(0.15) : ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent)
         : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
@@ -293,7 +282,7 @@ export component PlainButton inherits Rectangle {
     height: 24px;
     min-width: label.preferred-width + 24px;
     horizontal-stretch: 0;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: !root.enabled ? Theme.segment-on.with-alpha(0.5)
         : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
     label := Text {
@@ -327,7 +316,7 @@ export component SegmentBar inherits Rectangle {
     in property <bool> even: false;
     callback picked(index: int);
     height: 26px;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     background: Theme.segment-track;
     border-width: 1px;
     border-color: Theme.n-2c2c31;
@@ -336,7 +325,7 @@ export component SegmentBar inherits Rectangle {
         spacing: 2px;
         for c[i] in root.choices: Rectangle {
             horizontal-stretch: root.even ? 1 : 0;
-            border-radius: 6px;
+            border-radius: Theme.corner(6px);
             background: i == root.chosen ? Theme.segment-pick : sta.has-hover ? Theme.n-ffffff10 : transparent;
             animate background { duration: 100ms; }
             HorizontalLayout {
@@ -378,7 +367,7 @@ export component UnitLabel inherits HorizontalLayout {
     if root.unit != "": Rectangle {
         height: 18px;
         width: unit-text.preferred-width + 12px;
-        border-radius: 5px;
+        border-radius: Theme.corner(5px);
         background: uta.has-hover ? Theme.pill-hover : Theme.pill;
         border-width: 1px;
         border-color: uta.has-hover ? Theme.n-6e58a8 : Theme.pill-on-border;

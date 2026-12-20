@@ -1,0 +1,21 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Ember Light"
+base = "light"
+
+[base-colors]
+background = "#f4ece6"
+panel = "#fbf6f2"
+raised = "#fffdfb"
+line = "#e3d4c9"
+text = "#2a1d16"
+muted-text = "#6e5547"
+accent = "#c2521c"
+selection = "#c2521c"
+deck-1 = "#b86d0f"
+deck-2 = "#c23a3a"
+deck-3 = "#977312"
+deck-4 = "#b23f6f"
+waveform-bg = "#efe5dd"
+
+[style]
+roundness = 0.4

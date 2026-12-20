@@ -3,7 +3,8 @@
 
 Validates website/schema/controller-mapping/<version>/examples/*.opendj-device
 against device.json and *.opendj-mapping against mapping.json, and checks
-that every control a mapping names is in its device file. Runs in the
+that every control a mapping names is in its device file. The bundled
+device files (res/controllers/devices) are checked against version 2. Runs in the
 Website workflow.
 
 Usage: check_mapping_schema.py <repo root>
@@ -57,6 +58,14 @@ def main(root: Path) -> int:
                 print(f"{path.relative_to(root)}: control '{c}' is not in device '{device['name']}'")
                 failed += 1
         print(f"{folder.name}: {len(examples)} examples checked")
+        if folder.name == "2":
+            bundled = sorted((root / "res/controllers/devices").glob("*.opendj-device"))
+            for path in bundled:
+                doc = json.loads(path.read_text())
+                for e in validators["device"].iter_errors(doc):
+                    print(f"{path.relative_to(root)}: {'/'.join(map(str, e.path)) or '(top)'}: {e.message}")
+                    failed += 1
+            print(f"{folder.name}: {len(bundled)} bundled device files checked")
     return 1 if failed else 0
 
 

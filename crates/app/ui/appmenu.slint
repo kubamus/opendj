@@ -4,6 +4,7 @@
 // same menus in its own menu bar instead (app_menu.rs fills both).
 import { Theme } from "theme.slint";
 import { MenuLine, MenuBackground, MenuSeparator } from "library.slint";
+import { Icons } from "icons.slint";
 
 // A line of a menu.
 export struct MenuEntry {
@@ -159,21 +160,18 @@ component AppMenuPanel inherits PopupWindow {
 // ☰, at the left of the top bar.
 export component AppMenuButton inherits Rectangle {
     background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : Theme.pill;
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     border-width: 1px;
     border-color: ta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
     height: 32px;
     width: 40px;
     y: 10px;
     horizontal-stretch: 0;
-    Path {
+    Image {
         width: 16px;
         height: 12px;
-        viewbox-width: 16;
-        viewbox-height: 12;
-        stroke: ta.has-hover ? Theme.text : Theme.text-dim;
-        stroke-width: 1.5px;
-        commands: "M 1 1 L 15 1 M 1 6 L 15 6 M 1 11 L 15 11";
+        source: Icons.menu;
+        colorize: ta.has-hover ? Theme.text : Theme.text-dim;
     }
     ta := TouchArea {
         mouse-cursor: pointer;

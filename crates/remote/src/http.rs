@@ -93,6 +93,31 @@ pub fn peek_head(stream: &TcpStream, wait: Duration) -> io::Result<Option<Head>>
 /// Whether the `Host` header names this computer by address, `localhost` or
 /// a `.local` name. A web page elsewhere that points its own domain name at
 /// this computer (DNS rebinding) sends its domain here, and is refused.
+/// Whether a connection comes from this computer or the local network:
+/// loopback, private (10/8, 172.16/12, 192.168/16), link-local, carrier-grade
+/// NAT (100.64/10, which Tailscale uses) or IPv6 unique-local. Anything else
+/// came through a router's port forward and is turned away before it can
+/// guess a pairing code.
+pub fn peer_is_local(ip: IpAddr) -> bool {
+    let ip = match ip {
+        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        v4 => v4,
+    };
+    match ip {
+        IpAddr::V4(v4) => {
+            let [a, b, ..] = v4.octets();
+            v4.is_loopback()
+                || v4.is_private()
+                || v4.is_link_local()
+                || (a == 100 && (64..128).contains(&b))
+        }
+        IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            v6.is_loopback() || first & 0xfe00 == 0xfc00 || first & 0xffc0 == 0xfe80
+        }
+    }
+}
+
 pub fn host_allowed(host: &str) -> bool {
     let name = strip_port(host);
     if name.eq_ignore_ascii_case("localhost") {
@@ -194,6 +219,34 @@ pub fn consume(stream: &mut TcpStream, len: usize) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_local_peers() {
+        use super::peer_is_local;
+        for ok in [
+            "127.0.0.1",
+            "10.1.2.3",
+            "172.20.0.5",
+            "192.168.1.20",
+            "169.254.3.4",
+            "100.101.102.103",
+            "::1",
+            "fd12::1",
+            "fe80::1",
+            "::ffff:192.168.0.9",
+        ] {
+            assert!(peer_is_local(ok.parse().unwrap()), "{ok}");
+        }
+        for bad in [
+            "8.8.8.8",
+            "172.32.0.1",
+            "100.128.0.1",
+            "2001:db8::1",
+            "::ffff:1.1.1.1",
+        ] {
+            assert!(!peer_is_local(bad.parse().unwrap()), "{bad}");
+        }
+    }
+
     use super::*;
 
     fn head(host: Option<&str>, origin: Option<&str>) -> Head {

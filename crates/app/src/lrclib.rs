@@ -27,8 +27,10 @@ const SAME_LENGTH: f64 = 2.0;
 
 const API: &str = "https://lrclib.net/api";
 
+/// Whether lyrics are looked up online. Never in openDJ Lite: LRCLIB's
+/// lyrics aren't licensed, which the App Store doesn't take.
 pub fn enabled() -> bool {
-    settings::flag(ENABLED, true)
+    !crate::edition::LITE && settings::flag(ENABLED, true)
 }
 
 /// Whether analysing a track also finds its lyrics.

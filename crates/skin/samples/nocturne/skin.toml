@@ -1,0 +1,12 @@
+#:schema https://opendj.app/schema/skin/1/skin.json
+# A sample skin that comes with openDJ. Copy it (Settings › Appearance ›
+# Skins › Show) and change anything: a copy in your Skins folder wins.
+id = "opendj.nocturne"
+name = "Nocturne"
+version = "1.0.0"
+author = "openDJ"
+description = "Deep navy with mint, and a high-contrast scheme for dark rooms."
+license = "CC0-1.0"
+skin_api = 1
+base = "dark"
+schemes = ["schemes/nocturne.toml", "schemes/daybreak.toml", "schemes/high-contrast.toml"]

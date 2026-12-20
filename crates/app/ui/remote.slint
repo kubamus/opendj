@@ -5,6 +5,7 @@
 import { Theme, EdgeLine } from "theme.slint";
 import { ViewSegment } from "controls.slint";
 import { Switch } from "preferences.slint";
+import { Icons } from "icons.slint";
 
 export struct RemoteDevice {
     id: string,
@@ -52,7 +53,7 @@ component DeviceRow inherits HorizontalLayout {
         Rectangle {
             width: 8px;
             height: 8px;
-            border-radius: 4px;
+            border-radius: Theme.corner(4px);
             background: device.connected ? Theme.play-lit : Theme.n-48484c;
         }
     }
@@ -74,7 +75,7 @@ export component RemotePanel inherits PopupWindow {
     close-policy: close-on-click-outside;
     Rectangle {
         background: Theme.pill-list;
-        border-radius: 9px;
+        border-radius: Theme.corner(9px);
         border-width: 1px;
         border-color: Theme.border;
         drop-shadow-blur: 14px;
@@ -119,7 +120,7 @@ export component RemotePanel inherits PopupWindow {
                 Rectangle {
                     width: 196px;
                     height: 196px;
-                    border-radius: 10px;
+                    border-radius: Theme.corner(10px);
                     background: Theme.n-ffffff;
                     clip: true;
                     Image { source: RemoteUi.qr; width: 196px; height: 196px; image-rendering: pixelated; }
@@ -170,23 +171,18 @@ export component RemoteButton inherits ViewSegment {
     // off, lilac while it waits for a phone, green once one is connected.
     property <color> tint: !shown ? root.ink : RemoteUi.connected ? Theme.play-lit : Theme.lilac;
     pad: 9px;
-    tip: !shown ? "Remote" : RemoteUi.connected ? "Remote: connected" : "Remote: waiting for a phone";
+    tip: !shown ? "Remote" : RemoteUi.connected ? "Remote connected" : "Waiting for a phone";
     clicked => {
         RemoteUi.opened();
         panel.show();
     }
     VerticalLayout {
         alignment: center;
-        Path {
+        Image {
             width: 18px;
             height: 16px;
-            viewbox-width: 18;
-            viewbox-height: 16;
-            fill: transparent;
-            stroke: root.tint;
-            stroke-width: 1.4px;
-            stroke-line-cap: round;
-            commands: "M 2.8 2 L 7.2 2 A 1.8 1.8 0 0 1 9 3.8 L 9 13.2 A 1.8 1.8 0 0 1 7.2 15 L 2.8 15 A 1.8 1.8 0 0 1 1 13.2 L 1 3.8 A 1.8 1.8 0 0 1 2.8 2 Z M 4 12.5 L 6 12.5 M 12 5.5 A 3.5 3.5 0 0 1 12 10.5 M 14.5 3 A 7 7 0 0 1 14.5 13";
+            source: Icons.phone;
+            colorize: root.tint;
         }
     }
     panel := RemotePanel {

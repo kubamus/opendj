@@ -79,7 +79,7 @@ impl Surface {
 
     /// Whether the track has a sound of its own to show first.
     fn has_sound(c: &Controls, t: usize) -> bool {
-        c.tracks.get(t).is_some_and(|i| i.sound != Sound::Audio)
+        c.tracks().get(t).is_some_and(|i| i.sound != Sound::Audio)
     }
 
     /// The settings the encoders turn now, eight at most.
@@ -250,7 +250,7 @@ impl Surface {
             _ => {
                 let mut v = Vec::new();
                 if Self::has_sound(c, t) {
-                    v.push(item(c.tracks[t].name.clone(), f.device.is_none()));
+                    v.push(item(c.tracks()[t].name.clone(), f.device.is_none()));
                 }
                 let room = 8 - v.len();
                 v.extend(
@@ -370,7 +370,8 @@ impl Surface {
     /// What the screen calls the focused device.
     pub fn device_title(&self, c: &Controls) -> String {
         let f = self.focus(c);
-        let track = c.tracks.get(f.track).map_or("", |t| t.name.as_str());
+        let tracks = c.tracks();
+        let track = tracks.get(f.track).map_or("", |t| t.name.as_str());
         let devices = c.devices(f.track);
         match f.device.and_then(|d| devices.get(d)) {
             None => format!("Device · {track}"),

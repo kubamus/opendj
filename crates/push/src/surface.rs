@@ -511,7 +511,7 @@ impl Surface {
             if m == FIXED_LENGTH {
                 self.fixed_bars = FIXED_BARS[(cc - LOWER_FIRST) as usize];
                 c.set_fixed_length(Some(self.fixed_bars));
-            } else if t < c.tracks.len() {
+            } else if t < c.tracks().len() {
                 match m {
                     STOP => c.stop(t),
                     MUTE => c.toggle_mute(t),
@@ -525,7 +525,7 @@ impl Surface {
         if self.mode == Mode::Device && self.device_button(cc, c) {
             return;
         }
-        let tracks = c.tracks.len();
+        let tracks = c.tracks().len();
         match cc {
             PLAY => c.toggle_play(),
             SESSION => {
@@ -721,7 +721,7 @@ impl Surface {
 
     fn button_leds(&self, c: &Controls) -> Vec<(u8, Led)> {
         let m = &c.monitor;
-        let tracks = c.tracks.len();
+        let tracks = c.tracks().len();
         let white = |on: bool| Led::solid(if on { W_ON } else { W_DIM });
         let mut v = Vec::with_capacity(40);
         v.push((PLAY, Led::solid(if m.playing() { GREEN } else { GREY })));
@@ -1056,7 +1056,7 @@ mod tests {
         assert!(c.metronome());
 
         // Duplicate on its own: the selected clip, to the next empty slot.
-        let t = (0..c.tracks.len())
+        let t = (0..c.tracks().len())
             .find(|&t| c.has_clip(t, 0) && c.next_empty(t, 1).is_some())
             .expect("a track with a clip and room");
         let to = c.next_empty(t, 1).expect("room");

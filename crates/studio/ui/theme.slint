@@ -1,25 +1,75 @@
 // Colours and the small controls the Studio window and the piano roll share.
+// Every colour is a token in crates/skin/studio-tokens.toml: a Studio skin
+// (add-studio-skins) sets them from Rust. The defaults here are written by
+// scripts/skin_tokens.py.
 
 export global Theme {
-    out property <color> bg: #101112;
-    out property <color> panel: #161819;
-    out property <color> panel-2: #1b1d1f;
-    out property <color> slot: #1e2022;
-    out property <color> slot-hover: #26292b;
-    out property <color> line: #2a2d30;
-    out property <color> text: #e8e8ea;
-    out property <color> dim: #8b8d91;
-    out property <color> faint: #55585c;
-    out property <color> accent: #B69CFF;
-    out property <color> accent-dark: #8C72D9;
-    out property <color> select: #4A4A4D;
-    out property <color> playing: #7ee08a;
-    out property <color> queued: #ffd166;
-    out property <color> effect: #ff9f5a;
-    out property <color> midi-fx: #ffd166;
-    out property <color> return-a: #8C72D9;
-    out property <color> return-b: #5d8cc9;
-    out property <length> radius: 3px;
+    in property <color> bg: #101112;
+    in property <color> panel: #161819;
+    in property <color> panel-2: #1b1d1f;
+    in property <color> slot: #1e2022;
+    in property <color> slot-hover: #26292b;
+    in property <color> line: #2a2d30;
+    in property <color> text: #e8e8ea;
+    in property <color> dim: #8b8d91;
+    in property <color> faint: #55585c;
+    in property <color> accent: #b69cff;
+    in property <color> accent-dark: #8c72d9;
+    in property <color> select: #4a4a4d;
+    in property <color> playing: #7ee08a;
+    in property <color> queued: #ffd166;
+    in property <color> effect: #ff9f5a;
+    in property <color> midi-fx: #ffd166;
+    in property <color> return-a: #8c72d9;
+    in property <color> return-b: #5d8cc9;
+    in property <color> on-text: #101112;
+    in property <color> on-text-dim: #10111299;
+    in property <color> on-text-soft: #101112cc;
+    in property <color> row: #161819;
+    in property <color> row-alt: #101112;
+    in property <color> row-selected-text: #ffffff;
+    in property <color> row-selected-dim: #ffffffcc;
+    in property <color> well: #0b0c0d;
+    in property <color> arrange-bg: #0c0d0e;
+    in property <color> arrange-ruler: #141517;
+    in property <color> tick: #2a2d30;
+    in property <color> tick-major: #3a3d42;
+    in property <color> lane: #121315;
+    in property <color> lane-head: #1b1d1f;
+    in property <color> clip-off: #2a2b2e;
+    in property <color> clip-off-bar: #3a3b3e;
+    in property <color> playhead: #ffffff;
+    in property <color> solo: #5d8cc9;
+    in property <color> solo-bright: #5aa9e6;
+    in property <color> arm: #e85d5d;
+    // A frozen track's freeze button.
+    in property <color> frozen: #8ccbe6;
+    in property <color> danger: #ff6b6b;
+    in property <color> recording: #d0453a;
+    in property <color> meter-low: #4fc36a;
+    in property <color> button-light: #c9cacd;
+    in property <color> loop-on: #d9d9dc;
+    in property <color> nav-text: #c4c5c8;
+    in property <color> popup-border: #3a3d41;
+    in property <color> shadow: #00000080;
+    in property <color> shade: #000000a0;
+    in property <color> veil: #101112a0;
+    in property <color> veil-strong: #101112aa;
+    in property <color> piano-key-white: #e3e1ea;
+    in property <color> piano-key-black: #2a2c2f;
+    in property <color> piano-key-line: #121314;
+    in property <color> grid-bg: #141516;
+    in property <color> grid-row: #1b1d1f;
+    in property <color> grid-row-black: #161718;
+    in property <color> grid-root: #221f2b;
+    in property <color> grid-shade: #00000050;
+    in property <color> grid-line: #1f2123;
+    in property <color> grid-beat: #2a2d30;
+    in property <color> grid-bar: #3b3e42;
+    in property <color> note-edge: #00000073;
+    in property <color> note-selected: #ffffff;
+    in property <color> velocity-bg: #131415;
+    in property <length> radius: 3px;
 }
 
 export component Pill inherits Rectangle {
@@ -37,7 +87,7 @@ export component Pill inherits Rectangle {
         padding-right: 9px;
         Text {
             text: label;
-            color: on ? #101112 : Theme.text;
+            color: on ? Theme.on-text : Theme.text;
             font-size: 12px;
             font-weight: 600;
             vertical-alignment: center;

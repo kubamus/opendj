@@ -11,9 +11,9 @@ use crate::tools::{self, Ctx, Job};
 use crate::Config;
 
 /// The commands the app binary hands to [`run`].
-pub const COMMANDS: [&str; 13] = [
+pub const COMMANDS: [&str; 14] = [
     "search", "track", "lists", "list", "rate", "tag", "analyze", "stems", "health", "plan",
-    "next", "history", "mcp",
+    "next", "history", "mcp", "mapping",
 ];
 
 const HELP: &str = "openDJ library commands (they never touch the decks)
@@ -37,6 +37,8 @@ const HELP: &str = "openDJ library commands (they never touch the decks)
   opendj history --most [--days N] [--where <search>]     most played tracks
   opendj history --not-played [--days N] [--never] [--where <search>]
   opendj mcp                               MCP server on stdin/stdout for AI assistants
+  opendj mapping validate|convert|test …   controller mapping tools (opendj mapping help)
+  opendj skin validate|list …              skin tools (opendj skin help)
 
   --json       print the result as JSON
   --dry-run    say what a change would do without making it
@@ -55,6 +57,11 @@ pub fn run(args: &[String], config: &Config) -> i32 {
     if matches!(command, "help" | "--help" | "-h") {
         let _ = writeln!(out, "{HELP}");
         return 0;
+    }
+    // Mapping tools need no library.
+    if command == "mapping" {
+        drop(out);
+        return crate::mapping_cli::run(&args[1..]);
     }
     let mut cx = match crate::open(config) {
         Ok(cx) => cx,

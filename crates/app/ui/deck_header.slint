@@ -1,0 +1,1014 @@
+// The deck header: cover, title, key, beat and phrase counters.
+import { SkinPicture } from "skin_picture.slint";
+import { LayoutStyle } from "layout_bands.slint";
+import { LibraryEdit, TrackDrag } from "library.slint";
+import { Theme, KeyNotation, EdgeLine, EdgeVLine } from "theme.slint";
+import { Controls, HoverTip } from "controls.slint";
+import { MapMark } from "mapmark.slint";
+import { StepArrow } from "pills.slint";
+import { InstrumentsUi, LiveIcon } from "instruments.slint";
+import { FormatChip, MidiFromButton, PresetBar } from "deck_presets.slint";
+import { BeatCount, BeatCounter, DeckActions, DeckClock, DeckClocks, DeckInfo, EffectList, GrooveUi, PhraseBars, PhraseTip, PhraseView } from "deck_state.slint";
+import { GrooveMenuBackground, GrooveMenuItem } from "deck_widgets.slint";
+import { Icons } from "icons.slint";
+import { Faces } from "faces.slint";
+
+// Album art, large; without any, the deck color with the
+// artist's initials. Picking it up drags the deck's track to another deck,
+// the side panel or one of the DJ's lists. A deck playing an instrument or
+// input shows that one's own image, or else the same deck-color square
+// with its icon; right-click to choose or remove the image.
+export component Cover inherits Rectangle {
+    in property <int> deck;
+    in property <color> tint;
+    in property <DeckInfo> info;
+    in property <length> size: 96px;
+    in property <length> radius: Theme.corner(4px);
+    // What a live deck plays (see InstrumentsUi.live); 0 a track deck.
+    in property <int> live: 0;
+    // Its menu opens leftward, for a cover on the deck's right.
+    in property <bool> menu-left: false;
+    // The deck holds something (a track, a Groove Box, a Looper or a live
+    // input), so its menu offers Unload deck; not while it plays.
+    in property <bool> occupied: false;
+    in property <bool> playing: false;
+    property <bool> live-art: live > 0 && InstrumentsUi.has-art(live);
+    width: size;
+    height: size;
+    border-radius: radius;
+    clip: true;
+    background: info.loaded || live > 0 ? @linear-gradient(135deg, tint 0%, tint.darker(0.6) 55%, Theme.f-101012 100%) : Theme.control;
+    border-width: info.loaded || live > 0 ? 0px : 1px;
+    border-color: Theme.border;
+    // An empty box shows the skin's logo when it has one for it.
+    if !info.loaded && live == 0 && Faces.logo-art.width > 0: Image {
+        width: parent.width * 0.7;
+        height: parent.height * 0.7;
+        source: Faces.logo-art;
+        image-fit: contain;
+    }
+    if !info.has-cover && live == 0 && (info.loaded || Faces.logo-art.width == 0): Text { text: info.loaded ? info.initials : "♪"; color: info.loaded ? Theme.f-ffffffe0 : Theme.text-dim; font-size: size / 3; font-weight: 700; }
+    if live > 0 && !live-art: LiveIcon { kind: InstrumentsUi.live-icon(live); tint: Theme.f-ffffffe0; size: size * 0.5; }
+    if live-art: Image {
+        width: parent.width;
+        height: parent.height;
+        source: InstrumentsUi.art(live);
+        image-fit: cover;
+    }
+    if occupied && !info.loaded: TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                art-menu.show();
+            }
+        }
+    }
+    art-menu := PopupWindow {
+        x: menu-left ? root.width - self.width : 0;
+        y: root.height + 2px;
+        width: 200px;
+        height: (occupied ? (playing ? 36px : 24px) : 0px) + (live > 0 ? (InstrumentsUi.own-art(live) ? 2 : 1) * 36px : 0px) + 8px;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 4px;
+            if occupied: GrooveMenuItem {
+                text: "Unload deck";
+                detail: playing ? "Pause the deck first" : "";
+                clicked => {
+                    if !playing {
+                        DeckActions.eject(deck);
+                    }
+                }
+            }
+            if live > 0: GrooveMenuItem {
+                text: "Choose image…";
+                detail: "Or drop one on the deck";
+                clicked => { InstrumentsUi.choose-art(live, InstrumentsUi.instrument-on(live)); }
+            }
+            if InstrumentsUi.own-art(live): GrooveMenuItem {
+                text: "Remove image";
+                detail: "Back to its icon";
+                clicked => { InstrumentsUi.remove-art(live, InstrumentsUi.instrument-on(live)); }
+            }
+        }
+    }
+    if info.has-cover: Image {
+        width: parent.width;
+        height: parent.height;
+        source: info.cover;
+        image-fit: cover;
+    }
+    if info.loaded: DragArea {
+        data: TrackDrag.deck-payload(deck);
+        allow-copy: true;
+        changed dragging => { TrackDrag.active = self.dragging; }
+        TouchArea {
+            mouse-cursor: grab;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                    art-menu.show();
+                }
+            }
+        }
+    }
+}
+
+// The eject mark: a triangle over a bar, in a 12 by 12 box.
+component EjectMark inherits Image {
+    source: Icons.eject;
+}
+
+// A deck's cover with ⏏ on its outer corner while the pointer is on it and
+// the deck holds something that isn't playing: a click unloads the deck,
+// whatever it holds.
+component DeckCover inherits TouchArea {
+    in property <int> deck;
+    in property <color> tint;
+    in property <DeckInfo> info;
+    in property <int> live;
+    in property <bool> mirrored;
+    in property <bool> compact;
+    in property <bool> occupied;
+    in property <bool> playing;
+    width: compact ? 40px : 96px;
+    height: self.width;
+    property <bool> badge: occupied && !playing && root.has-hover;
+    // The badge's tooltip is up: it goes with the badge, however that goes.
+    property <bool> tip-mine;
+    changed badge => {
+        if !badge && tip-mine {
+            tip-mine = false;
+            HoverTip.shown = false;
+        }
+    }
+    Cover { deck: deck; tint: tint; info: info; live: live; menu-left: mirrored; size: root.width; occupied: occupied; playing: playing; }
+    if badge: Rectangle {
+        property <length> inset: compact ? 2px : 4px;
+        property <length> size: compact ? 16px : 22px;
+        x: mirrored ? parent.width - self.width - inset : inset;
+        y: inset;
+        width: size;
+        height: size;
+        // A round button like the power button: dark, ringed, lilac on hover.
+        border-radius: size / 2;
+        border-width: 1.5px;
+        border-color: eta.has-hover ? Theme.accent : Theme.n-48484c;
+        background: eta.pressed ? Theme.control-pressed : eta.has-hover ? Theme.pill-hover : Theme.pill;
+        drop-shadow-blur: 6px;
+        drop-shadow-color: Theme.s-000000a0;
+        EjectMark { width: size * 0.5; height: size * 0.5; colorize: eta.has-hover ? Theme.lilac-text : Theme.n-a8a8ad; }
+        eta := TouchArea {
+            mouse-cursor: pointer;
+            changed has-hover => {
+                if self.has-hover {
+                    HoverTip.show("Unload deck", "", self.absolute-position.x + self.width / 2,
+                        self.absolute-position.y, self.absolute-position.y + self.height);
+                    tip-mine = true;
+                } else {
+                    tip-mine = false;
+                    HoverTip.shown = false;
+                }
+            }
+            clicked => {
+                tip-mine = false;
+                HoverTip.shown = false;
+                DeckActions.eject(deck);
+            }
+        }
+    }
+}
+
+// The key as a stepper pill.
+component KeyBox inherits VerticalLayout {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    in property <bool> compact;
+    in property <bool> slim;
+    property <int> up-index: Controls.resolve(group, "pitch_up");
+    property <int> down-index: Controls.resolve(group, "pitch_down");
+    property <int> match-index: Controls.resolve(group, "key_match");
+    property <bool> matched: Controls.value(Controls.resolve(group, "key_matched"), Controls.tick) > 0;
+    width: 76px;
+    alignment: center;
+    spacing: compact ? 1px : 3px;
+    // The key on top: a press switches every key in the app between
+    // Camelot ("8A") and notes ("Am"). A shifted key keeps its white and
+    // gains a filled tag, orange up and blue down.
+    Rectangle {
+        height: compact || slim ? 17px : 19px;
+        border-radius: Theme.corner(5px);
+        background: kta.has-hover ? Theme.pill-hover : transparent;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text {
+                text: info.loaded ? info.key : "--";
+                color: Theme.text;
+                font-size: compact ? 13px : 15px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if info.key-shift != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    property <bool> up: info.key-shift.to-float() > 0;
+                    height: 13px;
+                    width: shift-text.preferred-width + 6px;
+                    border-radius: Theme.corner(3px);
+                    background: up ? Theme.key-up : Theme.key-down;
+                    shift-text := Text {
+                        text: info.key-shift;
+                        color: Theme.f-000000;
+                        font-size: 10px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        kta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { KeyNotation.camelot = !KeyNotation.camelot; }
+        }
+    }
+    // ‹ KEY ›: the arrows shift the key a semitone down or up; KEY shifts
+    // it, up to two semitones, to mix with the other deck, lit while that
+    // holds, and pressed again puts the track back in its own key.
+    HorizontalLayout {
+        height: compact ? 15px : 16px;
+        StepArrow {
+            width: 20px;
+            map-key: group + ",pitch_down";
+            clicked => {
+                Controls.set-value(down-index, 1);
+                Controls.set-value(down-index, 0);
+            }
+        }
+        Rectangle {
+            width: 36px;
+            border-radius: Theme.corner(4px);
+            border-width: 1px;
+            border-color: matched ? Theme.accent : mta.has-hover ? Theme.text-dim : Theme.n-48484c;
+            background: matched ? Theme.accent.with-alpha(0.18) : mta.has-hover ? Theme.pill-hover : transparent;
+            Text {
+                text: "KEY";
+                color: matched ? Theme.lilac-text : Theme.n-a8a8ad;
+                font-size: 9px;
+                font-weight: 700;
+                letter-spacing: 0.6px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            mta := TouchArea {
+                mouse-cursor: pointer;
+                enabled: info.loaded;
+                clicked => {
+                    Controls.set-value(match-index, 1);
+                    Controls.set-value(match-index, 0);
+                }
+            }
+            MapMark { key: group + ",key_match"; }
+        }
+        StepArrow {
+            width: 20px;
+            next: true;
+            map-key: group + ",pitch_up";
+            clicked => {
+                Controls.set-value(up-index, 1);
+                Controls.set-value(up-index, 0);
+            }
+        }
+    }
+}
+
+// Four squares lit beat by beat, the downbeat in white, and under them four
+// bars filling up through each group of four bars; in the last bar before a
+// new phrase they all light in lilac. Beside them, unless compact, the
+// phrase.bar.beat count and the bars to the next phrase.
+component BeatBox inherits HorizontalLayout {
+    in property <BeatCount> count;
+    in property <color> tint;
+    in property <bool> compact: false;
+    property <length> cell: compact ? 8px : 11px;
+    spacing: 8px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        HorizontalLayout {
+            spacing: 3px;
+            for i in 4: Rectangle {
+                width: cell;
+                height: cell;
+                border-radius: Theme.corner(2px);
+                background: i != count.beat ? Theme.n-2c2c2f
+                    : (i == 0 ? Theme.text : tint).with-alpha(count.playing ? 1 : 0.5);
+            }
+        }
+        HorizontalLayout {
+            spacing: 3px;
+            for i in 4: Rectangle {
+                width: cell;
+                height: 3px;
+                border-radius: Theme.corner(1px);
+                background: count.last-bar ? Theme.accent : i <= count.bar ? tint.with-alpha(0.75) : Theme.n-2c2c2f;
+            }
+        }
+    }
+    if !compact: VerticalLayout {
+        alignment: center;
+        spacing: 1px;
+        width: 86px;
+        Text { text: count.label; color: Theme.text; font-size: 13px; font-weight: 600; }
+        Text { text: count.countdown; color: count.next-color; font-size: 11px; font-weight: 600; overflow: elide; }
+    }
+}
+
+// The phase meter: a line from half a beat early (left) to half a beat
+// late (right) with a marker at the deck's offset from the master deck;
+// muted on the master deck itself (with MASTER) or with nothing to
+// compare with.
+component PhaseLine inherits HorizontalLayout {
+    in property <BeatCount> count;
+    in property <color> tone;
+    property <bool> live: count.phase == 2;
+    spacing: 5px;
+    horizontal-stretch: 0;
+    Text { text: "EARLY"; color: live ? Theme.text-dim : Theme.n-48484c; font-size: 8px; font-weight: 700; vertical-alignment: center; }
+    Rectangle {
+        width: 110px;
+        property <length> mid: self.width / 2;
+        property <length> at: mid + clamp(count.phase-fine, -0.5, 0.5) * self.width;
+        Rectangle { y: 9px; height: 2px; background: live ? Theme.n-3a3a3e : Theme.n-2c2c2f; }
+        if live: Rectangle { x: mid - 0.5px; y: 7px; width: 1px; height: 6px; background: Theme.text-dim; }
+        if live: Rectangle { x: min(mid, at); y: 9px; width: abs(at - mid); height: 2px; background: tone; }
+        if live: Image {
+            width: 8px;
+            height: 6px;
+            x: at - 4px;
+            y: 1px;
+            source: Icons.phase-pointer;
+            colorize: tone;
+        }
+        if count.phase == 1: Rectangle {
+            width: master-text.preferred-width + 8px;
+            height: 12px;
+            background: Theme.well;
+            master-text := Text { text: "MASTER"; color: Theme.text-dim; font-size: 8px; font-weight: 800; letter-spacing: 0.6px; }
+        }
+    }
+    Text { text: "LATE"; color: live ? Theme.text-dim : Theme.n-48484c; font-size: 8px; font-weight: 700; vertical-alignment: center; }
+}
+
+// The tempo guide: the arrow the tempo fader should move, lit until the
+// BPM matches the master's.
+component TempoArrows inherits VerticalLayout {
+    in property <int> arrow;
+    alignment: center;
+    spacing: 1px;
+    Image {
+        width: 8px;
+        height: 5px;
+        source: Icons.tempo-up;
+        colorize: arrow > 0 ? Theme.phase-off : Theme.n-2c2c2f;
+    }
+    Image {
+        width: 8px;
+        height: 5px;
+        source: Icons.tempo-down;
+        colorize: arrow < 0 ? Theme.phase-off : Theme.n-2c2c2f;
+    }
+}
+
+// The phrase counter in the 2-Deck header, between the time and the key:
+// the bars to the next phrase and its name in its color, over four squares
+// lit beat by beat (the downbeat white, the others in the playing phrase's
+// color), and the beat number beside them. A fixed width, so the time
+// doesn't move as the names change.
+export component PhraseCounter inherits HorizontalLayout {
+    in property <BeatCount> count;
+    in property <color> tint;
+    property <color> lit: count.has-kind ? count.kind-color : tint;
+    width: 104px;
+    padding-left: 6px;
+    padding-right: 4px;
+    spacing: 5px;
+    Text {
+        width: 12px;
+        text: count.beat + 1;
+        color: Theme.text;
+        font-size: 20px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: BeatCounter.mode == 2 ? count.next-text : "";
+            color: count.next-color;
+            font-size: 10.5px;
+            font-weight: 600;
+            overflow: elide;
+        }
+        HorizontalLayout {
+            spacing: 3px;
+            for i in 4: Rectangle {
+                height: 8px;
+                border-radius: Theme.corner(2px);
+                background: i != count.beat ? Theme.n-3a3a3e : (i == 0 ? Theme.text : lit);
+                opacity: i == count.beat && !count.playing ? 0.5 : 1;
+            }
+        }
+    }
+}
+
+// The 2-Deck strip under a deck's overview, while the phase meter is on:
+// on the outer side the phase meter, its offset and the tempo guide.
+component BeatStrip inherits Rectangle {
+    in property <BeatCount> count;
+    in property <bool> mirrored;
+    in property <bool> loaded;
+    property <bool> meter: loaded && BeatCounter.phase-meter;
+    property <color> tone: count.phase-tone == 0 ? Theme.phase-tight : count.phase-tone == 1 ? Theme.phase-close : Theme.phase-off;
+    height: 14px;
+    HorizontalLayout {
+        padding-left: mirrored ? 2px : 0px;
+        padding-right: mirrored ? 0px : 2px;
+        spacing: 8px;
+        // Left deck: phase outside (left); right deck: the same, mirrored.
+        if !mirrored && meter: PhaseLine { count: count; tone: tone; }
+        if !mirrored && meter: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; vertical-alignment: center; }
+        if !mirrored && meter: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
+        Rectangle { horizontal-stretch: 1; }
+        if mirrored && meter: TempoArrows { arrow: count.phase == 2 ? count.tempo-arrow : 0; }
+        if mirrored && meter: Text { min-width: 44px; horizontal-stretch: 0; text: count.phase == 2 ? count.phase-text : ""; color: tone; font-size: 10px; font-weight: 700; horizontal-alignment: right; vertical-alignment: center; }
+        if mirrored && meter: PhaseLine { count: count; tone: tone; }
+    }
+}
+
+// The 2-Deck overview's phrase bar: a block per phrase with its name where
+// it fits, the playing one filled and the ones played faded. A block
+// lightens under the pointer, and a click jumps to the start of its phrase.
+// On a paused deck, holding it plays from there until let go, then goes
+// back to the phrase's start, as a held hot cue does.
+component PhraseBar inherits Rectangle {
+    in property <int> deck;
+    in property <string> group;
+    property <int> position-index: Controls.resolve(group, "playposition");
+    property <int> play-index: Controls.resolve(group, "play");
+    // Playing because a phrase is held.
+    property <bool> previewing;
+    height: 14px;
+    for b in PhraseBars.blocks: Rectangle {
+        property <bool> hover: pta.has-hover;
+        visible: b.deck == deck;
+        x: b.start * root.width;
+        width: max(1px, (b.end - b.start) * root.width - 2px);
+        border-radius: Theme.corner(2px);
+        // The playing phrase stands out: brighter, solid and outlined.
+        background: b.current ? b.color.brighter(hover ? 0.55 : 0.35)
+            : hover ? b.color.brighter(0.3).with-alpha(b.past ? 0.4 : 0.55)
+            : b.color.with-alpha(b.past ? 0.16 : 0.28);
+        border-width: b.current ? 1px : 0px;
+        border-color: Theme.text.with-alpha(0.7);
+        // The label picked in Settings › Appearance › Phrases; Type +
+        // length falls back to the type where both don't fit.
+        full := Text {
+            visible: PhraseBars.label > 0 && parent.width > self.preferred-width + 10px;
+            text: PhraseBars.label == 1 ? b.name
+                : b.bars <= 0 ? (PhraseBars.label == 2 ? b.name : "")
+                : PhraseBars.label == 2 ? b.name + " " + b.bars
+                : b.bars;
+            // Light schemes darken the phrase color instead, so names stay
+            // readable on the pale blocks.
+            color: b.current || hover ? Theme.text
+                : Theme.light ? (b.past ? b.color.darker(0.35).with-alpha(0.8) : b.color.darker(0.5))
+                : b.past ? b.color.with-alpha(0.8) : b.color.brighter(0.45);
+            font-size: 10px;
+            font-weight: b.current ? 800 : 600;
+            letter-spacing: 0.5px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Text {
+            visible: PhraseBars.label == 2 && !full.visible && parent.width > self.preferred-width + 10px;
+            text: b.name;
+            color: full.color;
+            font-size: 10px;
+            font-weight: b.current ? 800 : 600;
+            letter-spacing: 0.5px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        pta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.button != PointerEventButton.left {
+                    return;
+                }
+                if e.kind == PointerEventKind.down {
+                    Controls.set-value(position-index, b.start);
+                    if Controls.value(play-index, Controls.tick) <= 0 {
+                        previewing = true;
+                        Controls.set-value(play-index, 1);
+                    }
+                } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && previewing {
+                    previewing = false;
+                    Controls.set-value(play-index, 0);
+                    Controls.set-value(position-index, b.start);
+                }
+            }
+        }
+    }
+}
+
+// Remaining time, then the key with its + and − shifts, on
+// the right of both decks.
+component TimeKey inherits HorizontalLayout {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    // Off in the 4-Deck strips, which show the time beside the overview.
+    in property <bool> show-time: true;
+    // A shorter key box, for a header with the beat strip.
+    in property <bool> slim: false;
+    // The 2-Deck phrase counter between the time and the key.
+    in property <bool> counter: false;
+    in property <BeatCount> count;
+    property <DeckClock> clock: DeckClocks.of(group);
+    spacing: 12px;
+    if show-time: VerticalLayout {
+        alignment: center;
+        Text { text: info.loaded ? "-" + clock.remaining-seconds : "-0:00"; color: clock.end-flash-time ? Theme.danger : Theme.text; font-size: 23px; font-weight: 500; horizontal-alignment: right; }
+    }
+    if show-time: EdgeVLine { top: 6px; bottom: 6px; line-color: Theme.n-2c2c2f; }
+    if counter: PhraseCounter { count: count; tint: tint; }
+    if counter: EdgeVLine { top: 6px; bottom: 6px; line-color: Theme.n-2c2c2f; }
+    KeyBox { group: group; info: info; tint: tint; compact: !show-time; slim: slim; }
+}
+
+// A labelled button in the deck header, which a layout asks for (see
+// LayoutStyle.header): KEY SYNC matches the key to the other deck (as the
+// KEY button), BEAT SYNC is SYNC, MASTER makes the deck the tempo master.
+// Lit in the deck's colour while on.
+component HeaderSyncButton inherits Rectangle {
+    in property <string> group;
+    in property <int> kind;
+    in property <color> tint;
+    property <int> press-index: Controls.resolve(group, ["key_match", "sync_enabled", "sync_leader"][kind]);
+    property <bool> on: kind == 0 ? Controls.value(Controls.resolve(group, "key_matched"), Controls.tick) > 0
+        : Controls.value(press-index, Controls.tick) > 0;
+    width: label.preferred-width + 14px;
+    height: 20px;
+    border-radius: Theme.corner(5px);
+    border-width: 1px;
+    border-color: on ? tint : ta.has-hover ? Theme.text-dim : Theme.n-48484c;
+    background: on ? tint.with-alpha(0.22) : ta.has-hover ? Theme.pill-hover : transparent;
+    label := Text {
+        text: ["KEY SYNC", "BEAT SYNC", "MASTER"][kind];
+        color: on ? Theme.text : Theme.n-a8a8ad;
+        font-size: 9px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if kind == 0 {
+                Controls.set-value(press-index, 1);
+                Controls.set-value(press-index, 0);
+            } else if kind == 1 {
+                Controls.set-value(press-index, on ? 0 : 1);
+            } else {
+                // Explicit master (2), or back to none.
+                Controls.set-value(press-index, on ? 0 : 2);
+            }
+        }
+    }
+    MapMark { key: root.group + "," + ["key_match", "sync_enabled", "sync_leader"][root.kind]; }
+}
+
+
+// Deck header: big artwork on the outer edge, title and artist, the remaining
+// time and key, and the overview waveform underneath.
+export component Header inherits Rectangle {
+    in property <int> deck;
+    in property <DeckInfo> info;
+    in property <image> overview;
+    in property <bool> mirrored;
+    in property <string> group;
+    // The 4-Deck strips' header: the deck number, a small cover, smaller
+    // type, and the time beside the overview.
+    in property <bool> compact: false;
+    // The deck number lit: a two-deck controller's side is on this deck.
+    in property <bool> number-lit: false;
+    // The beat and phrase counter; 2-Deck Basic leaves it out.
+    in property <bool> beat-counter: true;
+    // A strip under the overview with the beat counter and the phase
+    // meter (2-Deck): the counter leaves the title row, which slims so the
+    // header keeps its height.
+    in property <bool> beat-strip: false;
+    callback number-clicked();
+    out property <length> overview-width: ov.width;
+    out property <length> overview-height: ov.height;
+    property <color> tint: Theme.deck-color(deck);
+    // The deck is a Groove Box (see GrooveBox).
+    property <string> groove-group: "[Groove" + (deck + 1) + "]";
+    property <bool> groove: Controls.value(Controls.resolve(groove-group, "enabled"), Controls.tick) > 0;
+    property <int> groove-kit: Controls.value(Controls.resolve(groove-group, "kit"), Controls.tick);
+    property <float> groove-bpm: Controls.value(Controls.resolve(groove-group, "bpm"), Controls.tick);
+    property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
+    property <bool> groove-following: Controls.value(Controls.resolve(groove-group, "following"), Controls.tick) > 0;
+    // Timecode vinyl drives the deck: its mode (0 absolute, 1 relative,
+    // 2 constant) shows as a chip by the title, bright while the record
+    // is read, dim with no signal.
+    property <bool> vinyl: Controls.value(Controls.resolve(group, "vinylcontrol_enabled"), Controls.tick) > 0;
+    property <int> vinyl-mode: Controls.value(Controls.resolve(group, "vinylcontrol_mode"), Controls.tick);
+    property <int> vinyl-status: Controls.value(Controls.resolve(group, "vinylcontrol_status"), Controls.tick);
+    property <string> looper-group: "[Looper" + (deck + 1) + "]";
+    property <bool> looper: Controls.value(Controls.resolve(looper-group, "enabled"), Controls.tick) > 0;
+    property <float> looper-bpm: Controls.value(Controls.resolve(looper-group, "bpm"), Controls.tick);
+    property <bool> looper-following: Controls.value(Controls.resolve(looper-group, "following"), Controls.tick) > 0;
+    // A live input played through the deck instead of a track: 1 the
+    // microphone, 2 the aux input, 3 the instrument plugin, 4 and 5 aux
+    // inputs 2 and 3.
+    property <int> live: info.loaded || groove || looper ? 0 : InstrumentsUi.live(deck);
+    // Something is on the deck, which ⏏ on the cover unloads.
+    property <bool> occupied: info.loaded || groove || looper || live > 0;
+    // On an empty deck: what it held before it was unloaded, to put back.
+    property <string> put-back: occupied ? "" : DeckActions.put-back-names[deck];
+    property <string> played-note: DeckActions.played-notes[deck];
+    property <int> instrument: InstrumentsUi.instrument-on(live);
+    property <bool> instrument-ready: InstrumentsUi.is-instrument(live) && Controls.value(Controls.resolve(InstrumentsUi.group-of(InstrumentsUi.slot-of(live)), "input_configured"), Controls.tick) > 0;
+    property <string> live-name: live == InstrumentsUi.session-track-live ? InstrumentsUi.session-track-name(deck) : InstrumentsUi.live-name(live,
+        instrument > 0 && instrument <= EffectList.instruments.length ? EffectList.instruments[instrument - 1] : "Instrument");
+    property <int> hold-index: Controls.resolve(group, "seek_hold");
+    property <int> position-index: Controls.resolve(group, "playposition");
+    // Where a press on the overview started, and whether it became a drag.
+    property <length> press-x;
+    property <bool> scrubbing;
+    // The phrase under the pointer, named in a tooltip below the overview
+    // while the pointer rests there.
+    property <PhraseTip> phrase-tip: PhraseView.visible && info.loaded && ota.has-hover
+        ? PhraseView.describe(deck, clamp(ota.mouse-x / ota.width, 0, 1) * info.duration) : { title: "", body: "" };
+    property <bool> tip-mine;
+    changed phrase-tip => {
+        if tip-mine {
+            if phrase-tip.title == "" {
+                hide-tip();
+            } else {
+                show-tip();
+            }
+        }
+    }
+    // The tooltip follows the pointer along the overview.
+    property <length> hover-x: ota.mouse-x;
+    changed hover-x => {
+        if tip-mine && phrase-tip.title != "" {
+            show-tip();
+        }
+    }
+    function show-tip() {
+        // Under the pointer: the phrase, and its length in grey.
+        HoverTip.show(phrase-tip.title, phrase-tip.body, ota.absolute-position.x + ota.mouse-x,
+            ov.absolute-position.y, ov.absolute-position.y + ov.height);
+    }
+    function hide-tip() {
+        if tip-mine {
+            tip-mine = false;
+            HoverTip.shown = false;
+        }
+    }
+    // The header's fixed height. A deck that hides the header sets its own
+    // height from this, never from preferred-height: that follows the
+    // overview image's pixel size, so the header grew with each render.
+    // The deck's raised top edge, lit from above like its keys.
+    property <length> top-edge: 4px;
+    out property <length> fixed-height: (compact ? 92px : 108px) + top-edge;
+    height: fixed-height;
+    // Cover, title, info and overview share one black box, set into the
+    // deck under its raised top edge. See-through over a skin's picture.
+    background: SkinPicture.in-decks ? Theme.well.with-alpha(0.5) : Theme.well;
+    Rectangle {
+        y: 0px;
+        height: top-edge;
+        background: SkinPicture.in-decks ? SkinPicture.panel : @linear-gradient(180deg, Theme.panel.brighter(0.08 * Theme.depth) 0%, Theme.panel.darker(0.06 * Theme.depth) 100%);
+        Rectangle { y: 0px; height: 1px; background: Theme.key-hi; }
+    }
+    Rectangle { y: top-edge; height: 1px; background: Theme.key-bed; }
+
+    HorizontalLayout {
+        padding: 6px;
+        padding-top: 6px + top-edge;
+        spacing: compact ? 8px : 10px;
+        if compact: VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: Theme.corner(4px);
+                background: number-lit ? tint : nta.pressed ? Theme.control-pressed : Theme.control;
+                border-width: 1px;
+                border-color: tint;
+                Text { text: deck + 1; color: number-lit ? Theme.f-000000 : Theme.text; font-size: 15px; font-weight: 700; }
+                nta := TouchArea { mouse-cursor: pointer; clicked => { number-clicked(); } }
+            }
+        }
+        if !mirrored: VerticalLayout {
+            alignment: start;
+            DeckCover { deck: deck; tint: tint; info: info; live: live; mirrored: mirrored; compact: compact; occupied: occupied; playing: playing; }
+        }
+        VerticalLayout {
+            spacing: 4px;
+            horizontal-stretch: 1;
+            // Title and artist on the left, time and key on the right, on both decks.
+            HorizontalLayout {
+                spacing: compact ? 8px : 12px;
+                height: compact ? 36px : beat-strip ? 38px : 44px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text { text: groove ? "Groove Box" : looper ? "Looper" : live > 0 ? live-name : info.loaded || info.fetching ? info.title : "Empty deck"; color: Theme.text; font-size: compact ? 14px : 18px; font-weight: 500; overflow: elide; }
+                        // Loaded a track already played tonight: a lilac note for a few seconds.
+                        if played-note != "" && info.loaded && live == 0 && !groove && !looper: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: note-text.preferred-height + 4px;
+                                width: note-text.preferred-width + 14px;
+                                border-radius: self.height / 2;
+                                background: Theme.lilac;
+                                note-text := Text { text: played-note; color: Theme.f-1a1424; font-size: compact ? 10px : 11px; font-weight: 700; }
+                            }
+                        }
+                        // A streaming service's track: a lock and the service, as
+                        // it stays out of recordings and the air.
+                        if info.loaded && info.streamed != "" && live == 0 && !groove && !looper: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                height: streamed-text.preferred-height + 4px;
+                                width: streamed-text.preferred-width + 26px;
+                                border-radius: self.height / 2;
+                                border-width: 1px;
+                                border-color: Theme.n-48484c;
+                                Image {
+                                    x: 7px;
+                                    width: 8px;
+                                    height: 10px;
+                                    source: Icons.stream-lock;
+                                    colorize: Theme.text-dim;
+                                }
+                                streamed-text := Text {
+                                    x: 19px;
+                                    text: info.streamed;
+                                    color: Theme.text-dim;
+                                    font-size: compact ? 9px : 10px;
+                                    font-weight: 700;
+                                }
+                            }
+                        }
+                        if vinyl: VerticalLayout {
+                            alignment: center;
+                            Rectangle {
+                                property <color> ink: vinyl-status == 1 ? tint : vinyl-status == 2 ? Theme.text : Theme.text-dim;
+                                height: vinyl-text.preferred-height + 4px;
+                                width: vinyl-text.preferred-width + 12px;
+                                border-radius: self.height / 2;
+                                border-width: 1px;
+                                border-color: self.ink;
+                                vinyl-text := Text {
+                                    text: vinyl-mode == 1 ? "REL" : vinyl-mode == 2 ? "CONST" : "ABS";
+                                    color: parent.ink;
+                                    font-size: compact ? 9px : 10px;
+                                    font-weight: 700;
+                                }
+                            }
+                        }
+                        if played-note != "": Rectangle { horizontal-stretch: 1; }
+                    }
+                    // An instrument plugin: its format, as a chip.
+                    if InstrumentsUi.is-instrument(live) && InstrumentsUi.format(InstrumentsUi.slot-of(live)) != "": HorizontalLayout {
+                        alignment: start;
+                        FormatChip { text: InstrumentsUi.format(InstrumentsUi.slot-of(live)); tint: tint; compact: compact; }
+                    }
+                    if put-back != "" && !info.fetching: HorizontalLayout {
+                        alignment: start;
+                        spacing: 6px;
+                        if !compact: Text {
+                            text: "Drop a track here  ·";
+                            color: Theme.text-dim;
+                            font-size: 13px;
+                        }
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            pbt := Text {
+                                width: parent.width;
+                                text: "↺ Put back " + put-back;
+                                color: pba.has-hover ? Theme.text : Theme.lilac-text;
+                                font-size: compact ? 11px : 13px;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            pba := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => { DeckActions.put-back(deck); }
+                            }
+                        }
+                    }
+                    if live != 3 && (put-back == "" || info.fetching): Text {
+                        text: info.fetching ? (compact ? info.artist : info.artist + "   |   " + info.fetch-note) : groove ? GrooveUi.kits[groove-kit].name + " kit   |   " + round(groove-bpm * 10) / 10 + (groove-following ? " BPM, in time with the mix" : " BPM")
+                            : looper ? round(looper-bpm * 10) / 10 + (looper-following ? " BPM, in time with the mix" : " BPM, its own tempo")
+                            : live > 0 ? (InstrumentsUi.route(live) != "" ? InstrumentsUi.route(live) : "Live input")
+                            : info.loaded ? info.artist : compact ? "Drop a track here" : "Drop a track here or double-click one in the browser";
+                        color: Theme.text-dim;
+                        font-size: compact ? 11px : 13px;
+                        overflow: elide;
+                    }
+                }
+                if beat-counter && !beat-strip && info.loaded && BeatCounter.decks[deck].shown: BeatBox {
+                    count: BeatCounter.decks[deck];
+                    tint: tint;
+                    // A small window (2-Deck at 1280) keeps the cells and
+                    // gives the title the room.
+                    compact: compact || BeatCounter.mode == 1 || LibraryEdit.window-width < 1360px;
+                }
+                // An instrument: which keyboard plays it, picked here.
+                if InstrumentsUi.is-instrument(live): VerticalLayout {
+                    alignment: center;
+                    MidiFromButton { tint: tint; size: compact ? 22px : 28px; }
+                }
+                if (live > 0 && live != 3) || looper: VerticalLayout {
+                    alignment: center;
+                    LiveIcon { kind: looper ? 6 : InstrumentsUi.live-icon(live); tint: tint; size: compact ? 24px : 30px; }
+                }
+                // A layout's labelled sync buttons.
+                if !groove && !looper && live == 0 && !compact && LayoutStyle.header.length > 0: HorizontalLayout {
+                    alignment: center;
+                    spacing: 4px;
+                    horizontal-stretch: 0;
+                    for b in LayoutStyle.header: VerticalLayout {
+                        alignment: center;
+                        HeaderSyncButton { group: group; kind: b; tint: tint; }
+                    }
+                }
+                if !groove && !looper && live == 0: TimeKey {
+                    group: group;
+                    info: info;
+                    tint: tint;
+                    show-time: !compact;
+                    slim: beat-strip;
+                    // Shows and hides with the overview's phrases.
+                    counter: beat-strip && beat-counter && info.loaded && BeatCounter.decks[deck].shown && PhraseView.visible;
+                    count: BeatCounter.decks[deck];
+                }
+            }
+            // Out to the header's edge on the side away from the cover.
+            EdgeLine { left: mirrored ? 6px : 0px; right: mirrored ? 0px : 6px; line-color: Theme.n-2c2c2f; }
+            // Overview waveform, rendered on the GPU. Click to jump; drag to
+            // move through the track, the deck gliding after the pointer and
+            // playing what it passes.
+            VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+            HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 8px;
+            ov := Rectangle {
+                horizontal-stretch: 1;
+                background: Theme.well;
+                // No border-radius here: a rounded clip renders into a cached
+                // layer, which would freeze the GPU-updated image.
+                clip: true;
+                Image { width: parent.width; height: parent.height; source: overview; image-fit: fill; }
+                // An instrument plugin, ready: its presets.
+                if InstrumentsUi.is-instrument(live) && instrument-ready: PresetBar {
+                    deck: deck;
+                    compact: compact;
+                    tint: tint;
+                    hint: compact ? "No preset" : "No preset: SAVE keeps this sound, ‹ › step through presets";
+                }
+                // A live input has no waveform either.
+                if live > 0 && !(InstrumentsUi.is-instrument(live) && instrument-ready): Text {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    text: compact ? "Live through this channel" : "Playing live through this deck's channel: EQ, filter, effects and fader. Drop a track here to go back.";
+                    color: Theme.text-dim;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                // A Looper's first steps.
+                if looper: Text {
+                    x: 10px;
+                    width: parent.width - 20px;
+                    text: compact ? "Tap a layer to record from the next bar" : "Tap a layer to record from the next bar, or CAPTURE the bars just heard. Drop a track here to go back.";
+                    color: Theme.text-dim;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                // A Groove Box has no waveform: its presets, with a hint
+                // for the first steps.
+                if groove: PresetBar {
+                    deck: deck;
+                    compact: compact;
+                    tint: tint;
+                    hint: compact ? "Press PLAY" : "Press PLAY, then click a square to add or remove a hit. SAVE keeps the groove.";
+                }
+                // Automix's mix, shaded cyan: on the playing deck from where
+                // the mix starts to the end, on the waiting deck from its cue
+                // to where the mix is over.
+                if info.automix-to > info.automix-from: Rectangle {
+                    x: info.automix-from * parent.width;
+                    width: (info.automix-to - info.automix-from) * parent.width;
+                    height: parent.height;
+                    background: Theme.automix.with-alpha(0.18);
+                    Rectangle { x: 0; width: 1px; background: Theme.automix.with-alpha(0.8); }
+                    Rectangle { x: parent.width - 1px; width: 1px; background: Theme.automix.with-alpha(0.8); }
+                }
+                // The waveform, a dot at every minute and the phrase bar
+                // are all drawn into the image, stacked so none overlap.
+                // Only over a track: on top of the preset bar it would take
+                // the clicks meant for ‹ › and SAVE.
+                ota := TouchArea {
+                    enabled: info.loaded;
+                    mouse-cursor: info.loaded ? MouseCursor.ew-resize : MouseCursor.default;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down {
+                            hide-tip();
+                        }
+                        if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                            return;
+                        }
+                        // A click jumps straight there; dragging holds the
+                        // deck silent under the pointer, and letting go
+                        // carries on from there, playing or paused.
+                        if e.kind == PointerEventKind.down {
+                            press-x = self.mouse-x;
+                            scrubbing = false;
+                            Controls.set-value(position-index, clamp(self.mouse-x / self.width, 0, 1));
+                        } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                            if scrubbing {
+                                Controls.set-value(hold-index, 0);
+                            }
+                            scrubbing = false;
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            if !scrubbing && abs(self.mouse-x - press-x) > 4px {
+                                scrubbing = true;
+                                Controls.set-value(hold-index, 1);
+                            }
+                            if scrubbing {
+                                Controls.set-value(position-index, clamp(self.mouse-x / self.width, 0, 1));
+                            }
+                        }
+                    }
+                }
+                Timer {
+                    interval: HoverTip.delay;
+                    running: ota.has-hover && !ota.pressed && !tip-mine && phrase-tip.title != "";
+                    triggered => {
+                        tip-mine = true;
+                        show-tip();
+                    }
+                }
+            }
+            if compact: Text {
+                text: info.loaded ? "-" + DeckClocks.decks[deck].remaining-seconds : "-0:00";
+                color: DeckClocks.decks[deck].end-flash-time ? Theme.danger : Theme.text;
+                font-size: 20px;
+                font-weight: 500;
+                vertical-alignment: center;
+                horizontal-alignment: right;
+                min-width: 64px;
+            }
+            }
+            // Right under the phrase colours.
+            // Only while it has something to show: the phase meter, or the
+            // counter, which shows and hides with the phrases.
+            if beat-strip && PhraseView.visible && info.loaded: Rectangle {
+                height: 17px;
+                // In the overview's black well, under the waveform.
+                background: Theme.well;
+                PhraseBar { y: 1px; deck: deck; group: group; }
+            }
+            if beat-strip && BeatCounter.phase-meter: BeatStrip {
+                count: BeatCounter.decks[deck];
+                mirrored: mirrored;
+                loaded: info.loaded;
+            }
+            }
+        }
+        if mirrored: VerticalLayout {
+            alignment: start;
+            DeckCover { deck: deck; tint: tint; info: info; live: live; mirrored: mirrored; compact: compact; occupied: occupied; playing: playing; }
+        }
+    }
+}

@@ -69,12 +69,16 @@ struct Params {
     look: vec4<f32>,                   // live instrument deck: x look (0 track, 1 lilac, 2 layers in look_color), y scope points (0 = none), z 1 = Notes view, w its bottom note
     look_color: vec4<f32>,             // the instrument's colour, for look 2
     scope: array<vec4<f32>, 64>,       // the scope right of the play line, oldest first, -1 to 1
-    look_extra: vec4<f32>,             // x: 1 = a backdrop behind the scope, fading down; y: 1 = scroll in whole pixels
+    look_extra: vec4<f32>,             // x: 1 = a backdrop behind the scope, fading down; y: 1 = scroll in whole pixels; z: 1 = the column textures hold this frame's columns, from column w
     phrase_key: array<vec4<u32>, 8>,   // the key after each phrase's name (as key_value), 0 = none
     key_at: array<vec4<f32>, 4>,       // each key label on its own, in slices
     key_value: array<vec4<u32>, 4>,    // glyphs (5 bits each, 0-9 digits, 10+ letters), count at bit 20, wheel number at 24
     key_count: vec4<u32>,              // x: how many
     glyph_advance: array<vec4<f32>, 6>, // each glyph's advance in the atlas: digits, then A B C D E F G m d # b
+    quality: vec4<f32>,                // x: 1 = Low, for slow graphics: no white attacks
+    memory: array<vec4<f32>, 16>,      // memory cues: x where, y a saved loop's end (< x = none), z colour 0xRRGGBB
+    memory_count: vec4<u32>,           // x: how many
+    eq: vec4<f32>,                     // xyz: the low, mid and high EQ gains (0 killed, 1 flat, up to 4); w: 1 to follow them
 };
 
 @group(0) @binding(0) var<uniform> p: Params;
@@ -87,6 +91,14 @@ struct Params {
 // under each screen column (column x at x % DETAIL_ROW, x / DETAIL_ROW);
 // min > max where it isn't known yet.
 @group(0) @binding(4) var detail: texture_2d<f32>;
+// Scrolling: each column's summary and colour, worked out once a frame by
+// fs_columns before the picture is drawn (see `columns`). Column first + j
+// is at texel (j % ROW, j / ROW); `first` is look_extra.w.
+@group(1) @binding(0) var column_peak: texture_2d<f32>;
+@group(1) @binding(1) var column_rms: texture_2d<f32>;
+@group(1) @binding(2) var column_ink: texture_2d<f32>;
+// Columns the column textures hold: the widest view and a few either side.
+const COLUMNS: i32 = 10240;
 const ROW: u32 = 2048u;
 const DETAIL_ROW: i32 = 2048;
 
@@ -110,6 +122,8 @@ const CUE_ORANGE = vec3<f32>(1.0, 0.6, 0.1);
 const MONO_LILAC = vec3<f32>(0.714, 0.612, 1.0);
 const MONO_MIX = vec3<f32>(0.357, 0.298, 0.541);
 const MONO_GREY = vec3<f32>(0.40, 0.40, 0.44);
+// How far the Wave panel's Mono lightens towards white where the highs lead.
+const MONO_HIGH_WHITE: f32 = 0.35;
 // Blue style: the body, and what it lightens towards where the highs are loud.
 // 3-Band weights (see three_band): the mids and highs against the lows,
 // and how much darker the mid colour is where the low and the mids overlap.
@@ -118,6 +132,10 @@ const MONO_GREY = vec3<f32>(0.40, 0.40, 0.44);
 const BAND_LIFT = vec3<f32>(1.0, 1.4, 2.0);
 // How much of the highs' peak the overview's outline keeps (overview_peak).
 const HIGH_SHELF: f32 = 0.12;
+// Follow EQ's outline of the waveform as analysed, behind the shape the
+// deck plays: a faint grey.
+const EQ_OUTLINE = vec3<f32>(0.59, 0.59, 0.63);
+const EQ_OUTLINE_ALPHA: f32 = 0.22;
 // How dark a shape's edges are next to its centre line (shaded).
 const EDGE_SHADE: f32 = 0.62;
 // How far RGB's bass lightens towards white on the centre line, a glare
@@ -441,6 +459,13 @@ fn sample_level(lvl: u32, a: f32, b: f32) -> Slice {
 struct Columns {
     a: Slice,
     b: Slice,
+    // Each column as analysed, before the EQ (eq_slice): the grey outline
+    // where a band is turned down.
+    a0: Slice,
+    b0: Slice,
+    // Each column's colour (wave_ink).
+    ink_a: vec4<f32>,
+    ink_b: vec4<f32>,
     t: f32,
     // Where column a starts and how wide a column is, in slices.
     start: f32,
@@ -451,13 +476,118 @@ fn columns(bin: f32) -> Columns {
     let w = p.bins_per_pixel;
     if (p.mode != 0u) {
         let s = sample_range(bin - 0.5 * w, bin + 0.5 * w);
-        return Columns(s, s, 0.0, bin - 0.5 * w, w);
+        let ink = wave_ink(s, bin);
+        return Columns(s, s, s, s, ink, ink, 0.0, bin - 0.5 * w, w);
     }
     let c = bin / w - 0.5;
     let i = floor(c);
-    let a = sample_range(i * w, (i + 1.0) * w);
-    let b = sample_range((i + 1.0) * w, (i + 2.0) * w);
-    return Columns(a, b, c - i, i * w, w);
+    if (p.look_extra.z > 0.5) {
+        // Worked out once for each column by fs_columns, rather than again
+        // for every pixel down it. The levels are kept as analysed; the
+        // colour already follows the EQ.
+        let ja = column_index(i);
+        let jb = column_index(i + 1.0);
+        let a0 = Slice(textureLoad(column_peak, ja, 0), textureLoad(column_rms, ja, 0));
+        let b0 = Slice(textureLoad(column_peak, jb, 0), textureLoad(column_rms, jb, 0));
+        let a = eq_slice(a0);
+        let b = eq_slice(b0);
+        var ink_a = textureLoad(column_ink, ja, 0);
+        var ink_b = textureLoad(column_ink, jb, 0);
+        if (p.style == 2u) {
+            // Mono's colour changes at the play position, within a column.
+            ink_a = wave_ink(a, bin);
+            ink_b = wave_ink(b, bin);
+        }
+        return Columns(a, b, a0, b0, ink_a, ink_b, c - i, i * w, w);
+    }
+    let a0 = sample_range(i * w, (i + 1.0) * w);
+    let b0 = sample_range((i + 1.0) * w, (i + 2.0) * w);
+    let a = eq_slice(a0);
+    let b = eq_slice(b0);
+    return Columns(a, b, a0, b0, wave_ink(a, bin), wave_ink(b, bin), c - i, i * w, w);
+}
+
+// Whether the large waveform follows the deck's EQ knobs (Follow EQ).
+fn eq_on() -> bool {
+    return p.eq.w > 0.5 && p.mode == 0u && p.live == 0u;
+}
+
+// How much a slice's overall level changes with the EQ: its bands' power
+// (without the analyser's lift) with and without the gains. The bands are
+// split at the EQ's own crossovers, so a killed band takes out what no
+// longer sounds.
+fn eq_ratio(s: Slice) -> f32 {
+    let r = s.rms.xyz / BAND_LIFT;
+    let before = dot(r, r);
+    if (before < 1e-9) {
+        return 1.0;
+    }
+    let g = r * p.eq.xyz;
+    return sqrt(dot(g, g) / before);
+}
+
+// A slice as the deck plays it with its EQ: each band by its gain, the
+// whole by eq_ratio. As analysed when Follow EQ is off, on the overview
+// and on a live deck.
+fn eq_slice(s: Slice) -> Slice {
+    if (!eq_on()) {
+        return s;
+    }
+    let k = eq_ratio(s);
+    return Slice(
+        vec4<f32>(s.peak.xyz * p.eq.xyz, s.peak.w * k),
+        vec4<f32>(s.rms.xyz * p.eq.xyz, s.rms.w * k),
+    );
+}
+
+// How tall the real wave is drawn up close with Follow EQ: the column's
+// level through the EQ (the samples themselves are as recorded).
+fn eq_level(s: Slice) -> f32 {
+    if (!eq_on()) {
+        return 1.0;
+    }
+    return eq_ratio(s);
+}
+
+// The height, 0 to 1, of Follow EQ's grey outline: the slice's shape as
+// analysed, in 3-Band its tallest layer.
+fn eq_outline(s: Slice) -> f32 {
+    if (p.style == 1u) {
+        let low = height(body(s.rms.x, s.peak.x));
+        let mid = height(body(s.rms.y, s.peak.y) * BAND_MID);
+        let high = height(body(s.rms.z, s.peak.z) * BAND_HIGH);
+        return max(low, max(mid, high));
+    }
+    return shape(s);
+}
+
+// Where column `i` is in the column textures.
+fn column_index(i: f32) -> vec2<i32> {
+    let j = clamp(i32(i - p.look_extra.w), 0, COLUMNS - 1);
+    return vec2<i32>(j % i32(ROW), j / i32(ROW));
+}
+
+struct ColumnOut {
+    @location(0) peak: vec4<f32>,
+    @location(1) rms: vec4<f32>,
+    @location(2) ink: vec4<f32>,
+};
+
+// One column of a scrolling view a pixel (see `columns`): its summary and
+// colour, for the picture drawn after it. Drawing every pixel down a
+// column worked these out again each time, the colour's look back for an
+// attack included, two hundred times over on a tall waveform.
+@fragment
+fn fs_columns(@builtin(position) frag: vec4<f32>) -> ColumnOut {
+    let j = floor(frag.x) + f32(ROW) * floor(frag.y);
+    let i = p.look_extra.w + j;
+    let w = p.bins_per_pixel;
+    let s = sample_range(i * w, (i + 1.0) * w);
+    var ink = vec4<f32>(0.0);
+    if (p.style != 2u) {
+        ink = wave_ink(eq_slice(s), (i + 0.5) * w);
+    }
+    return ColumnOut(s.peak, s.rms, ink);
 }
 
 // The play position the scrolling picture is drawn at: snapped so the
@@ -911,11 +1041,15 @@ fn wave_ink(s: Slice, bin: f32) -> vec4<f32> {
         return vec4<f32>(mix(BLUE_BODY, BLUE_HIGHS, highs * 0.8), 0.0);
     }
     if (p.style == 5u) {
-        // Mono: the tint, dim where the lows lead, near white where the
-        // highs do.
-        let tone = clamp((s.rms.y * 0.6 + s.rms.z * 1.6) / max(s.rms.w, 0.05), 0.0, 1.0);
+        // Mono: the tint, dimmer where it is quiet, lightened towards
+        // white only where the highs are loud (a hi-hat, a snare's crack).
+        // The highs' share is taken without the analyser's lift: with it,
+        // most music read as bright and the tint washed out to white.
         let tint = p.low_color.rgb;
-        return vec4<f32>(mix(tint * 0.55, mix(tint, vec3<f32>(1.0), 0.85), tone), 1.0);
+        let loud = smoothstep(QUIET_FROM, QUIET_TO, s.peak.w);
+        let highs = s.rms.z / BAND_LIFT.z / max(s.rms.w, 0.05);
+        let white = MONO_HIGH_WHITE * smoothstep(0.1, 0.5, highs);
+        return vec4<f32>(mix(tint * (0.45 + 0.55 * loud), vec3<f32>(1.0), white), 1.0);
     }
     // RGB, and Stems for a track without them.
     if (p.style == 0u && p.mode == 0u && p.live == 0u) {
@@ -932,7 +1066,10 @@ fn rgb_live_color(s: Slice, bin: f32) -> vec3<f32> {
     let share = w / (w.x + w.y + w.z);
     let spread = 3.0 * min(share.x, min(share.y, share.z));
     let loud = smoothstep(QUIET_FROM, QUIET_TO, s.peak.w);
-    let before = sample_range(bin - ATTACK_BACK.x, bin - ATTACK_BACK.y);
+    if (p.quality.x > 0.5) {
+        return mix(QUIET_GREY, band_color(s), loud);
+    }
+    let before = eq_slice(sample_range(bin - ATTACK_BACK.x, bin - ATTACK_BACK.y));
     let rise = s.peak.w / max(before.peak.w, 0.01);
     let attack = smoothstep(ATTACK_RISE.x, ATTACK_RISE.y, rise);
     let c = mix(band_color(s), vec3<f32>(1.0), ATTACK_WHITE * smoothstep(0.15, 0.55, spread) * attack * loud);
@@ -988,7 +1125,7 @@ fn live_look(base: vec3<f32>, s: Slice, d: f32, span: f32) -> vec3<f32> {
     return over(c, layers[2], fill(mids * 0.35, d) * 0.8);
 }
 
-fn wave(base: vec3<f32>, s: Slice, bin: f32, d: f32, span: f32) -> vec3<f32> {
+fn wave(base: vec3<f32>, s: Slice, ink: vec4<f32>, d: f32, span: f32) -> vec3<f32> {
     if (p.live == 1u && p.look.x > 0.5) {
         return live_look(base, s, d, span);
     }
@@ -996,7 +1133,6 @@ fn wave(base: vec3<f32>, s: Slice, bin: f32, d: f32, span: f32) -> vec3<f32> {
         return three_band(base, s, d, span);
     }
     // One solid shape (the RMS body, without a peak outline).
-    let ink = wave_ink(s, bin);
     let rms_h = shape(s) * span;
     return over(base, shaded(ink, d / max(rms_h, 1.0), bass_glare(s)), fill(rms_h, d));
 }
@@ -1021,8 +1157,7 @@ fn sample_height(v: f32) -> f32 {
 // about a third of a millisecond a pixel out) the line is drawn about three
 // pixels wide, so the wave reads as a solid stroke; closer in it stays a
 // thin line.
-fn detail_wave(base: vec3<f32>, s: Slice, bin: f32, x: f32, yy: f32, d: f32, span: f32, mm: vec2<f32>) -> vec3<f32> {
-    let ink = wave_ink(s, bin);
+fn detail_wave(base: vec3<f32>, s: Slice, ink: vec4<f32>, x: f32, yy: f32, d: f32, span: f32, mm: vec2<f32>) -> vec3<f32> {
     let lo = sample_height(mm.x) * span;
     let hi = sample_height(mm.y) * span;
     if (p.half == 1u) {
@@ -1254,6 +1389,13 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
     if (has_track) {
         let cols = columns(bin);
         let stems = p.style == 4u && p.stems.w > 0.5;
+        // Follow EQ: the waveform as analysed stays behind as a faint grey
+        // outline, so a turned-down band shows where it comes back.
+        if (eq_on() && !(stems && p.stem_layout.x > 0.5)) {
+            let ga = fill(eq_outline(cols.a0) * span, d);
+            let gb = fill(eq_outline(cols.b0) * span, d);
+            color = over(color, EQ_OUTLINE, mix(ga, gb, cols.t) * EQ_OUTLINE_ALPHA);
+        }
         if (stems) {
             // Each stem's levels per column too, blended like the others.
             let ha = stems_range(cols.start, cols.start + cols.width);
@@ -1267,19 +1409,19 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
                 color = mix(stem_layers(color, ha, -1.0, ta, d), stem_layers(color, hb, -1.0, tb, d), cols.t);
             }
         } else {
-            let summary = mix(wave(color, cols.a, bin, d, span), wave(color, cols.b, bin, d, span), cols.t);
+            let summary = mix(wave(color, cols.a, cols.ink_a, d, span), wave(color, cols.b, cols.ink_b, d, span), cols.t);
             // Zoomed right in, the real wave takes over from the summary.
             var real = summary;
             let k_detail = select(0.0, close_zoom(), p.detail > 0.5 && p.style != 1u);
             if (k_detail > 0.0) {
                 let mm = detail_at(x);
                 if (mm.x <= mm.y) {
-                    real = detail_wave(color, cols.a, bin, x, half_h - y, d, span, mm);
+                    real = detail_wave(color, cols.a, cols.ink_a, x, half_h - y, d, span * eq_level(cols.a0), mm);
                     // Between pixels: blended with the next column's picture,
                     // as the summary is.
                     let mb = detail_at(x + 1.0);
                     if (cols.t > 0.0 && mb.x <= mb.y) {
-                        let rb = detail_wave(color, cols.b, bin, x + 1.0, half_h - y, d, span, mb);
+                        let rb = detail_wave(color, cols.b, cols.ink_b, x + 1.0, half_h - y, d, span * eq_level(cols.b0), mb);
                         real = mix(real, rb, cols.t);
                     }
                 }
@@ -1593,6 +1735,35 @@ fn fs_main(@builtin(position) frag: vec4<f32>) -> @location(0) vec4<f32> {
         let edge = edge_dist;
         let flag = clamp(5.0 * k - abs(x - cx) - edge * 0.8 + 0.5, 0.0, 1.0);
         color = over(color, CUE_ORANGE, max(line(x, cx, 0.5 * k) * 0.8, flag));
+    }
+
+    // Memory cues and saved loops, under the hot cues: a thin line in the
+    // cue's colour with a small triangle standing on the bottom edge (as
+    // the track list's mini waveforms mark them), and a saved loop's span
+    // as a band along the bottom.
+    if (p.style != 2u && y < wave_h) {
+        for (var i = 0u; i < min(p.memory_count.x, 16u); i = i + 1u) {
+            let m = p.memory[i];
+            let packed = u32(m.z);
+            let c = vec3<f32>(
+                f32((packed >> 16u) & 255u),
+                f32((packed >> 8u) & 255u),
+                f32(packed & 255u),
+            ) / 255.0;
+            let mx = bin_x(m.x);
+            if (m.y > m.x) {
+                let ex = bin_x(m.y);
+                let band = clamp(min(x - mx, ex - x) + 0.5, 0.0, 1.0)
+                    * select(0.0, 1.0, y >= wave_h - 3.0 * k);
+                color = over(color, c, band * 0.55);
+                color = over(color, c, line(x, ex, 0.5 * k) * 0.5);
+            }
+            // The triangle: 7 wide, 5 tall, its point up.
+            let up = wave_h - y;
+            let tri = clamp(3.5 * k - abs(x - mx) - up * 0.7 + 0.5, 0.0, 1.0);
+            let a = max(line(x, mx, 0.5 * k) * 0.6, select(0.0, tri, up < 5.0 * k));
+            color = over(color, c, a);
+        }
     }
 
     // Hotcues: a coloured line with a flag at the top.

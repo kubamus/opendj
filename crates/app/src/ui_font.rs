@@ -111,6 +111,16 @@ pub fn tabular(data: &[u8], family: &str) -> Result<Vec<u8>, String> {
     Ok(builder.build())
 }
 
+/// `data` (a TrueType or OpenType font) unchanged but renamed to `family`.
+pub fn renamed_font(data: &[u8], family: &str) -> Result<Vec<u8>, String> {
+    let font = FontRef::new(data).map_err(|e| e.to_string())?;
+    let name = renamed(&font, family).map_err(|e| e.to_string())?;
+    let mut builder = FontBuilder::new();
+    builder.add_table(&name).map_err(|e| e.to_string())?;
+    builder.copy_missing_tables(font);
+    Ok(builder.build())
+}
+
 /// The glyphs the `tnum` feature swaps in, by the glyph they replace.
 fn tnum_glyphs(font: &FontRef) -> Result<HashMap<GlyphId, GlyphId>, read_fonts::ReadError> {
     let gsub = font.gsub()?;

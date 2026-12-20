@@ -33,15 +33,19 @@ jobs:
         with:
           name: stem-models
           path: models/
+          retention-days: 7
 
   bench:
     needs: models
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15]
+        os: [ubuntu-24.04, macos-15, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -54,6 +58,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libfontconfig-dev libxkbcommon-dev libasound2-dev libudev-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev mesa-vulkan-drivers cmake libclang-dev
       - uses: dtolnay/rust-toolchain@stable
+      # The engine's cpal ASIO support needs Steinberg's ASIO SDK (see ci.yml).
+      - name: ASIO SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/asio-sdk.ps1
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --release -p stem-bench
       - name: Attach the Mac build of stem-bench
@@ -62,6 +71,16 @@ jobs:
         with:
           name: stem-bench-macos
           path: target/release/stem-bench
+          retention-days: 7
+      - name: Attach the Windows build of stem-bench
+        # For testers timing stems on their own PCs (GitHub's Windows
+        # machines have no GPU).
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: stem-bench-windows
+          path: target/release/stem-bench.exe
+          retention-days: 7
       - name: Spleeter on the CPU, whole 6-minute mix
         run: target/release/stem-bench models/test-mix-6min.wav --spleeter --cpu --from 120 | tee -a bench.txt
       - name: Spleeter and HTDemucs on the GPU (Metal), whole 6-minute mix

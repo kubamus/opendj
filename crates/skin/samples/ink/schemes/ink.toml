@@ -1,0 +1,20 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Ink"
+
+# The rest of Studio follows these.
+[base-colors]
+background = "#0a1020"
+panel = "#0f182c"
+raised = "#16213a"
+line = "#263352"
+text = "#e6ebf2"
+muted-text = "#8b95a6"
+accent = "#ff7a6b"
+selection = "#3b2c46"
+good = "#6fdca0"
+warning = "#ffcf70"
+danger = "#ff5f6d"
+waveform-bg = "#0b1324"
+
+[style]
+radius = 4

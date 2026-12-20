@@ -23,10 +23,20 @@ issue, and we can ship it from there.
   `crates/controllers/src/prelude.js`. A Mixxx mapping that works in Mixxx
   should work here unchanged. openDJ's own format, `.opendj-mapping`, is a
   superset (see [Controller mapping format](mapping-format.md)); use it only
-  when you need what Mixxx can't say.
-- **Files.** Everything shipped lives in `res/controllers/`: the
-  `<Brand> <Model>.midi.xml` file and its `<Brand>-<Model>-scripts.js`. USB
-  HID controllers use `.hid.xml` with a script built on
+  when you need what Mixxx can't say. Version 2 of it is the open
+  [controller mapping spec](../spec/controller-mappings.md): device files with
+  control names, typed modifiers (hold, toggle, latch, cycle, radio, timed,
+  chord) and conditions on app state. openDJ runs version 2 files too, and
+  `opendj mapping validate|convert|test` checks, converts and tries them from
+  a terminal (see [Command line](../guide/command-line.md#controller-mappings)).
+- **Files.** Everything shipped lives in `res/controllers/`: the mapping, its
+  `<Brand>-<Model>-scripts.js` and its device file in `devices/`. The
+  supported controllers' mappings are version 2 `.opendj-mapping` files,
+  converted from Mixxx's `.midi.xml` and checked to act the same on every
+  message (`cargo run --release -p opendj-controllers --example v2_check --
+  <file>.midi.xml`); the rest are still Mixxx `.midi.xml` files. A setting or
+  a DJ's own mapping that names the old `.midi.xml` loads the version 2 file
+  in its place. USB HID controllers use `.hid.xml` with a script built on
   `common-hid-packet-parser.js`.
 - **Picking a mapping.** When a controller is plugged in, openDJ matches its
   MIDI port name against each mapping's `<info><name>`
@@ -86,6 +96,14 @@ issue, and we can ship it from there.
    messages it sends in `midi` (`"90 0B"`, `"SHIFT|90 47"`). Copy the shape
    of an existing layout. Register it in the `LAYOUTS` list in
    `crates/controllers/src/layout.rs` (bump the array length).
+   **Device file.** Run `python3 scripts/device_files.py`: it writes
+   `res/controllers/devices/<model>.opendj-device`, the version 2
+   [device file](../spec/controller-mappings.md#device-files) that names every
+   control (`deck1.play`, `mixer.ch1.eq.high`) and its messages and lights.
+   Version 2 mappings, overrides and the Gear page's change list use these
+   names. Once you've checked it against the maker's MIDI chart (labels,
+   SHIFT and pad-mode messages, LED notes), set `"generated": false` so the
+   script leaves it alone, and keep it current by hand after that.
 5. **Listing and guide.** Add the controller to
    `crates/controllers/support.json` with status `"beta"` (it becomes
    `"supported"` once someone has tried it on the hardware) and a one-line
@@ -108,11 +126,37 @@ issue, and we can ship it from there.
    - Add the port name to `matches_ports_to_mappings` in
      `crates/controllers/src/manager.rs`, so the match is checked.
 8. **Check and open the PR.** Run `cargo fmt --check`,
+   `python3 scripts/device_files.py --check`,
    `cargo clippy -p opendj-controllers --all-targets -- -D warnings` and
    `cargo test -p opendj-controllers`. Then open the pull request as
    [CONTRIBUTING.md](https://github.com/openwave-studio/opendj/blob/main/CONTRIBUTING.md)
    says: link the issue (`Fixes #N`), list what works and what doesn't yet,
    and say whether it was tried on the hardware.
+
+## Sharing a mapping on opendj.app
+
+A mapping doesn't have to come in through a pull request. The
+[Gear page](https://opendj.app/gear/) keeps community mappings beside each
+controller's official one:
+
+1. Sign in with GitHub on your controller's page and press **Share your
+   mapping**. Upload the `.opendj-mapping` (or a Mixxx `.midi.xml`), plus any
+   `.js` files it names.
+2. **Check** runs the same validator as `opendj mapping validate` and lists
+   what's wrong; errors block publishing. A mapping that names a device file
+   is checked against the bundled one, and the download carries it, so it
+   works when added from a file.
+3. **Save as draft** keeps it private; **Publish** shows it. A mapping with
+   JavaScript appears after a maintainer reads the script.
+4. Its page lists what it changes compared with the official mapping, with
+   the changed controls marked on the controller's drawing. Upload new
+   versions with release notes; ratings stay, "works for me" reports start
+   over.
+
+Shared mappings are GPL-2.0-or-later, so a maintainer can **Promote to
+official**, which opens a pull request adding it to `res/controllers` with
+you credited. Someone else's mapping can be the start of yours with **Make
+an edit**: your page links back to it.
 
 ## Rules that keep a PR easy to merge
 

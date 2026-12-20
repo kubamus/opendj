@@ -75,17 +75,16 @@ pub fn render_start() {
     LOAD.with_borrow_mut(|l| l.render_from = Some(Instant::now()));
 }
 
-/// Slint finished drawing a frame.
-pub fn render_end() {
+/// Slint finished drawing a frame: how long it took.
+pub fn render_end() -> Option<Duration> {
     let now = Instant::now();
     LOAD.with_borrow_mut(|l| {
-        if let Some(from) = l.render_from.take() {
-            let took = now - from;
-            l.render_max = l.render_max.max(took);
-            l.render_total += took;
-            l.renders += 1;
-        }
-    });
+        let took = now - l.render_from.take()?;
+        l.render_max = l.render_max.max(took);
+        l.render_total += took;
+        l.renders += 1;
+        Some(took)
+    })
 }
 
 /// What the UI thread did since the last report, for the frame log.

@@ -1,11 +1,12 @@
 // The filter bar above the track list, as djay Pro has: a chip per field
 // showing what it's set to, "+" to add another field, and a popup to pick
 // values. The app turns the chips into search text.
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit } from "line_edit.slint";
 import { ScrollView } from "scroll.slint";
 import { Theme, CloseIcon } from "theme.slint";
 import { TourMark } from "tourmark.slint";
 import { CrateIcon } from "crate_icon.slint";
+import { Icons } from "icons.slint";
 
 export struct FilterChip {
     // The field: "genre", "tag1", "bpm".
@@ -48,7 +49,7 @@ export component SuggestionList inherits Rectangle {
     VerticalLayout {
         for s[i] in items: Rectangle {
             height: 28px;
-            border-radius: 5px;
+            border-radius: Theme.corner(5px);
             background: i == highlight ? Theme.selection : sta.has-hover ? Theme.n-38373d : transparent;
             HorizontalLayout {
                 padding-left: 10px;
@@ -172,7 +173,7 @@ export global FilterUi {
 
 component PopupBackground inherits Rectangle {
     background: Theme.pill-list;
-    border-radius: 9px;
+    border-radius: Theme.corner(9px);
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 14px;
@@ -186,7 +187,7 @@ export component LeavePrompt inherits Rectangle {
     width: 320px;
     height: self.preferred-height;
     background: Theme.pill-list;
-    border-radius: 9px;
+    border-radius: Theme.corner(9px);
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 14px;
@@ -254,7 +255,7 @@ export component SaveListPopup inherits Rectangle {
             VerticalLayout {
                 for f[i] in FilterUi.folders: Rectangle {
                     height: 26px;
-                    border-radius: 5px;
+                    border-radius: Theme.corner(5px);
                     background: i == folder ? Theme.selection : fta.has-hover ? Theme.n-38373d : transparent;
                     Text { x: 8px; text: f; color: i == folder ? Theme.on-selection : Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; width: parent.width - 16px; }
                     fta := TouchArea { mouse-cursor: pointer; clicked => { folder = i; } }
@@ -297,13 +298,13 @@ component Toggle inherits Rectangle {
     callback toggled();
     width: 34px;
     height: 20px;
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     background: on ? Theme.accent : Theme.n-48484a;
     Rectangle {
         x: on ? 16px : 2px;
         width: 16px;
         height: 16px;
-        border-radius: 8px;
+        border-radius: Theme.corner(8px);
         background: Theme.n-ffffff;
     }
     TouchArea { mouse-cursor: pointer; clicked => { toggled(); } }
@@ -316,7 +317,7 @@ component Segments inherits Rectangle {
     callback picked(i: int);
     height: 24px;
     // Joined segments: the picked one filled grey.
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     background: Theme.segment-track;
     border-width: 1px;
     border-color: Theme.n-2c2c31;
@@ -324,7 +325,7 @@ component Segments inherits Rectangle {
         padding: 2px;
         spacing: 2px;
         for s[i] in items: Rectangle {
-            border-radius: 6px;
+            border-radius: Theme.corner(6px);
             background: i == chosen ? Theme.segment-pick : sta.has-hover ? Theme.n-ffffff10 : transparent;
             Text { text: s; color: i == chosen ? Theme.text : Theme.text-dim; font-size: 12px; font-weight: i == chosen ? 600 : 500; }
             sta := TouchArea { mouse-cursor: pointer; clicked => { picked(i); } }
@@ -337,20 +338,15 @@ component Check inherits Rectangle {
     in property <bool> on;
     width: 16px;
     height: 16px;
-    border-radius: 4px;
+    border-radius: Theme.corner(4px);
     border-width: on ? 0px : 1.5px;
     border-color: Theme.text-dim;
     background: on ? Theme.accent : transparent;
-    if on: Path {
+    if on: Image {
         width: 10px;
         height: 10px;
-        viewbox-width: 10;
-        viewbox-height: 10;
-        stroke: Theme.on-selection;
-        stroke-width: 1.8px;
-        stroke-line-cap: round;
-        fill: transparent;
-        commands: "M 1.5 5.2 L 4 7.6 L 8.6 2.4";
+        source: Icons.tick;
+        colorize: Theme.on-selection;
     }
 }
 
@@ -390,7 +386,7 @@ component Chip inherits Rectangle {
     min-width: label.preferred-width + 20px;
     horizontal-stretch: 0;
     // A soft lilac tint while it narrows the list, grey while not.
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: chip.active ? (cta.has-hover ? Theme.accent.with-alpha(0.24) : Theme.accent.with-alpha(0.18))
         : cta.has-hover ? Theme.segment-pick : Theme.segment-on;
     HorizontalLayout {
@@ -414,7 +410,7 @@ component Chip inherits Rectangle {
                 alignment: center;
                 Rectangle {
                     height: 18px;
-                    border-radius: 9px;
+                    border-radius: Theme.corner(9px);
                     background: xta.has-hover ? Theme.n-ffffff26 : transparent;
                     CloseIcon { size: 7px; color: Theme.lilac-text; }
                 }
@@ -424,7 +420,7 @@ component Chip inherits Rectangle {
         // Opens the options: a tempo range or tolerance, picked keys.
         if split: Rectangle {
             width: 24px;
-            border-radius: 13px;
+            border-radius: Theme.corner(13px);
             background: dta.has-hover ? Theme.n-ffffff1a : transparent;
             Rectangle {
                 x: 0px;
@@ -543,7 +539,7 @@ export component FilterBar inherits Rectangle {
                     padding: 6px;
                     for item[i] in ["Match All", "Match Any"]: Rectangle {
                         height: 28px;
-                        border-radius: 5px;
+                        border-radius: Theme.corner(5px);
                         background: mmta.has-hover ? Theme.n-38373d : transparent;
                         Text { x: 8px; text: (FilterUi.rules-any == (i == 1)) ? "✓" : ""; color: Theme.text; font-size: 13px; vertical-alignment: center; }
                         Text { x: 26px; text: item; color: Theme.text; font-size: 13px; vertical-alignment: center; }
@@ -597,7 +593,7 @@ export component FilterBar inherits Rectangle {
             rest-chip := Rectangle {
                 ChipLabel { text: "SEARCH"; }
                 height: 26px;
-                border-radius: 13px;
+                border-radius: Theme.corner(13px);
                 background: rcta.has-hover ? Theme.n-2c2c2f : Theme.control;
                 border-width: 1px;
                 border-color: Theme.accent;
@@ -622,7 +618,7 @@ export component FilterBar inherits Rectangle {
             limit-chip := Rectangle {
                 ChipLabel { text: "LIMIT"; }
                 height: 26px;
-                border-radius: 13px;
+                border-radius: Theme.corner(13px);
                 background: lcta.has-hover ? Theme.n-2c2c2f : Theme.control;
                 border-width: 1px;
                 border-color: FilterUi.limit-on ? Theme.accent : Theme.border;
@@ -648,7 +644,7 @@ export component FilterBar inherits Rectangle {
             plus := Rectangle {
                 width: 34px;
                 height: 26px;
-                border-radius: 13px;
+                border-radius: Theme.corner(13px);
                 background: pta.has-hover ? Theme.n-3a3a3d : Theme.n-2c2c2f;
                 Text { text: "+"; color: Theme.text; font-size: 17px; font-weight: 500; }
                 pta := TouchArea {
@@ -707,7 +703,7 @@ export component FilterBar inherits Rectangle {
                                     }
                                     if first && section == 2: Rectangle {
                                         height: 28px;
-                                        border-radius: 5px;
+                                        border-radius: Theme.corner(5px);
                                         background: mfta.has-hover ? Theme.n-38373d : transparent;
                                         Text {
                                             x: 10px;
@@ -721,7 +717,7 @@ export component FilterBar inherits Rectangle {
                                     }
                                     if section < 2 || more-fields: Rectangle {
                                         height: 28px;
-                                        border-radius: 5px;
+                                        border-radius: Theme.corner(5px);
                                         background: ata.has-hover ? Theme.n-38373d : transparent;
                                         Text { x: section == 2 ? 22px : 10px; text: name; color: Theme.text; font-size: 13px; vertical-alignment: center; }
                                         ata := TouchArea {
@@ -758,7 +754,7 @@ export component FilterBar inherits Rectangle {
                 save-button := Rectangle {
                     height: 26px;
                     width: 74px;
-                    border-radius: 13px;
+                    border-radius: Theme.corner(13px);
                     background: FilterUi.rules-dirty ? Theme.accent : Theme.control;
                     border-width: 1px;
                     border-color: FilterUi.rules-dirty ? Theme.accent : Theme.border;
@@ -790,7 +786,7 @@ export component FilterBar inherits Rectangle {
                             padding: 6px;
                             Rectangle {
                                 height: 28px;
-                                border-radius: 5px;
+                                border-radius: Theme.corner(5px);
                                 background: snta.has-hover ? Theme.n-38373d : transparent;
                                 Text { x: 8px; text: "Save as New Smart List…"; color: Theme.text; font-size: 13px; vertical-alignment: center; }
                                 snta := TouchArea {
@@ -834,7 +830,7 @@ export component FilterBar inherits Rectangle {
         y: (root.height - 24px) / 2;
         width: 2px;
         height: 24px;
-        border-radius: 1px;
+        border-radius: Theme.corner(1px);
         background: Theme.accent;
     }
 
@@ -968,7 +964,7 @@ export component FilterBar inherits Rectangle {
                 VerticalLayout {
                     for c[i] in FilterUi.choices: Rectangle {
                         height: 28px;
-                        border-radius: 5px;
+                        border-radius: Theme.corner(5px);
                         background: ota.has-hover ? Theme.n-38373d : transparent;
                         HorizontalLayout {
                             padding-left: 6px;
@@ -977,7 +973,7 @@ export component FilterBar inherits Rectangle {
                             VerticalLayout { alignment: center; Check { on: c.on; } }
                             if c.has-swatch: VerticalLayout {
                                 alignment: center;
-                                Rectangle { width: 12px; height: 12px; border-radius: 6px; background: c.swatch; }
+                                Rectangle { width: 12px; height: 12px; border-radius: Theme.corner(6px); background: c.swatch; }
                             }
                             if c.icon >= 0: VerticalLayout {
                                 alignment: center;
@@ -997,7 +993,7 @@ export component FilterBar inherits Rectangle {
                     }
                     if FilterUi.more > 0: Rectangle {
                         height: 28px;
-                        border-radius: 5px;
+                        border-radius: Theme.corner(5px);
                         background: mta.has-hover ? Theme.n-38373d : transparent;
                         Text {
                             x: 6px;
@@ -1117,7 +1113,7 @@ export component FilterBar inherits Rectangle {
             VerticalLayout {
                 for by[i] in FilterUi.limit-bys: Rectangle {
                     height: 28px;
-                    border-radius: 5px;
+                    border-radius: Theme.corner(5px);
                     background: bta.has-hover ? Theme.n-38373d : transparent;
                     HorizontalLayout {
                         padding-left: 6px;

@@ -1,0 +1,17 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Nocturne"
+
+[base-colors]
+background = "#0a0f1a"
+panel = "#111827"
+raised = "#1a2335"
+line = "#26324a"
+text = "#e8eefc"
+muted-text = "#9aa8c4"
+accent = "#5ce1b5"
+selection = "#1f6f5c"
+deck-1 = "#5ce1b5"
+deck-2 = "#7aa2ff"
+deck-3 = "#f4a6ff"
+deck-4 = "#ffd36e"
+waveform-bg = "#070b14"

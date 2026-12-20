@@ -17,12 +17,17 @@ rtrb = "0.4"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rustfft = "6"
+# Neural amp captures (`.nam`) for the guitar's Amp block: pure Rust, real
+# time safe (MIT).
+nam-rs = "0.4"
 matrixmultiply = { version = "0.3", features = ["std"] }
 signalsmith-stretch = "0.1"
 serde_json = "1"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 # Ableton Link; left out with `no-link` (see src/ablink.rs).
 rusty_link = { version = "0.4", optional = true }
+# Timecode vinyl (DVS) decoding; left out with `no-dvs` (see src/vinyl.rs).
+opendj-timecode = { path = "../timecode", optional = true }
 # MIDI clock out to drum machines and other apps.
 midir = "0.11"
 flacenc = { version = "0.5", default-features = false }
@@ -69,10 +74,14 @@ cpal = { version = "0.18", features = ["asio", "realtime"] }
 windows-sys = { version = "0.61", features = ["Win32_System_Threading"] }
 
 [features]
-default = ["word-timing", "link"]
+default = ["word-timing", "link", "dvs"]
 # Word-timed lyrics heard with Whisper (see `word_timing`).
 word-timing = ["dep:whisper-rs"]
 # Ableton Link (src/ablink.rs). The Mac App Store build turns on `no-link`
 # instead, which wins: Link's GPL code can't go in the App Store.
 link = ["dep:rusty_link"]
 no-link = []
+# Timecode vinyl (src/vinyl.rs). The decoder is GPL-3.0-only, which the Mac
+# App Store build can't carry, so it turns on `no-dvs` instead, which wins.
+dvs = ["dep:opendj-timecode"]
+no-dvs = []

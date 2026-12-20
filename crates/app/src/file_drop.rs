@@ -109,6 +109,10 @@ impl FileDrop {
                 if !self.dropping.replace(true) {
                     self.paths.borrow_mut().clear();
                 }
+                // openDJ Lite: still readable after a restart.
+                if opendj_engine::scan::is_audio(path) {
+                    crate::sandbox::keep(path);
+                }
                 self.paths.borrow_mut().push(path.clone());
                 self.follow.stop();
                 let weak = self.app.clone();

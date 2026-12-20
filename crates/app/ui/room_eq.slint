@@ -3,6 +3,7 @@
 // The app (room_eq.rs) fills RoomEqUi and finds which dot a press, a
 // scroll or a double-click is on.
 import { Theme } from "theme.slint";
+import { FieldInput } from "line_edit.slint";
 import { Switch } from "controls.slint";
 import { MenuField } from "mixer.slint";
 import { InfoButton } from "info_button.slint";
@@ -88,7 +89,7 @@ component Pick inherits Rectangle {
     in property <int> chosen;
     callback picked(index: int);
     height: 26px;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     background: Theme.segment-track;
     border-width: 1px;
     border-color: Theme.n-2c2c31;
@@ -96,7 +97,7 @@ component Pick inherits Rectangle {
         padding: 2px;
         spacing: 2px;
         for c[i] in choices: Rectangle {
-            border-radius: 6px;
+            border-radius: Theme.corner(6px);
             background: i == chosen ? Theme.segment-pick : ta.has-hover ? Theme.n-ffffff10 : transparent;
             HorizontalLayout {
                 padding-left: 14px;
@@ -154,20 +155,20 @@ export component RoomEqEditor inherits VerticalLayout {
         if RoomEqUi.naming: HorizontalLayout {
             spacing: 6px;
             Rectangle {
+                clip: true;
                 width: 200px;
                 height: 26px;
                 border-radius: Theme.radius;
                 background: Theme.well;
                 border-width: 1px;
                 border-color: Theme.accent;
-                name := TextInput {
-                    x: 8px;
-                    width: parent.width - 16px;
+                name := FieldInput {
+                    inset: 8px;
+                    room: parent.width - 16px;
                     text: RoomEqUi.name-hint;
                     color: Theme.text;
                     font-size: 12px;
                     vertical-alignment: center;
-                    single-line: true;
                     init => {
                         self.select-all();
                         self.focus();
@@ -216,7 +217,7 @@ export component RoomEqEditor inherits VerticalLayout {
     // The curve: ±12 dB (or ±6) up the side, 20 Hz to 20 kHz on a log scale.
     Rectangle {
         height: 240px;
-        border-radius: 8px;
+        border-radius: Theme.corner(8px);
         background: Theme.wave-well;
         border-width: 1px;
         border-color: Theme.separator;
@@ -323,7 +324,7 @@ export component RoomEqEditor inherits VerticalLayout {
                 Rectangle {
                     width: 14px;
                     height: 14px;
-                    border-radius: 3px;
+                    border-radius: Theme.corner(3px);
                     border-width: 1.5px;
                     border-color: RoomEqUi.show-spectrum ? Theme.accent : Theme.text-dim;
                     background: RoomEqUi.show-spectrum ? Theme.accent : transparent;
@@ -365,7 +366,7 @@ export component RoomEqEditor inherits VerticalLayout {
             preferred-width: 0px;
             min-width: 0px;
             height: 62px;
-            border-radius: 7px;
+            border-radius: Theme.corner(7px);
             background: i == RoomEqUi.selected ? Theme.f-2a2440 : Theme.row;
             border-width: 1px;
             border-color: i == RoomEqUi.selected ? Theme.lilac : Theme.separator;
@@ -381,7 +382,7 @@ export component RoomEqEditor inherits VerticalLayout {
                     Rectangle {
                         width: 12px;
                         height: 12px;
-                        border-radius: 6px;
+                        border-radius: Theme.corner(6px);
                         background: b.on ? Theme.lilac : transparent;
                         border-width: 1.5px;
                         border-color: b.on ? Theme.lilac : Theme.f-6b6c70;

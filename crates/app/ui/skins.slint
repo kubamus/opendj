@@ -1,0 +1,1097 @@
+// Settings › Appearance › Skins (simplify-skin-settings): the skin in use
+// with Adjust skin, the DJ's skins, Get more skins (the gallery on
+// opendj.app) and Make your own skin. skins.rs and gallery.rs fill SkinsUi.
+import { Theme } from "theme.slint";
+import { Edition } from "edition.slint";
+import { MenuField } from "mixer.slint";
+import { LineEdit } from "line_edit.slint";
+import { Switch } from "controls.slint";
+
+// The few colours a skin's small picture is drawn in.
+export struct SkinLook {
+    background: color,
+    panel: color,
+    raised: color,
+    line: color,
+    text: color,
+    deck1: color,
+    deck2: color,
+    accent: color,
+}
+
+// One appearance's choice: Dark, Light, High contrast dark or light.
+export struct SkinSlot {
+    title: string,
+    // "Built-in Dark", then each skin's schemes on this base ("Name · Scheme").
+    choices: [string],
+    chosen: int,
+    look: SkinLook,
+}
+
+// A skin in the Skins folder.
+export struct SkinEntry {
+    id: string,
+    name: string,
+    // "by someone · CC-BY-SA-4.0 · 1.2.0"
+    byline: string,
+    // Its schemes and their bases: "Blue (Dark), Paper (Light)".
+    schemes: string,
+    // Problems found while reading it, one per line; empty when none.
+    warnings: string,
+    look: SkinLook,
+    // One of the sample skins that come with openDJ: its button copies it
+    // into the Skins folder to edit.
+    bundled: bool,
+}
+
+// A skin from the gallery on opendj.app (add-skin-gallery 2.1).
+export struct GallerySkin {
+    slug: string,
+    // skin.toml's id, as Your skins knows it (Load, Uninstall).
+    skin-id: string,
+    name: string,
+    // What it brings: "Full skin", "Dark + Light", "Icons", "4-Deck layout" …
+    chips: [string],
+    // "Updated Dec 9, 2026"
+    updated: string,
+    // "by someone · ★ 4.8 · 1.2K downloads · CC-BY-4.0"
+    byline: string,
+    description: string,
+    look: SkinLook,
+    // 0 Get, 1 installed, 2 an update, 3 downloading.
+    state: int,
+    previewing: bool,
+}
+
+// A skin as a row of the Skins tab (simplify-skin-settings).
+export struct SkinCard {
+    id: string,
+    name: string,
+    // "Colors, icons, font, 1 layout · Dark and Light"
+    what: string,
+    look: SkinLook,
+    // Downloaded or put in the Skins folder: it can go to the Trash.
+    can-uninstall: bool,
+    // Comes with openDJ (a sample, or openDJ's own look).
+    bundled: bool,
+}
+
+// An option of the skin layout showing (add-skin-layouts 5.1): a switch
+// or a choice its file offers.
+export struct LayoutOptionRow {
+    id: string,
+    label: string,
+    switch: bool,
+    on: bool,
+    choices: [string],
+    chosen: int,
+}
+
+export global SkinsUi {
+    // The Skins tab: the skin in use (openDJ's own when `current-default`),
+    // its color schemes on the side showing, and the other skins.
+    in property <SkinCard> current;
+    in property <bool> current-default;
+    in property <[string]> schemes;
+    in property <int> scheme-chosen;
+    in property <[SkinCard]> list;
+    // The samples, for Make your own skin's Copy.
+    in property <[SkinCard]> samples;
+    in-out property <bool> adjust-open;
+    in-out property <bool> own-open;
+    callback load(id: string);
+    callback uninstall(id: string);
+    callback pick-scheme(index: int);
+    // 0 the skins guide, 1 the AI guide, 2 sharing a skin.
+    callback open-guide(which: int);
+    // The skin layout showing and its options; empty when it has none.
+    in property <string> layout-name;
+    in property <[LayoutOptionRow]> layout-options;
+    // `value` is "true"/"false" for a switch, the choice for a choice.
+    callback layout-option(id: string, value: string);
+    in property <[SkinSlot]> slots;
+    in property <[SkinEntry]> installed;
+    // Skins that couldn't be read, one per line.
+    in property <string> problems;
+    // Shown over the slots, e.g. when openDJ started with the built-in skin.
+    in property <string> note;
+    callback picked(slot: int, index: int);
+    // Writes the look in use as a new skin and shows it.
+    callback make-copy();
+    callback show-folder();
+    callback reveal(id: string);
+    // My tweaks: [all] or the skin in use (`tweak-skin-name`).
+    in property <bool> tweak-this-skin;
+    in property <string> tweak-skin-name;
+    // -1..1, -1..1, 0..1 (of the colour wheel), 0..1.
+    in property <float> brightness;
+    in property <float> contrast;
+    in property <float> tint-hue;
+    in property <float> tint-amount;
+    // The values changed in the section, "name  value".
+    in property <[string]> tweak-values;
+    callback tweak-scope(this-skin: bool);
+    // 0 brightness, 1 contrast, 2 tint hue, 3 tint amount; `done` at a
+    // drag's end, when the file is saved.
+    callback tweak-slider(which: int, value: float, done: bool);
+    callback tweak-remove(index: int);
+    callback tweak-reset();
+    // Background and Logo in Adjust skin (add-skin-shapes 1.4). `-use`:
+    // 0 the skin's, 1 the DJ's own file, 2 none.
+    in property <bool> skin-has-picture;
+    in property <int> picture-use;
+    in property <image> picture-thumb;
+    // 0 decks, 1 whole window, 2 library; 0 fill, 1 tile, 2 center.
+    in property <int> picture-where;
+    in property <int> picture-fit;
+    in property <float> picture-dim;
+    in property <float> picture-blur;
+    callback picture-use-picked(index: int);
+    callback picture-own();
+    callback picture-where-picked(index: int);
+    callback picture-fit-picked(index: int);
+    // 0 dim, 1 blur.
+    callback picture-slider(which: int, value: float, done: bool);
+    in property <bool> skin-has-logo;
+    in property <int> logo-use;
+    in property <image> logo-thumb;
+    // Shown in empty jogs and empty cover boxes.
+    in property <bool> logo-jog;
+    in property <bool> logo-art;
+    callback logo-use-picked(index: int);
+    callback logo-own();
+    // `place` is "jog" or "deck-art".
+    callback logo-show(place: string, on: bool);
+    callback open-tweaks();
+    // Closes Settings and starts Inspect skin.
+    callback inspect();
+    // Get more skins: nothing is asked of opendj.app until `gallery-open`.
+    in property <bool> gallery-open;
+    in property <[GallerySkin]> gallery;
+    // "Loading…", a failure, or "No skins match."; empty when listed.
+    in property <string> gallery-status;
+    callback open-gallery();
+    callback close-gallery();
+    callback gallery-search(text: string);
+    // 0 popular, 1 new, 2 updated; `text` is the search.
+    callback gallery-order(order: int, text: string);
+    callback gallery-get(slug: string);
+    callback gallery-preview(slug: string);
+    callback gallery-end-preview();
+    // Opens the skin's page on opendj.app.
+    callback gallery-page(slug: string);
+    // A skin an opendj://skin link brought: "Sunset is in your Skins folder
+    // now. Switch to it?" Asks before switching; "" for none.
+    in property <string> link-question;
+    in-out property <string> link-id;
+    callback link-use();
+    callback link-dismiss();
+}
+
+// A deck layout drawn in a skin's colours, like the gallery's previews.
+export component SkinThumb inherits Rectangle {
+    in property <SkinLook> look;
+    background: look.background;
+    border-radius: Theme.corner(6px);
+    border-width: 1px;
+    border-color: look.line;
+    clip: true;
+    property <length> pad: self.width * 0.03;
+    property <length> deck-w: (self.width - pad * 4) * 0.4;
+    property <length> deck-h: self.height * 0.48;
+    // Top bar.
+    for i in 3: Rectangle {
+        x: pad + i * (root.width * 0.07);
+        y: pad;
+        width: root.width * 0.055;
+        height: root.height * 0.04;
+        border-radius: Theme.corner(1px);
+        background: look.raised;
+    }
+    // Two decks and the mixer between them.
+    for d in 2: Rectangle {
+        x: d == 0 ? pad : root.width - pad - deck-w;
+        y: root.height * 0.12;
+        width: deck-w;
+        height: deck-h;
+        border-radius: Theme.corner(3px);
+        background: look.panel;
+        Rectangle {
+            x: parent.width * 0.08;
+            y: parent.height * 0.12;
+            width: parent.width * 0.5;
+            height: parent.height * 0.06;
+            border-radius: Theme.corner(1px);
+            background: look.text;
+        }
+        // The waveform.
+        for b in 18: Rectangle {
+            x: parent.width * 0.06 + b * parent.width * 0.049;
+            width: parent.width * 0.028;
+            height: parent.height * (0.16 + 0.18 * abs(sin(b * 47deg)));
+            y: parent.height * 0.45 - self.height / 2;
+            background: d == 0 ? look.deck1 : look.deck2;
+        }
+        // Pads.
+        for p in 4: Rectangle {
+            x: parent.width * 0.06 + p * parent.width * 0.225;
+            y: parent.height * 0.76;
+            width: parent.width * 0.2;
+            height: parent.height * 0.1;
+            border-radius: Theme.corner(1px);
+            background: d == 0 ? look.deck1 : look.deck2;
+        }
+    }
+    Rectangle {
+        x: pad * 2 + deck-w;
+        y: root.height * 0.12;
+        width: root.width - pad * 4 - deck-w * 2;
+        height: deck-h;
+        border-radius: Theme.corner(3px);
+        background: look.panel;
+        for f in 2: Rectangle {
+            x: parent.width * (0.3 + f * 0.3);
+            y: parent.height * 0.15;
+            width: 2px;
+            height: parent.height * 0.7;
+            background: look.line;
+        }
+        for f in 2: Rectangle {
+            x: parent.width * (0.3 + f * 0.3) - 3px;
+            y: parent.height * 0.45;
+            width: 8px;
+            height: 4px;
+            border-radius: Theme.corner(1px);
+            background: look.accent;
+        }
+    }
+    // The library: a selected row in the accent under plain rows.
+    for r in 4: Rectangle {
+        x: pad;
+        y: root.height * (0.66 + r * 0.075);
+        width: root.width - pad * 2;
+        height: root.height * 0.055;
+        border-radius: Theme.corner(1px);
+        background: r == 0 ? look.accent : look.panel;
+    }
+}
+
+component SmallButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 26px;
+    min-width: label.preferred-width + 20px;
+    border-radius: Theme.small-radius;
+    background: ta.has-hover ? Theme.pill-hover : Theme.pill;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    label := Text { text: root.text; color: Theme.text; font-size: 12px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A skin an opendj://skin link brought in: asks before switching to it.
+component LinkBanner inherits Rectangle {
+    background: Theme.selection.transparentize(0.5);
+    border-radius: Theme.radius;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 8px;
+        Text {
+            text: SkinsUi.link-question;
+            color: Theme.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            wrap: word-wrap;
+        }
+        VerticalLayout {
+            alignment: center;
+            SmallButton { text: "Use it"; clicked => { SkinsUi.link-use(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            SmallButton { text: "Not now"; clicked => { SkinsUi.link-dismiss(); } }
+        }
+    }
+}
+
+// A slider from `from` to 1: a thin track, filled from `origin` to the
+// thumb. A double click puts it back at `origin`.
+component TweakSlider inherits Rectangle {
+    in property <float> value;
+    in property <float> from: -1;
+    in property <float> origin: 0;
+    in property <brush> track: Theme.n-3a3a3e;
+    // The accent fill from `origin`; off for the tint's colour wheel.
+    in property <bool> fill: true;
+    callback changed(value: float, done: bool);
+    height: 20px;
+    min-width: 120px;
+    property <length> thumb: 14px;
+    property <length> travel: self.width - thumb;
+    property <float> pos: (value - from) / (1 - from);
+    property <float> origin-pos: (origin - from) / (1 - from);
+    Rectangle {
+        x: thumb / 2;
+        width: travel;
+        height: 4px;
+        border-radius: Theme.corner(2px);
+        background: track;
+    }
+    if fill: Rectangle {
+        x: thumb / 2 + min(origin-pos, pos) * travel;
+        width: abs(pos - origin-pos) * travel;
+        height: 4px;
+        border-radius: Theme.corner(2px);
+        background: Theme.accent;
+    }
+    Rectangle {
+        x: pos * travel;
+        width: thumb;
+        height: thumb;
+        border-radius: thumb / 2;
+        background: touch.pressed ? Theme.n-d4d4d8 : Theme.n-f2f2f4;
+    }
+    function at(x: length) -> float {
+        from + clamp((x - thumb / 2) / travel, 0, 1) * (1 - from)
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.changed(root.at(self.mouse-x), false);
+            }
+            if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                root.changed(root.at(self.mouse-x), true);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.changed(root.at(self.mouse-x), false);
+            }
+        }
+        double-clicked => { root.changed(root.origin, true); }
+    }
+}
+
+component TweakRow inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 12px;
+    Text {
+        text: root.label;
+        color: Theme.text;
+        font-size: 12px;
+        width: 90px;
+        vertical-alignment: center;
+    }
+    @children
+}
+
+// A section's title over its card, with buttons on the right.
+component SectionTitle inherits HorizontalLayout {
+    in property <string> text;
+    spacing: 8px;
+    height: 30px;
+    Text { text: root.text; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+    Rectangle { horizontal-stretch: 1; }
+    @children
+}
+
+// A lilac button for the one main action of a section.
+component MainButton inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    height: 26px;
+    min-width: label.preferred-width + 24px;
+    border-radius: Theme.small-radius;
+    background: ta.has-hover ? Theme.accent.brighter(0.1) : Theme.accent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    label := Text { text: root.text; color: white; font-size: 12px; font-weight: 600; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// One of the DJ's skins: picture, name, what it brings, Uninstall, Load.
+component CardRow inherits Rectangle {
+    in property <SkinCard> skin;
+    in property <bool> last;
+    height: 76px;
+    HorizontalLayout {
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 12px;
+        SkinThumb { look: skin.look; width: 112px; height: 64px; }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            horizontal-stretch: 1;
+            Text { text: skin.name; color: Theme.text; font-size: 13px; overflow: elide; }
+            Text { text: skin.what; color: Theme.text-dim; font-size: 11px; overflow: elide; }
+        }
+        if skin.can-uninstall: VerticalLayout {
+            alignment: center;
+            SmallButton { text: "Uninstall"; clicked => { SkinsUi.uninstall(skin.id); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            SmallButton { text: "Load"; clicked => { SkinsUi.load(skin.id); } }
+        }
+    }
+    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.n-2c2c31; }
+}
+
+// A small heading inside Adjust skin.
+component SectionLabel inherits Text {
+    color: Theme.text-dim;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+}
+
+// Adjust skin: the color scheme, brightness, contrast and tint for this
+// skin, and its layout's options.
+component AdjustSkin inherits VerticalLayout {
+    spacing: 8px;
+    padding-top: 10px;
+    Rectangle { height: 1px; background: Theme.n-2c2c31; }
+    if SkinsUi.schemes.length > 1: TweakRow {
+        label: "Color scheme";
+        MenuField {
+            width: 180px;
+            text: SkinsUi.schemes[SkinsUi.scheme-chosen];
+            choices: SkinsUi.schemes;
+            chosen: SkinsUi.scheme-chosen;
+            title: "Color scheme";
+            picked(i) => { SkinsUi.pick-scheme(i); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    TweakRow {
+        label: "Brightness";
+        TweakSlider {
+            value: SkinsUi.brightness;
+            changed(v, done) => { SkinsUi.tweak-slider(0, v, done); }
+        }
+    }
+    TweakRow {
+        label: "Contrast";
+        TweakSlider {
+            value: SkinsUi.contrast;
+            changed(v, done) => { SkinsUi.tweak-slider(1, v, done); }
+        }
+    }
+    TweakRow {
+        label: "Tint";
+        TweakSlider {
+            from: 0;
+            fill: false;
+            value: SkinsUi.tint-hue;
+            track: @linear-gradient(90deg, #ff6b6b 0%, #ffd56b 17%, #8be36b 33%, #6be3d9 50%, #6b9bff 67%, #c36bff 83%, #ff6b6b 100%);
+            changed(v, done) => { SkinsUi.tweak-slider(2, v, done); }
+        }
+    }
+    TweakRow {
+        label: "Tint amount";
+        TweakSlider {
+            from: 0;
+            value: SkinsUi.tint-amount;
+            changed(v, done) => { SkinsUi.tweak-slider(3, v, done); }
+        }
+    }
+    SectionLabel { text: "BACKGROUND"; }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 96px;
+            height: 54px;
+            border-radius: Theme.corner(6px);
+            clip: true;
+            background: Theme.well;
+            Image { width: parent.width; height: parent.height; source: SkinsUi.picture-thumb; image-fit: cover; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                MenuField {
+                    width: 150px;
+                    property <[string]> names: [SkinsUi.skin-has-picture ? "Skin's picture" : "Skin's (none)", "My own", "None"];
+                    text: names[SkinsUi.picture-use];
+                    choices: names;
+                    chosen: SkinsUi.picture-use;
+                    title: "Background";
+                    picked(i) => { SkinsUi.picture-use-picked(i); }
+                }
+                SmallButton { text: "Use my own…"; clicked => { SkinsUi.picture-own(); } }
+            }
+        }
+    }
+    TweakRow {
+        label: "Where";
+        MenuField {
+            width: 180px;
+            property <[string]> names: ["Decks", "Whole window", "Library"];
+            text: names[SkinsUi.picture-where];
+            choices: names;
+            chosen: SkinsUi.picture-where;
+            title: "Where";
+            picked(i) => { SkinsUi.picture-where-picked(i); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    TweakRow {
+        label: "Fit";
+        MenuField {
+            width: 180px;
+            property <[string]> names: ["Fill", "Tile", "Center"];
+            text: names[SkinsUi.picture-fit];
+            choices: names;
+            chosen: SkinsUi.picture-fit;
+            title: "Fit";
+            picked(i) => { SkinsUi.picture-fit-picked(i); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    TweakRow {
+        label: "Dim";
+        TweakSlider {
+            from: 0;
+            value: SkinsUi.picture-dim;
+            changed(v, done) => { SkinsUi.picture-slider(0, v, done); }
+        }
+    }
+    TweakRow {
+        label: "Blur";
+        TweakSlider {
+            from: 0;
+            value: SkinsUi.picture-blur;
+            changed(v, done) => { SkinsUi.picture-slider(1, v, done); }
+        }
+    }
+    SectionLabel { text: "LOGO"; }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle {
+            width: 54px;
+            height: 54px;
+            Image { width: parent.width; height: parent.height; source: SkinsUi.logo-thumb; image-fit: contain; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: 8px;
+                MenuField {
+                    width: 150px;
+                    property <[string]> names: [SkinsUi.skin-has-logo ? "Skin's logo" : "Skin's (none)", "My own", "None"];
+                    text: names[SkinsUi.logo-use];
+                    choices: names;
+                    chosen: SkinsUi.logo-use;
+                    title: "Logo";
+                    picked(i) => { SkinsUi.logo-use-picked(i); }
+                }
+                SmallButton { text: "Use my own…"; clicked => { SkinsUi.logo-own(); } }
+            }
+        }
+    }
+    TweakRow {
+        label: "Empty jogs";
+        VerticalLayout {
+            alignment: center;
+            Switch { on: SkinsUi.logo-jog; toggled(on) => { SkinsUi.logo-show("jog", on); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    TweakRow {
+        label: "Empty decks";
+        VerticalLayout {
+            alignment: center;
+            Switch { on: SkinsUi.logo-art; toggled(on) => { SkinsUi.logo-show("deck-art", on); } }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    for o in SkinsUi.layout-options: TweakRow {
+        label: o.label;
+        if o.switch: VerticalLayout {
+            alignment: center;
+            Switch {
+                on: o.on;
+                toggled(on) => { SkinsUi.layout-option(o.id, on ? "true" : "false"); }
+            }
+        }
+        if !o.switch: MenuField {
+            width: 180px;
+            text: o.choices[o.chosen];
+            choices: o.choices;
+            chosen: o.chosen;
+            title: o.label;
+            picked(i) => { SkinsUi.layout-option(o.id, o.choices[i]); }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    HorizontalLayout {
+        alignment: end;
+        SmallButton { text: "Reset"; clicked => { SkinsUi.tweak-reset(); } }
+    }
+}
+
+// The skin in use: a large picture, its name and what it brings, and
+// Adjust skin under them on the right.
+component CurrentSkin inherits Rectangle {
+    background: Theme.card;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    VerticalLayout {
+        padding: 12px;
+        spacing: 0px;
+        HorizontalLayout {
+            spacing: 16px;
+            SkinThumb { look: SkinsUi.current.look; width: 260px; height: 160px; }
+            VerticalLayout {
+                spacing: 4px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text { text: SkinsUi.current.name; color: Theme.text; font-size: 18px; font-weight: 600; overflow: elide; }
+                    if SkinsUi.current-default: VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 18px;
+                            width: chip.preferred-width + 12px;
+                            border-radius: Theme.corner(6px);
+                            background: Theme.accent.transparentize(0.8);
+                            chip := Text { text: "Default"; color: Theme.accent; font-size: 10px; }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                Text { text: SkinsUi.current.what; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
+                Rectangle { vertical-stretch: 1; }
+                HorizontalLayout {
+                    alignment: end;
+                    SmallButton {
+                        text: SkinsUi.adjust-open ? "Done" : "Adjust skin";
+                        clicked => {
+                            SkinsUi.adjust-open = !SkinsUi.adjust-open;
+                            if SkinsUi.adjust-open { SkinsUi.tweak-scope(true); }
+                        }
+                    }
+                }
+            }
+        }
+        if SkinsUi.adjust-open: AdjustSkin { }
+    }
+}
+
+// Make your own skin, folded: the tools for making and checking skins.
+component MakeOwn inherits Rectangle {
+    background: Theme.card;
+    border-radius: Theme.radius;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    VerticalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        padding-bottom: SkinsUi.own-open ? 12px : 0px;
+        spacing: 8px;
+        Rectangle {
+            height: 40px;
+            HorizontalLayout {
+                spacing: 8px;
+                Text { text: "Make your own skin"; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                Text {
+                    text: SkinsUi.own-open ? "" : "Copy a sample, inspect colors, high contrast, guides";
+                    color: Theme.text-dim;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
+                }
+                Text { text: SkinsUi.own-open ? "⌄" : "›"; color: Theme.text-dim; font-size: 14px; vertical-alignment: center; }
+            }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { SkinsUi.own-open = !SkinsUi.own-open; }
+            }
+        }
+        if SkinsUi.own-open: HorizontalLayout {
+            spacing: 8px;
+            SmallButton { text: "Make a copy"; clicked => { SkinsUi.make-copy(); } }
+            SmallButton { text: "Inspect skin"; clicked => { SkinsUi.inspect(); } }
+            SmallButton { text: "Skins folder"; clicked => { SkinsUi.show-folder(); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if SkinsUi.own-open: Text {
+            text: "Make a copy saves the look you have now as a skin you can edit. Inspect skin shows the color and icon names under the pointer.";
+            color: Theme.text-dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        if SkinsUi.own-open: Text { text: "Copy a sample to edit it"; color: Theme.text; font-size: 12px; }
+        if SkinsUi.own-open: HorizontalLayout {
+            spacing: 8px;
+            for k in SkinsUi.samples: SmallButton { text: k.name; clicked => { SkinsUi.reveal(k.id); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if SkinsUi.own-open && SkinsUi.slots.length == 4: TweakRow {
+            label: "High contrast";
+            MenuField {
+                width: 170px;
+                text: SkinsUi.slots[2].choices[SkinsUi.slots[2].chosen];
+                choices: SkinsUi.slots[2].choices;
+                chosen: SkinsUi.slots[2].chosen;
+                title: "High contrast dark";
+                picked(i) => { SkinsUi.picked(2, i); }
+            }
+            MenuField {
+                width: 170px;
+                text: SkinsUi.slots[3].choices[SkinsUi.slots[3].chosen];
+                choices: SkinsUi.slots[3].choices;
+                chosen: SkinsUi.slots[3].chosen;
+                title: "High contrast light";
+                picked(i) => { SkinsUi.picked(3, i); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if SkinsUi.own-open: Text {
+            text: "High contrast schemes show when the computer asks for more contrast (macOS: Increase contrast).";
+            color: Theme.text-dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        if SkinsUi.own-open && SkinsUi.problems != "": Text {
+            text: SkinsUi.problems;
+            color: Theme.health-check;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        if SkinsUi.own-open: HorizontalLayout {
+            spacing: 8px;
+            SmallButton { text: "Skins guide"; clicked => { SkinsUi.open-guide(0); } }
+            SmallButton { text: "AI skin guide"; clicked => { SkinsUi.open-guide(1); } }
+            SmallButton { text: "Share a skin"; clicked => { SkinsUi.open-guide(2); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}
+
+// A small chip: what a skin brings.
+component Chip inherits Rectangle {
+    in property <string> text;
+    height: 18px;
+    width: chip-text.preferred-width + 12px;
+    border-radius: Theme.corner(6px);
+    background: Theme.pill;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    chip-text := Text { text: root.text; color: Theme.text-dim; font-size: 10px; }
+}
+
+// Popular, New, Updated: one lit at a time.
+component OrderSegment inherits Rectangle {
+    in property <string> text;
+    in property <bool> lit;
+    callback clicked();
+    height: 24px;
+    width: seg-text.preferred-width + 20px;
+    border-radius: Theme.small-radius;
+    background: lit ? Theme.segment-on : seg-ta.has-hover ? Theme.pill-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    seg-text := Text { text: root.text; color: lit ? Theme.text : Theme.text-dim; font-size: 12px; }
+    seg-ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A gallery skin: a big picture, its name, chips, description and byline,
+// and its buttons stacked on the right.
+component GalleryCard inherits Rectangle {
+    in property <GallerySkin> skin;
+    in property <bool> last;
+    HorizontalLayout {
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: start;
+            SkinThumb { look: skin.look; width: 220px; height: 136px; }
+        }
+        VerticalLayout {
+            spacing: 6px;
+            horizontal-stretch: 1;
+            Text { text: skin.name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+            // Chips past the width are cut off rather than widening Settings.
+            Rectangle {
+                min-width: 0px;
+                height: 18px;
+                clip: true;
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    for c in skin.chips: Chip { text: c; }
+                }
+            }
+            if skin.description != "": Text {
+                text: skin.description;
+                color: Theme.text;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            Text {
+                text: skin.updated == "" ? skin.byline : skin.byline + " · " + skin.updated;
+                color: Theme.text-dim;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            Rectangle { vertical-stretch: 1; }
+        }
+        VerticalLayout {
+            alignment: start;
+            spacing: 6px;
+            width: 112px;
+            if skin.state == 0: MainButton { text: "Install"; clicked => { SkinsUi.gallery-get(skin.slug); } }
+            if skin.state == 2: MainButton { text: "Update"; clicked => { SkinsUi.gallery-get(skin.slug); } }
+            if skin.state == 3: SmallButton { text: "Installing…"; }
+            if skin.state == 1: SmallButton { text: "Uninstall"; clicked => { SkinsUi.uninstall(skin.skin-id); } }
+            if skin.state == 1 || skin.state == 2: SmallButton {
+                text: "Load";
+                clicked => { SkinsUi.load(skin.skin-id); }
+            }
+            if skin.state == 0 || skin.state == 3: SmallButton {
+                text: skin.previewing ? "End preview" : "Preview";
+                clicked => {
+                    if skin.previewing { SkinsUi.gallery-end-preview(); } else { SkinsUi.gallery-preview(skin.slug); }
+                }
+            }
+            SmallButton { text: "Page ↗"; clicked => { SkinsUi.gallery-page(skin.slug); } }
+        }
+    }
+    if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.n-2c2c31; }
+}
+
+// Get more skins: the gallery on opendj.app, asked for only once opened,
+// over the Skins tab until closed.
+component GalleryPanel inherits VerticalLayout {
+    property <int> order: 0;
+    property <string> query;
+    spacing: 10px;
+    SectionTitle {
+        text: "Get more skins";
+        VerticalLayout {
+            alignment: center;
+            SmallButton { text: "Done"; clicked => { SkinsUi.close-gallery(); } }
+        }
+    }
+    Text {
+        text: "Skins DJs share on opendj.app. Preview one to try it on, Install to keep it and load it.";
+        color: Theme.text-dim;
+        font-size: 11px;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 12px;
+        LineEdit {
+            horizontal-stretch: 1;
+            placeholder-text: "Search skins";
+            edited(t) => { root.query = t; SkinsUi.gallery-search(t); }
+        }
+        HorizontalLayout {
+            spacing: 2px;
+            alignment: center;
+            OrderSegment { text: "Popular"; lit: root.order == 0; clicked => { root.order = 0; SkinsUi.gallery-order(0, root.query); } }
+            OrderSegment { text: "New"; lit: root.order == 1; clicked => { root.order = 1; SkinsUi.gallery-order(1, root.query); } }
+            OrderSegment { text: "Updated"; lit: root.order == 2; clicked => { root.order = 2; SkinsUi.gallery-order(2, root.query); } }
+        }
+    }
+    if SkinsUi.gallery-status != "": Text {
+        text: SkinsUi.gallery-status;
+        color: Theme.text-dim;
+        font-size: 11px;
+        wrap: word-wrap;
+    }
+    if SkinsUi.gallery.length > 0: Rectangle {
+        background: Theme.card;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.n-2c2c31;
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            for g[i] in SkinsUi.gallery: GalleryCard { skin: g; last: i == SkinsUi.gallery.length - 1; }
+        }
+    }
+}
+
+// Settings › Appearance › Skins: the skin in use, the DJ's skins, Get more
+// skins, and the tools for making skins folded away.
+export component SkinsPanel inherits VerticalLayout {
+    spacing: 10px;
+    padding-top: 6px;
+    padding-bottom: 6px;
+    if SkinsUi.gallery-open: GalleryPanel { }
+    if !SkinsUi.gallery-open && SkinsUi.link-question != "": LinkBanner { }
+    if !SkinsUi.gallery-open && SkinsUi.note != "": Text {
+        text: SkinsUi.note;
+        color: Theme.health-check;
+        font-size: 11px;
+        wrap: word-wrap;
+    }
+    if !SkinsUi.gallery-open: SectionTitle { text: "Current skin"; }
+    if !SkinsUi.gallery-open: CurrentSkin { }
+    if !SkinsUi.gallery-open: SectionTitle {
+        text: "Your skins";
+        VerticalLayout {
+            alignment: center;
+            // openDJ Lite: no gallery of skins others share (App Store
+            // guideline 1.2 asks for reporting and blocking with user-made content).
+            if !Edition.lite: MainButton { text: "Get more skins"; clicked => { SkinsUi.open-gallery(); } }
+        }
+    }
+    if !SkinsUi.gallery-open && SkinsUi.list.length > 0: Rectangle {
+        background: Theme.card;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.n-2c2c31;
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            for k[i] in SkinsUi.list: CardRow { skin: k; last: i == SkinsUi.list.length - 1; }
+        }
+    }
+    if !SkinsUi.gallery-open: MakeOwn { }
+}
+
+// Inspect skin: the colour under the pointer and the tokens drawn in it,
+// from a picture of the window taken when it starts and after each click.
+export global SkinInspect {
+    in-out property <bool> on;
+    // "panel  #1a1a1c" lines; what a click copies.
+    in property <string> text;
+    in property <color> sample;
+    callback moved(x: length, y: length);
+    // Copied: take a fresh picture.
+    callback clicked();
+    callback ended();
+}
+
+export component InspectOverlay inherits Rectangle {
+    property <length> px;
+    property <length> py;
+    property <bool> copied;
+    function point(x: length, y: length) {
+        root.px = x;
+        root.py = y;
+        root.copied = false;
+        SkinInspect.moved(x, y);
+    }
+    fs := FocusScope {
+        init => { self.focus(); }
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                SkinInspect.on = false;
+                SkinInspect.ended();
+                return accept;
+            }
+            reject
+        }
+        TouchArea {
+            mouse-cursor: crosshair;
+            // Hover moves too, not only drags.
+            changed mouse-x => { root.point(self.mouse-x, self.mouse-y); }
+            changed mouse-y => { root.point(self.mouse-x, self.mouse-y); }
+            clicked => {
+                copy-field.select-all();
+                copy-field.copy();
+                root.copied = true;
+                SkinInspect.clicked();
+            }
+        }
+    }
+    // What a click copies, through the system clipboard.
+    copy-field := TextInput {
+        visible: false;
+        width: 0px;
+        height: 0px;
+        text: SkinInspect.text;
+    }
+    // The banner, top centre.
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: 8px;
+        width: banner.preferred-width + 24px + 70px;
+        height: 32px;
+        border-radius: Theme.radius;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.accent;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.scrim;
+        banner := Text {
+            x: 12px;
+            text: "Inspect skin: point at anything to see its color tokens and icon name. Click copies them. Esc ends.";
+            color: Theme.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            height: parent.height;
+        }
+        SmallButton {
+            x: parent.width - self.width - 6px;
+            y: 3px;
+            width: self.min-width;
+            text: "Done";
+            clicked => {
+                SkinInspect.on = false;
+                SkinInspect.ended();
+            }
+        }
+    }
+    // The card beside the pointer, kept inside the window.
+    if SkinInspect.text != "": Rectangle {
+        x: root.px + 16px + self.width > root.width ? root.px - 16px - self.width : root.px + 16px;
+        y: min(root.py + 16px, root.height - self.height - 4px);
+        width: max(160px, lines.preferred-width + 44px);
+        height: lines.preferred-height + 34px;
+        border-radius: Theme.radius;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.scrim;
+        Rectangle {
+            x: 10px;
+            y: 10px;
+            width: 14px;
+            height: 14px;
+            border-radius: Theme.corner(3px);
+            background: SkinInspect.sample;
+            border-width: 1px;
+            border-color: Theme.border;
+        }
+        lines := Text {
+            x: 32px;
+            y: 9px;
+            text: SkinInspect.text;
+            color: Theme.text;
+            font-size: 12px;
+        }
+        Text {
+            x: 32px;
+            y: parent.height - 20px;
+            text: root.copied ? "Copied" : "Click to copy";
+            color: Theme.text-dim;
+            font-size: 10px;
+        }
+    }
+}

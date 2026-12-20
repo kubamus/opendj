@@ -248,11 +248,11 @@ impl Renderer {
     /// Copies the studio's state into the screen.
     pub fn update(&mut self, c: &Controls, surface: &Surface) {
         let m = &c.monitor;
-        self.meters.update(m, c.tracks.len());
+        self.meters.update(m, c.tracks().len());
         let meters = &self.meters;
         let selected = c.selected_track();
         let tracks: Vec<PushTrack> = c
-            .tracks
+            .tracks()
             .iter()
             .enumerate()
             .skip(super::surface::bank(c))
@@ -286,7 +286,7 @@ impl Renderer {
         let knobs: Vec<PushKnob> = match surface.mode {
             _ if !held_notes.is_empty() => {
                 let n = held_notes[0];
-                let rgb = color(c.tracks[selected].color);
+                let rgb = color(c.tracks()[selected].color);
                 let knob = |name: &str, text: String, value: f32| PushKnob {
                     name: name.into(),
                     text: text.into(),
@@ -330,7 +330,7 @@ impl Renderer {
                     .collect()
             }
             Mode::Device => {
-                let rgb = color(c.tracks[selected].color);
+                let rgb = color(c.tracks()[selected].color);
                 surface
                     .device_knobs(c)
                     .into_iter()
@@ -346,7 +346,7 @@ impl Renderer {
             }
             Mode::Mix(mix) => {
                 let mut v: Vec<PushKnob> = c
-                    .tracks
+                    .tracks()
                     .iter()
                     .enumerate()
                     .skip(super::surface::bank(c))
@@ -379,7 +379,7 @@ impl Renderer {
                 }
                 if v.len() < 8 {
                     let x = c.main_volume();
-                    let [left, right, hold_left, hold_right] = meters.of(c.tracks.len());
+                    let [left, right, hold_left, hold_right] = meters.of(c.tracks().len());
                     v.push(PushKnob {
                         meter: mix == Mix::Volume,
                         left,
@@ -446,7 +446,7 @@ impl Renderer {
         set_rows(&self.upper, menu(upper));
         set_rows(&self.lower, menu(lower));
 
-        let name = &c.tracks[selected].name;
+        let name = &c.tracks()[selected].name;
         let clip_name = c
             .clip_info(st, sc)
             .map_or_else(|| "new".to_string(), |(n, _)| n);
@@ -604,15 +604,15 @@ mod tests {
             s.process(&mut out);
         }
         let mut meters = Meters::new();
-        meters.update(&c.monitor, c.tracks.len());
-        let loud = (0..=c.tracks.len())
+        meters.update(&c.monitor, c.tracks().len());
+        let loud = (0..=c.tracks().len())
             .map(|t| meters.of(t)[0])
             .fold(0.0, f32::max);
         assert!(loud > 0.3, "something plays: {loud}");
         // Nothing new for a while: the levels fall, the held peaks slower.
         meters.last -= std::time::Duration::from_millis(400);
-        meters.update(&c.monitor, c.tracks.len());
-        let t = (0..=c.tracks.len())
+        meters.update(&c.monitor, c.tracks().len());
+        let t = (0..=c.tracks().len())
             .max_by(|a, b| meters.of(*a)[0].total_cmp(&meters.of(*b)[0]))
             .unwrap();
         let [level, _, hold, _] = meters.of(t);

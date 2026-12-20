@@ -30,6 +30,10 @@ export struct ArrTrack {
     lanes: int,
     // Playing a Session clip instead of the Arrangement.
     off: bool,
+    // Frozen: playing a render of itself, its plug-ins stopped; being
+    // frozen now.
+    frozen: bool,
+    freezing: bool,
 }
 
 export struct ArrClip {
@@ -61,6 +65,30 @@ export struct ArrClip {
     off: bool,
 }
 
+// A take lane under a track's clip row: another version to comp from.
+export struct ArrTake {
+    track: int,
+    take: int,
+    y: length,
+    h: length,
+    name: string,
+    color: color,
+}
+
+// A clip on a take lane, drawn dimmed; x as a clip's, y in its lane.
+export struct ArrTakeClip {
+    track: int,
+    take: int,
+    x: length,
+    w: length,
+    h: length,
+    name: string,
+    color: color,
+    wave: image,
+    vx: length,
+    vw: length,
+}
+
 export struct ArrLane {
     track: int,
     y: length,
@@ -90,6 +118,8 @@ export component ArrangementView inherits Rectangle {
     in property <[ArrTrack]> tracks;
     in property <[ArrClip]> clips;
     in property <[ArrLane]> lanes;
+    in property <[ArrTake]> takes;
+    in property <[ArrTakeClip]> take-clips;
     in property <[ArrTick]> ticks;
     in property <[ArrMark]> marks;
     // The whole song, small, along the top.
@@ -123,6 +153,12 @@ export component ArrangementView inherits Rectangle {
     callback toggle-mute(int);
     callback toggle-solo(int);
     callback toggle-arm(int);
+    callback freeze(int);
+    // Take lanes: the comp kept as a new take; take `take` played from
+    // beat a to b (a click, a == b: the take's clip there); a take let go.
+    callback new-take(int);
+    callback take-pick(int, int, float, float);
+    callback remove-take(int, int);
     callback fold(int);
     callback volume(int, float);
     callback add-locator();
@@ -163,7 +199,7 @@ export component ArrangementView inherits Rectangle {
         y: 0;
         width: timeline-width;
         height: over-h;
-        background: #0c0d0e;
+        background: Theme.arrange-bg;
         Image {
             x: 4px;
             y: 3px;
@@ -188,7 +224,7 @@ export component ArrangementView inherits Rectangle {
             y: 2px;
             width: 2px;
             height: parent.height - 4px;
-            background: #ffffff;
+            background: Theme.playhead;
         }
         TouchArea {
             function go() {
@@ -222,7 +258,7 @@ export component ArrangementView inherits Rectangle {
         y: over-h;
         width: timeline-width;
         height: ruler-h;
-        background: #141517;
+        background: Theme.arrange-ruler;
         clip: true;
         for t in ticks: Rectangle {
             x: t.x;
@@ -231,7 +267,7 @@ export component ArrangementView inherits Rectangle {
                 y: t.major ? 0 : parent.height - 8px;
                 height: t.major ? parent.height : 8px;
                 width: 1px;
-                background: t.major ? #3a3d42 : #2a2d30;
+                background: t.major ? Theme.tick-major : Theme.tick;
             }
             if t.bar != "": Text {
                 x: 4px;
@@ -287,7 +323,7 @@ export component ArrangementView inherits Rectangle {
         y: over-h + ruler-h;
         width: timeline-width;
         height: marks-h;
-        background: #121315;
+        background: Theme.lane;
         clip: true;
         for m in marks: Rectangle {
             x: m.x;
@@ -410,12 +446,12 @@ export component ArrangementView inherits Rectangle {
             Rectangle {
                 y: 0;
                 height: t.clip-h;
-                background: #121315;
+                background: Theme.lane;
             }
             Rectangle {
                 y: t.h - 1px;
                 height: 1px;
-                background: #1b1d1f;
+                background: Theme.lane-head;
             }
         }
 
@@ -434,7 +470,88 @@ export component ArrangementView inherits Rectangle {
             Rectangle {
                 y: parent.height - 1px;
                 height: 1px;
-                background: #1b1d1f;
+                background: Theme.lane-head;
+            }
+        }
+
+        for k in takes: take-row := Rectangle {
+            // A stretch being dragged across, in beats.
+            property <bool> picking: false;
+            property <float> a;
+            property <float> b;
+            property <length> press-x;
+            x: 0;
+            y: k.y;
+            width: root.timeline-width;
+            height: k.h;
+            background: Theme.lane.darker(0.25);
+            clip: true;
+            for c in take-clips: Rectangle {
+                visible: c.track == k.track && c.take == k.take;
+                x: c.x;
+                y: 1px;
+                width: max(3px, c.w);
+                height: c.h;
+                background: c.color.darker(0.75);
+                Rectangle {
+                    y: 0;
+                    height: 12px;
+                    background: c.color.darker(0.35);
+                    Text {
+                        x: max(4px, -c.x + 4px);
+                        text: c.name;
+                        color: Theme.text;
+                        font-size: 9.5px;
+                        font-weight: 600;
+                        overflow: elide;
+                        width: max(10px, c.w - self.x - 4px);
+                    }
+                }
+                Image {
+                    x: c.vx;
+                    y: 12px;
+                    width: c.vw;
+                    height: parent.height - 12px;
+                    source: c.wave;
+                    image-fit: fill;
+                    opacity: 0.6;
+                }
+            }
+            if take-row.picking && take-row.b != take-row.a: Rectangle {
+                x: (min(take-row.a, take-row.b) - root.view-start) * root.ppb * 1px;
+                width: abs(take-row.b - take-row.a) * root.ppb * 1px;
+                background: Theme.accent.with-alpha(0.3);
+                border-width: 1px;
+                border-color: Theme.accent;
+            }
+            Rectangle {
+                y: parent.height - 1px;
+                height: 1px;
+                background: Theme.lane-head;
+            }
+            TouchArea {
+                pointer-event(e) => {
+                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                        take-row.press-x = self.mouse-x;
+                        take-row.a = root.snapped(root.beat-at(self.mouse-x));
+                        take-row.b = take-row.a;
+                        take-row.picking = true;
+                    }
+                    if e.kind == PointerEventKind.up && take-row.picking {
+                        take-row.picking = false;
+                        if abs((self.mouse-x - take-row.press-x) / 1px) > 3 && take-row.b != take-row.a {
+                            root.take-pick(k.track, k.take, min(take-row.a, take-row.b), max(take-row.a, take-row.b));
+                        } else {
+                            let at = root.beat-at(self.mouse-x);
+                            root.take-pick(k.track, k.take, at, at);
+                        }
+                    }
+                }
+                moved => {
+                    if take-row.picking {
+                        take-row.b = max(0, root.snapped(root.beat-at(self.mouse-x)));
+                    }
+                }
             }
         }
 
@@ -451,7 +568,7 @@ export component ArrangementView inherits Rectangle {
             // A song dragged over it from the Collection: lit, to take its
             // place.
             background: SongDrag.owner == 9000 + c.track * 1000 + c.index ? Theme.accent.with-alpha(0.55)
-                : c.off ? #2a2b2e : c.color.darker(0.55);
+                : c.off ? Theme.clip-off : c.color.darker(0.55);
             clip: true;
             // Square corners and no `opacity`: either draws a clipped clip
             // into a texture of its own, and a long clip is wider than the
@@ -465,11 +582,11 @@ export component ArrangementView inherits Rectangle {
             Rectangle {
                 y: 0;
                 height: 15px;
-                background: c.off ? #3a3b3e : c.color;
+                background: c.off ? Theme.clip-off-bar : c.color;
                 Text {
                     x: max(4px, -clip.x + 4px);
                     text: c.name;
-                    color: #101112;
+                    color: Theme.on-text;
                     font-size: 10.5px;
                     font-weight: 700;
                     overflow: elide;
@@ -491,7 +608,7 @@ export component ArrangementView inherits Rectangle {
                 y: 15px;
                 width: parent.width;
                 height: parent.height - 15px;
-                background: #101112a0;
+                background: Theme.veil;
             }
             // Fades.
             property <length> fin: max(0, c.fade-in + (mode == 4 ? d : 0)) * root.ppb * 1px;
@@ -505,7 +622,7 @@ export component ArrangementView inherits Rectangle {
                 // centre the triangle once the fade is wider than tall.
                 viewbox-width: self.width / 1px;
                 viewbox-height: self.height / 1px;
-                fill: #000000a0;
+                fill: Theme.shade;
                 commands: "M 0 0 L \{self.width / 1px} 0 L 0 \{self.height / 1px} Z";
             }
             if fout > 1px: Path {
@@ -515,7 +632,7 @@ export component ArrangementView inherits Rectangle {
                 height: parent.height - 15px;
                 viewbox-width: self.width / 1px;
                 viewbox-height: self.height / 1px;
-                fill: #000000a0;
+                fill: Theme.shade;
                 commands: "M 0 0 L \{self.width / 1px} 0 L \{self.width / 1px} \{self.height / 1px} Z";
             }
             if c.audio: Rectangle {
@@ -647,6 +764,15 @@ export component ArrangementView inherits Rectangle {
                         horizontal-stretch: 1;
                         TouchArea { clicked => { root.select-track(t.index); } }
                     }
+                    // Keep the comp as a take, to try other versions.
+                    if !t.frozen: Rectangle {
+                        width: 34px;
+                        height: 15px;
+                        border-radius: 2px;
+                        background: take-ta.has-hover ? Theme.slot.brighter(0.3) : Theme.slot;
+                        Text { text: "+ Take"; color: Theme.dim; font-size: 9px; }
+                        take-ta := TouchArea { clicked => { root.new-take(t.index); } }
+                    }
                 }
                 HorizontalLayout {
                     spacing: 4px;
@@ -659,7 +785,7 @@ export component ArrangementView inherits Rectangle {
                         background: t.muted ? Theme.slot : Theme.accent;
                         Text {
                             text: t.index + 1;
-                            color: t.muted ? Theme.dim : #101112;
+                            color: t.muted ? Theme.dim : Theme.on-text;
                             font-size: 10px;
                             font-weight: 700;
                         }
@@ -669,17 +795,28 @@ export component ArrangementView inherits Rectangle {
                         width: 20px;
                         height: 18px;
                         border-radius: 2px;
-                        background: t.solo ? #5d8cc9 : Theme.slot;
-                        Text { text: "S"; color: t.solo ? #101112 : Theme.text; font-size: 10px; font-weight: 700; }
+                        background: t.solo ? Theme.solo : Theme.slot;
+                        Text { text: "S"; color: t.solo ? Theme.on-text : Theme.text; font-size: 10px; font-weight: 700; }
                         TouchArea { clicked => { root.toggle-solo(t.index); } }
                     }
                     Rectangle {
                         width: 20px;
                         height: 18px;
                         border-radius: 2px;
-                        background: t.armed ? #e85d5d : Theme.slot;
-                        Text { text: "●"; color: t.armed ? #101112 : Theme.dim; font-size: 9px; }
+                        background: t.armed ? Theme.arm : Theme.slot;
+                        Text { text: "●"; color: t.armed ? Theme.on-text : Theme.dim; font-size: 9px; }
                         TouchArea { clicked => { root.toggle-arm(t.index); } }
+                    }
+                    // Freeze: render the track and stop its plug-ins; again
+                    // to unfreeze.
+                    Rectangle {
+                        width: 20px;
+                        height: 18px;
+                        border-radius: 2px;
+                        background: t.frozen ? Theme.frozen : Theme.slot;
+                        opacity: t.freezing ? 0.5 : 1;
+                        Text { text: "❄"; color: t.frozen ? Theme.on-text : Theme.dim; font-size: 10px; }
+                        TouchArea { clicked => { root.freeze(t.index); } }
                     }
                     // Volume: drag sideways.
                     Rectangle {
@@ -689,7 +826,7 @@ export component ArrangementView inherits Rectangle {
                             y: (parent.height - 4px) / 2;
                             height: 4px;
                             border-radius: 2px;
-                            background: #0b0c0d;
+                            background: Theme.well;
                         }
                         Rectangle {
                             x: 0;
@@ -711,6 +848,36 @@ export component ArrangementView inherits Rectangle {
                         font-size: 10px;
                         vertical-alignment: center;
                     }
+                }
+            }
+        }
+        for k in takes: Rectangle {
+            x: root.timeline-width;
+            y: k.y;
+            width: root.head-w;
+            height: k.h;
+            background: Theme.panel;
+            Rectangle {
+                x: 0;
+                width: 3px;
+                background: k.color.with-alpha(0.3);
+            }
+            Rectangle {
+                y: k.h - 1px;
+                height: 1px;
+                background: Theme.line;
+            }
+            HorizontalLayout {
+                padding-left: 22px;
+                padding-right: 8px;
+                spacing: 4px;
+                Text { text: k.name; color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text {
+                    text: "×";
+                    color: x-ta.has-hover ? Theme.text : Theme.faint;
+                    font-size: 13px;
+                    vertical-alignment: center;
+                    x-ta := TouchArea { clicked => { root.remove-take(k.track, k.take); } }
                 }
             }
         }

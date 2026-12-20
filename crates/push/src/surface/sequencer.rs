@@ -63,7 +63,10 @@ impl Surface {
     /// Whether the pads are the drum sequencer: the Note view on a drum
     /// track.
     pub fn sequencing(&self, c: &Controls) -> bool {
-        self.view == View::Note && c.tracks.get(c.selected_track()).is_some_and(|t| t.drums())
+        self.view == View::Note
+            && c.tracks()
+                .get(c.selected_track())
+                .is_some_and(|t| t.drums())
     }
 
     /// The step length in beats.

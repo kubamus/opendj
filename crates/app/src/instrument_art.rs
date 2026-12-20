@@ -1,5 +1,5 @@
 //! Instruments' and inputs' own images, shown on the cover of a deck
-//! playing them (`Cover` in `ui/deck.slint`). An image file dropped on such
+//! playing them (`Cover` in `ui/deck_header.slint`). An image file dropped on such
 //! a deck, or chosen from its cover's right-click menu, is copied to
 //! `Instruments/Art/` in the settings folder, named after the plugin's key
 //! or the input. Without one, a plugin shows the art it brings: its NKS

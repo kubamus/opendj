@@ -7,9 +7,34 @@ import { BrowserFocus, BrowserPane } from "browser_focus.slint";
 // stopped one, makes it a track deck again.
 
 import { Theme } from "theme.slint";
+import { EffectList } from "deck_state.slint";
+import { FieldInput } from "line_edit.slint";
+import { SessionUi } from "session.slint";
 import { Controls, TipWatch } from "controls.slint";
 import { ListView, ScrollView } from "scroll.slint";
 import { SwitchPill } from "pills.slint";
+import { Icons } from "icons.slint";
+
+// An operator in openDJ FM's ALGO view: its number (1 to 6) and where its
+// box sits, from 0 to 1 across and down the view.
+export struct FmOperator {
+    op: int,
+    x: float,
+    y: float,
+    carrier: bool,
+}
+
+// One of openDJ FM's 32 algorithms laid out for the ALGO view: its boxes,
+// and the lines between them as path commands in a 1000 by 1000 box
+// (`links` modulator to operator, `feedback` the feedback loop). `rows`
+// and `columns` size the boxes.
+export struct FmLayout {
+    operators: [FmOperator],
+    links: string,
+    feedback: string,
+    rows: int,
+    columns: int,
+}
 
 // One thing to drag onto a deck: a row of the list.
 // A choice in a Mixer strip's input picker.
@@ -81,6 +106,12 @@ export struct LiveItem {
     // A plugin ticked in two or more formats: each (CLAP, VST3, AU), to
     // pick from on its row while selected; empty otherwise.
     formats: [string],
+    // 1 for a preset listed under its instrument, else 0.
+    depth: int,
+    // Its presets: 0 none, 1 there but closed, 2 shown under it.
+    expand: int,
+    // What it is in words, for the bar under the list.
+    tags: [string],
 }
 
 // A value in one of the Jam column's filter menus, with how many rows have
@@ -104,6 +135,11 @@ export struct TagGroup {
 }
 
 // A line of chips, as the app breaks them to fit the column.
+// A line of filter menu buttons: their places in `InstrumentsUi.facets`.
+export struct JamMenuLine {
+    facets: [int],
+}
+
 export struct JamLine {
     chips: [JamChip],
     // Sub-types of the picked sound types, set in a little.
@@ -114,6 +150,8 @@ export struct JamLine {
 // closed, and every value in lines.
 export struct JamFacet {
     name: string,
+    // Its button's text: the name, with its one pick or how many.
+    label: string,
     // Some row has a value for it (a maker's Genre or Style may not).
     shown: bool,
     open: bool,
@@ -142,6 +180,9 @@ export global PresetUi {
     callback rename(deck: int, name: string);
     // Plays preset `index` (a browser row's) on deck `deck`.
     callback load(deck: int, index: int);
+    // Preset `index` was selected in the Jam list: it loads on the deck
+    // already playing its instrument, if one is, to hear it right away.
+    callback audition(index: int);
     // The tags a preset can have, group after group (types, genres,
     // styles, characters), and the groups as the tagger lays them out.
     // Set by the app.
@@ -202,6 +243,18 @@ export global PresetUi {
 export struct ParamMatch {
     id: int,
     name: string,
+}
+
+// One row of the plugin panel's full parameter list: the parameter, and
+// the knob (from 0: page knob / 8, M knob % 8 + 1) that turns it, -1 for
+// none.
+export struct ParamRow {
+    id: int,
+    name: string,
+    knob: int,
+    // From 0 to 1 while the row is on screen and its value is read; -1
+    // otherwise.
+    value: float,
 }
 
 // One preset in the hardware synth picker: its place in the synth's list,
@@ -285,6 +338,85 @@ export global HardwareUi {
     }
 }
 
+// A guitar the instrument deck plays through its pedalboard (see the
+// engine's `guitar`), set by the app: the amp capture and cab picked, and
+// the audio input its sound comes in on.
+export global GuitarUi {
+    // The amp capture's and the cab's names ("" none), and why the last
+    // file picked didn't load ("" when it did).
+    in property <string> amp-name;
+    in property <string> cab-name;
+    in property <string> note;
+    // Load… picks a file; ‹ › step through the files of the same kind in
+    // that file's folder; ✕ takes it off.
+    callback pick-amp();
+    callback pick-cab();
+    callback step-amp(delta: int);
+    callback step-cab(delta: int);
+    callback clear-amp();
+    callback clear-cab();
+    // The setup panel: the audio interfaces with inputs and the one picked
+    // (-1 none), its inputs ("In 1") and the one picked (-1 none);
+    // `input-label` reads "M4 · In 1".
+    in property <[string]> devices;
+    in property <int> device: -1;
+    in property <[string]> inputs;
+    in property <int> input: -1;
+    in property <string> input-label;
+    callback set-device(index: int);
+    callback set-input(index: int);
+    callback refresh-setup();
+    // The setup panel is open; the app opens it the first time.
+    in-out property <bool> setup-open;
+    // Puts the guitar on the instrument deck (see the engine's deck drop).
+    callback load();
+
+    // What the deck shows: 0 PLAY (the knobs), 1 LOOP (the looper), 2
+    // TUNE (the tuner, which only listens while it shows).
+    in-out property <int> view;
+    callback set-view(view: int);
+    // SAVE WAV on the LOOP page: loop 0 A or 1 B.
+    callback save-loop(which: int);
+
+    // Rigs: an amp, a cab and the knobs, saved under a name. `rig` is the
+    // one playing (-1 none), `rig-changed` once a knob or file moved.
+    in property <[string]> rigs;
+    in property <int> rig: -1;
+    in property <bool> rig-changed;
+    callback step-rig(delta: int);
+    callback pick-rig(index: int);
+    // Saves the sound as `name` (over the rig of that name, if any).
+    callback save-rig(name: string);
+    callback delete-rig(index: int);
+
+    // The picker in the title: 0 rigs, 1 amps, 2 cabs. `open-picker` fills
+    // it and bumps `picker-ask`, which shows it.
+    in property <int> picker-tab;
+    in property <int> picker-ask;
+    callback open-picker(tab: int);
+    // Its folders (amps and cabs; a loaded file's folder joins them), the
+    // one shown, and that folder's files with the one playing (-1 none).
+    in property <[string]> folders;
+    in property <int> folder: -1;
+    in property <[string]> files;
+    in property <int> file: -1;
+    in property <string> search;
+    callback set-search(text: string);
+    callback pick-folder(index: int);
+    callback add-folder();
+    callback remove-folder(index: int);
+    callback pick-file(index: int);
+
+    public pure function playing() -> bool {
+        Controls.value(Controls.resolve("[Instrument1]", "guitar"), Controls.tick) > 0
+    }
+
+    // The input for the deck ("In 1"), "" for none.
+    public pure function input-short() -> string {
+        input >= 0 && input < inputs.length ? inputs[input] : ""
+    }
+}
+
 // A knob's name laid out to fit under it (see `knob-label`).
 export struct KnobLabel {
     text: string,
@@ -292,15 +424,44 @@ export struct KnobLabel {
     cut: bool,
 }
 
+// An instrument dropped on a deck while all four slots are busy: which
+// slot it should take (see slot_swap.slint). Never dropped silently.
+export global SlotSwap {
+    in-out property <bool> open;
+    in-out property <int> deck;
+    in-out property <int> item;
+}
+
+// What one instrument slot (`[Instrument1]` to `[Instrument4]`) shows on
+// the deck playing it, set by the app: the notes held (`held[n]` is MIDI
+// note 36 + n, C2 up), its scope as path commands in a 160 by 30 box (the
+// area to fill and the line along its edge), its parameter names
+// (`[InstrumentN],parameterK` is the K-th), a name for each page of 8
+// knobs ("" for none: PAGE n), and the knobs the DJ picked a parameter
+// for with what each turns.
+export struct InstrumentSlotView {
+    held: [bool],
+    scope: string,
+    scope-line: string,
+    param-names: [string],
+    page-names: [string],
+    knob-picked: [bool],
+    knob-ids: [int],
+}
+
 export global InstrumentsUi {
-    // The Jam column, set by the app: the side shown (0 presets,
-    // 1 instruments), the rows it leaves, the filter menus, starred only,
-    // the count ("48 presets") and whether anything is picked.
-    in property <int> view;
+    // The Jam column, set by the app: the category shown (0 Favorites,
+    // 1 Recent, 2 All, 4 Instruments, 5 Drums, 6 Audio FX,
+    // 7 MIDI FX) and how many things each holds, the rows it leaves, the
+    // filter menus, the count ("26 instruments") and whether anything is
+    // picked.
+    in property <int> category: 4;
+    in property <[int]> category-counts;
     in property <[LiveItem]> rows;
     in-out property <int> current-item: -1;
     in property <[JamFacet]> facets;
-    in property <bool> starred-only;
+    // The shown menus' buttons, in lines that fit the column.
+    in property <[JamMenuLine]> menu-lines;
     in property <string> count-text;
     in property <bool> filtered;
     // Text for an empty list, and the Settings page that fills it: 7 Plugins,
@@ -308,15 +469,15 @@ export global InstrumentsUi {
     in property <string> empty-text;
     in property <int> empty-page: -1;
     in property <int> empty-tab;
-    callback set-view(view: int);
+    callback set-category(category: int);
     callback search(text: string);
-    callback toggle-starred-only();
+    // Shows an instrument's presets under its row, or hides them.
+    callback toggle-expand(kind: int, index: int);
     // Puts Favorites back to Groove Box, Looper and the added instruments.
     callback reset-favorites();
     // The line under the Instruments list that opens Settings ›
     // Instruments, "" for none.
-    in property <string> add-synth-text;
-    // Opens menu `facet` (closing the open one), or closes it.
+    // Opens menu `facet`, or closes it.
     callback toggle-facet(facet: int);
     // Picks `value` in menu `facet`, or takes it off.
     callback toggle-value(facet: int, value: string);
@@ -331,7 +492,8 @@ export global InstrumentsUi {
     in-out property <bool> dragging;
     // What dragging `kind`/`index` carries.
     pure callback payload(kind: int, index: int) -> data-transfer;
-    // The item a drag carries as kind * 1000 + index, or -1 for anything else.
+    // The item a drag carries as kind * 100000 + index (preset libraries run
+    // to thousands), or -1 for anything else.
     pure callback item(data: data-transfer) -> int;
     // Opens Settings on page `page`, tab `tab` (Plugins or Audio).
     callback open-settings(page: int, tab: int);
@@ -342,32 +504,50 @@ export global InstrumentsUi {
     // The MIDI keyboard that played the instrument last, set by the app;
     // empty before any has.
     in property <string> playing-from;
-    // The instrument's parameter names, for its knobs
-    // (`[Instrument1],parameterN` is the N-th). Set by the app.
-    in property <[string]> param-names;
+    // Each instrument slot's notes, scope, knobs and pages (see
+    // `InstrumentSlotView`), by slot.
+    in property <[InstrumentSlotView]> slots;
     // `name` laid out for a knob label `width` wide: one line if it fits,
     // else up to `lines` lines broken at spaces, in the condensed title
     // font at `size` px or a step or two smaller. Set by the app.
     pure callback knob-label(name: string, width: length, size: float, lines: int) -> KnobLabel;
-    // A name for each page of 8 knobs, from the plugin's maker ("" for
-    // none: the tab says PAGE n). Set by the app.
-    in property <[string]> page-names;
-    // The instrument's knobs the DJ picked a parameter for (knob order),
-    // and the parameters to pick from that match `search-params`' text.
-    in property <[bool]> knob-picked;
-    in property <[int]> knob-ids;
+    // The parameters of instrument slot `inst` to pick from that match
+    // `search-params`' text.
     in property <[ParamMatch]> param-matches;
-    callback search-params(text: string);
+    callback search-params(inst: int, text: string);
+    // Every parameter of instrument slot `inst` whose name holds each word
+    // of `text` (all of them for ""), for the plugin panel's list, with the
+    // knob that turns each; `all-params-total` counts them all, whatever
+    // `text` is. The app lists them again when a knob changes.
+    in property <[ParamRow]> all-params;
+    in property <int> all-params-total;
+    in-out property <string> all-params-text;
+    callback list-params(inst: int, text: string);
+    // The list's rows `first` to `first + count - 1` are on screen: their
+    // values are followed (up to 32).
+    callback watch-rows(inst: int, first: int, count: int);
     // The step sequencer's lane tools: fills lane `lane` (the engine's
     // numbering: 0 on, 1 chance, 2 pitch, 3 vel, 4 oct, 5 gate, 6 slide) of
-    // pattern `slot` at random, or clears it.
-    callback seq-lane(slot: int, lane: int, random: bool);
-    // Puts parameter `id` on knob `knob` (from 0); -1 gives the knob back
-    // to the plugin's own choice.
-    callback pick-knob(knob: int, id: int);
-    // The page of eight knobs the instrument deck shows, from 0; the macro
-    // lanes follow the same page.
-    in-out property <int> knob-page;
+    // instrument slot `inst`'s pattern `slot` at random, or clears it.
+    callback seq-lane(inst: int, slot: int, lane: int, random: bool);
+    // Puts parameter `id` on knob `knob` (from 0) of instrument slot
+    // `inst`; -1 gives the knob back to the plugin's own choice.
+    callback pick-knob(inst: int, knob: int, id: int);
+    // Knobs `a` and `b` (from 0) of slot `inst` trade parameters.
+    callback swap-knobs(inst: int, a: int, b: int);
+    // Every knob of slot `inst` back to the plugin's own choice (no picks).
+    callback reset-knobs(inst: int);
+    // Slot `inst`'s recommended knobs: its maker's pages where it has
+    // them, else the main sound controls found by name.
+    callback recommend-knobs(inst: int);
+    // The page of eight knobs slot `inst`'s deck shows, from 0
+    // (`[InstrumentN],knob_page`); the macro lanes follow the same page.
+    public pure function knob-page(inst: int) -> int {
+        Controls.value(Controls.resolve(group-of(inst), "knob_page"), Controls.tick)
+    }
+    public function set-knob-page(inst: int, page: int) {
+        Controls.set-value(Controls.resolve(group-of(inst), "knob_page"), page);
+    }
     // The instrument's own display (a Pd patch's Lua displays), drawn by
     // its helper: whether it has one, the picture, its width over height,
     // and the size of the area it
@@ -381,35 +561,98 @@ export global InstrumentsUi {
     in-out property <length> display-area-width;
     in-out property <length> display-area-height;
     callback display-mouse(x: length, y: length, kind: int);
-    // The plugin panel in the browser area (plugin_panel.slint): asked
-    // for, actually on screen (the Jam source shows it), and showing the
-    // sliders rather than the display. `open-panel` also brings the Jam
-    // source up (`panel-request` tells the browser).
+    // The plugin's view on its deck (DeckParams in plugin_panel.slint), in
+    // the macro rack's place: asked for, on screen (an instrument plays
+    // the slot on a deck), and showing the parameters rather than the
+    // display. `panel-request` brings the Jam source up (the Live Bar's
+    // chip for an instrument on no deck).
     in-out property <bool> panel-open;
-    in-out property <bool> panel-shown;
+    out property <bool> panel-shown: panel-open && instrument-deck() >= 0;
     in-out property <bool> panel-controls;
     in-out property <int> panel-request;
-    public function open-panel() {
+    // The instrument slot the panel shows: the one whose OPEN was pressed
+    // last.
+    in-out property <int> panel-slot;
+    public function open-panel(inst: int) {
+        panel-slot = inst;
         panel-open = true;
-        panel-request += 1;
     }
-    // The deck the instrument plays on, from 0; -1 while on none.
+    // The deck the panel's instrument plays on, from 0; -1 while on none.
     public pure function instrument-deck() -> int {
-        live(0) == 3 ? 0 : live(1) == 3 ? 1 : live(2) == 3 ? 2 : live(3) == 3 ? 3 : -1
+        deck-of(panel-slot)
+    }
+    // The deck showing instrument slot `inst`, from 0; -1 while on none.
+    public pure function deck-of(inst: int) -> int {
+        inst >= 4 ? (live(inst - 4) == session-track-live ? inst - 4 : -1) :
+        live(0) == live-of(inst) ? 0 : live(1) == live-of(inst) ? 1 : live(2) == live-of(inst) ? 2 : live(3) == live-of(inst) ? 3 : -1
+    }
+    // The instrument slot (0 for `[Instrument1]`) a deck playing `live`
+    // shows; -1 for anything else. A deck plays slot n as `live_input`
+    // 1 + its engine input: 3, then 12 to 14.
+    public pure function slot-of(live: int) -> int {
+        live == 3 ? 0 : live >= 12 && live <= 14 ? live - 11 : -1
+    }
+    public pure function is-instrument(live: int) -> bool {
+        slot-of(live) >= 0
+    }
+    // The `live_input` that plays slot `inst`.
+    public pure function live-of(inst: int) -> int {
+        inst <= 0 ? 3 : 11 + min(inst, 3)
+    }
+    // Slot `inst`'s control group, `[Instrument1]` to `[Instrument4]`.
+    public pure function group-of(inst: int) -> string {
+        inst >= 4 ? "[SessionDeck" + (min(inst, 7) - 3) + "]" : "[Instrument" + (clamp(inst, 0, 3) + 1) + "]"
+    }
+    // The slot deck `deck` shows a Session track's instrument face from,
+    // after the four instrument slots: its controls are
+    // `[SessionDeckN]`, which the app keeps in step with the track's
+    // instrument and its MIDI Effect Rack.
+    public pure function session-slot(deck: int) -> int {
+        4 + deck
+    }
+    // Each deck's Session track instrument, its format (CLAP, VST3, AU,
+    // or empty for a built-in) and its color as a place in the strips'
+    // palette, set by the app.
+    in property <[string]> session-names;
+    in property <[string]> session-formats;
+    in property <[int]> session-colors;
+    // The name slot `inst`'s deck title shows.
+    public pure function name-of(inst: int) -> string {
+        inst >= 4 ? (inst - 4 < session-names.length ? session-names[inst - 4] : "Instrument")
+            : instrument-in(inst) > 0 && instrument-in(inst) <= EffectList.instruments.length ? EffectList.instruments[instrument-in(inst) - 1] : "Instrument"
+    }
+    // Slot `inst` holds nothing: no plugin, hardware synth or guitar, and
+    // no deck shows it.
+    public pure function slot-free(inst: int) -> bool {
+        instrument-in(inst) == 0
+            && Controls.value(Controls.resolve(group-of(inst), "hardware"), Controls.tick) == 0
+            && Controls.value(Controls.resolve(group-of(inst), "guitar"), Controls.tick) == 0
+            && deck-of(inst) < 0
+    }
+    // The slot an instrument dropped on deck `deck` takes: the one the
+    // deck shows, else the first free one; -1 when all four are busy.
+    public pure function slot-for(deck: int) -> int {
+        is-instrument(live(deck)) ? slot-of(live(deck))
+            : slot-free(0) ? 0 : slot-free(1) ? 1 : slot-free(2) ? 2 : slot-free(3) ? 3 : -1
+    }
+    // Puts instrument plugin item `item` in slot `inst` and shows it on deck `deck`, the one
+    // the slot had before taken off.
+    public function drop-in(deck: int, inst: int, item: int) {
+        Controls.set-value(Controls.resolve(group-of(inst), "instrument"), Math.mod(item, 100000) + 1);
+        Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), live-of(inst));
     }
     // Each ticked instrument plugin's name, in the picker's order.
     in property <[string]> plugin-names;
-    // What the instrument plays, set by the app while a deck shows it: the
-    // notes held (`held[n]` is MIDI note 36 + n, C2 up) and its scope as
-    // path commands in a 160 by 30 box: the area to fill and the line
-    // along its edge (for bars, their caps).
-    in property <[bool]> held;
-    in property <string> scope;
-    in property <string> scope-line;
     // The scope draws the spectrum instead of the wave, and follows the
     // deck after its effects instead of the instrument itself.
     in-out property <bool> scope-freq;
     in-out property <bool> scope-post;
+    // openDJ FM's ALGO view in place of the scope (kept on while another
+    // instrument plays, which shows the scope). Each slot's
+    // `[InstrumentN],fm_algorithm` (0: not openDJ FM, so no ALGO button)
+    // picks its layout here, algorithm n at n - 1; the app fills them in.
+    in-out property <bool> scope-algo;
+    in property <[FmLayout]> fm-layouts;
     // How the spectrum looks, from the scope's right-click menu: 0 Smooth
     // glow, 1 Bars, 2 Mirror; and whether it shows Hz labels and grid
     // lines. Kept by the app (`scope-look-changed` saves them).
@@ -535,22 +778,38 @@ export global InstrumentsUi {
 
     // `live` (see `live`) has an image of its own.
     public pure function has-art(live: int) -> bool {
-        live == 3 ? instrument() > 0 && instrument() <= plugin-has-art.length && plugin-has-art[instrument() - 1]
+        is-instrument(live) ? instrument-on(live) > 0 && instrument-on(live) <= plugin-has-art.length && plugin-has-art[instrument-on(live) - 1]
             : input-slot(live) >= 0 && input-slot(live) < input-has-art.length && input-has-art[input-slot(live)]
     }
 
     // `live`'s image is one the DJ gave, so it can be removed.
     public pure function own-art(live: int) -> bool {
-        live == 3 ? instrument() > 0 && instrument() <= plugin-own-art.length && plugin-own-art[instrument() - 1]
+        is-instrument(live) ? instrument-on(live) > 0 && instrument-on(live) <= plugin-own-art.length && plugin-own-art[instrument-on(live) - 1]
             : has-art(live)
     }
 
     public pure function art(live: int) -> image {
-        live == 3 ? plugin-art[instrument() - 1] : input-art[input-slot(live)]
+        is-instrument(live) ? plugin-art[instrument-on(live) - 1] : input-art[input-slot(live)]
     }
 
     // `live` for a deck playing the Mixer (the engine's inputs::MIXER).
     out property <int> mixer-live: 11;
+    // `live` for a deck playing the Session mix (the engine's
+    // inputs::SESSION_LIVE).
+    out property <int> session-live: 15;
+    // `live` for a deck playing one Session track, `[ChannelN],session_track`
+    // (the engine's inputs::SESSION_TRACK_LIVE).
+    out property <int> session-track-live: 16;
+
+    // The name of the Session track deck `deck` plays.
+    public pure function session-track-name(deck: int) -> string {
+        session-track(deck) >= 0 && session-track(deck) < SessionUi.tracks.length ? SessionUi.tracks[session-track(deck)].name : "Session track"
+    }
+
+    // The Session track deck `deck` plays, from 0; -1 none.
+    public pure function session-track(deck: int) -> int {
+        Controls.value(Controls.resolve("[Channel" + (deck + 1) + "]", "session_track"), Controls.tick) - 1
+    }
 
     // The input deck `deck` plays: 0 none, 1 microphone, 2 aux, 3 instrument,
     // 4 to 10 aux 2 to 8 (1 + the engine's input), 11 the Mixer. A lone
@@ -571,42 +830,62 @@ export global InstrumentsUi {
         Controls.value(Controls.resolve("[Remix" + (deck + 1) + "]", "enabled"), Controls.tick) > 0
     }
 
-    // The instrument plugin picked, from 1; 0 none.
-    public pure function instrument() -> int {
-        Controls.value(Controls.resolve("[Instrument1]", "instrument"), Controls.tick)
+    // The instrument plugin slot `inst` plays, from 1; 0 none.
+    public pure function instrument-in(inst: int) -> int {
+        Controls.value(Controls.resolve(group-of(inst), "instrument"), Controls.tick)
     }
 
-    // The picked instrument's color, as a place in the strips' palette.
-    public pure function color-index() -> int {
-        instrument() > 0 && instrument() <= plugin-colors.length ? plugin-colors[instrument() - 1] : 13
+    // The instrument plugin a deck playing `live` plays, from 1; 0 none.
+    public pure function instrument-on(live: int) -> int {
+        is-instrument(live) ? instrument-in(slot-of(live)) : 0
     }
 
-    // The picked instrument's format (CLAP, VST3, AU); empty for none.
-    public pure function format() -> string {
-        instrument() > 0 && instrument() <= plugin-formats.length ? plugin-formats[instrument() - 1] : ""
+    // Slot `inst`'s plugin's color, as a place in the strips' palette.
+    public pure function color-index(inst: int) -> int {
+        inst >= 4 ? (inst - 4 < session-colors.length ? session-colors[inst - 4] : 13) :
+        instrument-in(inst) > 0 && instrument-in(inst) <= plugin-colors.length ? plugin-colors[instrument-in(inst) - 1] : 13
+    }
+
+    // Slot `inst`'s plugin's format (CLAP, VST3, AU); empty for none.
+    public pure function format(inst: int) -> string {
+        inst >= 4 ? (inst - 4 < session-formats.length ? session-formats[inst - 4] : "") :
+        instrument-in(inst) > 0 && instrument-in(inst) <= plugin-formats.length ? plugin-formats[instrument-in(inst) - 1] : ""
+    }
+    // Slot `inst` plays a CLAP, VST3 or AU plugin, which has a window of
+    // its own (Pd patches and openDJ's own synths draw in the panel).
+    public pure function has-window(inst: int) -> bool {
+        format(inst) == "CLAP" || format(inst) == "VST3" || format(inst) == "AU"
+    }
+    // Map Macros: every parameter of slot `inst` on its deck, with the
+    // macro knob that turns each.
+    public function show-parameters(inst: int) {
+        panel-controls = true;
+        open-panel(inst);
     }
 
     // The item is playing on deck `deck`.
     public pure function on-deck(deck: int, kind: int, index: int) -> bool {
         kind == 1 ? groove(deck) && Controls.value(Controls.resolve("[Groove" + (deck + 1) + "]", "kit"), Controls.tick) == index
-            : kind == 2 ? live(deck) == 3 && !HardwareUi.playing() && instrument() == index + 1
+            : kind == 2 ? is-instrument(live(deck)) && !(slot-of(live(deck)) == 0 && (HardwareUi.playing() || GuitarUi.playing())) && instrument-on(live(deck)) == index + 1
             : kind == 3 ? live(deck) == 1
             : kind == 6 ? looper(deck)
             : kind == 8 ? remix(deck)
             : kind == 7 ? live(deck) == mixer-live
-            : kind == 9 ? live(deck) == 3 && HardwareUi.playing() && HardwareUi.loaded == index
+            : kind == 9 ? is-instrument(live(deck)) && slot-of(live(deck)) == 0 && HardwareUi.playing() && HardwareUi.loaded == index
+            : kind == 13 ? is-instrument(live(deck)) && slot-of(live(deck)) == 0 && GuitarUi.playing()
             : false
     }
 
     // The LiveIcon kind for a deck playing `live`.
     public pure function live-icon(live: int) -> int {
-        live == 1 ? 3 : live == 3 ? 2 : live == mixer-live ? 7 : 4
+        live == 1 ? 3 : is-instrument(live) ? (slot-of(live) == 0 && GuitarUi.playing() ? 13 : 2) : live == mixer-live || live == session-live || live == session-track-live ? 7 : 4
     }
 
     // The name of what a deck playing `live` plays; `instrument` is the
     // plugin's name.
     public pure function live-name(live: int, instrument: string) -> string {
-        live == 1 ? "Microphone" : live == 2 ? "Aux input" : live == 3 ? instrument : live == mixer-live ? "Mixer" : "Aux " + (live - 2)
+        live == 1 ? "Microphone" : live == 2 ? "Aux input" : is-instrument(live) ? (slot-of(live) == 0 && GuitarUi.playing() ? "Guitar" : instrument) : live == mixer-live ? "Mixer"
+            : live == session-live ? "Session" : live == session-track-live ? "Session track" : "Aux " + (live - 2)
     }
 
     // Where input `live` comes from, "M4 · In 3", or "" when not set up.
@@ -639,32 +918,65 @@ export global InstrumentsUi {
         if item < 0 {
             return;
         }
-        if item >= 1000 && item < 2000 {
+        // With the Session running, an instrument plugin (or a preset of
+        // one) comes in as a new Session track the deck shows.
+        if SessionUi.open && ((item >= 200000 && item < 300000) || (item >= 500000 && item < 600000)) {
+            if SessionUi.drop-on-deck(deck, item) {
+                played(item);
+                return;
+            }
+        }
+        if item >= 100000 && item < 200000 {
             // The deck keeps the kit it last had; KIT on the deck changes it.
             Controls.set-value(Controls.resolve("[Groove" + (deck + 1) + "]", "enabled"), 1);
-        } else if item >= 2000 && item < 3000 {
-            Controls.set-value(Controls.resolve("[Instrument1]", "instrument"), Math.mod(item, 1000) + 1);
-            Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), 3);
-        } else if item >= 5000 && item < 6000 {
-            PresetUi.load(deck, Math.mod(item, 1000));
-        } else if item >= 6000 && item < 7000 {
+        } else if item >= 200000 && item < 300000 {
+            // An instrument plugin takes the deck's slot, else the first free one;
+            // with all four busy the app asks which to swap.
+            if slot-for(deck) >= 0 {
+                drop-in(deck, slot-for(deck), item);
+            } else {
+                // Every slot is busy: ask which one it takes.
+                SlotSwap.deck = deck;
+                SlotSwap.item = item;
+                SlotSwap.open = true;
+                return;
+            }
+        } else if item >= 500000 && item < 600000 {
+            PresetUi.load(deck, Math.mod(item, 100000));
+        } else if item >= 600000 && item < 700000 {
             // The Looper records what it hears (the mix, until an input is
             // picked on the deck) and plays its layers through the deck.
             Controls.set-value(Controls.resolve("[Looper" + (deck + 1) + "]", "enabled"), 1);
-        } else if item >= 3000 && item < 4000 {
+        } else if item >= 300000 && item < 400000 {
             // The microphone is input 0 (see the engine's inputs);
             // live_input is 1 + the input.
             Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), 1);
-        } else if item >= 8000 && item < 9000 {
+        } else if item >= 800000 && item < 900000 {
             // One Remix deck at a time: the engine moves it here, with
             // its settings.
             Controls.set-value(Controls.resolve("[Remix" + (deck + 1) + "]", "enabled"), 1);
-        } else if item >= 9000 && item < 10000 {
-            // A hardware synth plays as the instrument: the app loads it
-            // (which unloads the plugin) and routes its audio input.
-            HardwareUi.load(Math.mod(item, 1000));
+        } else if item >= 900000 && item < 1000000 {
+            // A hardware synth plays in the first slot: the app loads it
+            // (which unloads the plugin there) and routes its audio input.
+            HardwareUi.load(Math.mod(item, 100000));
             Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), 3);
-        } else if item >= 7000 && item < 8000 {
+        } else if item >= 1300000 && item < 1400000 {
+            // The guitar plays as the instrument: the app puts it on the
+            // slot (the plugin and any hardware synth come off) and routes
+            // its audio input.
+            GuitarUi.load();
+            Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), 3);
+        } else if item >= 1400000 && item < 1500000 {
+            // A Session track, on this deck on its own (the engine takes
+            // it off any other deck).
+            Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "session_track"), Math.mod(item, 100000) + 1);
+            Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), session-track-live);
+            return;
+        } else if item >= 1500000 && item < 1600000 {
+            // The whole Session (its Main dragged here).
+            Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), session-live);
+            return;
+        } else if item >= 700000 && item < 800000 {
             // The engine takes the Mixer off any other deck.
             Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "live_input"), mixer-live);
         }
@@ -680,126 +992,60 @@ export component LiveIcon inherits Rectangle {
     width: size;
     height: size;
     // A keyboard: the rail's Jam button and instrument plugins.
-    if kind == 0 || kind == 2: Path {
+    if kind == 0 || kind == 2: Image {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 1.5px;
-        stroke-line-join: round;
-        fill: transparent;
-        commands: "M 4 8 L 26 8 L 26 23 L 4 23 Z M 9.5 15.5 L 9.5 23 M 15 15.5 L 15 23 M 20.5 15.5 L 20.5 23";
-    }
-    if kind == 0 || kind == 2: Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        fill: tint;
-        commands: "M 8 8 L 11 8 L 11 15.5 L 8 15.5 Z M 13.5 8 L 16.5 8 L 16.5 15.5 L 13.5 15.5 Z M 19 8 L 22 8 L 22 15.5 L 19 15.5 Z";
+        source: Icons.keyboard;
+        colorize: tint;
     }
     // The Groove Box: a grid of step pads, two of them lit.
-    if kind == 1: Path {
+    if kind == 1: Image {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 1.4px;
-        stroke-line-join: round;
-        fill: transparent;
-        commands: "M 5 5 L 13 5 L 13 13 L 5 13 Z M 17 5 L 25 5 L 25 13 L 17 13 Z M 5 17 L 13 17 L 13 25 L 5 25 Z M 17 17 L 25 17 L 25 25 L 17 25 Z";
-    }
-    if kind == 1: Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        fill: tint;
-        commands: "M 7 7 L 11 7 L 11 11 L 7 11 Z M 19 19 L 23 19 L 23 23 L 19 23 Z";
+        source: Icons.groove-box;
+        colorize: tint;
     }
     // The Looper: a loop going round, with its play head.
-    if kind == 6: Path {
+    if kind == 6: Image {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        stroke-line-join: round;
-        fill: transparent;
-        commands: "M 22.5 9 A 9 9 0 1 0 24 15 M 22.5 4.5 L 22.5 9 L 18 9";
-    }
-    if kind == 6: Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        fill: tint;
-        commands: "M 12 11 L 19 15 L 12 19 Z";
+        source: Icons.looper;
+        colorize: tint;
     }
     // The Remix deck: its SCENE wheel, a ring round a disc, turned part way.
-    if kind == 8: Path {
+    if kind == 8: Image {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        fill: transparent;
-        commands: "M 15 4 A 11 11 0 1 1 14.99 4 Z M 15 9.5 A 5.5 5.5 0 1 1 14.99 9.5 Z M 15 4 L 15 9.5 M 24.5 20.5 L 19.8 17.8 M 5.5 20.5 L 10.2 17.8";
-    }
-    if kind == 8: Path {
-        width: parent.width;
-        height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 2.4px;
-        stroke-line-cap: round;
-        fill: transparent;
-        commands: "M 15 7.5 A 7.5 7.5 0 0 1 22.5 15";
+        source: Icons.remix-deck;
+        colorize: tint;
     }
     // The microphone.
-    if kind == 3: Path {
+    if kind == 3: Image {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        stroke-line-join: round;
-        fill: transparent;
-        commands: "M 11.5 8 A 3.5 3.5 0 0 1 18.5 8 L 18.5 15 A 3.5 3.5 0 0 1 11.5 15 Z M 8 14 A 7 7 0 0 0 22 14 M 15 21 L 15 25 M 11 25 L 19 25";
+        source: Icons.microphone;
+        colorize: tint;
     }
     // The Mixer: three lines, like a mixer's channels.
-    if kind == 7: Path {
+    if kind == 7: Image {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        fill: transparent;
-        commands: "M 8 5 L 8 25 M 15 5 L 15 25 M 22 5 L 22 25";
+        source: Icons.mixer;
+        colorize: tint;
+    }
+    // The guitar: a body and its neck, tilted.
+    if kind == 13: Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.guitar;
+        colorize: tint;
     }
     // The aux input: a cable's jack.
-    if kind == 4: Path {
+    if kind == 4: Image {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        stroke: tint;
-        stroke-width: 1.5px;
-        stroke-line-cap: round;
-        stroke-line-join: round;
-        fill: transparent;
-        commands: "M 13 4 L 17 4 L 17 9 L 13 9 Z M 12 9 L 18 9 L 18 17 L 12 17 Z M 15 17 L 15 20 C 15 24 9 24 9 27 M 14 6.5 L 16 6.5";
+        source: Icons.aux-jack;
+        colorize: tint;
     }
 }
 
@@ -807,9 +1053,9 @@ export component LiveIcon inherits Rectangle {
 component JamChipButton inherits Rectangle {
     in property <JamChip> chip;
     callback clicked();
-    height: 22px;
-    min-width: label.preferred-width + 16px;
-    border-radius: 4px;
+    height: 18px;
+    min-width: label.preferred-width + 12px;
+    border-radius: Theme.corner(3px);
     background: chip.on ? Theme.accent : jcta.has-hover ? Theme.n-3a3a3d : Theme.control;
     label := Text {
         text: chip.name;
@@ -820,62 +1066,136 @@ component JamChipButton inherits Rectangle {
     jcta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
 }
 
-// A row of the Jam column: a colour square for what plays, the name, the
-// instrument (or maker) dimmed, the decks it is on and its star.
+// A filter menu's button: its name (with what is picked), an arrow, lilac
+// while open or while anything is picked in it.
+component JamMenuButton inherits Rectangle {
+    in property <JamFacet> facet;
+    callback clicked();
+    property <bool> lit: facet.open || facet.picked > 0;
+    height: 20px;
+    // Never wider than the column: a long pick is cut.
+    max-width: 196px;
+    border-radius: Theme.corner(3px);
+    background: facet.open ? Theme.control-pressed : mta.has-hover ? Theme.n-3a3a3d : Theme.control;
+    border-width: 1px;
+    border-color: lit ? Theme.accent : transparent;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        Text {
+            text: facet.label;
+            color: lit ? Theme.text : Theme.text.with-alpha(0.82);
+            font-size: 11px;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 7px;
+                height: 7px;
+                source: facet.open ? Icons.disclosure-open : Icons.disclosure-closed;
+                colorize: Theme.text-dim;
+            }
+        }
+    }
+    mta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A row of the Jam list, 22 px as in a DAW's browser: an arrow that opens
+// an instrument's presets under it, a colour square for what plays, the
+// name, the plugin's format (or an orange ! saying what is missing), the
+// decks it is on and its star. A preset sits in a little under its instrument.
 component JamRow inherits Rectangle {
     in property <LiveItem> item;
-    in property <int> line;
     in property <bool> selected;
     in property <bool> focused;
     callback select();
     callback load();
     property <string> decks: InstrumentsUi.decks-of(item.kind, item.index);
-    property <color> ink: selected ? Theme.on-row-selection : Theme.text;
+    property <color> ink: selected ? Theme.on-row-selection : item.depth > 0 ? Theme.text.with-alpha(0.82) : Theme.text;
     property <color> dim: selected ? Theme.on-row-selection.with-alpha(0.7) : Theme.text-dim;
-    height: 24px;
-    border-radius: 4px;
-    background: selected ? (focused ? Theme.selection : Theme.selection-idle) : Math.mod(line, 2) == 0 ? Theme.row : Theme.row-alt;
+    property <bool> badge: item.depth == 0 && (item.format == "CLAP" || item.format == "VST3" || item.format == "AU" || item.format == "Pd");
+    height: 22px;
+    border-radius: Theme.corner(3px);
+    background: selected ? (focused ? Theme.selection : Theme.selection-idle) : row-ta.has-hover ? Theme.n-ffffff10 : transparent;
     DragArea {
         data: InstrumentsUi.payload(item.kind, item.index);
         allow-copy: true;
         changed dragging => { InstrumentsUi.dragging = self.dragging; }
-        TouchArea {
+        row-ta := TouchArea {
             mouse-cursor: grab;
             clicked => { select(); }
             double-clicked => { load(); }
         }
     }
     HorizontalLayout {
-        padding-left: 6px;
+        padding-left: item.depth > 0 ? 22px : 2px;
         padding-right: 4px;
-        spacing: 7px;
-        VerticalLayout {
+        spacing: 6px;
+        // Opens the presets under it.
+        if item.depth == 0: Rectangle {
+            width: 12px;
+            if item.expand > 0: Image {
+                width: 8px;
+                height: 8px;
+                source: item.expand == 2 ? Icons.disclosure-open : Icons.disclosure-closed;
+                colorize: arrow-ta.has-hover ? Theme.text : dim;
+            }
+            arrow-ta := TouchArea {
+                enabled: item.expand > 0;
+                mouse-cursor: pointer;
+                clicked => { InstrumentsUi.toggle-expand(item.kind, item.index); }
+            }
+        }
+        if item.depth == 0: VerticalLayout {
             alignment: center;
             Rectangle {
-                width: 10px;
-                height: 10px;
-                border-radius: 2px;
+                width: 8px;
+                height: 8px;
+                border-radius: Theme.corner(2px);
                 background: item.tint == 1 ? Theme.stage-inbox
                     : item.tint == 2 ? Theme.stage-prep
                     : item.tint == 3 ? Theme.automix
                     : item.tint == 4 ? Theme.text-dim
                     : item.tint == 5 ? Theme.stage-ready
                     : item.tint == 6 ? Theme.c-ff9f0a
+                    : item.tint == 7 ? Theme.c-64d2ff
+                    : item.tint == 8 ? Theme.c-ff375f
                     : Theme.lilac;
             }
         }
         HorizontalLayout {
             horizontal-stretch: 1;
             spacing: 5px;
-            name := Text { text: item.name; color: ink; font-size: 12.5px; vertical-alignment: center; overflow: elide; max-width: self.preferred-width; }
-            Text {
-                text: item.problem != "" ? item.problem : item.maker;
-                color: item.problem != "" ? Theme.c-ff9f0a : dim;
-                font-size: 11px;
-                vertical-alignment: center;
-                overflow: elide;
-                horizontal-stretch: 1;
+            Text { text: item.name; color: ink; font-size: 12px; vertical-alignment: center; overflow: elide; max-width: self.preferred-width; }
+            if root.badge: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    height: 12px;
+                    width: badge-label.preferred-width + 6px;
+                    border-radius: Theme.corner(2px);
+                    border-width: 1px;
+                    border-color: selected ? Theme.on-row-selection.with-alpha(0.6) : Theme.n-5a5a60;
+                    badge-label := Text { text: item.format; color: dim; font-size: 8px; font-weight: 700; }
+                }
             }
+            // What's missing ("No input picked"), as an orange ! that
+            // says it on hover.
+            if item.problem != "": VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 13px;
+                    height: 13px;
+                    border-radius: 6.5px;
+                    background: Theme.c-ff9f0a;
+                    Text { text: "!"; color: Theme.n-101112; font-size: 10px; font-weight: 800; }
+                    problem-ta := TouchArea { }
+                    TipWatch { hovered: problem-ta.has-hover; pressed: problem-ta.pressed; title: item.problem; }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
         }
         // The formats a plugin is ticked in, on its row while selected.
         if selected && item.formats.length > 1: HorizontalLayout {
@@ -884,16 +1204,16 @@ component JamRow inherits Rectangle {
             for f in item.formats: VerticalLayout {
                 alignment: center;
                 Rectangle {
-                    height: 16px;
+                    height: 15px;
                     width: format-label.preferred-width + 8px;
-                    border-radius: 3px;
+                    border-radius: Theme.corner(3px);
                     background: f == item.format ? Theme.on-row-selection : format-ta.has-hover ? Theme.on-row-selection.with-alpha(0.25) : transparent;
                     border-width: 1px;
                     border-color: Theme.on-row-selection.with-alpha(0.6);
                     format-label := Text {
                         text: f;
                         color: f == item.format ? Theme.selection : Theme.on-row-selection;
-                        font-size: 9.5px;
+                        font-size: 9px;
                         font-weight: 700;
                     }
                     format-ta := TouchArea {
@@ -906,20 +1226,20 @@ component JamRow inherits Rectangle {
         if decks != "": VerticalLayout {
             alignment: center;
             Rectangle {
-                height: 16px;
+                height: 15px;
                 width: deck-label.preferred-width + 10px;
-                border-radius: 4px;
+                border-radius: Theme.corner(4px);
                 background: selected ? Theme.on-row-selection : Theme.lilac;
                 deck-label := Text { text: decks; color: Theme.on-selection; font-size: 10px; font-weight: 700; }
             }
         }
         Rectangle {
-            width: 16px;
+            width: 14px;
             star := Text {
                 text: item.starred ? "★" : "☆";
                 color: item.starred ? (selected ? Theme.on-row-selection : Theme.lilac-text) : dim;
-                opacity: item.starred || star-ta.has-hover || selected ? 1 : 0.45;
-                font-size: 12px;
+                opacity: item.starred || star-ta.has-hover || selected || row-ta.has-hover ? 1 : 0.35;
+                font-size: 11px;
             }
             star-ta := TouchArea {
                 mouse-cursor: pointer;
@@ -929,8 +1249,70 @@ component JamRow inherits Rectangle {
     }
 }
 
-// The Jam column on the left: search, star, Instruments | Presets, the
-// filter menus as chips and the rows they leave.
+// A small heading over a group of categories.
+component JamHeading inherits Text {
+    color: Theme.text-dim;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    vertical-alignment: bottom;
+    height: 22px;
+}
+
+// A category in the column's left side: an icon (a glyph in its colour),
+// its name and how many things it holds.
+component JamCategory inherits Rectangle {
+    in property <int> category;
+    in property <string> label;
+    in property <image> icon;
+    in property <color> tint;
+    in property <bool> show-count: true;
+    // Room on the right for a button the row carries (Favorites' reset).
+    in property <length> trailing;
+    property <bool> on: InstrumentsUi.category == category;
+    property <int> count: category < InstrumentsUi.category-counts.length ? InstrumentsUi.category-counts[category] : 0;
+    callback clicked();
+    height: 22px;
+    border-radius: Theme.corner(3px);
+    background: on ? Theme.segment-pick : cat-ta.has-hover ? Theme.n-ffffff10 : transparent;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px + trailing;
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Image {
+                width: 12px;
+                height: 12px;
+                source: icon;
+                colorize: tint;
+            }
+        }
+        Text {
+            text: label;
+            color: on ? Theme.text : Theme.text.with-alpha(0.82);
+            font-size: 12px;
+            font-weight: on ? 600 : 400;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if show-count && count > 0: Text {
+            text: count;
+            color: Theme.text-dim;
+            font-size: 10px;
+            vertical-alignment: center;
+        }
+    }
+    cat-ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// The Jam column on the left: search over everything, then the
+// categories down the left (Favorites and Recent, then the library's
+// kinds of thing) and beside them the category's filter menus and rows.
 export component JamColumn inherits Rectangle {
     // How many decks are shown, for double-click.
     in property <int> decks;
@@ -946,11 +1328,15 @@ export component JamColumn inherits Rectangle {
         }
     }
     property <int> current <=> InstrumentsUi.current-item;
+    property <length> row-h: 22px;
     changed current => {
+        if current >= 0 && current < InstrumentsUi.rows.length && InstrumentsUi.rows[current].kind == 5 {
+            PresetUi.audition(InstrumentsUi.rows[current].index);
+        }
         if current >= 0 {
-            if current * 24px + rows-scroll.content-y < 0 { rows-scroll.content-y = -current * 24px; }
-            else if (current + 1) * 24px + rows-scroll.content-y > rows-scroll.visible-height {
-                rows-scroll.content-y = rows-scroll.visible-height - (current + 1) * 24px;
+            if current * row-h + rows-scroll.content-y < 0 { rows-scroll.content-y = -current * row-h; }
+            else if (current + 1) * row-h + rows-scroll.content-y > rows-scroll.visible-height {
+                rows-scroll.content-y = rows-scroll.visible-height - (current + 1) * row-h;
             }
         }
     }
@@ -958,9 +1344,17 @@ export component JamColumn inherits Rectangle {
     changed query => { InstrumentsUi.search(query); }
     // Reset favorites waits for a yes.
     property <bool> asking;
+    property <bool> has-current: current >= 0 && current < InstrumentsUi.rows.length;
 
     background: Theme.browser;
-    width: 250px;
+    width: 370px;
+
+    // Double-click or Return: anything a deck plays goes onto a free deck.
+    function load(item: LiveItem) {
+        if (item.kind <= 9 || item.kind == 13) && InstrumentsUi.free-deck(decks) >= 0 {
+            InstrumentsUi.drop(InstrumentsUi.free-deck(decks), item.kind * 100000 + item.index);
+        }
+    }
 
     column-keys := FocusScope {
         focus-on-click: false;
@@ -972,11 +1366,15 @@ export component JamColumn inherits Rectangle {
             }
             if e.text == Key.UpArrow { BrowserFocus.navigate(0, 1); }
             else if e.text == Key.DownArrow { BrowserFocus.navigate(1, 1); }
+            else if e.text == Key.RightArrow && has-current && InstrumentsUi.rows[current].expand == 1 {
+                InstrumentsUi.toggle-expand(InstrumentsUi.rows[current].kind, InstrumentsUi.rows[current].index);
+            }
+            else if e.text == Key.LeftArrow && has-current && InstrumentsUi.rows[current].expand == 2 {
+                InstrumentsUi.toggle-expand(InstrumentsUi.rows[current].kind, InstrumentsUi.rows[current].index);
+            }
             else if e.text == Key.LeftArrow && !BrowserFocus.prep { BrowserFocus.navigate(2, 1); }
             else if e.text == Key.RightArrow && !BrowserFocus.prep { BrowserFocus.navigate(3, 1); }
-            else if e.text == Key.Return && current >= 0 && current < InstrumentsUi.rows.length && InstrumentsUi.free-deck(decks) >= 0 {
-                InstrumentsUi.drop(InstrumentsUi.free-deck(decks), InstrumentsUi.rows[current].kind * 1000 + InstrumentsUi.rows[current].index);
-            }
+            else if e.text == Key.Return && has-current { load(InstrumentsUi.rows[current]); }
             else { return reject; }
             accept
         }
@@ -985,58 +1383,39 @@ export component JamColumn inherits Rectangle {
     VerticalLayout {
         padding: 8px;
         spacing: 6px;
-        // Favorites | All, as in the effect picker: a dark track with the
-        // picked half lighter, and a reset arrow while Favorites shows.
-        if !asking: HorizontalLayout {
+        // Search, over every category.
+        if !asking: Rectangle {
             height: 28px;
-            spacing: 4px;
-            Rectangle {
-                horizontal-stretch: 1;
-                border-radius: 8px;
-                background: Theme.segment-track;
-                HorizontalLayout {
-                    padding: 2px;
-                    for name[i] in ["Favorites", "All"]: Rectangle {
-                        property <bool> picked: (i == 0) == InstrumentsUi.starred-only;
-                        border-radius: 6px;
-                        background: picked ? Theme.segment-pick : transparent;
-                        Text {
-                            text: name;
-                            color: picked ? Theme.text : Theme.n-8e8e93;
-                            font-size: 12px;
-                            vertical-alignment: center;
-                            horizontal-alignment: center;
-                        }
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => {
-                                if !parent.picked { InstrumentsUi.toggle-starred-only(); }
-                            }
+            border-radius: Theme.radius;
+            background: Theme.panel;
+            border-width: 1px;
+            border-color: search.has-focus ? Theme.accent : Theme.border;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                Rectangle {
+                    clip: true;
+                    search := FieldInput {
+                        room: parent.width;
+                        height: parent.height;
+                        text <=> query;
+                        color: Theme.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        key-pressed(e) => {
+                            if e.text == Key.Escape { query = ""; column-keys.focus(); return accept; }
+                            if e.text == Key.DownArrow { column-keys.focus(); BrowserFocus.navigate(1, 1); return accept; }
+                            reject
                         }
                     }
                 }
             }
-            if InstrumentsUi.starred-only: Rectangle {
-                width: 24px;
-                border-radius: 6px;
-                background: reset-ta.has-hover ? Theme.n-38373d : transparent;
-                Path {
-                    width: 14px;
-                    height: 14px;
-                    viewbox-width: 16;
-                    viewbox-height: 16;
-                    commands: "M2.5 8A5.5 5.5 0 1 0 4.2 4M2 1.5V4.5H5";
-                    stroke: reset-ta.has-hover ? Theme.text : Theme.n-8e8e93;
-                    stroke-width: 1.4px;
-                    stroke-line-cap: round;
-                    stroke-line-join: round;
-                    fill: transparent;
-                }
-                reset-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.asking = true; }
-                }
-                TipWatch { hovered: reset-ta.has-hover; title: "Reset favorites"; }
+            if query == "": Text {
+                x: 8px;
+                text: "Search instruments, presets, effects";
+                color: Theme.text-dim;
+                font-size: 12px;
+                vertical-alignment: center;
             }
         }
         if asking: HorizontalLayout {
@@ -1044,7 +1423,7 @@ export component JamColumn inherits Rectangle {
             spacing: 6px;
             padding-left: 4px;
             Text {
-                text: "Reset favorites?";
+                text: "Reset favorites to the starting ones?";
                 color: Theme.text-dim;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -1053,213 +1432,190 @@ export component JamColumn inherits Rectangle {
             SwitchPill { height: 22px; font-size: 11px; text: "Cancel"; on: false; clicked => { root.asking = false; } }
             SwitchPill { height: 22px; font-size: 11px; text: "Reset"; on: true; clicked => { InstrumentsUi.reset-favorites(); root.asking = false; } }
         }
-        // Search.
         HorizontalLayout {
-            height: 28px;
+            vertical-stretch: 1;
             spacing: 6px;
-            Rectangle {
+            // The categories.
+            VerticalLayout {
+                width: 128px;
+                spacing: 0px;
+                alignment: start;
+                JamHeading { text: "COLLECTIONS"; }
+                JamCategory {
+                    category: 0;
+                    label: "Favorites";
+                    icon: Icons.favorites;
+                    tint: Theme.lilac-text;
+                    trailing: InstrumentsUi.category == 0 ? 20px : 0px;
+                    clicked => { column-keys.focus(); InstrumentsUi.set-category(0); }
+                    // Reset favorites, while Favorites shows.
+                    if InstrumentsUi.category == 0: Rectangle {
+                        x: parent.width - 22px;
+                        width: 20px;
+                        height: 20px;
+                        y: 1px;
+                        border-radius: Theme.corner(4px);
+                        background: reset-ta.has-hover ? Theme.n-38373d : transparent;
+                        Image {
+                            width: 12px;
+                            height: 12px;
+                            source: Icons.reset;
+                            colorize: reset-ta.has-hover ? Theme.text : Theme.n-8e8e93;
+                        }
+                        reset-ta := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.asking = true; }
+                        }
+                        TipWatch { hovered: reset-ta.has-hover; pressed: reset-ta.pressed; title: "Reset favorites"; }
+                    }
+                }
+                JamCategory {
+                    category: 1;
+                    label: "Recent";
+                    icon: Icons.recent;
+                    tint: Theme.n-8e8e93;
+                    show-count: false;
+                    clicked => { column-keys.focus(); InstrumentsUi.set-category(1); }
+                }
+                JamHeading { text: "LIBRARY"; }
+                JamCategory {
+                    category: 2;
+                    label: "All";
+                    icon: Icons.library-all;
+                    tint: Theme.text.with-alpha(0.82);
+                    clicked => { column-keys.focus(); InstrumentsUi.set-category(2); }
+                }
+                JamCategory {
+                    category: 4;
+                    label: "Instruments";
+                    icon: Icons.instruments;
+                    tint: Theme.lilac;
+                    clicked => { column-keys.focus(); InstrumentsUi.set-category(4); }
+                }
+                JamCategory {
+                    category: 5;
+                    label: "Drums";
+                    icon: Icons.drums;
+                    tint: Theme.stage-inbox;
+                    clicked => { column-keys.focus(); InstrumentsUi.set-category(5); }
+                }
+                JamCategory {
+                    category: 6;
+                    label: "Audio FX";
+                    icon: Icons.audio-fx;
+                    tint: Theme.c-64d2ff;
+                    clicked => { column-keys.focus(); InstrumentsUi.set-category(6); }
+                }
+                JamCategory {
+                    category: 7;
+                    label: "MIDI FX";
+                    icon: Icons.midi-fx;
+                    tint: Theme.c-ff375f;
+                    clicked => { column-keys.focus(); InstrumentsUi.set-category(7); }
+                }
+            }
+            Rectangle { width: 1px; background: Theme.separator; }
+            // The category's menus, rows and tags.
+            VerticalLayout {
                 horizontal-stretch: 1;
-                border-radius: Theme.radius;
-                background: Theme.panel;
-                border-width: 1px;
-                border-color: search.has-focus ? Theme.accent : Theme.border;
-                HorizontalLayout {
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    search := TextInput {
-                        text <=> query;
-                        color: Theme.text;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                        single-line: true;
-                        key-pressed(e) => {
-                            if e.text == Key.Escape { query = ""; column-keys.focus(); return accept; }
-                            if e.text == Key.DownArrow { column-keys.focus(); BrowserFocus.navigate(1, 1); return accept; }
-                            reject
+                spacing: 0px;
+                // The filter menus as small buttons on a line or two; the
+                // one open shows its chips under them.
+                VerticalLayout {
+                    vertical-stretch: 0;
+                    padding: 4px;
+                    spacing: 0px;
+                    VerticalLayout {
+                        spacing: 4px;
+                        for line in InstrumentsUi.menu-lines: HorizontalLayout {
+                            spacing: 4px;
+                            alignment: start;
+                            for f in line.facets: JamMenuButton {
+                                facet: InstrumentsUi.facets[f];
+                                clicked => { InstrumentsUi.toggle-facet(f); }
+                            }
                         }
                     }
-                }
-                if query == "": Text {
-                    x: 8px;
-                    text: InstrumentsUi.view == 0 ? "Search presets" : "Search instruments";
-                    color: Theme.text-dim;
-                    font-size: 12px;
-                    vertical-alignment: center;
-                }
-            }
-        }
-        // Instruments | Presets, as two buttons.
-        HorizontalLayout {
-            height: 28px;
-            spacing: 6px;
-            for v in [1, 0]: Rectangle {
-                horizontal-stretch: 1;
-                border-radius: Theme.radius;
-                background: InstrumentsUi.view == v ? Theme.control-pressed : view-ta.has-hover ? Theme.n-232326 : Theme.panel;
-                border-width: 1px;
-                border-color: InstrumentsUi.view == v ? Theme.accent : Theme.border;
-                Text {
-                    text: v == 1 ? "Instruments" : "Presets";
-                    color: InstrumentsUi.view == v ? Theme.text : Theme.text-dim;
-                    font-size: 12px;
-                    font-weight: InstrumentsUi.view == v ? 600 : 500;
-                }
-                view-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { column-keys.focus(); InstrumentsUi.set-view(v); }
-                }
-            }
-        }
-        // The filter menus: one open at a time; a closed one shows its picks.
-        VerticalLayout {
-            vertical-stretch: 0;
-            for facet[f] in InstrumentsUi.facets: VerticalLayout {
-                vertical-stretch: 0;
-                if facet.shown: VerticalLayout {
-                    vertical-stretch: 0;
-                    Rectangle {
-                        height: 1px;
-                        background: f == 0 ? transparent : Theme.separator;
-                    }
-                    Rectangle {
-                        height: 28px;
-                        HorizontalLayout {
-                            padding-left: 4px;
-                            padding-right: 4px;
-                            spacing: 4px;
-                            alignment: stretch;
-                            Text {
-                                text: facet.name;
-                                color: Theme.text;
-                                font-size: 12.5px;
-                                font-weight: 500;
-                                vertical-alignment: center;
-                            }
-                            if !facet.open: HorizontalLayout {
-                                horizontal-stretch: 1;
+                    for facet[f] in InstrumentsUi.facets: VerticalLayout {
+                        vertical-stretch: 0;
+                        if facet.shown && facet.open: ScrollView {
+                            height: min(facet.lines.length * 21px + 4px, 128px);
+                            VerticalLayout {
+                                padding-top: 4px;
                                 spacing: 3px;
-                                padding-left: 4px;
                                 alignment: start;
-                                for chip in facet.picks: VerticalLayout {
-                                    alignment: center;
-                                    JamChipButton {
+                                for line in facet.lines: HorizontalLayout {
+                                    spacing: 3px;
+                                    alignment: start;
+                                    padding-left: line.sub ? 12px : 0px;
+                                    for chip in line.chips: JamChipButton {
                                         chip: chip;
                                         clicked => { InstrumentsUi.toggle-value(chip.facet, chip.name); }
                                     }
                                 }
-                            }
-                            if facet.open: Rectangle { horizontal-stretch: 1; }
-                            VerticalLayout {
-                                alignment: center;
-                                Path {
-                                    width: 10px;
-                                    height: 10px;
-                                    viewbox-width: 10;
-                                    viewbox-height: 10;
-                                    stroke: facet.open ? Theme.text : Theme.text-dim;
-                                    stroke-width: 1.6px;
-                                    stroke-line-cap: round;
-                                    fill: transparent;
-                                    commands: facet.open ? "M 2 6.5 L 5 3.5 L 8 6.5" : "M 2 3.5 L 5 6.5 L 8 3.5";
+                                if facet.lines.length == 0: Text {
+                                    text: "Nothing to pick here yet.";
+                                    color: Theme.text-dim;
+                                    font-size: 11px;
                                 }
-                            }
-                        }
-                        TouchArea {
-                            z: -1;
-                            mouse-cursor: pointer;
-                            clicked => { InstrumentsUi.toggle-facet(f); }
-                        }
-                    }
-                    if facet.open: ScrollView {
-                        height: min(facet.lines.length * 25px + 6px, 160px);
-                        VerticalLayout {
-                            padding-left: 4px;
-                            padding-bottom: 6px;
-                            spacing: 3px;
-                            alignment: start;
-                            for line in facet.lines: HorizontalLayout {
-                                spacing: 4px;
-                                alignment: start;
-                                padding-left: line.sub ? 12px : 0px;
-                                for chip in line.chips: JamChipButton {
-                                    chip: chip;
-                                    clicked => { InstrumentsUi.toggle-value(chip.facet, chip.name); }
-                                }
-                            }
-                            if facet.lines.length == 0: Text {
-                                text: "Nothing to pick here yet.";
-                                color: Theme.text-dim;
-                                font-size: 11px;
                             }
                         }
                     }
                 }
-            }
-            Rectangle { height: 1px; background: Theme.separator; }
-        }
-        // The count, and Clear all while anything is picked.
-        HorizontalLayout {
-            height: 16px;
-            padding-left: 4px;
-            padding-right: 4px;
-            Text { text: InstrumentsUi.count-text; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
-            if InstrumentsUi.filtered: Text {
-                text: "Clear all";
-                color: Theme.lilac-text;
-                font-size: 11px;
-                vertical-alignment: center;
-                TouchArea { mouse-cursor: pointer; clicked => { InstrumentsUi.clear-filters(); } }
-            }
-        }
-        // The list says why it is empty, above where the rows would be.
-        if InstrumentsUi.empty-text != "": Rectangle {
-            height: 64px;
-            Text {
-                width: parent.width - 16px;
-                text: InstrumentsUi.empty-text;
-                color: InstrumentsUi.empty-page >= 0 ? Theme.lilac-text : Theme.text-dim;
-                font-size: 12px;
-                wrap: word-wrap;
-                horizontal-alignment: center;
-            }
-            if InstrumentsUi.empty-page >= 0: TouchArea {
-                mouse-cursor: pointer;
-                clicked => { InstrumentsUi.open-settings(InstrumentsUi.empty-page, InstrumentsUi.empty-tab); }
-            }
-        }
-        // A ListView makes only the rows on screen: a library of thousands
-        // of presets would otherwise build every row each time Jam opens,
-        // freezing the window while it does.
-        rows-scroll := ListView {
-            vertical-stretch: 1;
-            for it[i] in InstrumentsUi.rows: JamRow {
-                item: it;
-                line: i;
-                selected: i == current;
-                focused: column-keys.has-focus;
-                select => { column-keys.focus(); current = i; }
-                load => {
-                    column-keys.focus();
-                    current = i;
-                    if InstrumentsUi.free-deck(decks) >= 0 {
-                        InstrumentsUi.drop(InstrumentsUi.free-deck(decks), it.kind * 1000 + it.index);
+                Rectangle { height: 1px; background: Theme.separator; }
+                // The list's header: the count, and Clear while anything is
+                // picked.
+                Rectangle {
+                    height: 22px;
+                    background: Theme.panel;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        spacing: 8px;
+                        Text { text: "Name"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+                        if InstrumentsUi.filtered: Text {
+                            text: "Clear";
+                            color: Theme.lilac-text;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                            TouchArea { mouse-cursor: pointer; clicked => { InstrumentsUi.clear-filters(); } }
+                        }
+                        Text { text: InstrumentsUi.count-text; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
                     }
                 }
-            }
-        }
-        // Hardware synths are added in Settings › Instruments.
-        if InstrumentsUi.add-synth-text != "": Rectangle {
-            height: 30px;
-            Text {
-                x: 8px;
-                text: InstrumentsUi.add-synth-text;
-                color: add-ta.has-hover ? Theme.text : Theme.lilac-text;
-                font-size: 12px;
-                vertical-alignment: center;
-            }
-            add-ta := TouchArea {
-                mouse-cursor: pointer;
-                clicked => { InstrumentsUi.open-settings(InstrumentsUi.instruments-page, 3); }
+                // The list says why it is empty, above where the rows would be.
+                if InstrumentsUi.empty-text != "": Rectangle {
+                    height: 64px;
+                    Text {
+                        width: parent.width - 16px;
+                        text: InstrumentsUi.empty-text;
+                        color: InstrumentsUi.empty-page >= 0 ? Theme.lilac-text : Theme.text-dim;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                        horizontal-alignment: center;
+                    }
+                    if InstrumentsUi.empty-page >= 0: TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { InstrumentsUi.open-settings(InstrumentsUi.empty-page, InstrumentsUi.empty-tab); }
+                    }
+                }
+                // A ListView makes only the rows on screen: a library of
+                // thousands of presets would otherwise build every row each
+                // time Jam opens, freezing the window while it does.
+                rows-scroll := ListView {
+                    vertical-stretch: 1;
+                    for it[i] in InstrumentsUi.rows: JamRow {
+                        item: it;
+                        selected: i == current;
+                        focused: column-keys.has-focus;
+                        select => { column-keys.focus(); current = i; }
+                        load => {
+                            column-keys.focus();
+                            current = i;
+                            root.load(it);
+                        }
+                    }
+                }
             }
         }
     }
@@ -1272,7 +1628,7 @@ export component TagChip inherits Rectangle {
     callback clicked();
     height: 22px;
     min-width: label.preferred-width + 16px;
-    border-radius: 11px;
+    border-radius: Theme.corner(11px);
     background: on ? Theme.accent.with-alpha(0.25) : tcta.has-hover ? Theme.n-3a3a3d : Theme.control;
     border-width: 1px;
     border-color: on ? Theme.accent : Theme.border;

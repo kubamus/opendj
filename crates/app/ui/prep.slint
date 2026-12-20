@@ -7,7 +7,7 @@
 // dragging and the wheel zoom it, as on every large waveform. No mixer,
 // crossfader or FX.
 import { Theme } from "theme.slint";
-import { ControlButton, ControlFader, Controls, HoverTip } from "controls.slint";
+import { ControlButton, ControlFader, Controls, TipWatch } from "controls.slint";
 import { DeckInfo, Header, PadTab, PlayButton } from "deck.slint";
 import { CueList } from "cues.slint";
 import { GridEditorSide } from "grid_editor.slint";
@@ -82,7 +82,7 @@ component PrepTransport inherits HorizontalLayout {
         HorizontalLayout {
             alignment: center;
             spacing: 4px;
-            ControlButton { group: group; key: "cue_default"; text: "CUE"; momentary: true; tip-title: "CUE"; tip-body: "Key: A"; tint: Theme.cue-lit; outline-when-lit: true; font-size: 14px; width: 108px; height: 24px; }
+            ControlButton { group: group; key: "cue_default"; text: "CUE"; momentary: true; tip: "Cue"; tip-key: "A"; tint: Theme.cue-lit; outline-when-lit: true; font-size: 14px; width: 108px; height: 24px; }
             PlayButton { group: group; tint: tint; width: 108px; height: 24px; }
         }
         HorizontalLayout {
@@ -96,8 +96,8 @@ component PrepTransport inherits HorizontalLayout {
         HorizontalLayout {
             alignment: center;
             spacing: 4px;
-            PressButton { group: group; key: "beatjump_16_backward"; text: "−16"; width: 52px; tip-title: "Back 4 bars"; tip-body: "Key: ←"; }
-            PressButton { group: group; key: "beatjump_16_forward"; text: "+16"; width: 52px; tip-title: "On 4 bars"; tip-body: "Key: →  (Tab: the next phrase)"; }
+            PressButton { group: group; key: "beatjump_16_backward"; text: "−16"; width: 52px; tip: "Back 4 bars"; tip-key: "←"; }
+            PressButton { group: group; key: "beatjump_16_forward"; text: "+16"; width: 52px; tip: "Forward 4 bars"; tip-key: "→"; }
             PressButton { group: group; key: "beatjump_32_backward"; text: "−32"; width: 52px; }
             PressButton { group: group; key: "beatjump_32_forward"; text: "+32"; width: 52px; }
         }
@@ -105,8 +105,8 @@ component PrepTransport inherits HorizontalLayout {
             alignment: center;
             spacing: 4px;
             ControlButton { group: group; key: "beatloop_activate"; light-key: "loop_enabled"; text: "LOOP " + info.loop-size; momentary: true; tint: Theme.loop; font-size: 12px; height: 22px; width: 108px; }
-            PressButton { group: group; key: "loop_in"; text: "IN"; width: 52px; tip-title: "Loop in"; tip-body: "Key: D"; }
-            PressButton { group: group; key: "loop_out"; text: "OUT"; width: 52px; tip-title: "Loop out"; tip-body: "Key: F  (G: loop on and off)"; }
+            PressButton { group: group; key: "loop_in"; text: "IN"; width: 52px; tip: "Loop in"; tip-key: "D"; }
+            PressButton { group: group; key: "loop_out"; text: "OUT"; width: 52px; tip: "Loop out"; tip-key: "F"; }
         }
     }
     ControlFader { group: group; key: "volume"; tint: tint; ticks: 5; width: 18px; look: 1; }
@@ -123,7 +123,6 @@ component PrepPad inherits Rectangle {
     property <int> index: Controls.resolve(group, "hotcue_" + number + "_activate");
     property <int> clear-index: Controls.resolve(group, "hotcue_" + number + "_clear");
     property <bool> clearing;
-    property <bool> tip-mine;
     property <bool> set: Controls.value(Controls.resolve(group, "hotcue_" + number + "_enabled"), Controls.tick) > 0;
     property <float> seconds: Controls.value(Controls.resolve(group, "hotcue_" + number + "_position"), Controls.tick);
     property <int> minutes: floor(seconds / 60);
@@ -131,7 +130,7 @@ component PrepPad inherits Rectangle {
     property <int> tenths: floor(mod(seconds * 10, 10));
     property <string> time: minutes + ":" + (secs < 10 ? "0" : "") + floor(secs) + "." + tenths;
     // A rounded tile, as the decks' pads.
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     background: set ? (touch.pressed ? tint.darker(0.3) : tint) : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.n-1d1d20 : Theme.control;
     border-width: set ? 0px : 1px;
     border-color: touch.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
@@ -143,7 +142,7 @@ component PrepPad inherits Rectangle {
             if set: Text { text: name; color: Theme.f-ffffff; font-size: 12px; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
         }
         Rectangle { vertical-stretch: 1; }
-        Text { text: set ? time : "Click to set"; color: set ? Theme.n-ffffffd0 : Theme.text-dim; font-family: "Inter Tabular"; font-size: 11px; overflow: elide; }
+        Text { text: set ? time : "Click to set"; color: set ? Theme.n-ffffffd0 : Theme.text-dim; font-family: Theme.number-font; font-size: 11px; overflow: elide; }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -170,26 +169,7 @@ component PrepPad inherits Rectangle {
             }
         }
     }
-    changed hovered => {
-        if !hovered && tip-mine {
-            tip-mine = false;
-            HoverTip.shown = false;
-        }
-    }
-    property <bool> hovered: touch.has-hover;
-    Timer {
-        interval: 600ms;
-        running: touch.has-hover && !tip-mine;
-        triggered => {
-            tip-mine = true;
-            HoverTip.title = "Hot cue " + number;
-            HoverTip.body = (set ? "Jump here" : "Set it at the play line") + "  (key: " + number + ")\nShift-click clears it";
-            HoverTip.right-aligned = false;
-            HoverTip.x = root.absolute-position.x;
-            HoverTip.y = root.absolute-position.y + root.height + 6px;
-            HoverTip.shown = true;
-        }
-    }
+    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: set ? "Jump to cue" : "Set cue here"; key: number; }
 }
 
 // A pad on the Loops or Automix page: a title and a time, filled with
@@ -204,12 +184,11 @@ component PrepTile inherits Rectangle {
     in property <string> empty-text: "Click to set";
     in property <color> tint;
     in property <color> ink: Theme.f-ffffff;
-    in property <string> tip-title;
-    in property <string> tip-body;
+    in property <string> tip;
+    in property <string> tip-key;
     callback pressed(clear: bool);
-    property <bool> tip-mine;
     property <bool> shift;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     background: set ? (touch.pressed ? tint.darker(0.3) : tint) : touch.pressed ? Theme.control-pressed : touch.has-hover && enabled ? Theme.n-1d1d20 : Theme.control;
     border-width: set ? 0px : 1px;
     border-color: touch.has-hover && enabled ? Theme.n-48484c : Theme.n-2c2c31;
@@ -221,7 +200,7 @@ component PrepTile inherits Rectangle {
             if set: Text { text: detail; color: ink.with-alpha(0.8); font-size: 11px; }
         }
         Rectangle { vertical-stretch: 1; }
-        Text { text: set ? time : empty-text; color: set ? ink.with-alpha(0.82) : Theme.text-dim; font-family: "Inter Tabular"; font-size: 11px; overflow: elide; }
+        Text { text: set ? time : empty-text; color: set ? ink.with-alpha(0.82) : Theme.text-dim; font-family: Theme.number-font; font-size: 11px; overflow: elide; }
     }
     touch := TouchArea {
         enabled: root.enabled || root.set;
@@ -232,26 +211,8 @@ component PrepTile inherits Rectangle {
             }
         }
         clicked => { root.pressed(root.shift); }
-        changed has-hover => {
-            if !self.has-hover && tip-mine {
-                tip-mine = false;
-                HoverTip.shown = false;
-            }
-        }
     }
-    Timer {
-        interval: 600ms;
-        running: touch.has-hover && !tip-mine && tip-title != "";
-        triggered => {
-            tip-mine = true;
-            HoverTip.title = tip-title;
-            HoverTip.body = tip-body;
-            HoverTip.right-aligned = false;
-            HoverTip.x = root.absolute-position.x;
-            HoverTip.y = root.absolute-position.y + root.height + 6px;
-            HoverTip.shown = true;
-        }
-    }
+    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: root.tip; key: root.tip-key; }
 }
 
 // Saved loop pad `slot` (0 to 7).
@@ -267,8 +228,7 @@ component LoopPad inherits PrepTile {
     tint: Theme.loop;
     ink: Theme.n-0e0e10;
     empty-text: looping ? "Click to save" : "Set a loop first";
-    tip-title: "Saved loop";
-    tip-body: root.set ? "Play this loop\nShift-click removes it" : "Saves the loop playing, to play again later";
+    tip: root.set ? "Play saved loop" : "Save this loop";
     pressed(clear) => { CueList.loop-pad(slot, clear); }
 }
 
@@ -283,8 +243,8 @@ component MemoryPad inherits PrepTile {
     tint: Theme.accent;
     ink: Theme.n-0e0e10;
     empty-text: "Click to add";
-    tip-title: "Memory cue";
-    tip-body: root.set ? "Jump here\nShift-click removes it" : "Adds a memory cue at the play line  (C)\nPioneer players step through these";
+    tip: root.set ? "Jump to memory cue" : "Add memory cue";
+    tip-key: root.set ? "" : "C";
     pressed(clear) => { CueList.memory-pad(slot, clear); }
 }
 
@@ -297,9 +257,7 @@ component MixPad inherits PrepTile {
     detail: CueList.mix-details[which];
     tint: Theme.automix;
     ink: Theme.automix-ink;
-    tip-title: which == 0 ? "Mix in" : "Mix out";
-    tip-body: (which == 0 ? "Where Automix brings this track in" : "Where Automix starts mixing out of this track")
-        + (root.set ? "\nClick to jump here, Shift-click clears it" : "\nClick to set it at the play line");
+    tip: root.set ? "Jump here" : "Set at play line";
     pressed(clear) => { CueList.mix-pad(which, clear); }
 }
 

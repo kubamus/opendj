@@ -33,10 +33,16 @@ pub const SPLEETER_COREML: &str = "spleeter-4stems.mlpackage.zip";
 pub const HTDEMUCS_COREML: &str = "htdemucs.mlpackage.zip";
 /// The HTDemucs weights.
 pub const HTDEMUCS: &str = "htdemucs.safetensors";
+/// HTDemucs's network as an ONNX graph for the CPU, with its weights in
+/// [`HTDEMUCS_ONNX_WEIGHTS`] (`scripts/models/convert_htdemucs_onnx.py
+/// --split`, from [`HTDEMUCS`]).
+pub const HTDEMUCS_ONNX: &str = "htdemucs.onnx";
+/// The weights of [`HTDEMUCS_ONNX`], in fp16 as [`HTDEMUCS`] has them.
+pub const HTDEMUCS_ONNX_WEIGHTS: &str = "htdemucs.f16";
 
 /// Each model file and its SHA-256, as the `stem-models` release of openDJ
 /// has them (`.github/workflows/stem-models.yml`).
-pub const MODELS: [(&str, &str); 4] = [
+pub const MODELS: [(&str, &str); 6] = [
     (
         SPLEETER,
         "4f3c1011feda8f2cccaef9735fad04f272c87bd5ad0a93dd53a3d622c4ed31c5",
@@ -52,6 +58,14 @@ pub const MODELS: [(&str, &str); 4] = [
     (
         HTDEMUCS_COREML,
         "09938c394c803ad1f1c9cbe7756be8bafb4e92a98ccf5a4208a5836b993580cf",
+    ),
+    (
+        HTDEMUCS_ONNX,
+        "0078a6c2b0f8d9fb239b5815bf501160a0bc316a2150428e408cbcb4d16a433c",
+    ),
+    (
+        HTDEMUCS_ONNX_WEIGHTS,
+        "f403eb9e7a92ca998506d18d657deee0e0e59086b03dd2fe98f8432b358a786c",
     ),
 ];
 
@@ -153,7 +167,7 @@ fn hq_cpu_only() -> bool {
     if !COREML_HQ_FAILED.load(Ordering::Relaxed) {
         return false;
     }
-    GPU_FAILED.load(Ordering::Relaxed)
+    gpu_off()
 }
 
 /// Sets the most bytes of high-quality stems kept (0 for no limit); the
@@ -511,12 +525,29 @@ pub fn separate_hq_watched(
             }
         }
     }
+    // Without a GPU for it, the ONNX graph on the CPU: the same stems as
+    // burn's CPU back end, about 30 times as fast.
+    if gpu_off() && cpu_onnx_wanted() {
+        let result = caught(|| {
+            with_cpu_onnx(|model| htdemucs(path, &track, model, live, &mut *progress, keep_going))
+        });
+        if !keep_going() {
+            return Err(STOPPED.into());
+        }
+        match result {
+            Ok(s) => return Ok(s),
+            Err(e) => {
+                eprintln!("HTDemucs as ONNX on the CPU: {e}; using burn on the CPU");
+                CPU_ONNX_FAILED.store(true, Ordering::Relaxed);
+            }
+        }
+    }
     let weights = match model_or_fetch(HTDEMUCS, &MODELS) {
         Ok(w) => w,
         Err(e) => return crate::stems::run_demucs(path).map_err(|_| e),
     };
     let mut result = Err(String::new());
-    if !GPU_FAILED.load(Ordering::Relaxed) {
+    if !gpu_off() {
         result = caught(|| {
             with_gpu_model(&weights, |model| {
                 htdemucs(path, &track, model, live, &mut *progress, keep_going)
@@ -528,6 +559,20 @@ pub fn separate_hq_watched(
         if let Err(e) = &result {
             eprintln!("HTDemucs on the GPU: {e}; using the CPU");
             GPU_FAILED.store(true, Ordering::Relaxed);
+            if cpu_onnx_wanted() {
+                result = caught(|| {
+                    with_cpu_onnx(|model| {
+                        htdemucs(path, &track, model, live, &mut *progress, keep_going)
+                    })
+                });
+                if !keep_going() {
+                    return Err(STOPPED.into());
+                }
+                if let Err(e) = &result {
+                    eprintln!("HTDemucs as ONNX on the CPU: {e}; using burn on the CPU");
+                    CPU_ONNX_FAILED.store(true, Ordering::Relaxed);
+                }
+            }
         }
     }
     if result.is_err() {
@@ -562,7 +607,12 @@ static COREML_HQ: Mutex<Option<opendj_separation::htdemucs::coreml::Net>> = Mute
 /// `OPENDJ_HTDEMUCS_GPU` is set.
 #[cfg(target_vendor = "apple")]
 fn coreml_hq_wanted() -> bool {
-    !COREML_HQ_FAILED.load(Ordering::Relaxed) && std::env::var_os("OPENDJ_HTDEMUCS_GPU").is_none()
+    // Not on an iPad: loading the HTDemucs package there crashed inside
+    // Core ML (in `bzero`, out of memory on a 6 GB iPad), where wgpu fails
+    // with an error instead.
+    cfg!(target_os = "macos")
+        && !COREML_HQ_FAILED.load(Ordering::Relaxed)
+        && std::env::var_os("OPENDJ_HTDEMUCS_GPU").is_none()
 }
 
 /// Runs `f` with HTDemucs through Core ML on the GPU, loading it
@@ -586,10 +636,77 @@ fn with_coreml_hq<T>(
     f(model.as_ref().expect("loaded above"))
 }
 
+/// Set once HTDemucs has failed as ONNX on the CPU; burn's CPU back end
+/// does the separating after that.
+static CPU_ONNX_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// HTDemucs as ONNX on the CPU, loaded once and kept (widening its weights
+/// takes a moment).
+static CPU_ONNX: Mutex<Option<opendj_separation::htdemucs::onnx::Net>> = Mutex::new(None);
+
+/// Whether the CPU separates with the ONNX graph: unless it has failed or
+/// `OPENDJ_HTDEMUCS_BURN_CPU` is set.
+fn cpu_onnx_wanted() -> bool {
+    !CPU_ONNX_FAILED.load(Ordering::Relaxed)
+        && std::env::var_os("OPENDJ_HTDEMUCS_BURN_CPU").is_none()
+}
+
+/// Runs `f` with HTDemucs as ONNX on the CPU, loading it first
+/// (downloading the graph and weights if needed) if it isn't yet. One at a
+/// time.
+fn with_cpu_onnx<T>(
+    f: impl FnOnce(&opendj_separation::htdemucs::onnx::Net) -> Result<T, String>,
+) -> Result<T, String> {
+    let mut model = CPU_ONNX.lock().unwrap_or_else(|e| e.into_inner());
+    if model.is_none() {
+        let graph = model_or_fetch(HTDEMUCS_ONNX, &MODELS)?;
+        let weights = model_or_fetch(HTDEMUCS_ONNX_WEIGHTS, &MODELS)?;
+        *model = Some(opendj_separation::htdemucs::onnx::Net::load(
+            &graph, &weights,
+        )?);
+    }
+    f(model.as_ref().expect("loaded above"))
+}
+
 /// Set once HTDemucs has failed on the GPU: a failure can leave burn's
 /// locks poisoned for the rest of the run, so after one the CPU does the
 /// separating.
 static GPU_FAILED: AtomicBool = AtomicBool::new(false);
+
+/// Whether HTDemucs stays off the GPU: it failed there, or (on Windows)
+/// the only GPU is the one built into the processor.
+fn gpu_off() -> bool {
+    GPU_FAILED.load(Ordering::Relaxed) || !gpu_fit()
+}
+
+/// Whether this computer's GPU suits HTDemucs. On Windows a GPU built into
+/// the processor, with no graphics card beside it, also draws the window,
+/// and HTDemucs's longer GPU jobs there held it for seconds: the waveforms
+/// stuck for 1.7 s, then Windows reset the GPU (its two-second limit),
+/// which ended the separation and took the window's graphics with it. So
+/// there the CPU separates, unless `OPENDJ_HTDEMUCS_GPU` is set. Asked
+/// once.
+fn gpu_fit() -> bool {
+    #[cfg(windows)]
+    {
+        static FIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *FIT.get_or_init(|| {
+            if std::env::var_os("OPENDJ_HTDEMUCS_GPU").is_some() {
+                return true;
+            }
+            let integrated = opendj_separation::gpu_is_integrated_only();
+            if integrated {
+                eprintln!(
+                    "HTDemucs: the only GPU is built into the processor; separating on the CPU \
+                     (OPENDJ_HTDEMUCS_GPU=1 uses the GPU)"
+                );
+            }
+            !integrated
+        })
+    }
+    #[cfg(not(windows))]
+    true
+}
 
 /// HTDemucs on the GPU, loaded once and kept, so a separation doesn't read
 /// and upload the 84 MB of weights again before its first chunk.
@@ -635,7 +752,7 @@ pub fn warm_up() {
             return;
         }
     }
-    if GPU_FAILED.load(Ordering::Relaxed) {
+    if gpu_off() {
         return;
     }
     let Some(weights) = model(HTDEMUCS) else {

@@ -1,0 +1,19 @@
+[package]
+name = "opendj-skin-wasm"
+description = "opendj-skin's checks built to WebAssembly for opendj.app's skin gallery"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+opendj-skin = { path = "../skin" }
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+slint = { version = "~1.18", default-features = false, features = ["std", "compat-1-2"] }
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate"] }

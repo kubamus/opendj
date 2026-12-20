@@ -9,23 +9,20 @@ import { MapMode, MapEntry } from "mapmark.slint";
 import { SearchField } from "preferences.slint";
 import { ListView } from "scroll.slint";
 import { ControllerEditor, RowEditor, LightSwatch, LightEdit, LightPanel } from "controller_editor.slint";
+import { Icons } from "icons.slint";
 
 // The kind of control, as a small grey glyph: a button, a fader, a knob
 // or a jog wheel.
-component KindIcon inherits Path {
+component KindIcon inherits Image {
     in property <string> kind;
     in property <color> ink: Theme.text-dim;
     width: 14px;
     height: 14px;
-    viewbox-width: 14;
-    viewbox-height: 14;
-    fill: kind == "fader" || kind == "jog" ? transparent : ink;
-    stroke: kind == "fader" || kind == "jog" ? ink : transparent;
-    stroke-width: 1.3px;
-    commands: kind == "fader" ? "M 4 1 L 4 13 M 10 1 L 10 13 M 2.5 4 L 5.5 4 M 8.5 9 L 11.5 9"
-        : kind == "jog" ? "M 1.5 7 A 5.5 5.5 0 1 0 12.5 7 A 5.5 5.5 0 1 0 1.5 7 M 5.5 7 A 1.5 1.5 0 1 0 8.5 7 A 1.5 1.5 0 1 0 5.5 7"
-        : kind == "knob" || kind == "encoder" ? "M 1.5 7 A 5.5 5.5 0 1 0 12.5 7 A 5.5 5.5 0 1 0 1.5 7 Z"
-        : "M 4 3 L 10 3 A 2 2 0 0 1 12 5 L 12 9 A 2 2 0 0 1 10 11 L 4 11 A 2 2 0 0 1 2 9 L 2 5 A 2 2 0 0 1 4 3 Z";
+    source: kind == "fader" ? Icons.map-fader
+        : kind == "jog" ? Icons.map-jog
+        : kind == "knob" || kind == "encoder" ? Icons.map-knob
+        : Icons.map-button;
+    colorize: ink;
 }
 
 component ColumnButton inherits Rectangle {
@@ -34,7 +31,7 @@ component ColumnButton inherits Rectangle {
     callback clicked();
     height: 26px;
     width: bl.preferred-width;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     background: primary ? (ta.has-hover ? Theme.lilac.brighter(0.1) : Theme.lilac)
         : ta.has-hover ? Theme.n-3a3a3e : Theme.n-2c2c30;
     bl := HorizontalLayout {
@@ -54,7 +51,7 @@ component TargetChip inherits Rectangle {
     height: 24px;
     width: cl.preferred-width;
     // A soft lilac tint while picked, grey while not.
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: on ? (ta.has-hover ? Theme.accent.with-alpha(0.24) : Theme.accent.with-alpha(0.18))
         : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
     cl := HorizontalLayout {
@@ -70,7 +67,7 @@ component TargetChip inherits Rectangle {
 // Normal | SHIFT.
 component LayerSwitch inherits Rectangle {
     height: 26px;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     border-width: 1px;
     border-color: Theme.border;
     clip: true;
@@ -93,7 +90,7 @@ component LayerSwitch inherits Rectangle {
 component LearnButton inherits Rectangle {
     height: 28px;
     width: ll.preferred-width;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     border-width: 1px;
     border-color: Theme.lilac;
     background: MapMode.learning ? Theme.lilac : ta.has-hover ? Theme.lilac.with-alpha(0.15) : transparent;
@@ -107,7 +104,7 @@ component LearnButton inherits Rectangle {
             width: 8px;
             height: 8px;
             y: (parent.height - self.height) / 2;
-            border-radius: 4px;
+            border-radius: Theme.corner(4px);
             background: MapMode.learning ? Theme.n-141416 : Theme.lilac;
         }
         Text {
@@ -169,7 +166,7 @@ component MapRow inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 height: 16px;
                 width: lt.preferred-width + 10px;
-                border-radius: 4px;
+                border-radius: Theme.corner(4px);
                 background: Theme.lilac.with-alpha(0.18);
                 lt := Text { text: entry.layer == "SHIFT" ? "SHIFT" : entry.layer; color: Theme.lilac-text; font-size: 9.5px; font-weight: 700; }
             }
@@ -193,15 +190,11 @@ component MapRow inherits Rectangle {
                 }
             }
             clicked => { MapMode.remove(index); }
-            if ta.has-hover || rm.has-hover || lit: Path {
+            if ta.has-hover || rm.has-hover || lit: Image {
                 width: 9px;
                 height: 9px;
-                viewbox-width: 10;
-                viewbox-height: 10;
-                commands: "M 1 1 L 9 9 M 9 1 L 1 9";
-                stroke: rm.has-hover ? Theme.n-ffffff : Theme.n-ffffff.with-alpha(0.7);
-                stroke-width: 1.5px;
-                fill: transparent;
+                source: Icons.close-thin;
+                colorize: rm.has-hover ? Theme.n-ffffff : Theme.n-ffffff.with-alpha(0.7);
             }
         }
     }
@@ -232,7 +225,7 @@ export component MapColumn inherits Rectangle {
             more := Rectangle {
                 width: 28px;
                 height: 28px;
-                border-radius: 7px;
+                border-radius: Theme.corner(7px);
                 background: mta.has-hover ? Theme.n-ffffff10 : transparent;
                 Text { text: "⋯"; color: Theme.text-dim; font-size: 15px; }
                 mta := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
@@ -242,17 +235,13 @@ export component MapColumn inherits Rectangle {
             Rectangle {
                 width: 28px;
                 height: 28px;
-                border-radius: 7px;
+                border-radius: Theme.corner(7px);
                 background: fta.has-hover ? Theme.n-ffffff10 : transparent;
-                Path {
+                Image {
                     width: 10px;
                     height: 10px;
-                    viewbox-width: 10;
-                    viewbox-height: 10;
-                    commands: "M 3 1 L 7 5 L 3 9";
-                    stroke: Theme.text-dim;
-                    stroke-width: 1.6px;
-                    fill: transparent;
+                    source: Icons.chevron-right;
+                    colorize: Theme.text-dim;
                 }
                 fta := TouchArea { mouse-cursor: pointer; clicked => { MapMode.column-open = false; } }
             }
@@ -431,7 +420,7 @@ export component MapColumn inherits Rectangle {
         width: 240px;
         Rectangle {
             background: Theme.panel-raised;
-            border-radius: 10px;
+            border-radius: Theme.corner(10px);
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 16px;
@@ -444,7 +433,7 @@ export component MapColumn inherits Rectangle {
                     "Controller Editor…",
                 ]: Rectangle {
                     height: 30px;
-                    border-radius: 6px;
+                    border-radius: Theme.corner(6px);
                     background: ita.has-hover && (i != 0 || MapMode.backup-time != "") ? Theme.selection : transparent;
                     Text {
                         x: 10px;
@@ -475,7 +464,7 @@ export component MapColumn inherits Rectangle {
 export component MapColumnTab inherits Rectangle {
     width: 24px;
     height: 128px;
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     background: ta.has-hover ? Theme.panel-raised : Theme.panel;
     border-width: 1px;
     border-color: Theme.lilac;

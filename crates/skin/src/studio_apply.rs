@@ -1,0 +1,140 @@
+// Written by scripts/skin_tokens.py from studio-tokens.toml: do not edit.
+
+/// Every Theme colour token, in the order `apply_studio_theme!` sets them.
+pub const STUDIO_NAMES: [&str; 63] = [
+    "bg",
+    "panel",
+    "panel-2",
+    "slot",
+    "slot-hover",
+    "line",
+    "text",
+    "dim",
+    "faint",
+    "accent",
+    "accent-dark",
+    "select",
+    "playing",
+    "queued",
+    "effect",
+    "midi-fx",
+    "return-a",
+    "return-b",
+    "on-text",
+    "on-text-dim",
+    "on-text-soft",
+    "row",
+    "row-alt",
+    "row-selected-text",
+    "row-selected-dim",
+    "well",
+    "arrange-bg",
+    "arrange-ruler",
+    "tick",
+    "tick-major",
+    "lane",
+    "lane-head",
+    "clip-off",
+    "clip-off-bar",
+    "playhead",
+    "solo",
+    "solo-bright",
+    "arm",
+    "danger",
+    "recording",
+    "meter-low",
+    "button-light",
+    "loop-on",
+    "nav-text",
+    "popup-border",
+    "shadow",
+    "shade",
+    "veil",
+    "veil-strong",
+    "piano-key-white",
+    "piano-key-black",
+    "piano-key-line",
+    "grid-bg",
+    "grid-row",
+    "grid-row-black",
+    "grid-root",
+    "grid-shade",
+    "grid-line",
+    "grid-beat",
+    "grid-bar",
+    "note-edge",
+    "note-selected",
+    "velocity-bg",
+];
+
+/// Sets every token on a Slint `Theme` global from colours in `STUDIO_NAMES` order.
+#[macro_export]
+macro_rules! apply_studio_theme {
+    ($theme:expr, $colors:expr) => {{
+        let t = &$theme;
+        let c = &$colors;
+        t.set_bg(c[0]);
+        t.set_panel(c[1]);
+        t.set_panel_2(c[2]);
+        t.set_slot(c[3]);
+        t.set_slot_hover(c[4]);
+        t.set_line(c[5]);
+        t.set_text(c[6]);
+        t.set_dim(c[7]);
+        t.set_faint(c[8]);
+        t.set_accent(c[9]);
+        t.set_accent_dark(c[10]);
+        t.set_select(c[11]);
+        t.set_playing(c[12]);
+        t.set_queued(c[13]);
+        t.set_effect(c[14]);
+        t.set_midi_fx(c[15]);
+        t.set_return_a(c[16]);
+        t.set_return_b(c[17]);
+        t.set_on_text(c[18]);
+        t.set_on_text_dim(c[19]);
+        t.set_on_text_soft(c[20]);
+        t.set_row(c[21]);
+        t.set_row_alt(c[22]);
+        t.set_row_selected_text(c[23]);
+        t.set_row_selected_dim(c[24]);
+        t.set_well(c[25]);
+        t.set_arrange_bg(c[26]);
+        t.set_arrange_ruler(c[27]);
+        t.set_tick(c[28]);
+        t.set_tick_major(c[29]);
+        t.set_lane(c[30]);
+        t.set_lane_head(c[31]);
+        t.set_clip_off(c[32]);
+        t.set_clip_off_bar(c[33]);
+        t.set_playhead(c[34]);
+        t.set_solo(c[35]);
+        t.set_solo_bright(c[36]);
+        t.set_arm(c[37]);
+        t.set_danger(c[38]);
+        t.set_recording(c[39]);
+        t.set_meter_low(c[40]);
+        t.set_button_light(c[41]);
+        t.set_loop_on(c[42]);
+        t.set_nav_text(c[43]);
+        t.set_popup_border(c[44]);
+        t.set_shadow(c[45]);
+        t.set_shade(c[46]);
+        t.set_veil(c[47]);
+        t.set_veil_strong(c[48]);
+        t.set_piano_key_white(c[49]);
+        t.set_piano_key_black(c[50]);
+        t.set_piano_key_line(c[51]);
+        t.set_grid_bg(c[52]);
+        t.set_grid_row(c[53]);
+        t.set_grid_row_black(c[54]);
+        t.set_grid_root(c[55]);
+        t.set_grid_shade(c[56]);
+        t.set_grid_line(c[57]);
+        t.set_grid_beat(c[58]);
+        t.set_grid_bar(c[59]);
+        t.set_note_edge(c[60]);
+        t.set_note_selected(c[61]);
+        t.set_velocity_bg(c[62]);
+    }};
+}

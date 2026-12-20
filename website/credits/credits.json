@@ -1,0 +1,498 @@
+{
+  "groups": [
+    {
+      "id": "roots",
+      "title": "Where openDJ comes from",
+      "items": [
+        {
+          "name": "Mixxx",
+          "github": "mixxxdj/mixxx",
+          "url": "https://mixxx.org",
+          "licence": "GPL-2.0-or-later",
+          "use": "Control names, the controller mapping format and the controller mappings their authors wrote. openDJ started as a fork."
+        },
+        {
+          "name": "Queen Mary DSP",
+          "github": "c4dm/qm-dsp",
+          "url": "https://github.com/c4dm/qm-dsp",
+          "licence": "GPL-2.0",
+          "use": "The classic key detector openDJ's own follows."
+        }
+      ]
+    },
+    {
+      "id": "ui",
+      "title": "Interface and graphics",
+      "items": [
+        {
+          "name": "Slint",
+          "github": "slint-ui/slint",
+          "url": "https://slint.dev",
+          "licence": "GPL-3.0 or Royalty-free",
+          "use": "Every window, panel and control."
+        },
+        {
+          "name": "wgpu",
+          "github": "gfx-rs/wgpu",
+          "url": "https://wgpu.rs",
+          "licence": "MIT or Apache-2.0",
+          "use": "GPU waveforms on Metal, Vulkan and DirectX."
+        },
+        {
+          "name": "femtovg",
+          "github": "femtovg/femtovg",
+          "url": "https://github.com/femtovg/femtovg",
+          "licence": "MIT or Apache-2.0",
+          "use": "Draws Slint's UI on the GPU."
+        },
+        {
+          "name": "winit",
+          "github": "rust-windowing/winit",
+          "url": "https://github.com/rust-windowing/winit",
+          "licence": "Apache-2.0",
+          "use": "Windows, keyboard and mouse on every system."
+        },
+        {
+          "name": "Inter",
+          "github": "rsms/inter",
+          "url": "https://rsms.me/inter/",
+          "licence": "OFL-1.1",
+          "use": "The typeface of the app and this site."
+        },
+        {
+          "name": "Zen Dots",
+          "github": "googlefonts/zen-dots",
+          "url": "https://fonts.google.com/specimen/Zen+Dots",
+          "licence": "OFL-1.1",
+          "use": "The openDJ name in the app's top bar."
+        }
+      ]
+    },
+    {
+      "id": "audio",
+      "title": "Audio and files",
+      "items": [
+        {
+          "name": "cpal",
+          "github": "RustAudio/cpal",
+          "url": "https://github.com/RustAudio/cpal",
+          "licence": "Apache-2.0",
+          "use": "Sound in and out: Core Audio, WASAPI, ASIO and ALSA."
+        },
+        {
+          "name": "Symphonia",
+          "github": "pdeljanov/Symphonia",
+          "url": "https://github.com/pdeljanov/Symphonia",
+          "licence": "MPL-2.0",
+          "use": "Decodes MP3, AAC, FLAC, WAV, Ogg and more."
+        },
+        {
+          "name": "Signalsmith Stretch",
+          "github": "Signalsmith-Audio/signalsmith-stretch",
+          "url": "https://signalsmith-audio.co.uk/code/stretch/",
+          "licence": "MIT",
+          "use": "Key lock: tempo changes without changing pitch."
+        },
+        {
+          "name": "Signalsmith DSP",
+          "github": "Signalsmith-Audio/dsp",
+          "url": "https://signalsmith-audio.co.uk/code/dsp/",
+          "licence": "MIT",
+          "use": "The designs behind several of openDJ's effects."
+        },
+        {
+          "name": "FunDSP",
+          "github": "SamiPerttu/fundsp",
+          "url": "https://github.com/SamiPerttu/fundsp",
+          "licence": "MIT or Apache-2.0",
+          "use": "Building blocks for openDJ Studio's devices."
+        },
+        {
+          "name": "RustFFT",
+          "github": "ejmahler/RustFFT",
+          "url": "https://github.com/ejmahler/RustFFT",
+          "licence": "MIT or Apache-2.0",
+          "use": "The fast Fourier transforms under analysis and stems."
+        },
+        {
+          "name": "rtrb",
+          "github": "mgeier/rtrb",
+          "url": "https://github.com/mgeier/rtrb",
+          "licence": "MIT or Apache-2.0",
+          "use": "Lock-free queues to the audio thread."
+        },
+        {
+          "name": "Lofty",
+          "github": "Serial-ATA/lofty-rs",
+          "url": "https://github.com/Serial-ATA/lofty-rs",
+          "licence": "MIT or Apache-2.0",
+          "use": "Reads and writes tags and artwork."
+        },
+        {
+          "name": "rusty-chromaprint",
+          "github": "darksv/rusty-chromaprint",
+          "url": "https://github.com/darksv/rusty-chromaprint",
+          "licence": "MIT",
+          "use": "Audio fingerprints that find duplicate tracks."
+        },
+        {
+          "name": "Opus",
+          "github": "xiph/opus",
+          "url": "https://opus-codec.org",
+          "licence": "BSD-3-Clause",
+          "use": "Streams your mix to radio servers."
+        },
+        {
+          "name": "flacenc",
+          "github": "yotarok/flacenc-rs",
+          "url": "https://github.com/yotarok/flacenc-rs",
+          "licence": "Apache-2.0",
+          "use": "Records sets to FLAC."
+        }
+      ]
+    },
+    {
+      "id": "ai",
+      "title": "Analysis and machine learning",
+      "items": [
+        {
+          "name": "Demucs",
+          "github": "facebookresearch/demucs",
+          "url": "https://github.com/facebookresearch/demucs",
+          "licence": "MIT",
+          "use": "The model behind high-quality stems."
+        },
+        {
+          "name": "demucs-rs",
+          "github": "nikhilunni/demucs-rs",
+          "url": "https://github.com/nikhilunni/demucs-rs",
+          "licence": "Apache-2.0",
+          "use": "Runs Demucs in Rust on the GPU."
+        },
+        {
+          "name": "Spleeter",
+          "github": "deezer/spleeter",
+          "url": "https://github.com/deezer/spleeter",
+          "licence": "MIT",
+          "use": "The quick stems model every track gets on load."
+        },
+        {
+          "name": "Burn",
+          "github": "tracel-ai/burn",
+          "url": "https://burn.dev",
+          "licence": "MIT or Apache-2.0",
+          "use": "The deep learning framework that runs the models."
+        },
+        {
+          "name": "RTen",
+          "github": "robertknight/rten",
+          "url": "https://github.com/robertknight/rten",
+          "licence": "MIT or Apache-2.0",
+          "use": "Runs smaller models on the CPU."
+        },
+        {
+          "name": "Beat This!",
+          "github": "CPJKU/beat_this",
+          "url": "https://github.com/CPJKU/beat_this",
+          "licence": "MIT",
+          "use": "Neural beat and downbeat tracking."
+        },
+        {
+          "name": "beat-this-rs",
+          "github": "danigb/beat-this-rs",
+          "url": "https://github.com/danigb/beat-this-rs",
+          "licence": "MIT",
+          "use": "The Rust port openDJ uses."
+        },
+        {
+          "name": "openkeyscan-analyzer",
+          "github": "rekordcloud/openkeyscan-analyzer",
+          "url": "https://github.com/rekordcloud/openkeyscan-analyzer",
+          "licence": "MIT",
+          "use": "The weights of the neural key detector."
+        },
+        {
+          "name": "MusicalKeyCNN",
+          "github": "a1ex90/MusicalKeyCNN",
+          "url": "https://github.com/a1ex90/MusicalKeyCNN",
+          "licence": "MIT",
+          "use": "The key network openkeyscan builds on."
+        },
+        {
+          "name": "whisper.cpp",
+          "github": "ggml-org/whisper.cpp",
+          "url": "https://github.com/ggml-org/whisper.cpp",
+          "licence": "MIT",
+          "use": "Times each word of the lyrics to the music."
+        },
+        {
+          "name": "Whisper",
+          "github": "openai/whisper",
+          "url": "https://github.com/openai/whisper",
+          "licence": "MIT",
+          "use": "The speech model whisper.cpp runs."
+        },
+        {
+          "name": "LRCLIB",
+          "github": "tranxuanthang/lrclib",
+          "url": "https://lrclib.net",
+          "licence": "MIT",
+          "use": "The open lyrics database openDJ fetches from."
+        }
+      ]
+    },
+    {
+      "id": "control",
+      "title": "Controllers and sync",
+      "items": [
+        {
+          "name": "Ableton Link",
+          "github": "Ableton/link",
+          "url": "https://www.ableton.com/link/",
+          "licence": "GPL-2.0-or-later",
+          "use": "Plays in time with other apps on your network."
+        },
+        {
+          "name": "rusty_link",
+          "github": "anzbert/rusty_link",
+          "url": "https://github.com/anzbert/rusty_link",
+          "licence": "GPL-2.0-or-later",
+          "use": "Link for Rust."
+        },
+        {
+          "name": "midir",
+          "github": "Boddlnagg/midir",
+          "url": "https://github.com/Boddlnagg/midir",
+          "licence": "MIT",
+          "use": "MIDI controllers on every system."
+        },
+        {
+          "name": "HIDAPI",
+          "github": "libusb/hidapi",
+          "url": "https://github.com/libusb/hidapi",
+          "licence": "BSD-3-Clause",
+          "use": "HID controllers such as Traktor Kontrol and Komplete Kontrol."
+        },
+        {
+          "name": "QuickJS",
+          "github": "bellard/quickjs",
+          "url": "https://bellard.org/quickjs/",
+          "licence": "MIT",
+          "use": "Runs the JavaScript in controller mappings."
+        },
+        {
+          "name": "rquickjs",
+          "github": "DelSkayn/rquickjs",
+          "url": "https://github.com/DelSkayn/rquickjs",
+          "licence": "MIT",
+          "use": "QuickJS for Rust."
+        },
+        {
+          "name": "rosc",
+          "github": "klingtnet/rosc",
+          "url": "https://github.com/klingtnet/rosc",
+          "licence": "MIT or Apache-2.0",
+          "use": "OSC for tablets, visuals and show software."
+        },
+        {
+          "name": "souvlaki",
+          "github": "Sinono3/souvlaki",
+          "url": "https://github.com/Sinono3/souvlaki",
+          "licence": "MIT",
+          "use": "Media keys and now playing on your system."
+        },
+        {
+          "name": "ElHanko's DDJ-FLX4 mapping",
+          "github": "ElHanko/mixxx-ddj-flx4-mapping",
+          "url": "https://github.com/ElHanko/mixxx-ddj-flx4-mapping",
+          "licence": "MIT",
+          "use": "The DDJ-FLX4 (Stems & Pad FX) mapping: stems on SHIFT, Pad FX, Instant Doubles."
+        }
+      ]
+    },
+    {
+      "id": "sound",
+      "title": "Instruments, plugins and sounds",
+      "items": [
+        {
+          "name": "Mutable Instruments Eurorack",
+          "github": "pichenettes/eurorack",
+          "url": "https://pichenettes.github.io/mutable-instruments-documentation/",
+          "licence": "MIT",
+          "use": "Plaits, whose drum models make the Groove Box kits."
+        },
+        {
+          "name": "mi-plaits-dsp-rs",
+          "github": "sourcebox/mi-plaits-dsp-rs",
+          "url": "https://github.com/sourcebox/mi-plaits-dsp-rs",
+          "licence": "MIT",
+          "use": "The Rust port of Plaits."
+        },
+        {
+          "name": "mpump",
+          "github": "gdamdam/mpump",
+          "url": "https://github.com/gdamdam/mpump",
+          "licence": "AGPL-3.0",
+          "use": "The Groove Box's genre grooves."
+        },
+        {
+          "name": "Pure Data",
+          "github": "pure-data/pure-data",
+          "url": "https://puredata.info",
+          "licence": "BSD-3-Clause",
+          "use": "Runs Pd patches as effects."
+        },
+        {
+          "name": "libpd",
+          "github": "libpd/libpd",
+          "url": "https://github.com/libpd/libpd",
+          "licence": "BSD-3-Clause",
+          "use": "Pure Data as a library."
+        },
+        {
+          "name": "cyclone",
+          "github": "porres/pd-cyclone",
+          "url": "https://github.com/porres/pd-cyclone",
+          "licence": "BSD-3-Clause",
+          "use": "Pd objects built into openDJ's Pd."
+        },
+        {
+          "name": "ELSE",
+          "github": "porres/pd-else",
+          "url": "https://github.com/porres/pd-else",
+          "licence": "WTFPL",
+          "use": "A big Pd object library, built in too."
+        },
+        {
+          "name": "pd-lua",
+          "github": "agraef/pd-lua",
+          "url": "https://github.com/agraef/pd-lua",
+          "licence": "GPL-2.0-or-later",
+          "use": "Lua scripting and the drawn displays in Pd patches."
+        },
+        {
+          "name": "CLAP",
+          "github": "free-audio/clap",
+          "url": "https://cleveraudio.org",
+          "licence": "MIT",
+          "use": "The open plugin standard openDJ hosts."
+        },
+        {
+          "name": "Clack",
+          "github": "prokopyl/clack",
+          "url": "https://github.com/prokopyl/clack",
+          "licence": "MIT or Apache-2.0",
+          "use": "CLAP hosting in Rust."
+        },
+        {
+          "name": "vst3-rs",
+          "github": "coupler-rs/vst3-rs",
+          "url": "https://github.com/coupler-rs/vst3-rs",
+          "licence": "MIT or Apache-2.0",
+          "use": "VST3 plugin hosting."
+        },
+        {
+          "name": "Sonic Pi samples",
+          "github": "sonic-pi-net/sonic-pi",
+          "url": "https://sonic-pi.net",
+          "licence": "CC0 and MIT",
+          "use": "Sampler sounds you can add."
+        },
+        {
+          "name": "VCSL",
+          "github": "sgossner/VCSL",
+          "url": "https://github.com/sgossner/VCSL",
+          "licence": "CC0-1.0",
+          "use": "Versilian's sample library, for the sampler."
+        }
+      ]
+    },
+    {
+      "id": "library",
+      "title": "Library, imports and USB export",
+      "items": [
+        {
+          "name": "SQLite",
+          "github": "sqlite/sqlite",
+          "url": "https://sqlite.org",
+          "licence": "Public domain",
+          "use": "Your library database."
+        },
+        {
+          "name": "rusqlite",
+          "github": "rusqlite/rusqlite",
+          "url": "https://github.com/rusqlite/rusqlite",
+          "licence": "MIT",
+          "use": "SQLite for Rust."
+        },
+        {
+          "name": "rbox",
+          "github": "dylanljones/rbox",
+          "url": "https://github.com/dylanljones/rbox",
+          "licence": "GPL-3.0",
+          "use": "Writes Pioneer USB sticks and reads rekordbox."
+        },
+        {
+          "name": "Bake'n Deck",
+          "github": "M-Igashi/baken",
+          "url": "https://github.com/M-Igashi/baken",
+          "licence": "MIT",
+          "use": "The stick layouts rbox leaves to its caller."
+        },
+        {
+          "name": "EngineX-OS",
+          "github": "Cd1s/EngineX-OS",
+          "url": "https://github.com/Cd1s/EngineX-OS",
+          "licence": "MIT",
+          "use": "The Engine DJ export schema and the djay reader."
+        },
+        {
+          "name": "tsaf-parser",
+          "github": "ArloL/tsaf-parser",
+          "url": "https://github.com/ArloL/tsaf-parser",
+          "licence": "MIT",
+          "use": "How djay keeps its library."
+        },
+        {
+          "name": "djay-pro-autohotcue",
+          "url": "https://github.com/dip-proto/djay-pro-autohotcue",
+          "licence": "MIT",
+          "use": "More on djay's library files."
+        },
+        {
+          "name": "whats-now-playing",
+          "url": "https://github.com/whatsnowplaying/whats-now-playing",
+          "licence": "MIT",
+          "use": "Its djay Pro input showed the way."
+        }
+      ]
+    },
+    {
+      "id": "tools",
+      "title": "How it's made",
+      "items": [
+        {
+          "name": "Rust",
+          "github": "rust-lang/rust",
+          "url": "https://www.rust-lang.org",
+          "licence": "MIT or Apache-2.0",
+          "use": "The language openDJ is written in."
+        },
+        {
+          "name": "Starlight",
+          "github": "withastro/starlight",
+          "url": "https://starlight.astro.build",
+          "licence": "MIT",
+          "use": "The docs on this site."
+        },
+        {
+          "name": "OpenSpec",
+          "github": "Fission-AI/OpenSpec",
+          "url": "https://github.com/Fission-AI/OpenSpec",
+          "licence": "MIT",
+          "use": "How features are planned before they're built."
+        }
+      ]
+    }
+  ]
+}

@@ -14,6 +14,12 @@ matrixmultiply = { version = "0.3", features = ["std"] }
 safetensors = "0.8"
 half = "2"
 pollster = "1.0"
+# HTDemucs as an ONNX graph on the CPU (pure Rust, as the engine uses it for
+# Beat This!).
+rten = { version = "0.24", default-features = false, features = ["onnx_format"] }
+rten-tensor = "0.24"
+# Burn's own wgpu, to see which GPUs it could pick (lib.rs).
+wgpu = "26"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 burn = { version = "0.20.1", default-features = false, features = ["metal"] }

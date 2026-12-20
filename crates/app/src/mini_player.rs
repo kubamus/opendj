@@ -32,8 +32,17 @@ pub fn install(app: &AppWindow) {
                     let timer = Timer::default();
                     let (a, w) = (app.as_weak(), m.as_weak());
                     let last = Cell::new((0.0, 0.0));
+                    // Follows the main window's skin, accent and appearance.
+                    let look = Cell::new(crate::appearance::look_generation());
+                    crate::appearance::paint(&m.global::<Theme>());
+                    crate::skin_icons::paint(&m.global::<crate::Icons>());
                     timer.start(TimerMode::Repeated, Duration::from_millis(100), move || {
                         if let (Some(app), Some(m)) = (a.upgrade(), w.upgrade()) {
+                            let now = crate::appearance::look_generation();
+                            if look.replace(now) != now {
+                                crate::appearance::paint(&m.global::<Theme>());
+                                crate::skin_icons::paint(&m.global::<crate::Icons>());
+                            }
                             if m.window().is_visible() {
                                 update(&app, &m);
                                 keep_square(&m, &last);
@@ -133,7 +142,7 @@ fn update(app: &AppWindow, m: &MiniPlayer) {
     m.set_initials(info.initials.clone());
     m.set_tint(app.global::<Theme>().invoke_deck_color(d as i32));
     m.set_playing(transport::playing(app));
-    m.set_progress(info.progress);
+    m.set_progress(transport::clock(app, d).progress);
     m.set_mix_from(info.automix_from);
     m.set_mix_to(info.automix_to);
     let next_in = app.get_automix_next_in();

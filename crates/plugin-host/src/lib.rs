@@ -11,6 +11,7 @@
 //! - [`effects`]: what a helper can run. For now only test effects (gain,
 //!   crash, hang, slow) that prove the isolation; CLAP, VST3 and AU plugins
 //!   follow, as planned in the `add-audio-plugin-hosting` change.
+//! - [`fm`]: openDJ FM, the built-in FM synth.
 //! - [`pd_patch`]: what a Pure Data patch offers, read from its text;
 //!   `pd` (feature `pd`, experimental) runs it in libpd, and `pd_display`
 //!   draws its Lua displays.
@@ -18,7 +19,7 @@
 //!   deck, and the mouse going back.
 //! - [`window`] (in the helper): the window a plugin's own editor opens in.
 
-#[cfg(all(feature = "formats", target_os = "macos"))]
+#[cfg(any(all(feature = "formats", target_os = "macos"), target_os = "ios"))]
 pub mod au;
 #[cfg(feature = "formats")]
 pub mod clap;
@@ -26,6 +27,7 @@ pub mod client;
 pub mod descriptor;
 pub mod display;
 pub mod effects;
+pub mod fm;
 #[cfg(feature = "pd")]
 pub mod pd;
 #[cfg(feature = "pd")]
@@ -33,15 +35,17 @@ pub mod pd_display;
 pub mod pd_patch;
 pub mod policy;
 pub mod presets;
+pub mod serve;
 pub mod shm;
+pub mod views;
 #[cfg(feature = "formats")]
 pub mod vst3;
 #[cfg(feature = "formats")]
 pub mod window;
 
 pub use client::{
-    presets, scan, scan_audio_units, spawn, Connection, Editor, Helper, Options, Outcome,
-    ScanError, Status, Transport,
+    in_process, presets, scan, scan_audio_units, spawn, Connection, Editor, Helper, Options,
+    Outcome, ScanError, Status, Transport, IN_PROCESS,
 };
 pub use descriptor::Descriptor;
 pub use effects::{Info, Param, Plugin};

@@ -1,0 +1,909 @@
+// The main window's top and footer bar buttons: mic, map bar, record, on
+// air, layout chooser and pill, waveforms, FX, slots, pads, jogs, master
+// and clock pills.
+import { Theme } from "theme.slint";
+import { ListRow, TitledList } from "pills.slint";
+import { GridEditIcon, GridEditorUi, StemsUi } from "grid_editor.slint";
+import { TourMark } from "tourmark.slint";
+import { Controls, VuMeter, ControlKnob, TipWatch, ViewSegment } from "controls.slint";
+import { AudioSettings, ModeIcon } from "mixer.slint";
+import { MasterPanel, MicPanel, OnAirPanel, BroadcastState, AirTime } from "toppanels.slint";
+import { WaveHeightList } from "wave_height.slint";
+import { WaveLook } from "wave_look.slint";
+import { LayoutsUi, LayoutEntry } from "layouts.slint";
+import { DragGrip } from "library.slint";
+import { MapMode } from "mapmark.slint";
+import { Icons } from "icons.slint";
+
+// An icon button in the footer, lit while its panel is open or expanded.
+// The icons are from Icons, drawn in the button's ink.
+export component FooterButton inherits Rectangle {
+    in property <image> icon;
+    // Drawn instead of `icon` while lit.
+    in property <image> lit-icon: icon;
+    in property <bool> lit;
+    // Named in a tooltip after a moment's hover.
+    in property <string> tip;
+    callback clicked();
+    property <color> ink: lit ? Theme.accent : ta.has-hover ? Theme.text : Theme.text-dim;
+    width: 34px;
+    height: 26px;
+    border-radius: Theme.corner(5px);
+    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.n-2a2a2e : transparent;
+    Image { width: 18px; height: 18px; source: lit ? lit-icon : icon; colorize: ink; }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.tip; }
+}
+
+// MIC: puts the microphone on (`[Microphone],talkover`), lit amber while it
+// is, with its level beside it once an input is chosen in the settings.
+// The arrow at its right end opens the MIC panel: the microphone's and
+// auxiliary input's levels, EQ and effects.
+// Mic: one pill putting the microphone on (`[Microphone],talkover`), lit
+// in the mic color while it is, with its level beside it once an input is
+// chosen in the settings. A right-click opens the Mic panel: the
+// microphone's and auxiliary input's levels, EQ and effects.
+export component MicButton inherits ViewSegment {
+    property <int> on-index: Controls.resolve("[Microphone]", "talkover");
+    property <bool> on: Controls.value(on-index, Controls.tick) > 0;
+    property <bool> configured: Controls.value(Controls.resolve("[Microphone]", "input_configured"), Controls.tick) > 0;
+    pad: 9px;
+    tip: "Mic";
+    clicked => { Controls.toggle(on-index); }
+    right-clicked => { panel.show(); }
+    // A microphone on a stand, in the mic colour while it's on.
+    VerticalLayout {
+        alignment: center;
+        Image {
+            width: 12px;
+            height: 16px;
+            source: Icons.microphone-stand;
+            colorize: on ? Theme.mic : root.ink;
+        }
+    }
+    if on && configured: VerticalLayout {
+        alignment: center;
+        VuMeter { group: "[Microphone]"; key: "VuMeter"; width: 4px; height: 16px; segments: 8; }
+    }
+    panel := MicPanel {
+        x: 0px;
+        y: root.height + 6px;
+    }
+}
+
+component MapBarButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary;
+    callback clicked();
+    height: 26px;
+    y: 7px;
+    width: tl.preferred-width;
+    border-radius: Theme.corner(6px);
+    background: primary ? (ta.has-hover ? Theme.lilac.brighter(0.1) : Theme.lilac) : ta.has-hover ? Theme.n-ffffff20 : Theme.n-ffffff12;
+    tl := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text { text: root.text; color: primary ? Theme.f-1a1426 : Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Map mode's bar under the top bar: what to do next, what the last control
+// learned, and Undo, Keep both and Done. The mapping wizard asks which
+// controller and how many decks here, then walks through the usual
+// controls, with Skip.
+export component MapBar inherits Rectangle {
+    height: 40px;
+    width: bl.preferred-width;
+    border-radius: Theme.corner(10px);
+    background: Theme.f-2a2236;
+    border-width: 1px;
+    border-color: Theme.lilac;
+    drop-shadow-blur: 16px;
+    drop-shadow-color: Theme.s-000000a0;
+    bl := HorizontalLayout {
+        padding-left: 16px;
+        padding-right: 8px;
+        spacing: 12px;
+        Text { text: MapMode.walking || MapMode.asking-decks || MapMode.asking-device ? "MAPPING WIZARD" : "MIDI MAP"; color: Theme.lilac-text; font-size: 11px; font-weight: 700; letter-spacing: 0.8px; vertical-alignment: center; }
+        if MapMode.walking: Text { text: MapMode.step; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+        // While walking, what to do now; otherwise what was learned last.
+        Text { text: MapMode.last != "" && !MapMode.walking ? MapMode.last : MapMode.status; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+        if MapMode.walking && MapMode.last != "": Text { text: MapMode.last; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+        if MapMode.replaced != "" && !MapMode.walking: Text { text: "(was " + MapMode.replaced + ")"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+        if MapMode.replaced != "" && !MapMode.walking: MapBarButton { text: "Keep both"; clicked => { MapMode.keep-both(); } }
+        if MapMode.asking-device: HorizontalLayout {
+            spacing: 6px;
+            for d[i] in MapMode.devices: MapBarButton { text: d; primary: true; clicked => { MapMode.choose-device(i); } }
+        }
+        if MapMode.asking-decks: MapBarButton { text: "2 decks"; primary: true; clicked => { MapMode.choose-decks(2); } }
+        if MapMode.asking-decks: MapBarButton { text: "4 decks"; primary: true; clicked => { MapMode.choose-decks(4); } }
+        if MapMode.walking: MapBarButton { text: "Skip"; clicked => { MapMode.skip(); } }
+        if MapMode.can-undo: MapBarButton { text: "Undo"; clicked => { MapMode.undo(); } }
+        if !MapMode.walking && !MapMode.asking-decks && !MapMode.asking-device: MapBarButton { text: "Mapping wizard"; clicked => { MapMode.quick-map(""); } }
+        MapBarButton { text: "Done"; primary: !MapMode.asking-decks && !MapMode.asking-device; clicked => { MapMode.done(); } }
+    }
+}
+
+// Records the mix: a red dot that pulses while recording, with the time.
+// [Recording],toggle_recording starts and stops, as in Mixxx, so
+// controller mappings can use it too.
+export component RecordButton inherits ViewSegment {
+    property <int> toggle-index: Controls.resolve("[Recording]", "toggle_recording");
+    property <bool> on: Controls.value(Controls.resolve("[Recording]", "status"), Controls.tick) > 1;
+    property <float> seconds: Controls.value(Controls.resolve("[Recording]", "duration"), Controls.tick);
+    // A streaming service's track is loaded: recording is off until it goes.
+    property <bool> locked: Controls.value(Controls.resolve("[Master]", "protected"), Controls.tick) > 0;
+    property <int> hours: floor(seconds / 3600);
+    property <int> minutes: mod(floor(seconds / 60), 60);
+    property <int> secs: mod(floor(seconds), 60);
+    pad: 10px;
+    tip: on ? "Stop recording" : locked ? "Off: streamed track loaded" : "Record the mix";
+    clicked => { Controls.set-value(toggle-index, 1); }
+    // A dot, red with the time while recording.
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 9px;
+            height: 9px;
+            border-radius: Theme.corner(4.5px);
+            background: on ? Theme.danger : root.ink;
+            // A slow blink while recording; dim while it can't record.
+            opacity: (on && mod(animation-tick() / 1ms, 1400) > 900) || (locked && !on) ? 0.35 : 1.0;
+        }
+    }
+    if on: Text {
+        text: (hours > 0 ? hours + ":" : "") + (minutes < 10 && hours > 0 ? "0" : "") + minutes + ":" + (secs < 10 ? "0" : "") + secs;
+        color: Theme.text;
+        font-size: 12px;
+        font-weight: 500;
+        font-family: Theme.number-font;
+        vertical-alignment: center;
+    }
+}
+
+// ON AIR: opens the broadcast panel. While on air it turns red with the
+// time, a light for how the stations are doing and the listeners.
+export component OnAirButton inherits Rectangle {
+    property <bool> on: Controls.value(Controls.resolve("[Shoutcast]", "enabled"), Controls.tick) > 0;
+    // 0 off, 1 connecting, 2 every station on air, 3 failed, 4 some.
+    property <int> status: Controls.value(Controls.resolve("[Shoutcast]", "status"), Controls.tick);
+    property <float> seconds: Controls.value(Controls.resolve("[Broadcast]", "on_air_seconds"), Controls.tick);
+    // A streaming service's track is loaded: it stays off air until it goes.
+    property <bool> locked: Controls.value(Controls.resolve("[Master]", "protected"), Controls.tick) > 0;
+    opacity: locked && !on ? 0.5 : 1.0;
+    property <color> light: status == 2 ? Theme.f-e5484d : status == 3 ? Theme.n-7a7a80 : Theme.f-f5a524;
+    background: ta.pressed ? Theme.control-pressed : on ? Theme.f-e5484d.with-alpha(0.16) : ta.has-hover ? Theme.pill-hover : Theme.pill;
+    border-radius: Theme.corner(10px);
+    border-width: 1px;
+    border-color: on ? light : Theme.n-2c2c31;
+    height: 32px;
+    y: 10px;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 7px;
+        // A mast sending out waves.
+        Image {
+            width: 16px;
+            height: 16px;
+            y: (parent.height - self.height) / 2;
+            opacity: on && status != 2 && mod(animation-tick() / 1ms, 1000) > 600 ? 0.4 : 1.0;
+            source: Icons.on-air;
+            colorize: on ? light : Theme.text-dim;
+        }
+        Text {
+            text: on ? AirTime.text(seconds) : "ON AIR";
+            color: on ? Theme.text : Theme.text-dim;
+            font-size: on ? 13px : 11px;
+            font-weight: on ? 500 : 700;
+            letter-spacing: on ? 0px : 0.5px;
+            vertical-alignment: center;
+        }
+        if on && BroadcastState.listeners >= 0: Text {
+            text: BroadcastState.listeners + (BroadcastState.listeners == 1 ? " listener" : " listeners");
+            color: Theme.text-dim;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { panel.show(); }
+    }
+    panel := OnAirPanel {
+        x: root.width - self.width;
+        y: root.height + 6px;
+    }
+}
+
+// Opens the settings: the gear at the right of the top bar.
+// A small picture of a layout, after djay's: 0 two decks side by side,
+// 1 Player (a cover beside two lines), 2 four decks, 3 Automix (a play arrow
+// between lines), 4 Prep (one deck with beat lines over it).
+component LayoutIcon inherits Rectangle {
+    in property <int> kind;
+    in property <color> tint: Theme.text;
+    width: 22px;
+    height: 16px;
+    if kind != 3: Rectangle {
+        border-width: 1.5px;
+        border-color: tint;
+        border-radius: Theme.corner(2px);
+    }
+    if kind == 0: HorizontalLayout {
+        padding: 3.5px;
+        spacing: 2px;
+        Rectangle { background: tint; border-radius: Theme.corner(1px); }
+        Rectangle { background: tint; border-radius: Theme.corner(1px); }
+    }
+    if kind == 1: HorizontalLayout {
+        padding: 3.5px;
+        spacing: 2px;
+        Rectangle { width: 6px; background: tint; border-radius: Theme.corner(1px); }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Rectangle { height: 1.5px; background: tint; }
+            Rectangle { height: 1.5px; width: 60%; background: tint; }
+        }
+    }
+    // 2-Deck Basic: two short decks over the pad bar.
+    if kind == 5: VerticalLayout {
+        padding: 3.5px;
+        spacing: 2px;
+        HorizontalLayout {
+            spacing: 2px;
+            vertical-stretch: 1;
+            Rectangle { background: tint; border-radius: Theme.corner(1px); }
+            Rectangle { background: tint; border-radius: Theme.corner(1px); }
+        }
+        Rectangle { height: 1.5px; background: tint; }
+    }
+    if kind == 2: HorizontalLayout {
+        padding: 3.5px;
+        spacing: 1.5px;
+        for _ in 4: Rectangle { background: tint; border-radius: Theme.corner(0.5px); }
+    }
+    if kind == 4: Image {
+        width: 22px;
+        height: 16px;
+        source: Icons.layout-prep-beats;
+        colorize: tint;
+    }
+    if kind == 3: Image {
+        width: 22px;
+        height: 16px;
+        source: Icons.layout-automix;
+        colorize: tint;
+    }
+}
+
+// One layout in the layout menu; ones still to come are greyed out.
+component LayoutItem inherits Rectangle {
+    in property <int> kind;
+    in property <string> text;
+    // Shown dim at the right: the skin's version this row opens.
+    in property <string> detail;
+    // One of a skin's versions, under its layout: indented, no icon.
+    in property <bool> sub;
+    in property <bool> current;
+    in property <bool> enabled: true;
+    callback picked();
+    height: sub ? 26px : 32px;
+    border-radius: Theme.corner(6px);
+    background: enabled && ta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+    property <color> tint: !enabled ? Theme.text-dim.with-alpha(0.5) : ta.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
+    HorizontalLayout {
+        padding-left: sub ? 38px : 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        if !sub: VerticalLayout { alignment: center; LayoutIcon { kind: kind; tint: tint; } }
+        Text { text: root.text; color: tint; font-size: sub ? 12px : 13px; font-weight: 500; vertical-alignment: center; horizontal-stretch: 1; }
+        if detail != "": Text { text: root.detail; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; overflow: elide; max-width: 90px; }
+        if !enabled: Text { text: "Soon"; color: Theme.text-dim.with-alpha(0.5); font-size: 10px; vertical-alignment: center; }
+        if current: Text { text: "✓"; color: Theme.menu-current-text; font-size: 13px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: enabled ? pointer : default;
+        clicked => {
+            if enabled {
+                root.picked();
+            }
+        }
+    }
+}
+
+// Dark, Light or Auto (Match system): three segments at the foot of the
+// layout menu, the one in use lit.
+component AppearanceRow inherits Rectangle {
+    property <[string]> names: ["Dark", "Light", "Auto"];
+    height: 28px;
+    border-radius: Theme.corner(7px);
+    background: Theme.n-ffffff0d;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for name[i] in names: Rectangle {
+            property <bool> on: LayoutsUi.appearance == i;
+            border-radius: Theme.corner(5px);
+            background: on ? Theme.accent.with-alpha(0.18) : ta.has-hover ? Theme.n-ffffff0d : transparent;
+            border-width: on ? 1px : 0px;
+            border-color: Theme.accent;
+            Text { text: name; color: on ? Theme.lilac-text : ta.has-hover ? Theme.text : Theme.text-dim; font-size: 12px; font-weight: on ? 600 : 500; }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { LayoutsUi.appearance-picked(i); }
+            }
+        }
+    }
+}
+
+// Skin or Standard: whether the layout menu opens the skin's versions of
+// the layouts or openDJ's own (the skin's look stays either way).
+component SkinLayoutsRow inherits Rectangle {
+    property <[string]> names: ["Skin", "Standard"];
+    height: 28px;
+    border-radius: Theme.corner(7px);
+    background: Theme.n-ffffff0d;
+    HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for name[i] in names: Rectangle {
+            property <bool> on: LayoutsUi.standard == (i == 1);
+            border-radius: Theme.corner(5px);
+            background: on ? Theme.accent.with-alpha(0.18) : ta.has-hover ? Theme.n-ffffff0d : transparent;
+            border-width: on ? 1px : 0px;
+            border-color: Theme.accent;
+            Text { text: name; color: on ? Theme.lilac-text : ta.has-hover ? Theme.text : Theme.text-dim; font-size: 12px; font-weight: on ? 600 : 500; }
+            ta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { LayoutsUi.standard-picked(i == 1); }
+            }
+        }
+    }
+}
+
+// The layout menu's pencil, and the lit one on its chooser.
+component LayoutPencil inherits Rectangle {
+    in property <bool> lit;
+    callback clicked();
+    width: 22px;
+    height: 22px;
+    border-radius: Theme.corner(5px);
+    background: lit ? Theme.accent.with-alpha(0.18) : ta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+    Image {
+        width: 14px;
+        height: 14px;
+        source: Icons.pencil;
+        colorize: lit ? Theme.accent : ta.has-hover ? Theme.text : Theme.text-dim;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+// An on/off switch, as on the side panel tabs' chooser.
+component LayoutSwitch inherits Rectangle {
+    in property <bool> on;
+    callback toggled();
+    width: 34px;
+    height: 20px;
+    border-radius: Theme.corner(10px);
+    background: on ? Theme.accent : Theme.n-48484a;
+    Rectangle {
+        x: on ? 16px : 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: Theme.corner(8px);
+        // The knob stays white in Light too, as macOS draws it.
+        background: Theme.f-ffffff;
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { toggled(); } }
+}
+
+// The layout menu's chooser: every layout with a switch for whether the
+// menu offers it, and a grip to drag it up or down, as the side panel
+// tabs' and the rail's choosers have. The layout in use, and the last one
+// on, stay on.
+component LayoutChooser inherits Rectangle {
+    callback done();
+    property <int> n: LayoutsUi.all.length;
+    property <length> row-h: 40px;
+    // The row being dragged, how far, and where it would land.
+    property <int> drag-from: -1;
+    property <length> drag-dy;
+    property <length> drag-start;
+    property <int> drag-to: drag-from < 0 ? -1 : max(0, min(n - 1, drag-from + round(drag-dy / row-h)));
+    property <LayoutEntry> dragged;
+    height: list.preferred-height;
+    Rectangle {
+        background: Theme.n-2a2a2d;
+        border-radius: Theme.corner(12px);
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: Theme.s-00000080;
+    }
+    list := VerticalLayout {
+        padding: 8px;
+        spacing: 2px;
+        HorizontalLayout {
+            height: 28px;
+            padding-left: 6px;
+            Text { text: "LAYOUTS"; color: Theme.text-dim; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; LayoutPencil { lit: true; clicked => { root.done(); } } }
+        }
+        Rectangle {
+            height: n * row-h;
+            for e[pos] in LayoutsUi.all: Rectangle {
+                // Rows between where the dragged one was and where it would
+                // go step aside for it.
+                property <length> shift: drag-from < 0 || pos == drag-from ? 0px
+                    : drag-from < drag-to && pos > drag-from && pos <= drag-to ? -row-h
+                    : drag-from > drag-to && pos < drag-from && pos >= drag-to ? row-h : 0px;
+                // The dragged row stays put, unseen, so its grip keeps the mouse.
+                opacity: pos == drag-from ? 0 : 1;
+                x: 0;
+                y: pos * row-h + shift;
+                width: parent.width;
+                height: row-h;
+                animate y { duration: 100ms; }
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 6px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 14px;
+                        DragGrip { dot-color: grip.has-hover ? Theme.text : Theme.text-dim; }
+                        grip := TouchArea {
+                            mouse-cursor: drag-from >= 0 ? MouseCursor.grabbing : MouseCursor.grab;
+                            pointer-event(ev) => {
+                                if ev.button == PointerEventButton.left && ev.kind == PointerEventKind.down {
+                                    drag-from = pos;
+                                    dragged = e;
+                                    drag-start = self.absolute-position.y + self.mouse-y;
+                                    drag-dy = 0px;
+                                }
+                                if ev.button == PointerEventButton.left && ev.kind == PointerEventKind.up && drag-from >= 0 {
+                                    if drag-to != drag-from {
+                                        LayoutsUi.moved(e.layout, drag-to - drag-from);
+                                    }
+                                    drag-from = -1;
+                                    drag-dy = 0px;
+                                }
+                            }
+                            moved => {
+                                if drag-from >= 0 {
+                                    drag-dy = self.absolute-position.y + self.mouse-y - drag-start;
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout { alignment: center; LayoutIcon { kind: e.layout == 3 ? 4 : e.layout == 4 ? 5 : e.layout; tint: e.on ? Theme.text : Theme.text-dim; } }
+                    Text { text: e.name; color: e.on ? Theme.text : Theme.text-dim; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; }
+                    VerticalLayout {
+                        alignment: center;
+                        LayoutSwitch {
+                            on: e.on;
+                            opacity: e.locked ? 0.45 : 1;
+                            toggled => {
+                                if !e.locked {
+                                    LayoutsUi.toggled(e.layout);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // The row being dragged, over the others.
+            if drag-from >= 0: Rectangle {
+                y: max(0px, min(parent.height - row-h, drag-from * row-h + drag-dy));
+                width: parent.width;
+                height: row-h;
+                border-radius: Theme.corner(8px);
+                background: Theme.n-36363b;
+                drop-shadow-blur: 10px;
+                drop-shadow-color: Theme.s-00000080;
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 6px;
+                    spacing: 8px;
+                    Rectangle { width: 14px; DragGrip { dot-color: Theme.text; } }
+                    VerticalLayout { alignment: center; LayoutIcon { kind: dragged.layout == 3 ? 4 : dragged.layout == 4 ? 5 : dragged.layout; } }
+                    Text { text: dragged.name; color: Theme.text; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; }
+                    VerticalLayout { alignment: center; LayoutSwitch { on: dragged.on; } }
+                }
+            }
+        }
+        Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+        Rectangle {
+            height: 32px;
+            border-radius: Theme.corner(8px);
+            background: rta.has-hover ? Theme.n-ffffff0d : transparent;
+            Text { x: 6px; text: "Reset to default"; color: rta.has-hover ? Theme.text : Theme.text-dim; font-size: 13px; vertical-alignment: center; }
+            rta := TouchArea { mouse-cursor: pointer; clicked => { LayoutsUi.reset(); } }
+        }
+    }
+}
+
+// The layout button: the current layout's icon and name, opening a menu of
+// the DJ's layouts (LayoutsUi.menu), and its pencil the chooser that picks
+// them. 0 is 2-Deck, 1 Player, 2 4-Deck,
+// 3 Prep and 4 2-Deck Basic (the stored values); Player is the Automix layout.
+export component LayoutPill inherits Rectangle {
+    in-out property <int> layout;
+    callback changed-to(layout: int);
+    background: ta.has-hover ? Theme.pill-hover : Theme.pill;
+    border-radius: Theme.corner(10px);
+    border-width: 1px;
+    border-color: ta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
+    height: 32px;
+    y: 10px;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; LayoutIcon { kind: layout == 3 ? 4 : layout == 4 ? 5 : layout; } }
+        Text { text: layout == 1 ? "Player" : layout == 2 ? "4-Deck" : layout == 3 ? "Prep" : layout == 4 ? "2-Deck Basic" : "2-Deck"; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+        // The skin's version showing, if any.
+        if LayoutsUi.current-name != "": Text { text: LayoutsUi.current-name; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { menu.show(); }
+    }
+    menu := PopupWindow {
+        y: root.height + 6px;
+        width: 220px;
+        Rectangle {
+            background: Theme.panel-raised;
+            border-radius: Theme.corner(10px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: Theme.s-00000080;
+        }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            HorizontalLayout {
+                height: 22px;
+                padding-left: 10px;
+                Text { text: "LAYOUT"; color: Theme.text-dim; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; vertical-alignment: center; horizontal-stretch: 1; }
+                // The pencil: opens the chooser, where the DJ picks what
+                // this menu offers.
+                LayoutPencil {
+                    clicked => {
+                        menu.close();
+                        chooser.show();
+                    }
+                }
+            }
+            // The DJ's layouts (switched on in the menu's chooser), in their
+            // order; on Skin, each opens the skin's version where it has one.
+            for e in LayoutsUi.menu: LayoutItem {
+                kind: e.base == 3 ? 4 : e.base == 4 ? 5 : e.base;
+                text: e.name;
+                detail: e.detail;
+                sub: e.sub;
+                current: LayoutsUi.current == e.layout;
+                picked => {
+                    if e.target >= 100 {
+                        menu.close();
+                        LayoutsUi.pick-skin(e.target);
+                    } else {
+                        layout = e.target;
+                        changed-to(e.target);
+                    }
+                }
+            }
+            if LayoutsUi.has-skin-layouts: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+            if LayoutsUi.has-skin-layouts: SkinLayoutsRow {}
+            Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+            // Dark, Light or Auto (Match system), as in Settings › Appearance.
+            AppearanceRow {}
+        }
+    }
+    chooser := PopupWindow {
+        y: root.height + 6px;
+        width: 240px;
+        height: chooser-view.preferred-height;
+        close-policy: close-on-click-outside;
+        chooser-view := LayoutChooser {
+            done => {
+                chooser.close();
+                menu.show();
+            }
+        }
+    }
+}
+
+// Shows or hides the large scrolling waveforms above the decks: a
+// waveform icon, lit while they show. Hidden, the room goes to the browser.
+// The caret (or a right-click) opens their height and look.
+export component WaveformsButton inherits ViewSegment {
+    in-out property <bool> on;
+    // The highest step the window has room for now.
+    in property <int> fits: 10;
+    callback changed-to(on: bool);
+    lit: on;
+    tip: "Waveforms";
+    property <int> requests: WaveLook.open-requests;
+    changed requests => { sizes.show(); }
+    clicked => {
+        on = !on;
+        changed-to(on);
+    }
+    right-clicked => { sizes.show(); }
+    pad: 8px;
+    // A small waveform.
+    VerticalLayout {
+        alignment: center;
+        Image {
+            width: 16px;
+            height: 12px;
+            source: Icons.waveform;
+            colorize: root.ink;
+        }
+    }
+    // The caret at the pill's right end: the waveforms' height and look.
+    Rectangle {
+        width: 10px;
+        Image {
+            width: 7px;
+            height: 4px;
+            source: Icons.caret-down;
+            colorize: caret-ta.has-hover ? Theme.text : root.ink;
+        }
+        caret-ta := TouchArea {
+            x: -4px;
+            width: parent.width + 12px;
+            mouse-cursor: pointer;
+            clicked => { sizes.show(); }
+        }
+    }
+    sizes := PopupWindow {
+        x: 0px;
+        y: root.height + 6px;
+        width: 340px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.pill-list;
+            border-radius: Theme.corner(9px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: Theme.s-000000a0;
+        }
+        WaveHeightList {
+            fits: root.fits;
+            // Stays open, so the look can be tried out; a choice shows the
+            // waveforms if they were hidden.
+            picked => {
+                if !root.on {
+                    root.on = true;
+                    root.changed-to(true);
+                }
+            }
+        }
+    }
+}
+
+// Shows or hides the FX bar under the decks: "FX", lit while it shows.
+export component FxButton inherits ViewSegment {
+    in-out property <bool> on;
+    // Folded away by a short window: it looks off, and a press shows it.
+    in property <bool> folded;
+    callback unfold();
+    callback changed-to(on: bool);
+    lit: on && !folded;
+    tip: "FX bar";
+    clicked => {
+        if folded {
+            unfold();
+        } else {
+            on = !on;
+            changed-to(on);
+        }
+    }
+    // Its own family name, so every platform picks the bundled italic
+    // rather than a regular face or a slanted system font.
+    Text { text: "FX"; color: root.ink; font-family: "Inter Tabular Italic"; font-size: 13px; font-weight: 700; font-italic: true; vertical-alignment: center; }
+    TourMark { id: "ui,fx_button"; }
+}
+
+// Shows or hides the Stems bar under the FX bar (2-Deck only): the
+// mixer's stems drum, lit while it shows. It shares that slot with the
+// grid editor, so showing one hides the other.
+export component StemsButton inherits ViewSegment {
+    lit: StemsUi.shown && !GridEditorUi.shown;
+    tip: "Stems bar";
+    clicked => {
+        if root.lit {
+            StemsUi.shown = false;
+        } else {
+            GridEditorUi.shown = false;
+            StemsUi.shown = true;
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        ModeIcon { mode: 1; ink: root.ink; width: 16px; height: 16px; }
+    }
+}
+
+// Shows or hides the grid editor under the FX bar: beat lines with the
+// pencil, lit while it shows. In 2-Deck it takes the Stems bar's place.
+export component GridButton inherits ViewSegment {
+    lit: GridEditorUi.shown;
+    tip: "Grid editor";
+    clicked => {
+        if !GridEditorUi.shown {
+            StemsUi.shown = false;
+        }
+        GridEditorUi.shown = !GridEditorUi.shown;
+    }
+    VerticalLayout {
+        alignment: center;
+        GridEditIcon { ink: root.ink; }
+    }
+}
+
+// Shows or hides the pad grid in the decks: a small grid of eight pads,
+// two rows of four as on most controllers, lit while they show. Hidden,
+// 4-Deck strips get shorter and the browser gets the room.
+export component PadsButton inherits ViewSegment {
+    in-out property <bool> on;
+    // Folded away by a short window: it looks off, and a press shows it.
+    in property <bool> folded;
+    callback unfold();
+    callback changed-to(on: bool);
+    lit: on && !folded;
+    tip: "Pads";
+    clicked => {
+        if folded {
+            unfold();
+        } else {
+            on = !on;
+            changed-to(on);
+        }
+    }
+    // Eight small pads in two rows of four.
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        for row in 2: HorizontalLayout {
+            spacing: 2px;
+            for pad in 4: Rectangle {
+                width: 4px;
+                height: 4px;
+                border-radius: Theme.corner(1px);
+                background: root.ink;
+            }
+        }
+    }
+    TourMark { id: "ui,pads_button"; }
+}
+
+// JOG, in 2-Deck Basic: shows a jog on the mixer side of each deck.
+export component JogsButton inherits ViewSegment {
+    in-out property <bool> on;
+    callback changed-to(on: bool);
+    lit: on;
+    tip: "Jogs";
+    clicked => {
+        on = !on;
+        changed-to(on);
+    }
+    // A platter: a ring with a dot in the middle.
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: 14px;
+            height: 14px;
+            border-radius: Theme.corner(7px);
+            border-width: 1.5px;
+            border-color: root.ink;
+            Rectangle {
+                width: 4px;
+                height: 4px;
+                border-radius: Theme.corner(2px);
+                background: root.ink;
+            }
+        }
+    }
+}
+
+// The master level as a large arc knob, unframed, with the left and right
+// meters standing beside it, as tall as it, then the clock. A right-click
+// on the knob, or a click on the clock, opens the Master panel with the
+// output levels, Link and MIDI clock; LINK and CLOCK show while they are
+// on.
+export component MasterPill inherits Rectangle {
+    property <bool> link: Controls.value(Controls.resolve("[Link]", "enabled"), Controls.tick) > 0;
+    property <bool> midi-clock: Controls.value(Controls.resolve("[MidiClock]", "enabled"), Controls.tick) > 0;
+    function open() {
+        AudioSettings.refresh();
+        panel.show();
+    }
+    // One pill: the master knob, the left and right meters, then a ▾ that
+    // opens the Master panel (as a right-click on the knob does).
+    background: Theme.pill;
+    border-radius: Theme.corner(10px);
+    border-width: 1px;
+    border-color: arrow.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
+    height: 32px;
+    y: 10px;
+    horizontal-stretch: 0;
+    clip: true;
+    HorizontalLayout {
+        padding-left: 4px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            ControlKnob {
+                group: "[Master]";
+                key: "gain";
+                label: "";
+                size: 26px;
+                look: 4;
+                arc-color: Theme.accent;
+                right-clicked => { open(); }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            VuMeter { group: "[Master]"; key: "VuMeterL"; vertical: false; width: 76px; height: 4px; segments: 26; }
+            VuMeter { group: "[Master]"; key: "VuMeterR"; vertical: false; width: 76px; height: 4px; segments: 26; }
+        }
+        if link: Text { text: "LINK"; color: Theme.lilac-text; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; vertical-alignment: center; }
+        if midi-clock: Text { text: "CLOCK"; color: Theme.lilac-text; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; vertical-alignment: center; }
+        Rectangle {
+            width: 26px;
+            background: arrow.pressed ? Theme.control-pressed : arrow.has-hover ? Theme.n-ffffff10 : transparent;
+            Rectangle { x: 0; width: 1px; background: Theme.n-2c2c31; }
+            Image {
+                width: 8px;
+                height: 5px;
+                source: Icons.chevron-down-flat;
+                colorize: arrow.has-hover ? Theme.text : Theme.text-dim;
+            }
+            arrow := TouchArea {
+                mouse-cursor: pointer;
+                clicked => { open(); }
+            }
+        }
+    }
+    panel := MasterPanel {
+        x: root.width - 300px;
+        y: root.height + 4px;
+    }
+}
+
+// The time of day, in its own pill.
+export component ClockPill inherits Rectangle {
+    in property <string> clock;
+    background: Theme.pill;
+    border-radius: Theme.corner(10px);
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    height: 32px;
+    y: 10px;
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        Text { text: clock; color: Theme.text; font-size: 13px; font-weight: 500; font-family: Theme.number-font; vertical-alignment: center; }
+    }
+}

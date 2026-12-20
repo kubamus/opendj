@@ -283,20 +283,24 @@ impl Key {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Detector {
     /// The chromagram detector below: fast, and needs no model.
-    #[default]
     Standard,
     /// The neural network in [`crate::keynet`]: more accurate, slower.
     Neural,
+    /// The small neural network in [`crate::drone`]: about as accurate as
+    /// Neural, at a third of its time.
+    #[default]
+    Compact,
 }
 
 impl Detector {
-    pub const ALL: [Detector; 2] = [Detector::Standard, Detector::Neural];
+    pub const ALL: [Detector; 3] = [Detector::Standard, Detector::Neural, Detector::Compact];
 
     /// Its number in the analysis cache and the settings.
-    pub fn id(self) -> u8 {
+    pub const fn id(self) -> u8 {
         match self {
             Detector::Standard => 0,
             Detector::Neural => 1,
+            Detector::Compact => 2,
         }
     }
 
@@ -391,7 +395,7 @@ pub fn set_notation(n: Notation) {
     NOTATION.store(n.id(), Ordering::Relaxed);
 }
 
-static DETECTOR: AtomicU8 = AtomicU8::new(0);
+static DETECTOR: AtomicU8 = AtomicU8::new(Detector::Compact.id());
 
 /// The detector tracks are analysed with, unless changed with [`set_detector`].
 pub fn detector() -> Detector {

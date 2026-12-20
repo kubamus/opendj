@@ -1,5 +1,5 @@
 //! Knob names under the instrument deck's knobs (`ParamKnob` in
-//! `ui/deck.slint`), in the condensed title font: on one line when the
+//! `ui/deck_instrument.slint`), in the condensed title font: on one line when the
 //! name fits, else on two lines broken at a space, as even as they go.
 //! Words are never split. A name that fits neither way steps down a size
 //! or two before the last line is cut short with "…".

@@ -116,6 +116,76 @@ The menu at the top left of the window switches layouts:
 The button at the bottom left of the window hides the decks for a compact
 view in 2-Deck and 4-Deck.
 
+## The Live Bar
+
+Switching layout never stops anything: decks 3 and 4 keep playing when you
+go from 4-Deck to 2-Deck, and so does the Session when you leave the Jam
+source. Whatever plays but isn't on screen shows in the **Live Bar**, a
+row over the library with **LIVE** in the middle. Decks sit on the side
+they sit on in 4-Deck (3 and 1 on the left, 2 and 4 on the right), and the
+Session gets a long chip on the far right, as wide as the side panel:
+
+- a chip for each deck playing that the layout doesn't show, with its
+  number in the deck's colour, the track or source it plays, a level meter
+  and **M** to mute it. Click it to switch to a layout that shows the deck
+  (4-Deck for decks 3 and 4).
+- **S** for the Session while it plays and the Jam source isn't open.
+  Click it to open the Jam source.
+- **I** for the instrument when it sounds through its own channel on no
+  deck. Click it to open the Jam source.
+
+With nothing to show, the Live Bar is hidden.
+
+### The Session on a deck
+
+The **▾** beside the Session chip plays the Session on a deck: **Play on
+Deck 1** to **4**. The Session then goes through that deck's channel, with
+its EQ, filter, effects, fader and meter, and its own channel goes quiet, so
+it is never heard twice. A deck with a track on it unloads it first. One
+deck plays the Session at a time: picking another deck moves it there.
+**Unload deck** gives the Session its own channel back. In Jam you can also
+drag the Session's **Main** (the header above its scene buttons) onto a deck.
+
+### A Session track on a deck
+
+A deck can also play one Session track, such as your synth on deck 2 while
+deck 1 plays a track: drag the track's name onto the deck, or right-click
+it (hold it on a touch screen) and pick **Show on Deck**. Its header then
+shows the deck's number on a dark badge; tap it to bring the track
+back. The track leaves the Session's mix and goes through the
+deck's channel. It stays in the Session, so its clips, devices and Push work
+as before. Its sends still feed the Session's reverb and delay.
+
+The deck's fader is the track's fader: moving it in the Session (or on
+Push) moves the deck's, and the other way round. Up to four tracks can be on
+decks at once, one per deck. With no deck playing a plug-in and the Session
+not on screen, MIDI keyboards play the first deck's MIDI Session track.
+Unloading the deck, deleting the track or closing the Session gives the
+track back to the Session.
+
+### The Session's mixer
+
+Each Session track has a strip under its clips, sized for a finger as much
+as a mouse. Top to bottom:
+
+- **🎧** plays the track in your headphones, before its fader and mute, so
+  you can hear a muted track before you bring it in. Main's 🎧 plays the
+  whole Session there. Several can be on at once.
+- **●** arms the track for recording (greyed until recording into clips
+  comes), **S** solos it and **M** mutes it.
+- The **input**: a MIDI track plays your MIDI keyboards while it's the
+  picked track (**All MIDI**), or never (**No input**).
+- **A** and **B** send the track to the reverb and delay returns, and the
+  **pan** bar places it left or right. Drag them sideways; double-click (or
+  double-tap) resets them.
+- The fader's level and the **peak**, in dB. The peak turns orange near
+  0 dB and red over it; click it to start it over.
+- The stereo meter and, beside it, the **level bar**: the fader. Drag it up
+  or down from anywhere on it; double-click sets 0 dB.
+
+When the Session panel is short, the input folds away first, then the
+sends; the fader never gets smaller.
+
 ## Your layouts
 
 The layout menu offers only **your layouts**. At first that's Player,
@@ -150,6 +220,9 @@ on white, and the Player layout drops its striped rows. **Match system**
 follows your computer's light or dark setting, also when it changes while
 openDJ is open. The mini player and the karaoke screen stay dark.
 
+[Skins](skins.md) change the colors and corners of Dark and Light, or add
+looks of their own; three come with openDJ.
+
 ### Accent color
 
 **Settings › Appearance › Theme › Accent color** changes openDJ's lilac to
@@ -175,8 +248,9 @@ same in both.
 ## Prep
 
 Prep shows deck 1 alone, with no mixer, crossfader or effects, and opens the
-browser on **In Prep** (see
-[Stages](music.md#stages-inbox-in-prep-and-play-ready)). The In Prep list has
+browser on All Tracks with the **Stage** chip on **In Prep** (see
+[Stages](music.md#stages-inbox-in-prep-and-play-ready)); the chip goes
+back to what you had when you leave Prep. The list in Prep has
 its own columns, to see what each track still needs: **Grid** (✓ locked,
 ✓ edited, ? check when the analysis wasn't sure, the number of tempo
 sections, or detected), **Cues** (how many hot cues), **Tags** (✓ with a
@@ -213,7 +287,8 @@ in any list; In Prep keeps its own set. Load a track and work through it:
 
 Keys in Prep: **Enter** Play Ready, next; **Tab** and **Shift-Tab** next and
 previous phrase (8 bars at a time when the track has no phrases); **←** and
-**→** four bars; **1**–**8** set or jump to a hot cue
+**→** four bars; **Shift+←** and **Shift+→** the memory cue before and
+after; **1**–**8** set or jump to a hot cue
 (Shift clears it); **B** Bar 1 here; **T** tap; **M** the click; **[** and **]**
 move the grid; **−** and **=** tempo; **L** lock; **C** or **Shift+T** memory cue. As in
 rekordbox, **Z** plays and pauses, **A** is CUE, and **D**, **F** and **G** set the

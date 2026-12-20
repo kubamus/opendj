@@ -2,10 +2,11 @@
 // right-click on a pad opens its menu (Choose Sample, file, rename, play
 // mode, level, the sample pack); the Choose Sample popover is djay Pro's.
 // Sixteen slots on two pages, flipped by the shifter left of the pads.
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit } from "line_edit.slint";
 import { ScrollView } from "scroll.slint";
 import { Theme } from "theme.slint";
 import { Controls, ControlKnob } from "controls.slint";
+import { Icons } from "icons.slint";
 
 export struct SamplerPad {
     name: string,
@@ -79,7 +80,7 @@ export global SamplerUi {
 
 component PopupBackground inherits Rectangle {
     background: Theme.pill-list;
-    border-radius: 9px;
+    border-radius: Theme.corner(9px);
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 14px;
@@ -93,7 +94,7 @@ component MenuItem inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     height: 24px;
-    border-radius: 5px;
+    border-radius: Theme.corner(5px);
     background: ta.has-hover && enabled ? Theme.n-3a3a3d : transparent;
     Text {
         x: 22px;
@@ -119,7 +120,7 @@ component PackCover inherits Rectangle {
     in property <SamplePack> pack;
     width: 28px;
     height: 28px;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     clip: true;
     background: Theme.lilac.darker(0.35);
     if pack.has-cover: Image { width: parent.width; height: parent.height; source: pack.cover; image-fit: cover; }
@@ -133,7 +134,7 @@ component PackAction inherits Rectangle {
     in property <bool> danger;
     callback clicked();
     height: 24px;
-    border-radius: 5px;
+    border-radius: Theme.corner(5px);
     background: ta.has-hover && enabled ? Theme.n-3a3a3d : transparent;
     Text {
         x: 8px;
@@ -166,7 +167,7 @@ component PackMenu inherits Rectangle {
             Text { text: "Sample Packs"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
             Rectangle {
                 width: 28px;
-                border-radius: 6px;
+                border-radius: Theme.corner(6px);
                 background: plus.has-hover ? Theme.n-38373d : transparent;
                 Text { text: "+"; color: Theme.text; font-size: 20px; }
                 plus := TouchArea { clicked => { root.add(); } }
@@ -177,7 +178,7 @@ component PackMenu inherits Rectangle {
             VerticalLayout {
                 for p[i] in SamplerUi.packs: Rectangle {
                     height: 38px;
-                    border-radius: 6px;
+                    border-radius: Theme.corner(6px);
                     background: i == SamplerUi.pack ? Theme.selection : pta.has-hover ? Theme.n-38373d : transparent;
                     HorizontalLayout {
                         padding-left: 6px;
@@ -221,7 +222,7 @@ component PackMenu inherits Rectangle {
         Rectangle { height: 6px; }
         Rectangle {
             height: 32px;
-            border-radius: 7px;
+            border-radius: Theme.corner(7px);
             background: more.has-hover ? Theme.n-38373d : Theme.n-3a3a3d;
             Text { text: "Get more Packs"; color: Theme.text; font-size: 13px; font-weight: 600; }
             more := TouchArea { clicked => { root.store = true; } }
@@ -237,7 +238,7 @@ component PackMenu inherits Rectangle {
             spacing: 6px;
             Rectangle {
                 width: 28px;
-                border-radius: 6px;
+                border-radius: Theme.corner(6px);
                 background: back.has-hover ? Theme.n-38373d : transparent;
                 Text { text: "‹"; color: Theme.text; font-size: 20px; }
                 back := TouchArea { clicked => { root.store = false; } }
@@ -266,7 +267,7 @@ component PackMenu inherits Rectangle {
                     width: 58px;
                     height: 24px;
                     y: (parent.height - self.height) / 2;
-                    border-radius: 12px;
+                    border-radius: Theme.corner(12px);
                     background: p.installed && !p.busy ? transparent : get.has-hover && !p.busy ? Theme.accent : Theme.n-3a3a3d;
                     border-width: p.installed && !p.busy ? 1px : 0px;
                     border-color: Theme.separator;
@@ -552,7 +553,7 @@ component SamplerPadCell inherits Rectangle {
             Text { text: "Choose Sample"; color: Theme.text; font-size: 15px; font-weight: 700; height: 22px; }
             Rectangle {
                 height: 28px;
-                border-radius: 6px;
+                border-radius: Theme.corner(6px);
                 background: pick-ta.has-hover ? Theme.n-48484c : Theme.n-3a3a3d;
                 HorizontalLayout {
                     padding-left: 10px;
@@ -574,7 +575,7 @@ component SamplerPadCell inherits Rectangle {
                 VerticalLayout {
                     for p[i] in SamplerUi.packs: Rectangle {
                         height: 30px;
-                        border-radius: 5px;
+                        border-radius: Theme.corner(5px);
                         background: i == SamplerUi.choose-pack ? Theme.selection : ppta.has-hover ? Theme.n-38373d : transparent;
                         Text { x: 10px; text: p.name; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
                         ppta := TouchArea {
@@ -591,7 +592,7 @@ component SamplerPadCell inherits Rectangle {
                 VerticalLayout {
                     for c[i] in SamplerUi.choices: Rectangle {
                         height: 30px;
-                        border-radius: 5px;
+                        border-radius: Theme.corner(5px);
                         background: cta.has-hover ? Theme.n-38373d : transparent;
                         HorizontalLayout {
                             padding-left: 4px;
@@ -602,23 +603,21 @@ component SamplerPadCell inherits Rectangle {
                                 Rectangle {
                                     width: 20px;
                                     height: 20px;
-                                    border-radius: 10px;
+                                    border-radius: Theme.corner(10px);
                                     border-width: 1.5px;
                                     border-color: play-ta.has-hover ? Theme.accent : Theme.text;
-                                    Path {
-                                        x: 7px;
+                                    Image {
                                         width: 7px;
                                         height: 8px;
-                                        viewbox-width: 7;
-                                        viewbox-height: 8;
-                                        fill: play-ta.has-hover ? Theme.accent : Theme.text;
-                                        commands: "M 0 0 L 7 4 L 0 8 Z";
+                                        x: 7px;
+                                        source: Icons.play-tiny;
+                                        colorize: play-ta.has-hover ? Theme.accent : Theme.text;
                                     }
                                 }
                                 play-ta := TouchArea { clicked => { SamplerUi.preview(i); } }
                             }
                             Text { horizontal-stretch: 1; text: c.name; color: Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
-                            Text { text: c.length; color: Theme.text-dim; font-size: 12px; font-family: "Inter Tabular"; vertical-alignment: center; }
+                            Text { text: c.length; color: Theme.text-dim; font-size: 12px; font-family: Theme.number-font; vertical-alignment: center; }
                         }
                         cta := TouchArea {
                             // Leaves the play button to its own area.
@@ -642,7 +641,7 @@ component SamplerPadCell inherits Rectangle {
             }
             Rectangle {
                 height: 28px;
-                border-radius: 6px;
+                border-radius: Theme.corner(6px);
                 background: file-ta.has-hover ? Theme.n-48484c : Theme.n-3a3a3d;
                 Text { text: "From File…"; color: Theme.text; font-size: 13px; font-weight: 600; }
                 file-ta := TouchArea {
@@ -689,6 +688,32 @@ export component SamplerPanel inherits Rectangle {
                 }
             }
             Rectangle { horizontal-stretch: 0.001; }
+        }
+    }
+}
+
+// The sampler strip, a band a skin layout can show (Layout.sampler): the
+// first 8 or 16 slots in one row, played and filled as on the SAMPLER pad
+// page.
+export component SamplerStrip inherits Rectangle {
+    in property <int> slots: 8;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding: 5px;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 5px;
+        Text { text: "SAMPLER"; color: Theme.text-dim; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; vertical-alignment: center; width: 62px; }
+        for i in slots: SamplerPadCell {
+            slot: i;
+            pad: SamplerUi.pads[i];
+            tint: Theme.hotcues[mod(i, 8)];
+            horizontal-stretch: 1;
+            min-width: 0px;
+            preferred-width: 0px;
+            border-radius: Theme.pad-radius;
+            border-width: 1px;
+            border-color: Theme.n-2c2c31;
         }
     }
 }

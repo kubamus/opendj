@@ -7,6 +7,7 @@
 // deck number is clicked: then that side plays deck 3 or 4.
 import { LibraryEdit, TrackDrag } from "library.slint";
 import { InstrumentsUi } from "instruments.slint";
+import { SessionUi } from "session.slint";
 import { Theme } from "theme.slint";
 import { ControlButton, ControlFader, Controls, Crossfader, CueHeadphones, StereoMeter, SyncButton } from "controls.slint";
 import { DeckInfo, Header, LiveStrip, LoopStepper, Pads, PadsUi, PlayButton, TempoRangeRow } from "deck.slint";
@@ -66,7 +67,7 @@ export component DeckStrip inherits Rectangle {
     changed files-dropped => {
         if under-files && live > 0 {
             // An image becomes its art; anything else loads as a track.
-            InstrumentsUi.drop-art(deck, live, InstrumentsUi.instrument());
+            InstrumentsUi.drop-art(deck, live, InstrumentsUi.instrument-on(live));
         } else if under-files {
             TrackDrag.drop-files(deck);
         }
@@ -74,6 +75,7 @@ export component DeckStrip inherits Rectangle {
     // A live input played through the deck (see Header.live).
     property <bool> groove: Controls.value(Controls.resolve("[Groove" + (deck + 1) + "]", "enabled"), Controls.tick) > 0;
     property <int> live: info.loaded || groove ? 0 : InstrumentsUi.live(deck);
+    property <bool> session-face: live == InstrumentsUi.session-track-live && deck < SessionUi.deck-faces.length && SessionUi.deck-faces[deck].track >= 0;
 
     // Tracks dragged from the browser load here, as on the other layouts.
     // First, so the sampler pads' own drop areas sit above it.
@@ -125,7 +127,7 @@ export component DeckStrip inherits Rectangle {
                         alignment: space-around;
                         Rectangle {
                             height: 22px;
-                            border-radius: 6px;
+                            border-radius: Theme.corner(6px);
                             background: Theme.n-2a2a2d;
                             ModeMenu { width: parent.width; height: parent.height; }
                         }
@@ -146,7 +148,9 @@ export component DeckStrip inherits Rectangle {
                         HorizontalLayout { alignment: center; vertical-stretch: 1; StereoMeter { group: group; } }
                     }
                 }
-                if live > 0: LiveStrip { live: live; group: group; tint: tint; vertical-stretch: 1; min-height: 115px; }
+                // A Session track on its own: its chain and the picked
+                // device's knobs; any other live source: its strip.
+                if live > 0: LiveStrip { live: live; slot: session-face ? InstrumentsUi.session-slot(deck) : -1; group: group; tint: tint; vertical-stretch: 1; min-height: 115px; }
                 // PLAY, CUE and the loop.
                 if live == 0: HorizontalLayout {
                     spacing: 6px;
@@ -170,7 +174,7 @@ export component DeckStrip inherits Rectangle {
     }
 
     if TrackDrag.active || InstrumentsUi.dragging || TrackDrag.files-over || drop.has-drag: Rectangle {
-        border-radius: Theme.radius + 2px;
+        border-radius: Theme.radius + Theme.corner(2px);
         border-width: drop.has-drag || files-here ? 3px : 2px;
         border-color: drop.has-drag || files-here ? tint : tint.transparentize(0.55);
         background: drop.has-drag || files-here ? tint.transparentize(0.9) : transparent;
@@ -190,7 +194,7 @@ export component TempoMenu inherits Rectangle {
     property <int> rate-index: Controls.resolve(group, "rate");
     height: 18px;
     min-width: rate-row.preferred-width;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: ta.has-hover ? Theme.pill-hover : Theme.pill;
     border-width: 1px;
     border-color: ta.has-hover ? Theme.n-6e58a8 : Theme.n-2c2c31;
@@ -199,7 +203,7 @@ export component TempoMenu inherits Rectangle {
         padding-left: 6px;
         padding-right: 6px;
         spacing: 4px;
-        Text { text: rate; color: ta.has-hover ? Theme.text : Theme.text-dim; font-size: 10px; font-family: "Inter Tabular"; vertical-alignment: center; }
+        Text { text: rate; color: ta.has-hover ? Theme.text : Theme.text-dim; font-size: 10px; font-family: Theme.number-font; vertical-alignment: center; }
         VerticalLayout { alignment: center; PillCaret { } }
     }
     ta := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
@@ -210,7 +214,7 @@ export component TempoMenu inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.pill-list;
-            border-radius: 9px;
+            border-radius: Theme.corner(9px);
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 14px;

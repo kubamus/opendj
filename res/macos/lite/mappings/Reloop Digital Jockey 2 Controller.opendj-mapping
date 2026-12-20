@@ -1,0 +1,141 @@
+{
+  "format": "opendj-mapping",
+  "version": 2,
+  "name": "Reloop Digital Jockey 2 Controller",
+  "author": "openDJ",
+  "description": "openDJ's standard mapping, made from the controller's device file: play, cue, sync, tempo, jog, hot cues, loops, mixer and browsing. Not yet checked on the hardware.",
+  "licence": "GPL-2.0-or-later",
+  "device": "Reloop Digital Jockey 2 Controller.opendj-device",
+  "generated": true,
+  "scripts": [
+    {
+      "file": "Lite-standard-scripts.js",
+      "prefix": "LiteStandard"
+    }
+  ],
+  "rows": [
+    {
+      "bind": "[Channel1],pregain",
+      "control": "mixer.ch1.gain"
+    },
+    {
+      "bind": "[Channel1],volume",
+      "control": "mixer.ch1.volume"
+    },
+    {
+      "bind": "[Channel1],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck1.tempo"
+    },
+    {
+      "script": "deck 1 sync",
+      "control": "deck1.sync"
+    },
+    {
+      "bind": "[Channel1],hotcue_1_activate",
+      "control": "deck1.pad_1"
+    },
+    {
+      "bind": "[Channel1],hotcue_2_activate",
+      "control": "deck1.pad_2"
+    },
+    {
+      "bind": "[Channel1],hotcue_3_activate",
+      "control": "deck1.pad_3"
+    },
+    {
+      "script": "deck 1 loop_in",
+      "control": "deck1.loop.in"
+    },
+    {
+      "script": "deck 1 loop_out",
+      "control": "deck1.loop.out"
+    },
+    {
+      "bind": "[Channel1],hotcue_7_activate",
+      "control": "deck1.pad_7"
+    },
+    {
+      "script": "deck 1 load",
+      "control": "deck1.load"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.jog_wheel_1"
+    },
+    {
+      "bind": "[Master],headMix",
+      "control": "mixer.phones.mix"
+    },
+    {
+      "bind": "[Master],crossfader",
+      "control": "mixer.xfader"
+    },
+    {
+      "bind": "[Channel2],pregain",
+      "control": "mixer.ch2.gain"
+    },
+    {
+      "bind": "[Channel2],volume",
+      "control": "mixer.ch2.volume"
+    },
+    {
+      "bind": "[Channel2],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck2.tempo"
+    },
+    {
+      "script": "deck 2 sync",
+      "control": "deck2.sync"
+    },
+    {
+      "bind": "[Channel2],hotcue_1_activate",
+      "control": "deck2.pad_1"
+    },
+    {
+      "bind": "[Channel2],hotcue_2_activate",
+      "control": "deck2.pad_2"
+    },
+    {
+      "bind": "[Channel2],hotcue_3_activate",
+      "control": "deck2.pad_3"
+    },
+    {
+      "script": "deck 2 loop_in",
+      "control": "deck2.loop.in"
+    },
+    {
+      "script": "deck 2 loop_out",
+      "control": "deck2.loop.out"
+    },
+    {
+      "bind": "[Channel2],hotcue_7_activate",
+      "control": "deck2.pad_7"
+    },
+    {
+      "script": "deck 2 load",
+      "control": "deck2.load"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.jog_wheel_2"
+    }
+  ],
+  "lights": []
+}

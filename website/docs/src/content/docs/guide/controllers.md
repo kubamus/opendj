@@ -6,11 +6,20 @@ openDJ uses [Mixxx](https://mixxx.org)'s controller mappings, so most MIDI
 controllers that Mixxx supports load their mapping as soon as they're plugged
 in. There's nothing to set up.
 
+A controller with its own sound card, such as the DDJ-FLX4 or the XDJ-RX3,
+brings a question the first time it's plugged in: **Play through the
+XDJ-RX3?** **Use It** plays the master on its channels 1 & 2 and the
+headphones on 3 & 4; **Not Now** leaves **Settings › Audio** as it is. It
+asks once per controller, never while a deck plays, and not when the
+master already plays through it.
+
 **Settings › Controllers** lists the controllers plugged in that openDJ has a
-mapping for, each with its mapping, **Edit** and **×**. To add another MIDI
+mapping for, each with **Configure**. Configure shows its settings under it:
+**On**, its **Mapping**, the **Deck** it plays and the mapping editor. To add another MIDI
 device, such as gear without a mapping, press **+** under the list and pick
 it in the new row; the computer's own ports (macOS's Network Session and IAC
-Driver) come last. **×** takes a controller off the list and stops using it
+Driver) come last. Under each name, a green light and **Connected** say it's
+plugged in and answering; in its place, a short note says what stops it. **×** takes a controller off the list and stops using it
 until you add it again.
 
 If a controller is missing or stops answering (after the computer slept, or a
@@ -26,6 +35,14 @@ controllers](../controllers/index.md), as a zip. To add one, for openDJ Lite
 openDJ keeps it in its settings folder, and a controller plugged in picks it
 up at once. **Find your controller · Open** opens that list on opendj.app.
 openDJ never downloads a mapping by itself.
+
+Other DJs share their own mappings on the [Gear page](https://opendj.app/gear/):
+pick your controller to see its community mappings, rated and with reports
+of who it works for. In a controller's **Mapping** menu, **Community
+mappings…** opens its page. A community mapping downloads as one
+`.opendj-mapping` file; add it the same way, with **Add mapping from file**.
+To share yours, export it from the Controller Editor and press **Share your
+mapping** on the controller's page (you sign in with GitHub).
 
 USB HID controllers work too: Native Instruments' Traktor Kontrol S2 (MK1,
 MK2 and MK3), S3, S4 (MK2 and MK3), S5, S8, D2, F1, X1 MK3, Z1 (and MK2)
@@ -49,16 +66,15 @@ The **Pioneer DDJ-FLX4** has a page of its own: [Pioneer DDJ-FLX4](controllers/d
 ## MIDI keyboards and decks
 
 A MIDI device with no mapping, such as a keyboard, plays the instrument
-plugin on a deck (see [Instruments](fx.md#instruments)). Its row in
-**Settings › Controllers** says **Plays instruments**. A controller running
+plugin on a deck (see [Instruments](fx.md#instruments)). A controller running
 a mapping never plays instruments. Neither do a keyboard's DAW or Mackie
-Control port (marked **DAW port: not used**), the computer's own ports, or
+Control port, the computer's own ports, or
 the MIDI side of an HID controller running its HID mapping (except a
 keyboard's, such as the Komplete Kontrol M32's, whose keys keep playing). To
 make any of them play instruments, pick **Play instruments** in its mapping
 menu.
 
-The menu before the mapping picks the deck the device plays:
+Its **Deck** menu picks the deck the device plays:
 
 - **Auto**: follows the instrument for a device that plays instruments, and
   as mapped for the rest. The menu shows which, **Auto · Follow** or
@@ -99,6 +115,11 @@ Where a controller starts depends on what kind it is:
 | Pads, Assignable, Surfaces, Sequencers, Grooveboxes, Pedals | whatever you last clicked: the browser, or the preset picker |
 
 A mapping with a browse-target button switches its controller between these.
+
+**Settings › Controllers** shows your controllers in a card for each kind.
+openDJ takes the kind from the mapping, or guesses it. To change it, open the
+controller in the **Controller Editor** and pick another in **Kind**, next to
+the mapping. The change applies to every controller that uses that mapping.
 
 - **In the browser**, turning moves in the column with the selection, a
   press opens the folder (from the tracks it goes back to the folders), and

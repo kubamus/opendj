@@ -1,6 +1,6 @@
 //! Settings › Appearance › List text: how big the text is in the track
 //! list, the lists panel and the side panel's lists, for DJs who find the
-//! default hard to read. Rows grow with it (`ListText` in library.slint).
+//! default hard to read. Rows grow with it (`ListText` in library_state.slint).
 
 use serde_json::json;
 use slint::ComponentHandle;

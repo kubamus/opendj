@@ -1,0 +1,18 @@
+#:schema https://opendj.app/schema/skin/1/skin.json
+id = "opendj.hanami"
+name = "Hanami"
+version = "1.0.0"
+author = "openDJ"
+description = "Sakura's colours over a blossom tree at night, with a blossom on empty decks: a sample of a skin picture and logo."
+license = "CC0-1.0"
+skin_api = 1
+base = "dark"
+schemes = ["schemes/hanami-night.toml", "schemes/hanami.toml"]
+
+[background]
+image = "backgrounds/blossom.jpg"
+dim = 0.35
+blur = 0.15
+
+[logo]
+image = "logo/blossom.svg"

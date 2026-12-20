@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 memmap2 = "0.9"
 serde_json = "1"
+# openDJ FM's voice and factory patches (Plaits' DX7-compatible engine, MIT).
+mi-plaits-dsp = { git = "https://github.com/sourcebox/mi-plaits-dsp-rs", rev = "effe9864bb67d23aaf5724722ac1ce165d4e7c9f" }
 clack-host = { version = "0.2", optional = true }
 clack-extensions = { version = "0.2", optional = true, features = ["clack-host", "params", "state", "latency", "audio-ports", "gui", "timer", "posix-fd", "remote-controls", "preset-discovery", "log", "thread-check", "note-ports"] }
 # VST3: Steinberg's interfaces as Rust bindings (the SDK is MIT since 3.8).
@@ -30,6 +32,12 @@ libc = "0.2"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSString", "NSProcessInfo", "NSGeometry"] }
 block2 = "0.6"
+
+# Audio Units on iOS (AUv3), in helpers inside openDJ (no helper processes
+# there): AudioToolbox through the same code as macOS.
+[target.'cfg(target_os = "ios")'.dependencies]
+block2 = "0.6"
+libc = "0.2"
 
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 libc = "0.2"

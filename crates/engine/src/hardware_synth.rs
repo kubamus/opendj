@@ -40,6 +40,9 @@ use opendj_plugin_host::shm::Midi;
 use crate::inputs::INSTRUMENT_PARAMETERS;
 use crate::midi_clock::{BeatClock, Generator, Message};
 
+/// The first instrument's group, which the app's hardware synth setup
+/// still drives alone. Each instrument has its own synth (see
+/// [`crate::inputs::instrument_group`]).
 pub const GROUP: &str = "[Instrument1]";
 
 /// The longest hardware latency taken, in ms (as openDJ Studio's External
@@ -169,21 +172,24 @@ pub struct HardwareLink {
     pub(crate) slots: rtrb::Producer<Option<Slot>>,
     pub(crate) clock: Arc<BeatClock>,
     latency: ControlHandle,
+    /// The instrument's control group.
+    group: &'static str,
 }
 
 impl Out {
-    pub(crate) fn new(reg: &ControlRegistry) -> (Self, HardwareLink) {
+    /// The synth of the instrument whose controls are in `group`.
+    pub(crate) fn new(reg: &ControlRegistry, group: &'static str) -> (Self, HardwareLink) {
         let (tx, rx) = rtrb::RingBuffer::new(QUEUE);
         let (slots_tx, slots) = rtrb::RingBuffer::new(16);
         let latency = reg.create(
-            GROUP,
+            group,
             "hardware_latency",
             DEFAULT_LATENCY_MS,
             0.0,
             MAX_LATENCY_MS,
             Behavior::Linear,
         );
-        reg.create(GROUP, "hardware_clock", 1.0, 0.0, 1.0, Behavior::Toggle);
+        reg.create(group, "hardware_clock", 1.0, 0.0, 1.0, Behavior::Toggle);
         let clock = Arc::new(BeatClock::default());
         (
             Self {
@@ -200,6 +206,7 @@ impl Out {
                 slots: slots_tx,
                 clock,
                 latency,
+                group,
             },
         )
     }
@@ -449,8 +456,22 @@ impl HardwareSynth {
         Some(out)
     }
 
-    /// The MIDI outputs there are now, by name.
+    /// The MIDI outputs there are, by name, as [`PortWatch`] last found
+    /// them: empty until its first look. Never asks the system, so it is
+    /// safe on the UI thread.
     pub fn ports() -> Vec<String> {
+        port_watch().names.lock().unwrap().clone()
+    }
+
+    /// Goes up each time the list [`Self::ports`] gives changes.
+    pub fn ports_generation() -> u64 {
+        port_watch().generation.load(Ordering::Acquire)
+    }
+
+    /// The MIDI outputs there are now, asked of the system. On macOS this
+    /// starts a CoreMIDI client, which waits on the MIDI server: seconds
+    /// while a USB device comes or goes. Never on the UI thread.
+    fn ports_now() -> Vec<String> {
         let Ok(out) = midir::MidiOutput::new("openDJ") else {
             return Vec::new();
         };
@@ -459,6 +480,52 @@ impl HardwareSynth {
             .filter_map(|p| out.port_name(p).ok())
             .collect()
     }
+}
+
+/// How often [`PortWatch`] looks at the MIDI outputs.
+const PORT_LOOK: Duration = Duration::from_secs(2);
+
+/// The MIDI outputs, kept current by a thread of their own: asking the
+/// system on the UI thread froze the app for about 4 s each time a
+/// controller dropped off USB.
+struct PortWatch {
+    names: Mutex<Vec<String>>,
+    generation: AtomicU64,
+}
+
+impl PortWatch {
+    /// Takes the outputs found by a look; true when they changed.
+    fn found(&self, names: Vec<String>) -> bool {
+        let mut shown = self.names.lock().unwrap();
+        let first = self.generation.load(Ordering::Acquire) == 0;
+        if *shown == names && !first {
+            return false;
+        }
+        *shown = names;
+        self.generation.fetch_add(1, Ordering::AcqRel);
+        true
+    }
+}
+
+fn port_watch() -> &'static PortWatch {
+    static WATCH: std::sync::OnceLock<Arc<PortWatch>> = std::sync::OnceLock::new();
+    WATCH.get_or_init(|| {
+        let watch = Arc::new(PortWatch {
+            names: Mutex::new(Vec::new()),
+            generation: AtomicU64::new(0),
+        });
+        let w = watch.clone();
+        let spawned = std::thread::Builder::new()
+            .name("midi-ports".into())
+            .spawn(move || loop {
+                w.found(HardwareSynth::ports_now());
+                std::thread::sleep(PORT_LOOK);
+            });
+        if let Err(e) = spawned {
+            eprintln!("could not start watching MIDI ports: {e}");
+        }
+        watch
+    })
 }
 
 impl Drop for Shared {
@@ -567,6 +634,7 @@ pub(crate) fn start(
         slots,
         clock: deck_clock,
         latency,
+        group,
     } = link;
     let shared = Arc::new(Shared {
         config: Mutex::new(None),
@@ -578,22 +646,22 @@ pub(crate) fn start(
     });
     let synth = HardwareSynth {
         shared: shared.clone(),
-        loaded: reg.indicator(GROUP, "hardware", 1.0),
+        loaded: reg.indicator(group, "hardware", 1.0),
         choice: reg
-            .get(GROUP, "instrument")
-            .expect("[Instrument1],instrument exists: the rack makes it"),
+            .get(group, "instrument")
+            .expect("[InstrumentN],instrument exists: the input makes it"),
         count: reg
-            .get(GROUP, "num_parameters")
-            .expect("[Instrument1],num_parameters exists: the input makes it"),
+            .get(group, "num_parameters")
+            .expect("[InstrumentN],num_parameters exists: the input makes it"),
     };
-    let open_shown = reg.indicator(GROUP, "hardware_open", 1.0);
+    let open_shown = reg.indicator(group, "hardware_open", 1.0);
     let clock_on = reg
-        .get(GROUP, "hardware_clock")
-        .expect("[Instrument1],hardware_clock exists: the rack makes it");
+        .get(group, "hardware_clock")
+        .expect("[InstrumentN],hardware_clock exists: the rack makes it");
     let weak = Arc::downgrade(reg);
     let s = synth.clone();
     let spawned = std::thread::Builder::new()
-        .name("hardware-synth".into())
+        .name(format!("hardware-synth {group}"))
         .spawn(move || {
             let c = Clocking {
                 deck: deck_clock,
@@ -733,11 +801,26 @@ fn run(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn port_watch_counts_changes_only() {
+        let w = super::PortWatch {
+            names: std::sync::Mutex::new(Vec::new()),
+            generation: std::sync::atomic::AtomicU64::new(0),
+        };
+        // The first look counts even when it finds nothing, so a waiting
+        // UI knows the list is real.
+        assert!(w.found(Vec::new()));
+        assert!(!w.found(Vec::new()));
+        assert!(w.found(vec!["MicroFreak".into()]));
+        assert!(!w.found(vec!["MicroFreak".into()]));
+        assert_eq!(w.generation.load(std::sync::atomic::Ordering::Acquire), 2);
+    }
+
     use super::*;
 
     fn out() -> (Out, HardwareLink) {
         let reg = ControlRegistry::new();
-        Out::new(&reg)
+        Out::new(&reg, GROUP)
     }
 
     fn drain(link: &mut HardwareLink) -> Vec<Timed> {

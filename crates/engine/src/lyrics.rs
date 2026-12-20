@@ -130,6 +130,9 @@ pub struct Fill {
     pub rest: String,
 }
 
+/// The breath before the next line that a line timed only by line leaves.
+const BREATH: f64 = 0.25;
+
 /// Seconds a word of `chars` letters is reckoned to last when nothing says.
 pub fn word_length(chars: usize) -> f64 {
     0.35 + chars as f64 * 0.08
@@ -138,8 +141,8 @@ pub fn word_length(chars: usize) -> f64 {
 impl Line {
     /// Each word with when it starts and ends. Lyrics timed only by line
     /// have their words spread over the line by length, from its start to
-    /// `until` (the next line's start), or as long as they'd take to sing
-    /// when that is far off.
+    /// a breath before `until` (the next line's start), or at most twice as
+    /// long as they'd take to say when that is far off.
     pub fn word_times(&self, until: Option<f64>) -> Vec<(f64, f64, String)> {
         let Some(start) = self.start else {
             return Vec::new();
@@ -173,7 +176,17 @@ impl Line {
             .iter()
             .map(|w| word_length(w.trim().chars().count()))
             .sum();
-        let end = until.map_or(start + sung, |u| u.min(start + sung).max(start));
+        // Singers hold notes: a line timed only by line runs to just before
+        // the next line (a breath) rather than as long as its words take to
+        // say, which ran the words ahead of slow singing. When the next line
+        // is far off (a break), no more than twice as long as saying them.
+        let end = match until {
+            Some(u) => {
+                let gap = (u - start).max(0.0);
+                start + (gap - BREATH).clamp(gap.min(sung), 2.0 * sung)
+            }
+            None => start + sung,
+        };
         let mut at = start;
         words
             .into_iter()
@@ -897,9 +910,15 @@ mod tests {
         let words = lines[0].word_times(Some(12.0));
         assert_eq!(words.len(), 2);
         assert_eq!(words[0].2, "Hi ");
-        // "Hi" weighs 3, "there" 6, over as long as they take to sing.
+        // "Hi" weighs 3, "there" 6, up to a breath before the next line.
+        assert!((words[1].0 - (10.0 + 1.75 / 3.0)).abs() < 1e-9);
+        assert!((words[1].1 - 11.75).abs() < 1e-9);
+        // The next line far off: twice as long as saying them.
         let sung = word_length(2) + word_length(5);
-        assert!((words[1].0 - (10.0 + sung / 3.0)).abs() < 1e-9);
+        let words = lines[0].word_times(Some(40.0));
+        assert!((words[1].1 - (10.0 + 2.0 * sung)).abs() < 1e-9);
+        // No next line: as long as saying them.
+        let words = lines[0].word_times(None);
         assert!((words[1].1 - (10.0 + sung)).abs() < 1e-9);
         // The next line close: the words end by then.
         let words = lines[0].word_times(Some(10.5));

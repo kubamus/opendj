@@ -1,7 +1,8 @@
 //! Makes the collection's audio fingerprints on a thread of its own, one
-//! file at a time, so Library Health finds copies by their sound. Each
-//! is kept in the library with the file's modification time, so a file is
-//! only listened to again once it changes.
+//! file at a time, so Library Health finds copies by their sound, and
+//! measures where each file's sound stops, for files made from a
+//! low-bitrate copy. Each is kept in the library with the file's
+//! modification time, so a file is only listened to again once it changes.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -13,9 +14,8 @@ use opendj_engine::background::{self, Task};
 use crate::cover_scan::mtime;
 use crate::lookup;
 
-/// A fingerprint made: the track's id, its file's modification time and
-/// the fingerprint (empty when the file couldn't be decoded).
-pub type Sound = (usize, i64, Vec<u32>);
+/// What listening to a track's file found, with the track's id.
+pub type Sound = (usize, opendj_library::health::Sound);
 
 pub struct SoundScan {
     requests: Sender<(usize, PathBuf)>,
@@ -36,10 +36,13 @@ impl SoundScan {
             .spawn(move || {
                 for (id, path) in rx {
                     background::wait_while_held(Task::SoundCheck, || true);
-                    let print = lookup::raw_fingerprint(&path)
-                        .map(|(p, _)| p)
-                        .unwrap_or_default();
-                    if tx.send((id, mtime(&path), print)).is_err() {
+                    let (print, cutoff) = lookup::listen(&path).unwrap_or_default();
+                    let sound = opendj_library::health::Sound {
+                        mtime: mtime(&path),
+                        print,
+                        cutoff: Some(cutoff),
+                    };
+                    if tx.send((id, sound)).is_err() {
                         break;
                     }
                     // Leaves the computer to the decks between files.

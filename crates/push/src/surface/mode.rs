@@ -53,7 +53,7 @@ impl Surface {
                     Mode::Device => self.device_encoder(i, step, c),
                     Mode::Mix(m) => {
                         let t = bank(c) + i;
-                        if t < c.tracks.len() {
+                        if t < c.tracks().len() {
                             c.set_mix(t, m, c.mix(t, m) + step);
                         }
                     }

@@ -13,5 +13,8 @@
   <key>com.apple.security.files.bookmarks.app-scope</key><true/>
   <!-- ~/Music: tracks there, and mix recordings in ~/Music/openDJ. -->
   <key>com.apple.security.assets.music.read-write</key><true/>
+  <!-- Audio inputs: the microphone, the Mixer's inputs and hardware synths'
+       audio (without it the sandbox hands the app silence). -->
+  <key>com.apple.security.device.audio-input</key><true/>
 </dict>
 </plist>

@@ -1,0 +1,53 @@
+import { Theme } from "theme.slint";
+
+// A skin's background picture (add-skin-shapes 1.2), set from Rust
+// (skin_picture.rs): already dimmed and blurred. Over it, panels and the
+// window's own background draw see-through, while pads, transport, mixer
+// and FX slots sit on near-solid plates with a thin edge so controls stay
+// easy to find. Waveforms and overviews keep their dark backgrounds.
+export global SkinPicture {
+    // A picture is showing.
+    in property <bool> on;
+    // The picture, dimmed and blurred.
+    in property <image> picture;
+    // Where it shows: 0 behind the decks (the library faintly), 1 the
+    // whole window, 2 the library only.
+    in property <int> place;
+    // How it fits: 0 fill (cover), 1 tile, 2 centred at its own size.
+    in property <int> fit;
+    // Shown behind the deck band and FX bar.
+    out property <bool> in-decks: on && place != 2;
+    // Panels over the picture: see-through.
+    out property <color> panel: in-decks ? Theme.panel.with-alpha(0.4) : Theme.panel;
+    out property <color> backdrop: in-decks ? Theme.background.with-alpha(0.4) : Theme.background;
+    // Plates under controls: near solid, with a thin edge.
+    out property <color> plate: in-decks ? Theme.panel.with-alpha(0.82) : Theme.panel;
+    out property <color> plate-edge: in-decks ? Theme.border : transparent;
+    out property <length> plate-edge-width: in-decks ? 1px : 0px;
+    // The library shows the picture only faintly: laid over it, so its
+    // rows and text stay as they are.
+    out property <float> library-opacity: on ? 0.1 : 0;
+}
+
+// The picture, laid out over the whole area `full` and showing only in
+// this element's own box (which clips it), so bands placed apart show one
+// picture rather than one each.
+export component PictureClip inherits Rectangle {
+    in property <image> source: SkinPicture.picture;
+    in property <float> picture-opacity: 1;
+    // The whole picture's box, in this element's parent's coordinates.
+    in property <length> full-width;
+    in property <length> full-height;
+    clip: true;
+    Image {
+        x: -root.x;
+        y: -root.y;
+        width: root.full-width;
+        height: root.full-height;
+        source: root.source;
+        opacity: root.picture-opacity;
+        image-fit: SkinPicture.fit == 2 ? preserve : cover;
+        horizontal-tiling: SkinPicture.fit == 1 ? repeat : none;
+        vertical-tiling: SkinPicture.fit == 1 ? repeat : none;
+    }
+}

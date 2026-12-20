@@ -1,6 +1,7 @@
 //! Controller mappings the DJ adds from a file (Settings › Controllers ›
 //! Add mapping from file…): a zip downloaded from a controller's page on
-//! opendj.app, or a `.midi.xml` with its scripts beside it. Their files go
+//! opendj.app, a `.midi.xml` with its scripts beside it, or an
+//! `.opendj-mapping` (a community mapping from opendj.app's Gear pages). Their files go
 //! in the `added-mappings` folder in openDJ's settings folder, which the
 //! controller list reads after the bundled mappings
 //! ([`crate::all_mappings`]). openDJ never downloads a mapping
@@ -21,7 +22,30 @@ fn wanted(name: &str) -> bool {
     !name.contains('/')
         && !name.contains('\\')
         && !name.starts_with('.')
-        && (name.ends_with(".midi.xml") || name.ends_with(".js"))
+        && (is_mapping(name) || name.ends_with(".js") || name.ends_with(".opendj-device"))
+}
+
+fn is_mapping(name: &str) -> bool {
+    name.ends_with(".midi.xml") || name.ends_with(".opendj-mapping")
+}
+
+/// The script files a mapping names: Mixxx's `filename="…"`, or a version
+/// 2 mapping's `scripts[].file`.
+fn named_scripts(name: &str, text: &[u8]) -> Vec<String> {
+    if name.ends_with(".opendj-mapping") {
+        let v: serde_json::Value = serde_json::from_slice(text).unwrap_or_default();
+        return v["scripts"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|s| s["file"].as_str().map(str::to_string))
+            .collect();
+    }
+    let xml = String::from_utf8_lossy(text);
+    xml.split("filename=\"")
+        .skip(1)
+        .map(|part| part[..part.find('"').unwrap_or(0)].to_string())
+        .collect()
 }
 
 /// The files a picked `.zip` or `.midi.xml` brings, by name.
@@ -56,14 +80,14 @@ fn read_files(path: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
             out.push((name, bytes));
         }
         Ok(out)
-    } else if name.ends_with(".midi.xml") {
+    } else if is_mapping(&name) {
         let text = std::fs::read(path).map_err(|e| e.to_string())?;
-        let mut out = vec![(name, text.clone())];
+        let scripts = named_scripts(&name, &text);
+        let mut out = vec![(name, text)];
         // Its scripts, from the same folder.
-        let xml = String::from_utf8_lossy(&text);
         let folder = path.parent().unwrap_or(Path::new("."));
-        for part in xml.split("filename=\"").skip(1) {
-            let script = &part[..part.find('"').unwrap_or(0)];
+        for script in &scripts {
+            let script = script.as_str();
             if !wanted(script) || out.iter().any(|(n, _)| n == script) {
                 continue;
             }
@@ -79,7 +103,7 @@ fn read_files(path: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
         }
         Ok(out)
     } else {
-        Err("Pick a mapping's zip from opendj.app, or a .midi.xml file.".into())
+        Err("Pick a mapping's zip or .opendj-mapping from opendj.app, or a .midi.xml file.".into())
     }
 }
 
@@ -87,17 +111,18 @@ fn read_files(path: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
 /// returns the names of the mappings added.
 pub fn install(path: &Path, into: &Path) -> Result<Vec<String>, String> {
     let files = read_files(path)?;
-    let mappings: Vec<&(String, Vec<u8>)> = files
-        .iter()
-        .filter(|(n, _)| n.ends_with(".midi.xml"))
-        .collect();
+    let mappings: Vec<&(String, Vec<u8>)> = files.iter().filter(|(n, _)| is_mapping(n)).collect();
     if mappings.is_empty() {
         return Err("There's no controller mapping (.midi.xml) in this file.".into());
     }
-    // Every mapping loads common-controller-scripts.js first.
-    let has_common = files
+    // Every mapping with scripts loads common-controller-scripts.js first.
+    let needs_common = mappings
         .iter()
-        .any(|(n, _)| n == crate::mapping::REQUIRED_SCRIPT)
+        .any(|(n, t)| n.ends_with(".midi.xml") || !named_scripts(n, t).is_empty());
+    let has_common = !needs_common
+        || files
+            .iter()
+            .any(|(n, _)| n == crate::mapping::REQUIRED_SCRIPT)
         || into.join(crate::mapping::REQUIRED_SCRIPT).is_file();
     if !has_common {
         return Err(format!(
@@ -112,8 +137,11 @@ pub fn install(path: &Path, into: &Path) -> Result<Vec<String>, String> {
     Ok(mappings
         .iter()
         .map(|(n, _)| {
-            crate::Mapping::read_name(&into.join(n))
-                .unwrap_or_else(|| n.trim_end_matches(".midi.xml").to_string())
+            crate::Mapping::read_name(&into.join(n)).unwrap_or_else(|| {
+                n.trim_end_matches(".midi.xml")
+                    .trim_end_matches(".opendj-mapping")
+                    .to_string()
+            })
         })
         .collect())
 }
@@ -204,6 +232,28 @@ mod tests {
             vec!["Test Pad".to_string()]
         );
         assert!(into.join("Test-scripts.js").is_file());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_community_mapping_is_added() {
+        let d = temp("v2");
+        let file = d.join("My FLX4.opendj-mapping");
+        std::fs::write(
+            &file,
+            r#"{"format":"opendj-mapping","version":2,"name":"My FLX4","rows":[]}"#,
+        )
+        .unwrap();
+        let into = d.join("added");
+        assert_eq!(install(&file, &into).unwrap(), vec!["My FLX4".to_string()]);
+        assert!(into.join("My FLX4.opendj-mapping").is_file());
+        // One with a script needs it beside it.
+        std::fs::write(
+            &file,
+            r#"{"format":"opendj-mapping","version":2,"name":"My FLX4","scripts":[{"file":"my.js"}]}"#,
+        )
+        .unwrap();
+        assert!(install(&file, &into).unwrap_err().contains("my.js"));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -53,15 +53,17 @@ the library.
 
 ## On the waveforms
 
-When a track on a deck has timed lyrics, they run along the bottom of its
-big waveform, scrolling with the audio, so you can see where the singing is
-and what comes next while you mix. Each word sits at the moment it is sung,
-on a faint strip for its line. The word being sung is lit and fills with
-cyan, and words already sung stay cyan. Lyrics timed only by line have
-their words spread over the line by length; [Time words](#time-words)
-places them exactly. They show while **Vocals** is set
-to **Lyrics** (the default) in the drop-down on the waveforms button in the
-top bar; **Bar** shows a cyan bar where someone sings instead.
+When a track on a deck has timed lyrics, a cyan bar runs along the bottom
+of its big waveform under every stretch someone sings, so you can see where
+the vocals come at any zoom while you plan a mix. Near the play line, from
+2 seconds before it to 6 after, the words show over the bar, each whole.
+Words sung quickly are moved along a little so none overlap; zoom in and
+each sits at the moment it is sung. The word being sung is lit and fills
+with cyan, and words already sung stay cyan. Lyrics timed only by line
+have their words spread over the line by length; [Time words](#time-words)
+places them exactly. They show while **Vocals** is set to **Lyrics** (the
+default) in the drop-down on the waveforms button in the top bar; **Bar**
+shows the vocals found by analysing the track instead.
 
 ![Lyrics on a deck's waveform](../images/waveform-lyrics.png)
 

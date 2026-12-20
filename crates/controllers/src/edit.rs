@@ -199,6 +199,21 @@ pub fn layer_text(layer: &[(String, Option<f64>)]) -> String {
         .join(" & ")
 }
 
+/// Whether two layers or conditions say the same: `shift&m1=2` and
+/// `shift & m1 == 2`.
+pub fn same_layer(a: &str, b: &str) -> bool {
+    fn tidy(t: &str) -> String {
+        if t.trim().is_empty() {
+            return String::new();
+        }
+        opendj_mapping::Condition::parse(t)
+            .or_else(|_| opendj_mapping::Condition::from_v1_layer(t))
+            .map(|c| c.to_string())
+            .unwrap_or_else(|_| t.trim().to_string())
+    }
+    tidy(a) == tidy(b)
+}
+
 /// The message a row's first binding comes in on, with the other half of a
 /// 14-bit pair.
 fn midi_of(row: &view::Row) -> Option<Midi> {
@@ -222,8 +237,7 @@ fn own_rows<'a>(
     own.rows.iter().enumerate().filter(move |(_, r)| {
         !r.off
             && row.sources.iter().any(|s| {
-                (r.midi.status, r.midi.number) == (s.status, s.number)
-                    && r.layer_conditions() == s.layer
+                (r.midi.status, r.midi.number) == (s.status, s.number) && s.same_layer(&r.layer)
             })
     })
 }
@@ -240,10 +254,10 @@ pub fn set(own: &mut OpenDjMapping, row: &view::Row, b: &Binding) {
     let (Some(midi), Some(first)) = (midi_of(row), row.sources.first()) else {
         return;
     };
-    let layer = layer_text(&first.layer);
+    let layer = first.layer_text();
     let same = |r: &Row, when: When| {
         (r.midi.status, r.midi.number) == (midi.status, midi.number)
-            && r.layer == layer
+            && same_layer(&r.layer, &layer)
             && r.when == when
             && !r.off
     };
@@ -377,18 +391,25 @@ fn own_rows_all_whens<'a>(
     let layer = row
         .sources
         .first()
-        .map(|s| s.layer.clone())
+        .map(|s| s.layer_text())
         .unwrap_or_default();
     let keys: Vec<(u8, u8)> = row.sources.iter().map(|s| (s.status, s.number)).collect();
     own.rows.iter().filter(move |r| {
-        !r.off && keys.contains(&(r.midi.status, r.midi.number)) && r.layer_conditions() == layer
+        !r.off && keys.contains(&(r.midi.status, r.midi.number)) && same_layer(&r.layer, &layer)
     })
 }
 
 /// Checks an "Only when" text: variable names, each alone (above 0) or
-/// with `=` and a number, joined with `&`: `shift`, `mode=2 & shift`.
+/// with `=` and a number, joined with `&`: `shift`, `mode=2 & shift`. Or a
+/// condition of the open mapping spec, with app state and `==`, `!=`, `<`,
+/// `>`, `|`, `!` and brackets: `shift & deck1.playing`, `padmode == loops`.
 /// Returns it written the usual way, or what's wrong.
 pub fn check_layer(text: &str) -> Result<String, String> {
+    if crate::format::is_condition(text) {
+        return opendj_mapping::Condition::parse(text)
+            .map(|c| c.to_string())
+            .map_err(|e| format!("Can't read the condition: {e}."));
+    }
     let mut parts = Vec::new();
     for p in text.split('&').map(str::trim).filter(|p| !p.is_empty()) {
         let (name, value) = match p.split_once('=') {
@@ -428,7 +449,7 @@ pub fn set_does_at(own: &mut OpenDjMapping, row: &view::Row, does: &Does, when: 
     let (Some(midi), Some(first)) = (midi_of(row), row.sources.first()) else {
         return;
     };
-    let layer = layer_text(&first.layer);
+    let layer = first.layer_text();
     let lines: Vec<(When, String)> = match does {
         Does::Function => return,
         Does::Script(line) => vec![(when, line.clone())],
@@ -439,7 +460,9 @@ pub fn set_does_at(own: &mut OpenDjMapping, row: &view::Row, does: &Does, when: 
         Does::Toggle(v) => vec![(When::Press, format!("toggle_var '{v}'"))],
     };
     let on_layer = |r: &Row| {
-        (r.midi.status, r.midi.number) == (midi.status, midi.number) && r.layer == layer && !r.off
+        (r.midi.status, r.midi.number) == (midi.status, midi.number)
+            && same_layer(&r.layer, &layer)
+            && !r.off
     };
     let modifier = matches!(does, Does::Hold(_) | Does::Toggle(_));
     if modifier {
@@ -496,7 +519,7 @@ pub fn set_layer(own: &mut OpenDjMapping, row: &view::Row, layer: &str, moving: 
     let (Some(midi), Some(first)) = (midi_of(row), row.sources.first()) else {
         return;
     };
-    let old = layer_text(&first.layer);
+    let old = first.layer_text();
     if old == layer {
         return;
     }
@@ -527,7 +550,7 @@ pub fn set_layer(own: &mut OpenDjMapping, row: &view::Row, layer: &str, moving: 
         let whens: Vec<When> = row.sources.iter().map(|s| s.when).collect();
         own.rows.retain(|r| {
             !((r.midi.status, r.midi.number) == (midi.status, midi.number)
-                && r.layer == old
+                && same_layer(&r.layer, &old)
                 && whens.contains(&r.when)
                 && !r.off)
         });
@@ -535,7 +558,7 @@ pub fn set_layer(own: &mut OpenDjMapping, row: &view::Row, layer: &str, moving: 
             if !own
                 .rows
                 .iter()
-                .any(|r| r.remove && r.midi == midi && r.layer == old && r.when == when)
+                .any(|r| r.remove && r.midi == midi && same_layer(&r.layer, &old) && r.when == when)
             {
                 own.rows.push(Row {
                     layer: old.clone(),
@@ -659,7 +682,7 @@ mod tests {
 
     fn flx4() -> (Mapping, std::path::PathBuf) {
         let dir = crate::default_mappings_dir().expect("bundled mappings");
-        let m = Mapping::load(&dir.join("Pioneer-DDJ-FLX4.midi.xml")).unwrap();
+        let m = Mapping::load(&dir.join("Pioneer-DDJ-FLX4.opendj-mapping")).unwrap();
         (m, dir)
     }
 
@@ -684,6 +707,7 @@ mod tests {
                 options: input.options,
                 action: None,
                 layer: Vec::new(),
+                condition: String::new(),
                 when: When::Press,
                 feel: Default::default(),
             }],
@@ -712,7 +736,7 @@ mod tests {
         let key = (0x90, 0x0B);
         let row = view_row(&base, key);
         let mut own = OpenDjMapping::new("Mine");
-        own.based_on = Some("Pioneer-DDJ-FLX4.midi.xml".into());
+        own.based_on = Some("Pioneer-DDJ-FLX4.opendj-mapping".into());
         let mut b = Binding::of(&row);
         b.control = Some("[Channel1],sync_enabled".into());
         b.buttons = Buttons::Hold;
@@ -783,6 +807,13 @@ mod tests {
         assert_eq!(check_layer("").unwrap(), "");
         assert!(check_layer("2fast").is_err());
         assert!(check_layer("mode=two").is_err());
+        assert_eq!(
+            check_layer("padmode==loops & !shift").unwrap(),
+            "padmode == loops & !shift"
+        );
+        assert!(check_layer("shift & (").is_err());
+        assert!(same_layer("shift&m1=2", "shift & m1 == 2"));
+        assert!(!same_layer("shift", ""));
     }
 
     #[test]

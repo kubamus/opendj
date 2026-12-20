@@ -101,6 +101,24 @@ fn from_opendj(v: &Value) -> AudioSettings {
 
 /// Saves the audio settings in `studio.json`, keeping anything else there.
 pub fn save_audio(a: &AudioSettings) {
+    set(
+        "audio",
+        json!({
+            "output": a.output,
+            "input": a.input,
+            "sample_rate": a.sample_rate,
+            "buffer_frames": a.buffer,
+        }),
+    );
+}
+
+/// One value saved in `studio.json` (null when there's none).
+pub fn get(key: &str) -> Value {
+    read(config_dir().map(|d| d.join("studio.json")))[key].clone()
+}
+
+/// Saves one value in `studio.json`, keeping anything else there.
+pub fn set(key: &str, value: Value) {
     let Some(dir) = config_dir() else {
         return;
     };
@@ -109,12 +127,7 @@ pub fn save_audio(a: &AudioSettings) {
     if !all.is_object() {
         all = json!({});
     }
-    all["audio"] = json!({
-        "output": a.output,
-        "input": a.input,
-        "sample_rate": a.sample_rate,
-        "buffer_frames": a.buffer,
-    });
+    all[key] = value;
     let _ = std::fs::create_dir_all(&dir);
     if let Ok(text) = serde_json::to_vec_pretty(&all) {
         if let Err(e) = std::fs::write(&path, text) {

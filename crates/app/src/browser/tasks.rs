@@ -268,7 +268,11 @@ impl Browser {
         }
         // Library Health's scans.
         for (task, name, progress) in [
-            (Task::SoundCheck, "Sound check", self.sound_scan.progress()),
+            (
+                Task::SoundCheck,
+                "Health: duplicates",
+                self.sound_scan.progress(),
+            ),
             (Task::Covers, "Covers", self.cover_scan.progress()),
         ] {
             if let Some((done, total)) = progress {

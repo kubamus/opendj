@@ -16,6 +16,7 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use opendj_control::ControlRegistry;
+use opendj_controllers::browse::{self, Category};
 use opendj_controllers::edit::{self, Binding, Buttons, Choice, Does, Encoder};
 use opendj_controllers::format::OpenDjMapping;
 use opendj_controllers::layout::Layout;
@@ -255,6 +256,14 @@ impl Editor {
         g.on_pick(move |i| e.borrow_mut().pick(i.max(0) as usize));
         let e = editor.clone();
         g.on_pick_version(move |i| e.borrow_mut().pick_version(i.max(0) as usize));
+        g.set_categories(ModelRc::new(VecModel::from(
+            Category::ALL
+                .iter()
+                .map(|c| SharedString::from(c.label()))
+                .collect::<Vec<_>>(),
+        )));
+        let e = editor.clone();
+        g.on_set_category(move |i| e.borrow_mut().set_category(i.max(0) as usize));
         let e = editor.clone();
         g.on_dialog_done(move |ok| e.borrow_mut().dialog_done(ok));
         let e = editor.clone();
@@ -619,6 +628,34 @@ impl Editor {
         self.choices.get(i.max(0) as usize).map(|(f, _)| f.clone())
     }
 
+    /// Shows the kind picked for the mapping, else `own`, the mapping's.
+    fn show_category(&self, own: Category) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let kind = self
+            .base()
+            .and_then(|f| browse::chosen_category(&f))
+            .unwrap_or(own);
+        let index = Category::ALL.iter().position(|c| *c == kind).unwrap_or(0);
+        app.global::<ControllerEditor>().set_category(index as i32);
+    }
+
+    /// The Kind menu: kept for the mapping (not changing it), so its
+    /// controllers browse where that kind starts and move to its card in
+    /// Settings › Controllers.
+    fn set_category(&mut self, index: usize) {
+        let (Some(file), Some(kind)) = (self.base(), Category::ALL.get(index).copied()) else {
+            return;
+        };
+        let own = self.view.as_ref().map(|v| v.category);
+        browse::set_chosen_category(&file, (own != Some(kind)).then_some(kind));
+        settings::set_controller_kinds(&browse::chosen_categories());
+        if let Some(app) = self.app.upgrade() {
+            app.global::<ControllerEditor>().set_category(index as i32);
+        }
+    }
+
     /// Fills the Mapping menu for the Mixxx mapping `base`: the original,
     /// the DJ's own copies of it, then what can be done with them.
     fn versions(&mut self, base: &str) {
@@ -627,7 +664,11 @@ impl Editor {
         };
         let g = app.global::<ControllerEditor>();
         // A HID mapping is all script: shown, never copied or changed.
-        let hid = base.ends_with(".hid.xml");
+        let hid = base.ends_with(".hid.xml")
+            || self
+                .dir
+                .as_ref()
+                .is_some_and(|d| opendj_controllers::mapping::is_hid_file(&d.join(base)));
         g.set_hid(hid);
         if is_own_file(base) {
             // One that stands alone: there's no original to go back to.
@@ -686,6 +727,29 @@ impl Editor {
                 .into(),
         );
         g.set_original(current.is_none());
+    }
+
+    /// The names "Only when" can use, for its hint: a version 2 mapping's
+    /// modifiers with what they hold ("padmode: hotcues → loops"), and the
+    /// own mapping's variables.
+    fn variables_text(&self) -> String {
+        let mut names: Vec<String> = self
+            .view
+            .iter()
+            .flat_map(|v| &v.modifiers)
+            .map(|m| format!("{} ({}: {})", m.name, m.kind.to_lowercase(), m.values))
+            .collect();
+        if let Some(o) = self.current_own() {
+            for v in &o.mapping.variables {
+                if !names
+                    .iter()
+                    .any(|n| n.split(' ').next() == Some(v.name.as_str()))
+                {
+                    names.push(v.name.clone());
+                }
+            }
+        }
+        names.join(", ")
     }
 
     fn current_own(&self) -> Option<&OwnMapping> {
@@ -1020,6 +1084,7 @@ impl Editor {
                 match result {
                     Ok(v) => {
                         g.set_author(v.author.clone().into());
+                        self.show_category(v.category);
                         g.set_status(if v.notes.is_empty() {
                             "".into()
                         } else {
@@ -1554,24 +1619,12 @@ impl Editor {
         let layer = row
             .sources
             .first()
-            .map(|s| edit::layer_text(&s.layer))
+            .map(|s| s.layer_text())
             .unwrap_or_default();
         g.set_edit_layer(layer.as_str().into());
         g.set_edit_layer_now(layer.into());
         g.set_edit_layer_error("".into());
-        g.set_variables(
-            self.current_own()
-                .map(|o| {
-                    o.mapping
-                        .variables
-                        .iter()
-                        .map(|v| v.name.as_str())
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                })
-                .unwrap_or_default()
-                .into(),
-        );
+        g.set_variables(self.variables_text().into());
         let first = row.sources.first();
         g.set_edit_is_button(first.is_none_or(|s| matches!(s.status & 0xF0, 0x80 | 0x90)));
         g.set_edit_edited(row.edited);

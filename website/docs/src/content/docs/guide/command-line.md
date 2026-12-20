@@ -53,6 +53,32 @@ at most 500 tracks.
 
 Add `--json` to any command for output a script can read.
 
+### Controller mappings
+
+`opendj mapping` works on mapping files and needs no library. It follows
+the [controller mapping spec](../spec/controller-mappings.md).
+
+| Command | What it does |
+| --- | --- |
+| `opendj mapping validate My.opendj-mapping` | Checks device files and mappings against the spec, and Mixxx `.midi.xml` files as the spec reads them. Exits with 1 when a file has errors. |
+| `opendj mapping convert K2.tsi --out K2.opendj-mapping` | Converts a VirtualDJ mapper, Traktor `.tsi`, rekordbox `.csv`, djay Pro `.djayMidiMapping`, Mixxx `.midi.xml` or openDJ mapping to a version 2 mapping. `--to mixxx` writes a Mixxx `.midi.xml` instead; `--device <file>` puts the device file's control names on the rows. A Mixxx script handler that only sets one control becomes a plain binding, kept only if the converted mapping acts the same on every message (`--keep-scripts` leaves them all); a bundled Mixxx file gets its device file's control names on its own. What didn't convert is listed. |
+| `opendj mapping convert res/controllers --out-dir v2` | Converts every `.midi.xml` in a folder (or several files) into another folder with the scripts they still use, and prints a table of rows, script rows before and after, and rows named. |
+| `opendj mapping test My.opendj-mapping presses.txt` | Plays recorded MIDI through a mapping and prints what each message does, with modifiers and conditions. |
+
+A recording for `test` has one message per line, the time in milliseconds
+then the message in hex: `250 90 0B 7F`. A line `state deck1.playing 1` sets
+what the app would report, for conditions that read it.
+
+### Skins
+
+`opendj skin` checks skins and needs no library. See the
+[skin tokens](../dev/skin-tokens.md) for every name a scheme can set.
+
+| Command | What it does |
+| --- | --- |
+| `opendj skin validate Sunset` | Checks a skin folder, `.opendjskin` file or a skin's name in the Skins folder. Prints each problem as `file:line: message`: unknown or renamed names, wrong values, text under 4.5:1 against its background, previews over 2 MB. Exits with 1 only when the skin can't load. |
+| `opendj skin list` | The skins in openDJ's Skins folder, with their warnings counted. |
+
 ### Analysis and stems wait while you play
 
 `analyze` and `stems` never run while a deck plays in openDJ. Start a batch

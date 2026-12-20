@@ -21,6 +21,13 @@ pub trait Effect: Send {
     fn midi_out(&self) -> &[Midi] {
         &[]
     }
+
+    /// A few numbers the plug-in shows on the deck, set by the last
+    /// [`Effect::process`] (openDJ FM: its algorithm and its operators'
+    /// glow, see [`crate::fm::READOUT`]). At most [`crate::shm::MAX_READOUT`].
+    fn readout(&self) -> &[f32] {
+        &[]
+    }
 }
 
 /// The part of a plugin that must stay on the helper's main thread
@@ -51,6 +58,14 @@ pub trait MainThread {
     /// ranges, into `out` (as long as the list). False when it can't tell.
     fn param_values(&mut self, out: &mut [f64]) -> bool {
         let _ = out;
+        false
+    }
+
+    /// The values now of the parameters `ids` (any of the plugin's), from
+    /// 0 to 1 across each one's range, into `out` (as long as `ids`); -1
+    /// for one it can't read. False when it can't tell at all.
+    fn values_of(&mut self, ids: &[u32], out: &mut [f64]) -> bool {
+        let _ = (ids, out);
         false
     }
 
@@ -101,6 +116,12 @@ pub trait MainThread {
     /// An editor the helper draws itself into its window (a Pd patch's Lua
     /// displays), instead of one the plugin puts there.
     fn drawn_editor(&mut self) -> Option<&mut dyn DrawnEditor> {
+        None
+    }
+
+    /// The plugin's own handle (an Audio Unit's `AudioUnit`), for an app
+    /// that shows its view itself (see [`crate::views`]); none by default.
+    fn native_unit(&self) -> Option<usize> {
         None
     }
 
@@ -210,6 +231,8 @@ pub enum Plugin {
     Au { id: String },
     /// A Pure Data patch (`.pd` file), run in libpd (helper feature `pd`).
     Pd { file: std::path::PathBuf },
+    /// One of openDJ's own instruments, by id ([`crate::fm::ID`]).
+    Builtin { id: String },
 }
 
 /// The test gain's "editor": an empty window of a set size, so the editor
@@ -237,6 +260,15 @@ impl MainThread for TestEditor {
             width: 320,
             height: 200,
         })
+    }
+}
+
+/// `value` from 0 to 1 across `min`..`max` (0 for an empty range).
+pub fn normalized(value: f64, min: f64, max: f64) -> f64 {
+    if max > min {
+        ((value - min) / (max - min)).clamp(0.0, 1.0)
+    } else {
+        0.0
     }
 }
 
@@ -325,7 +357,7 @@ pub fn load(
     max_frames: usize,
     picks: &[(usize, u32)],
 ) -> Result<Loaded, String> {
-    #[cfg(not(feature = "formats"))]
+    #[cfg(not(any(feature = "formats", target_os = "ios")))]
     let _ = picks;
     // Each test effect has one parameter, the one it acts on.
     let test = |effect: Box<dyn Effect>, name: &str, param: &str, max: f64, value: f64| Loaded {
@@ -364,14 +396,16 @@ pub fn load(
             "test-arp" => Ok(test(Box::<Arp>::default(), id, "Octaves", 1.0, 1.0)),
             _ => Err(format!("unknown effect {id:?}")),
         },
+        Plugin::Builtin { id } if id == crate::fm::ID => Ok(crate::fm::load(sample_rate)),
+        Plugin::Builtin { id } => Err(format!("unknown built-in instrument {id:?}")),
         #[cfg(feature = "formats")]
         Plugin::Clap { file, id } => crate::clap::load(file, id, sample_rate, max_frames, picks),
         #[cfg(feature = "formats")]
         Plugin::Vst3 { file, id } => crate::vst3::load(file, id, sample_rate, max_frames, picks),
-        #[cfg(all(feature = "formats", target_os = "macos"))]
+        #[cfg(any(all(feature = "formats", target_os = "macos"), target_os = "ios"))]
         Plugin::Au { id } => crate::au::load(id, sample_rate, max_frames, picks),
-        #[cfg(all(feature = "formats", not(target_os = "macos")))]
-        Plugin::Au { .. } => Err("Audio Units only run on macOS".into()),
+        #[cfg(all(feature = "formats", not(any(target_os = "macos", target_os = "ios"))))]
+        Plugin::Au { .. } => Err("Audio Units only run on macOS and iOS".into()),
         #[cfg(feature = "pd")]
         Plugin::Pd { file } => crate::pd::load(file, sample_rate, max_frames, picks),
         #[cfg(all(feature = "formats", not(feature = "pd")))]
@@ -580,6 +614,14 @@ mod tests {
         // Knobs 1-8 start on "Osc", 9-16 on "Filter", 17-20 on no page.
         assert_eq!(page_names(&knobs, &pages), ["Osc", "Filter", ""]);
         assert!(page_names(&knobs, &[]).is_empty());
+    }
+
+    #[test]
+    fn values_are_normalized_across_their_range() {
+        assert_eq!(normalized(5.0, 0.0, 10.0), 0.5);
+        assert_eq!(normalized(-20.0, -40.0, 0.0), 0.5);
+        assert_eq!(normalized(12.0, 0.0, 10.0), 1.0);
+        assert_eq!(normalized(1.0, 1.0, 1.0), 0.0);
     }
 
     #[test]

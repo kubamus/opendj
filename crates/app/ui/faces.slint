@@ -1,0 +1,22 @@
+// A skin's control faces (add-skin-assets 2.2): pictures drawn in place of
+// the built-in knob cap, fader caps and jog. Empty (width 0) when the skin
+// has none, and the controls draw as built in. Set from Rust
+// (skin_icons.rs).
+export global Faces {
+    // A knob's face, drawn pointing straight up (the knob's middle); it
+    // turns with the knob. The arc round it stays.
+    in property <image> knob;
+    // The channel and tempo faders' cap, upright.
+    in property <image> fader-cap;
+    // The crossfader's cap (and any sideways fader's).
+    in property <image> crossfader-cap;
+    // The jog's centre, under its readouts; it stays still.
+    in property <image> jog-center;
+    // The jog's platter, turning with the record.
+    in property <image> jog-ring;
+    // A skin's logo (add-skin-shapes 1.3) for an empty jog's centre and an
+    // empty deck's cover box; empty when the skin has none or doesn't show
+    // it there. The top bar, splash and About always keep openDJ's.
+    in property <image> logo-jog;
+    in property <image> logo-art;
+}

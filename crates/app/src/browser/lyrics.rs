@@ -13,7 +13,7 @@ mod karaoke;
 mod timing;
 pub(super) mod wave;
 
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
 use opendj_control::{ControlHandle, ControlRegistry};
@@ -70,6 +70,35 @@ pub(super) struct LyricsState {
 }
 
 impl LyricsState {
+    /// The lyrics read for the track shown, once the read is done; `None`
+    /// while it runs or when it was for a track no longer shown. The read
+    /// counts as done before anything is shown, so the tab can offer
+    /// Transcribe for a track that has no lyrics.
+    fn finished_read(&mut self) -> Option<Option<Lyrics>> {
+        let (generation, rx) = self.job.as_ref()?;
+        let found = match rx.try_recv() {
+            Ok(found) => found,
+            Err(TryRecvError::Empty) => return None,
+            // The read stopped without an answer: no lyrics.
+            Err(TryRecvError::Disconnected) => None,
+        };
+        let current = *generation == self.generation;
+        self.job = None;
+        current.then_some(found)
+    }
+
+    /// Whether the tab offers Transcribe: a file with no lyrics, read to
+    /// the end, and no words being timed.
+    fn can_transcribe(&self) -> bool {
+        self.timing.is_none()
+            && self.job.is_none()
+            && self.lyrics.is_none()
+            && self
+                .shown
+                .as_ref()
+                .is_some_and(|(_, t)| matches!(t.source, Source::File(_)))
+    }
+
     pub(super) fn new(registry: &ControlRegistry) -> Self {
         let decks = (0..NUM_DECKS)
             .map(|d| {
@@ -294,13 +323,8 @@ impl Browser {
         if deck != self.lyrics.deck {
             self.lyrics.deck = deck;
         }
-        if let Some((generation, rx)) = &self.lyrics.job {
-            if let Ok(found) = rx.try_recv() {
-                if *generation == self.lyrics.generation {
-                    self.show_lyrics(&ui, found);
-                }
-                self.lyrics.job = None;
-            }
+        if let Some(found) = self.lyrics.finished_read() {
+            self.show_lyrics(&ui, found);
         }
         // The line sung now, while the track is on a deck.
         let current = match (&self.lyrics.lyrics, deck) {
@@ -545,5 +569,55 @@ mod tests {
             auto: true,
         };
         assert_eq!(describe(&l), "Transcribed by openDJ · Song.lrc");
+    }
+
+    fn file_track() -> Track {
+        Track {
+            id: 1,
+            artist: "Artist".into(),
+            title: "No Words Yet".into(),
+            album: String::new(),
+            genre: String::new(),
+            rating: 0,
+            bpm: 120.0,
+            key: String::new(),
+            duration: 200.0,
+            first_beat: 0.0,
+            source: Source::File(PathBuf::from("/music/No Words Yet.mp3")),
+            waveform: Default::default(),
+            audio: None,
+            cover: None,
+            grid: Default::default(),
+            info: Default::default(),
+        }
+    }
+
+    #[test]
+    fn offers_transcribe_once_no_lyrics_were_found() {
+        let reg = ControlRegistry::new();
+        let _engine = opendj_engine::engine::Engine::new(&reg, 48_000.0);
+        let mut s = LyricsState::new(&reg);
+        s.shown = Some((0, Arc::new(file_track())));
+        let (tx, rx) = mpsc::channel();
+        s.job = Some((s.generation, rx));
+        assert!(s.finished_read().is_none(), "still reading");
+        assert!(!s.can_transcribe(), "not while reading");
+        tx.send(None).unwrap();
+        // What poll_lyrics does: show what was read, then what to offer.
+        s.lyrics = s.finished_read().expect("read done");
+        assert!(s.can_transcribe());
+    }
+
+    #[test]
+    fn drops_a_read_for_a_track_no_longer_shown() {
+        let reg = ControlRegistry::new();
+        let _engine = opendj_engine::engine::Engine::new(&reg, 48_000.0);
+        let mut s = LyricsState::new(&reg);
+        let (tx, rx) = mpsc::channel();
+        s.job = Some((s.generation, rx));
+        s.generation += 1;
+        tx.send(None).unwrap();
+        assert!(s.finished_read().is_none());
+        assert!(s.job.is_none());
     }
 }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- openDJ Lite's plugin helper (built with `lite-au`): openDJ Lite
+       starts it, and it runs in Lite's own sandbox. A helper that inherits
+       the sandbox may have these two entitlements and no others. It loads
+       Audio Units only: AUv3 extensions (which macOS runs in their own
+       process) and AUv2 plugins marked sandbox-safe. -->
+  <key>com.apple.security.app-sandbox</key><true/>
+  <key>com.apple.security.inherit</key><true/>
+</dict>
+</plist>

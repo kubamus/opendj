@@ -4,6 +4,7 @@
 
 #[cfg(target_vendor = "apple")]
 pub mod coreml;
+pub mod onnx;
 
 use std::ops::Range;
 
@@ -304,7 +305,7 @@ mod tests {
 
     /// A few seconds of a drum-and-bass-ish loop at `rate`: kicks, a bass
     /// tone and a noisy hat, stereo.
-    fn loop_at(rate: u32, seconds: f32) -> [Vec<f32>; 2] {
+    pub(crate) fn loop_at(rate: u32, seconds: f32) -> [Vec<f32>; 2] {
         let n = (rate as f32 * seconds) as usize;
         let mut seed = 1u32;
         let mut noise = || {

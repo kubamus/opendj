@@ -10,9 +10,15 @@
 //! died on the way, and this one tries the next backend in [`CHAIN`]. The
 //! one that worked is kept in `graphics.txt` for the starts after.
 //!
-//! `OPENDJ_GRAPHICS` (dx12, vulkan, metal or gl) picks one by hand and turns
-//! the fallback off; `OPENDJ_GRAPHICS=auto` forgets a kept one and starts
-//! from the top of [`CHAIN`] again.
+//! `OPENDJ_GRAPHICS` (dx12, vulkan, metal, gl or x11) picks one by hand and
+//! turns the fallback off; `OPENDJ_GRAPHICS=auto` forgets a kept one and
+//! starts from the top of [`CHAIN`] again.
+//!
+//! On Linux the fallback is the same GPU through X11 (XWayland on a Wayland
+//! desktop), not OpenGL: Slint 1.18 sets up wgpu 30 without the window
+//! system's display, and wgpu's OpenGL backend then finds no adapter that
+//! can draw into any Linux window ("gl not compatible with provided
+//! surface"), on Wayland or X11, so a start on it always failed (#1688).
 //!
 //! A computer with no graphics driver wgpu can use (a missing or very old
 //! driver, a virtual machine, a remote desktop) has no GPU adapter at all,
@@ -20,9 +26,19 @@
 //! [`Choice::select`] tries the other backends, and when none has a GPU,
 //! draws with the processor (WARP on Windows, llvmpipe on Linux) and says
 //! so once the window is up.
+//!
+//! The GPU can also go away while openDJ runs: Windows resets a GPU that
+//! stops answering for two seconds (TDR), and a driver update, a sleeping
+//! laptop or a display unplugged from the GPU drawing it can do the same.
+//! wgpu then reports a lost device, which Slint gives back as an error that
+//! ends its event loop ("WGPU surface validation error in
+//! get_current_texture"). [`Recovery`] lets the window start its graphics
+//! again on a new device instead, while the music plays on.
 
 use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 use slint::wgpu_30::{wgpu, WGPUConfiguration, WGPUSettings};
 
@@ -34,6 +50,9 @@ pub enum Backend {
     Vulkan,
     Metal,
     Gl,
+    /// Linux: whatever wgpu picks, in a window opened through X11
+    /// (XWayland on a Wayland desktop) rather than Wayland.
+    X11,
 }
 
 /// The order backends are tried in after a start that didn't draw.
@@ -42,7 +61,8 @@ pub enum Backend {
 // starts, and DX12 is what Windows drivers are tested hardest with.
 const CHAIN: &[Backend] = &[Backend::Dx12, Backend::Vulkan, Backend::Gl];
 #[cfg(all(unix, not(target_os = "macos")))]
-const CHAIN: &[Backend] = &[Backend::Auto, Backend::Gl];
+// No OpenGL: it can't draw into a Linux window here (see the top).
+const CHAIN: &[Backend] = &[Backend::Auto, Backend::X11];
 #[cfg(not(any(windows, all(unix, not(target_os = "macos")))))]
 const CHAIN: &[Backend] = &[Backend::Auto];
 
@@ -59,6 +79,7 @@ impl Backend {
             Backend::Vulkan => "vulkan",
             Backend::Metal => "metal",
             Backend::Gl => "gl",
+            Backend::X11 => "x11",
         }
     }
 
@@ -69,6 +90,7 @@ impl Backend {
             "vulkan" | "vk" => Some(Backend::Vulkan),
             "metal" => Some(Backend::Metal),
             "gl" | "opengl" | "gles" => Some(Backend::Gl),
+            "x11" | "xwayland" => Some(Backend::X11),
             _ => None,
         }
     }
@@ -86,13 +108,27 @@ impl Backend {
         let mut settings = WGPUSettings::default();
         settings.power_preference = power_preference(std::env::var_os("WGPU_POWER_PREF").is_some());
         settings.backends = match self {
-            Backend::Auto => settings.backends,
+            Backend::Auto | Backend::X11 => settings.backends,
             Backend::Dx12 => wgpu::Backends::DX12,
             Backend::Vulkan => wgpu::Backends::VULKAN,
             Backend::Metal => wgpu::Backends::METAL,
             Backend::Gl => wgpu::Backends::GL,
         };
         WGPUConfiguration::Automatic(settings)
+    }
+
+    /// `selector` set up to open windows with these graphics.
+    fn apply(self, selector: slint::BackendSelector) -> slint::BackendSelector {
+        let selector = selector.require_wgpu_30(self.configuration());
+        #[cfg(all(unix, not(target_os = "macos")))]
+        if self == Backend::X11 {
+            use slint::winit_030::winit::event_loop::EventLoop;
+            use slint::winit_030::winit::platform::x11::EventLoopBuilderExtX11;
+            let mut builder = EventLoop::with_user_event();
+            builder.with_x11();
+            return selector.with_winit_event_loop_builder(builder);
+        }
+        selector
     }
 }
 
@@ -114,6 +150,21 @@ fn no_gpu(error: &dyn std::fmt::Display) -> bool {
     error.to_string().contains("no GPU-backed WGPU adapter")
 }
 
+/// Whether X11 windows can open: winit needs `DISPLAY`, and a failed try
+/// can't be followed by another backend in the same start (winit makes one
+/// event loop per process).
+fn x_server(display: Option<std::ffi::OsString>) -> bool {
+    display.is_some_and(|d| !d.is_empty())
+}
+
+/// Whether winit would open its windows through Wayland.
+fn wayland_display(
+    display: Option<std::ffi::OsString>,
+    socket: Option<std::ffi::OsString>,
+) -> bool {
+    display.is_some_and(|d| !d.is_empty()) || socket.is_some()
+}
+
 /// What this start uses, and the file that says it is starting.
 pub struct Choice {
     backend: Cell<Backend>,
@@ -129,6 +180,11 @@ pub struct Choice {
 /// The backend for this start: the one set by hand, the next one after a
 /// start that didn't draw, or the one that worked last.
 pub fn choose(dir: Option<&Path>) -> Choice {
+    choose_with(dir, x_server(std::env::var_os("DISPLAY")))
+}
+
+/// [`choose`], told whether an X server is there for X11 windows.
+fn choose_with(dir: Option<&Path>, x11: bool) -> Choice {
     if let Some(by_hand) = std::env::var("OPENDJ_GRAPHICS")
         .ok()
         .and_then(|v| Backend::parse(&v))
@@ -169,8 +225,22 @@ pub fn choose(dir: Option<&Path>) -> Choice {
             );
             next
         }
-        None => read(KEPT).unwrap_or(CHAIN[0]),
+        // One kept by an older openDJ that isn't tried here any more (OpenGL
+        // on Linux) starts from the top instead.
+        None => read(KEPT).filter(|b| CHAIN.contains(b)).unwrap_or(CHAIN[0]),
     };
+    // No X server to open windows on (a Wayland desktop without XWayland).
+    let backend = if backend == Backend::X11 && !x11 {
+        eprintln!("graphics: no X server (DISPLAY isn't set); staying on auto");
+        Backend::Auto
+    } else {
+        backend
+    };
+    if dir.join(STARTING).exists() {
+        // A fallback start counts as this backend's try from here: if it
+        // fails before the window opens, the next start moves on again.
+        let _ = std::fs::write(dir.join(STARTING), backend.name());
+    }
     eprintln!("graphics: {}", backend.name());
     Choice::new(backend, Some(dir.to_path_buf()))
 }
@@ -199,25 +269,36 @@ impl Choice {
         self.backend.get()
     }
 
+    /// The windows open through Wayland (Linux, not on X11 or XWayland),
+    /// as winit picks: a Wayland display is named and X11 wasn't asked for.
+    pub fn on_wayland(&self) -> bool {
+        cfg!(all(unix, not(target_os = "macos")))
+            && self.backend.get() != Backend::X11
+            && wayland_display(
+                std::env::var_os("WAYLAND_DISPLAY"),
+                std::env::var_os("WAYLAND_SOCKET"),
+            )
+    }
+
     /// No GPU adapter was found, so the window is drawn with the processor.
     pub fn on_cpu(&self) -> bool {
         self.on_cpu.get()
     }
 
     /// Opens Slint's wgpu backend with this start's graphics. `selector`
-    /// makes a selector for a configuration. When the backend has no GPU
-    /// adapter, the others in [`CHAIN`] are tried (unless one was picked by
-    /// hand), and when none has one either, the processor draws instead of
-    /// openDJ not starting.
+    /// makes a selector, which this sets up for the graphics. When the
+    /// backend has no GPU adapter, the others in [`CHAIN`] are tried (unless
+    /// one was picked by hand), and when none has one either, the processor
+    /// draws instead of openDJ not starting.
     ///
     /// Call it before other threads start: it may set an environment
     /// variable.
     pub fn select(
         &self,
-        selector: impl Fn(WGPUConfiguration) -> slint::BackendSelector,
+        selector: impl Fn() -> slint::BackendSelector,
     ) -> Result<(), slint::PlatformError> {
         let first = self.backend.get();
-        let error = match selector(first.configuration()).select() {
+        let error = match first.apply(selector()).select() {
             Ok(()) => return Ok(()),
             Err(e) if no_gpu(&e) => e,
             Err(e) => return Err(e),
@@ -225,8 +306,12 @@ impl Choice {
         eprintln!("graphics: {} has no GPU adapter ({error})", first.name());
         // Picked by hand: stay on it.
         if !self.by_hand {
-            for &other in CHAIN.iter().filter(|b| **b != first) {
-                match selector(other.configuration()).select() {
+            let x11 = x_server(std::env::var_os("DISPLAY"));
+            let others = CHAIN
+                .iter()
+                .filter(|b| **b != first && (**b != Backend::X11 || x11));
+            for &other in others {
+                match other.apply(selector()).select() {
                     Ok(()) => {
                         eprintln!("graphics: {} has one; using it", other.name());
                         self.backend.set(other);
@@ -246,7 +331,12 @@ impl Choice {
         // Slint reads this before it lets a CPU adapter draw.
         std::env::set_var(CPU_VAR, "1");
         self.on_cpu.set(true);
-        selector(first.configuration()).select()
+        first.apply(selector()).select()
+    }
+
+    /// The window has drawn at least one frame.
+    pub fn drawn(&self) -> bool {
+        self.drawn.get()
     }
 
     /// The window was about to open but hasn't drawn yet.
@@ -282,6 +372,100 @@ impl Choice {
     }
 }
 
+/// The GPU device the window draws with was lost, as wgpu told
+/// [`watch`]'s callback.
+static LOST: AtomicBool = AtomicBool::new(false);
+
+/// Hears from wgpu when the window's GPU device is lost, and says why in
+/// the log. Call it with each device Slint sets up.
+pub fn watch(device: &wgpu::Device) {
+    LOST.store(false, Ordering::Relaxed);
+    device.set_device_lost_callback(|reason, message| {
+        eprintln!("graphics: the GPU device was lost ({reason:?}): {message}");
+        LOST.store(true, Ordering::Relaxed);
+    });
+}
+
+/// `error`, which ended Slint's event loop, says the window's GPU device
+/// was lost. Slint 1.18 reports a lost device as a validation error when it
+/// asks the surface for the next frame.
+fn device_lost(error: &dyn std::fmt::Display, told: bool) -> bool {
+    told || error.to_string().contains("get_current_texture")
+}
+
+/// Slint destroys a hidden window, its graphics with it, instead of only
+/// hiding it, while this is set. Showing it again makes a new window on a
+/// new GPU device.
+const DESTROY_ON_HIDE: &str = "SLINT_DESTROY_WINDOW_ON_HIDE";
+
+/// At most this many graphics restarts in [`WINDOW`]: a GPU that keeps
+/// failing ends openDJ with the error rather than flickering forever.
+const RESTARTS: usize = 3;
+const WINDOW: Duration = Duration::from_secs(600);
+
+/// Starts the window's graphics again after the GPU device was lost.
+#[derive(Default)]
+pub struct Recovery {
+    restarts: Vec<Instant>,
+}
+
+impl Recovery {
+    /// Whether openDJ should restart the window's graphics after `error`
+    /// ended the event loop at `now`: the window had drawn, the error is a
+    /// lost GPU device, and it hasn't happened too often lately.
+    pub fn should_restart(
+        &mut self,
+        error: &dyn std::fmt::Display,
+        drawn: bool,
+        now: Instant,
+    ) -> bool {
+        if !drawn || !device_lost(error, LOST.load(Ordering::Relaxed)) {
+            return false;
+        }
+        self.restarts.retain(|t| now.duration_since(*t) < WINDOW);
+        if self.restarts.len() >= RESTARTS {
+            eprintln!("graphics: lost the GPU {RESTARTS} times in 10 minutes; giving up");
+            return false;
+        }
+        self.restarts.push(now);
+        true
+    }
+
+    /// Takes `window` down with its lost graphics and puts it up again, to
+    /// draw on a new device once the event loop runs again.
+    pub fn restart(&self, window: &slint::Window) -> Result<(), slint::PlatformError> {
+        eprintln!("graphics: starting the window's graphics again on a new GPU device");
+        // Only for this hide, which reads it on this thread. std's own
+        // reads elsewhere take the same lock as this write.
+        std::env::set_var(DESTROY_ON_HIDE, "1");
+        let hidden = window.hide();
+        std::env::remove_var(DESTROY_ON_HIDE);
+        hidden?;
+        window.show()
+    }
+}
+
+/// For trying the recovery: `OPENDJ_TEST_GPU_LOSS=<seconds>` destroys the
+/// window's GPU device that long after it is set up, as a GPU reset would.
+pub fn test_loss(device: &wgpu::Device) {
+    let Some(after) = std::env::var("OPENDJ_TEST_GPU_LOSS")
+        .ok()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+    else {
+        return;
+    };
+    let device = device.clone();
+    let timer = slint::Timer::default();
+    eprintln!("graphics: losing the GPU device in {after} s (OPENDJ_TEST_GPU_LOSS)");
+    timer.start(
+        slint::TimerMode::SingleShot,
+        Duration::from_secs_f64(after.max(0.0)),
+        move || device.destroy(),
+    );
+    // Lives until it fires; one per device set up.
+    std::mem::forget(timer);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,6 +486,7 @@ mod tests {
             Backend::Vulkan,
             Backend::Metal,
             Backend::Gl,
+            Backend::X11,
         ] {
             assert_eq!(Backend::parse(b.name()), Some(b));
         }
@@ -329,6 +514,92 @@ mod tests {
     }
 
     #[test]
+    fn a_lost_device_is_recognised() {
+        assert!(device_lost(
+            &"WGPU surface validation error in get_current_texture",
+            false
+        ));
+        assert!(device_lost(&"anything", true));
+        assert!(!device_lost(&"Error creating wgpu window surface", false));
+    }
+
+    #[test]
+    fn graphics_restart_only_after_drawing_and_not_forever() {
+        let error = "WGPU surface validation error in get_current_texture";
+        let mut recovery = Recovery::default();
+        let t = Instant::now();
+        // Before the first frame, the start fallback handles it.
+        assert!(!recovery.should_restart(&error, false, t));
+        assert!(!recovery.should_restart(&"some other error", true, t));
+        for i in 0..RESTARTS {
+            assert!(recovery.should_restart(&error, true, t + Duration::from_secs(i as u64)));
+        }
+        assert!(!recovery.should_restart(&error, true, t + Duration::from_secs(60)));
+        // Ten minutes on, it may again.
+        assert!(recovery.should_restart(&error, true, t + WINDOW + Duration::from_secs(5)));
+    }
+
+    // #1688: OpenGL can't draw into a Linux window with Slint 1.18's wgpu
+    // 30 set-up, so a start that fell back to it never opened.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn linux_falls_back_to_x11_not_opengl() {
+        assert_eq!(CHAIN, &[Backend::Auto, Backend::X11]);
+        assert_eq!(Backend::Auto.next(), Backend::X11);
+        // The file a start on OpenGL left behind moves on to the top.
+        assert_eq!(Backend::Gl.next(), Backend::Auto);
+    }
+
+    #[test]
+    fn wayland_is_told_by_its_variables() {
+        assert!(wayland_display(Some("wayland-0".into()), None));
+        assert!(wayland_display(None, Some("3".into())));
+        assert!(!wayland_display(Some("".into()), None));
+        assert!(!wayland_display(None, None));
+    }
+
+    #[test]
+    fn x11_needs_a_display() {
+        assert!(x_server(Some(":0".into())));
+        assert!(!x_server(Some("".into())));
+        assert!(!x_server(None));
+    }
+
+    // A Wayland desktop without XWayland: the fallback stays on auto, and
+    // a start that fails before its window opens still moves the next on.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn without_an_x_server_the_fallback_stays_on_auto() {
+        let dir = temp_dir("no-x");
+        std::fs::write(dir.join(STARTING), "auto").unwrap();
+        assert_eq!(choose_with(Some(&dir), false).backend(), Backend::Auto);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn a_fallback_start_that_fails_before_its_window_still_moves_on() {
+        let dir = temp_dir("early-fail");
+        std::fs::write(dir.join(STARTING), "auto").unwrap();
+        assert_eq!(choose_with(Some(&dir), true).backend(), Backend::X11);
+        // Never armed: the start failed before its window opened.
+        assert_eq!(choose_with(Some(&dir), true).backend(), Backend::Auto);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn an_opengl_start_left_by_0_9_8_moves_on_and_a_kept_one_is_dropped() {
+        let dir = temp_dir("old-gl");
+        std::fs::write(dir.join(STARTING), "gl").unwrap();
+        assert_eq!(choose_with(Some(&dir), true).backend(), Backend::Auto);
+        let _ = std::fs::remove_file(dir.join(STARTING));
+        std::fs::write(dir.join(KEPT), "gl").unwrap();
+        assert_eq!(choose_with(Some(&dir), true).backend(), CHAIN[0]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn the_chain_goes_round() {
         let mut b = CHAIN[0];
         for _ in 0..CHAIN.len() {
@@ -341,17 +612,17 @@ mod tests {
     #[test]
     fn a_start_that_didnt_draw_moves_on_and_the_one_that_did_is_kept() {
         let dir = temp_dir("chain");
-        let first = choose(Some(&dir));
+        let first = choose_with(Some(&dir), true);
         assert_eq!(first.backend(), CHAIN[0]);
         first.arm();
         // The process dies here; the next start moves on.
-        let second = choose(Some(&dir));
+        let second = choose_with(Some(&dir), true);
         assert_eq!(second.backend(), CHAIN[1 % CHAIN.len()]);
         second.arm();
         second.drew();
         assert!(!dir.join(STARTING).exists());
         // And the one after keeps it.
-        assert_eq!(choose(Some(&dir)).backend(), second.backend());
+        assert_eq!(choose_with(Some(&dir), true).backend(), second.backend());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

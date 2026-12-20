@@ -177,7 +177,7 @@ fn name(held: &Held) -> String {
         Held::Looper => "the Looper".into(),
         Held::Live(input) if *input as usize == opendj_engine::inputs::MIXER => "the Mixer".into(),
         Held::Live(input) if *input as usize == 1 => "the mic".into(),
-        Held::Live(input) if *input as usize == 3 => "the instrument".into(),
+        Held::Live(input) if crate::instrument_slot(*input).is_some() => "the instrument".into(),
         Held::Live(_) => "the input".into(),
     }
 }

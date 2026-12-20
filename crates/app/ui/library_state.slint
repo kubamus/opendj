@@ -1,0 +1,1205 @@
+// Shared library data and state: rows, columns, panels, drag, the
+// library edit callbacks, Health, clean-up, Wanted, buy and store lists.
+import { Theme } from "theme.slint";
+import { CrateColors } from "crate_icon.slint";
+
+export struct Folder {
+    name: string,
+    depth: int,
+    // 0 = leaf, 1 = collapsed, 2 = expanded
+    children: int,
+    // 0 = collection, 1 = list folder, 2 = playlist, 3 = smart list, 4 = liked songs
+    // or Wanted, 5 = history session, 6 = Bandcamp (in the stores list),
+    // 17 = crate, 18 = the Crates or Playlists heading, 19 = a history day, and in Files
+    // 1 = folder, 7 = drive, 8 = pinned folder, 9 = cloud drive
+    kind: int,
+    // Drawn with a line above it.
+    separator: bool,
+    // One of the DJ's own lists or folders: it can be renamed, deleted and
+    // (a list) have tracks dropped on it.
+    editable: bool,
+    // 10 = inbox, 11 = triage (the collection stage is 0).
+    // A stage (Inbox, Triage, Collection, or a crate in one): tracks
+    // dropped on it move there.
+    stage: bool,
+    // How many tracks a stage has, shown after its name; -1 for none.
+    count: int,
+    // Holds library tracks, so its menu offers Analyze All.
+    analysable: bool,
+    // A crate's color, an index into LibraryEdit.list-colors; -1 for none.
+    color: int,
+    // A crate's icon: 0 = crate, then star, heart, flame, bolt, moon, sun,
+    // leaf (LIST_ICONS in the library).
+    icon: int,
+    // Shown dimmed: a history set of a single song.
+    dim: bool,
+    // Another app's imported list or folder (or the Imported heading):
+    // read-only, since its next import makes it again.
+    locked: bool,
+    // A list or folder of an import: its menu offers Make These Lists Mine.
+    adoptable: bool,
+    // An album downloaded into the Inbox: its menu offers Move to Albums.
+    bundle: bool,
+    // Top of the currently visible rows, in logical pixels.
+    top: float,
+    // One of several lists picked with shift- or ⌘-click, to move together.
+    picked: bool,
+}
+
+// A cue on a row's mini waveform: where it is (0 to 1 along the track),
+// where a saved loop ends (-1 for a cue), its colour, and whether it is a
+// memory cue (a mark on the bottom edge) rather than a hot cue (top edge).
+export struct ListCue {
+    at: float,
+    end: float,
+    color: color,
+    memory: bool,
+}
+
+export struct TrackRow {
+    title: string,
+    artist: string,
+    album: string,
+    genre: string,
+    length: string,
+    bpm: string,
+    key: string,
+    rating: int,
+    // -1 = not loaded, else the deck it is loaded on (0 is deck 1)
+    deck: int,
+    // False for a streaming track that isn't in the collection, so can't play.
+    available: bool,
+    // In the library, but its file is not on disk (moved or deleted).
+    missing: bool,
+    // Album art thumbnail, once found.
+    cover: image,
+    has-cover: bool,
+    // The color the DJ gave the track: a dot in the Color column, a strip
+    // at the row's edge or a tint, as `ColumnUi.color-mode` says.
+    color: color,
+    has-color: bool,
+    // A store result rather than a track: what activating it does, shown
+    // as a button ("Buy", "Search", "Get"). Empty for tracks.
+    action: string,
+    // What each column in `ColumnUi.columns` shows, in the same order.
+    cells: [string],
+    // Its key mixes harmonically with the track playing now.
+    key-match: bool,
+    // Its key's number on the Camelot wheel (1 to 12), for its colour; 0
+    // for no key.
+    key-wheel: int,
+    // Or would, shifted by this many semitones (0: no shift within reach).
+    key-shift: int,
+    // Its mini waveform, a white image colored by the list: only rows in
+    // view have one, and only once the track is analysed.
+    wave: image,
+    has-wave: bool,
+    // Its cues, marked on the mini waveform: like the wave, only rows in
+    // view have them.
+    cues: [ListCue],
+    // Queued for analysis: 1 waiting, 2 being analysed; 0 neither.
+    analysing: int,
+    // High-quality stems: 0 none, 1 waiting or being made (`hq` says how
+    // far, 0 to 1), 2 ready. Shown as a small HQ ring in the status slot.
+    hq-state: int,
+    hq: float,
+    // A library file not analysed yet: a faint dashed line where its mini
+    // waveform will be.
+    unanalysed: bool,
+    // Shown dimmed: a duplicate copy that a fix would merge away.
+    fade: bool,
+    // A streaming service's track (in a streaming playlist, or standing in
+    // an imported list): which collection track it is can be changed.
+    streamed: bool,
+    // Where a new set starts in a day of history: a line above it.
+    set-start: bool,
+    // When it was played in this History session ("23:41"): shown dimmed
+    // with a lilac check. Empty when it wasn't.
+    played: string,
+    // A streamed track downloading: how far (0 to 1), shown in the mini
+    // waveform's place, and whether it failed.
+    fetching: bool,
+    fetch: float,
+    fetch-failed: bool,
+}
+
+// One of the track list's columns. kind: 0 text, 1 the title (takes the
+// room left), 2 rating stars, 3 key, 4 quieter text, 5 tag words, 6 the
+// mini waveform.
+export struct ListColumn {
+    id: int,
+    label: string,
+    width: length,
+    right: bool,
+    kind: int,
+}
+
+// The track list's columns: right-click the header to pick them, drag a
+// column's right edge to resize it, drag its heading to move it.
+export global ColumnUi {
+    in property <[ListColumn]> columns;
+    // How wide the columns need the list to be, with room for the title.
+    in property <length> min-width;
+    // Every column the header's menu offers, and which are shown.
+    in property <[string]> all;
+    in property <[bool]> all-shown;
+    // The menu's group of each (0 Track, 1 Music, 2 My Tags, 3 Prep,
+    // 4 History, 5 Health).
+    in property <[int]> all-groups;
+    // Album art at the left of each row; the header's menu hides it.
+    in property <bool> show-art: true;
+    callback set-show-art(on: bool);
+    callback toggle(index: int);
+    callback reset();
+    // `column` is an index into `columns`.
+    callback resize(column: int, width: length);
+    // A resize finished: keep the widths.
+    callback resized();
+    // A double-click on a column's right edge: narrow it to the least that
+    // shows its heading and every row of `rows` in full.
+    callback fit(column: int, rows: [TrackRow]);
+    // A heading dropped at `x` along a header `header` wide.
+    callback move(column: int, x: length, header: length);
+    // A heading is being dragged: Rust sets `drop-x` to where it would land
+    // along the header, or below zero when it would stay put.
+    callback drag(column: int, x: length, header: length);
+    in-out property <length> drop-x: -1px;
+    // The rows in view, so Rust gives just those their mini waveforms.
+    in-out property <int> first-shown;
+    in-out property <int> shown-count;
+    // How track colors show (Settings › Appearance › Track color): 0 a dot
+    // in the Color column, 1 a strip at the row's left edge, 2 the row
+    // tinted, 3 not at all.
+    in property <int> color-mode;
+    // Settings picked a way to show them.
+    callback set-color-mode(mode: int);
+}
+
+// Settings › Appearance › List text: how big the text is in the track
+// list, the lists panel and the side panel's lists. Rows grow with it.
+// 0 Small, 1 Normal, 2 Large, 3 Extra large.
+export global ListText {
+    in property <int> size: 1;
+    out property <float> scale: size == 0 ? 0.87 : size == 2 ? 1.14 : size == 3 ? 1.33 : 1.0;
+}
+
+// The order of the rail's sources after Collection, by source number:
+// openDJ's own, then the services and add-ons. Dragged in the "•••" menu.
+export global RailOrder {
+    in property <[int]> built-in: [1, 9, 10, 12];
+    in property <[int]> external: [2, 3, 4, 8, 11];
+    // The External sources the "•••" menu lists: set up, or already shown.
+    in property <[int]> menu-external: [2, 3, 4, 8, 11];
+    // Looks again at which sources are set up, as the menu opens.
+    callback refresh();
+    // Moves source `source` this many places along its section.
+    callback adjacent(source: int, health: bool, steps: int) -> int;
+    callback position(source: int, health: bool) -> int;
+    callback moved(source: int, steps: int);
+    // Where the knob or ↑ ↓ moved the rail's highlight to before that
+    // source opens (-1 Library Health); -2 when nothing is pending.
+    in-out property <int> cursor: -2;
+}
+
+// One side panel tab in the chooser that its titles' right-click opens.
+export struct SideTab {
+    name: string,
+    // What it is for, under the name in the chooser.
+    about: string,
+    // The tab's number, as SidePanel's `tab` has it (Lyrics is 6).
+    i: int,
+    on: bool,
+    // Its row in the chooser in the Prep layout, and out of it (-1: not
+    // listed there, as Cues and Checklist outside Prep).
+    pos: int,
+    pos-plain: int,
+}
+
+// Which side panel tabs show, and in what order; kept in settings.json.
+export global SideTabs {
+    // Every tab, in the order the DJ put them.
+    in property <[SideTab]> tabs;
+    // How many tabs the chooser lists in Prep and out of it, and how many
+    // of those are on: the last one on can't be switched off.
+    in property <int> listed;
+    in property <int> listed-plain;
+    in property <int> on-count;
+    in property <int> on-count-plain;
+    callback toggled(tab: int);
+    // Moves tab `tab` this many rows down the chooser (up when negative).
+    callback moved(tab: int, steps: int);
+    callback reset();
+}
+
+export struct SideRow {
+    // A section heading in the Linked tab ("Linked", "Played with")
+    // instead of a track, when not empty.
+    heading: string,
+    title: string,
+    artist: string,
+    bpm: string,
+    key: string,
+    length: string,
+    cover: image,
+    has-cover: bool,
+    // Its key mixes harmonically with the track playing now.
+    key-match: bool,
+    // Its key's number on the Camelot wheel (1 to 12), for its colour; 0
+    // for no key.
+    key-wheel: int,
+    // Or would, shifted by this many semitones (0: no shift within reach).
+    key-shift: int,
+    // One of Keep going's next picks, shown greyed after Up Next's tracks.
+    suggested: bool,
+    // The mix into this track when picked on its row ("32 bars · Cut"),
+    // empty when it follows the panel's LENGTH and STYLE; the picks as
+    // 0 for the panel's, else 1 + the index into the panel's menus.
+    mix: string,
+    mix-length: int,
+    mix-style: int,
+}
+
+// Up Next in Player mode (browser/up_next.rs, now_playing_view.rs): the
+// track playing on top, and the mix into each row.
+export global UpNextUi {
+    in property <bool> now-loaded;
+    in property <string> now-title;
+    in property <string> now-artist;
+    in property <image> now-cover;
+    in property <bool> now-has-cover;
+    in property <string> now-initials;
+    in property <color> now-tint: Theme.f-5b3fd1;
+    // Picks the mix into Up Next's row: 0 for the panel's, else 1 + the index.
+    callback set-mix(row: int, length: int, style: int);
+}
+
+// Keep going in Player mode (browser/keep_going.rs): Up Next tops itself
+// up with tracks that mix, from a pool; Start Radio sets the pool.
+export global KeepGoingUi {
+    in property <bool> on;
+    // Player mode, where Keep going and Start Radio are offered.
+    in property <bool> player;
+    // What picks come from: "Everything", a list's or an artist's name.
+    in property <string> pool;
+    // The list the browser shows, offered as a pool; empty for none.
+    in property <string> list-name;
+    callback set-on(bool);
+    // 0 everything, 1 the list the browser shows.
+    callback pick-pool(int);
+    // From the track menu: the row's track, or its artist.
+    callback start-radio(row: int, artist: bool);
+    // From the list menu: a crate or playlist, by its place in the tree.
+    callback start-list-radio(node: int);
+}
+
+// Dragging tracks between the list, the side panel, the decks and the
+// DJ's lists. The payload names the rows dragged, `first` to `last` (a deck
+// takes the first), or the deck whose cover was picked up; files dragged in
+// from Finder or a file manager are accepted too.
+export global TrackDrag {
+    // True while a track from the list is being dragged, so every deck can
+    // show that it accepts drops.
+    in-out property <bool> active;
+    pure callback payload(first: int, last: int) -> data-transfer;
+    // Rows of the side panel's tab `tab`.
+    pure callback side-payload(tab: int, first: int, last: int) -> data-transfer;
+    // The track on a deck, picked up by its cover.
+    pure callback deck-payload(deck: int) -> data-transfer;
+    pure callback accepts(data: data-transfer) -> bool;
+    callback drop(deck: int, data: data-transfer);
+    // Dropped on the Player bar: the first track plays now, the rest
+    // straight after it.
+    callback drop-player(data: data-transfer);
+    // Dropped on the side panel's list, to go in before `index`.
+    callback drop-side(index: int, data: data-transfer, moving: bool);
+    // ⌥ (Alt) is held: a drop of tracks moves them out of the list they
+    // came from instead of copying them.
+    in-out property <bool> alt-held;
+    // A drag of rows of the track list.
+    pure callback is-rows-drag(data: data-transfer) -> bool;
+    // Files dragged in from Finder or a file manager. The system tells the
+    // window where the cursor is (in window coordinates) rather than handing
+    // the files to a drop area, so each deck checks `files-x` and `files-y`
+    // itself: it lights up while `files-over`, and the one under the cursor
+    // asks for the files with `drop-files` when `files-dropped` counts up.
+    in property <bool> files-over;
+    in property <length> files-x: -1px;
+    in property <length> files-y: -1px;
+    in property <int> files-dropped;
+    callback drop-files(deck: int);
+}
+
+// One of the DJ's lists in the track menu's side panel.
+export struct MenuListRow {
+    // Its place in the app's list of lists, passed back when picked.
+    index: int,
+    name: string,
+    // The folders it is in; empty at the top.
+    folder: string,
+    is-crate: bool,
+}
+
+// Editing the library: lists and folders, and ratings.
+// A tag the track menu's Add Tag offers: the tag, the tag field it goes
+// in (its id, "tag1", and the name the DJ gave it).
+export struct MenuTag {
+    tag: string,
+    id: string,
+    field: string,
+}
+
+// A place Move to… offers: a folder at `depth`, or the top of Crates or
+// Playlists (depth 0).
+export struct MoveTarget {
+    name: string,
+    depth: int,
+}
+
+// A line of a dropdown: a choice, or a heading over the choices below it.
+export struct Choice {
+    text: string,
+    header: bool,
+    value: int,
+}
+
+// The Shortlist tab (a scratch list) and the Playlist tab (one of the DJ's
+// playlists, picked to work on). `choices` are the Playlist tab's picker
+// lines (the lists from 1), `current` the one shown and `name` its name;
+// `shows-list` whether the Playlist tab has a playlist.
+export global SidelistUi {
+    // The Lists tab last shown: 1 Picks, 7 a playlist; the tab title
+    // opens it again.
+    in-out property <int> last: 1;
+    in property <[Choice]> choices;
+    in property <int> current;
+    in property <string> name;
+    in property <bool> shows-list;
+    callback pick(value: int);
+    // Empties the Shortlist.
+    callback clear();
+    // Makes the Shortlist a playlist and shows it in the Playlist tab.
+    callback save();
+    // Tracks dropped on side tab `tab`'s title (Automix, Shortlist or
+    // Playlist): added to the end, or with ⌥ (`moving`) moved there.
+    callback drop-on-tab(tab: int, data: data-transfer, moving: bool);
+    // A list dragged from the tree: whether it can show in the Playlist
+    // tab, and showing it there.
+    pure callback accepts-list(data: data-transfer) -> bool;
+    callback show-list(data: data-transfer);
+}
+
+// The Match tab: whether it follows the selected track instead of the
+// track playing now.
+export global MatchUi {
+    in property <bool> selection;
+    callback set-selection(selection: bool);
+}
+
+// The Notes tab: one text pad, saved a moment after typing stops.
+export global NotesUi {
+    in-out property <string> text;
+    callback save(text: string);
+}
+
+// A line of the Requests tab.
+export struct RequestRow {
+    // 0 Guest, 1 Must, 2 Sing, 3 Never (RequestsUi.kinds).
+    kind: int,
+    title: string,
+    artist: string,
+    // Who asked, when, or the singer.
+    note: string,
+    // A track in the library answers it.
+    found: bool,
+    played: bool,
+    // When it was played ("23:41").
+    when: string,
+}
+
+// The Requests tab: guest requests, must-plays, do-not-plays and singers.
+export global RequestsUi {
+    in property <[RequestRow]> rows;
+    in property <[string]> kinds;
+    // Requests not played yet (Never lines left out).
+    in property <int> waiting;
+    callback add(text: string, kind: int, note: string);
+    callback remove(i: int);
+    callback set-kind(i: int, kind: int);
+    callback set-played(i: int, played: bool);
+    callback load(i: int);
+    // Searches the whole library for it.
+    callback find(i: int);
+    // Puts it on Wanted.
+    callback want(i: int);
+    callback clear-played();
+}
+
+// The lists panel's and the side panel's widths and whether the DJ hid
+// the lists panel (the footer's button), per layout (0 to 4); kept in settings.json under
+// `browser_panels` (browser/panels.rs), saved after each change.
+export global BrowserPanels {
+    in-out property <[length]> lists-widths: [270px, 270px, 270px, 270px, 270px];
+    in-out property <[length]> side-widths: [340px, 340px, 340px, 340px, 340px];
+    in-out property <[bool]> lists-hidden: [false, false, false, false, false];
+    callback changed();
+}
+
+export global LibraryEdit {
+    // Colors a crate can have (see CrateColors).
+    out property <[color]> list-colors: CrateColors.colors;
+    // Gives the crate at a sidebar row a color (-1 for none) or an icon.
+    callback set-list-color(index: int, color: int);
+    callback set-list-icon(index: int, icon: int);
+    // The circling arrows over the Collection sidebar: look for new and
+    // changed tracks in the music folders now.
+    callback update-collection();
+    // Ends this History session: the played marks clear and the next track
+    // played starts a new session.
+    callback start-new-session();
+    // Takes rows first..last out of this session's played tracks.
+    callback mark-not-played(first: int, last: int);
+    // Any of rows first..last played in this session.
+    pure callback any-played(first: int, last: int) -> bool;
+    // The DJ has lists a track can be added to.
+    in property <bool> has-lists;
+    // The lists the track menu's side panel shows: found by `find-lists`
+    // (most recently added to first) or `lists-with` (the lists a track is in).
+    in property <[MenuListRow]> list-picks;
+    callback find-lists(text: string);
+    // The tags Add Tag offers: added lately, then most used; those that
+    // match `find-tags`.
+    in property <[MenuTag]> tag-picks;
+    callback find-tags(text: string);
+    // Puts tag `tag` in tag field `id` of the rows `first` to `last`.
+    callback add-tag(first: int, last: int, id: string, tag: string);
+    callback lists-with(row: int);
+    // Shows the menu's list `list` (a `MenuListRow.index`) in the tree.
+    callback show-list(list: int);
+    // Makes a crate named `name` (or "New crate", named in the tree) with
+    // the rows `first` to `last` in it.
+    callback new-list-with(first: int, last: int, name: string);
+    // The same for the track on deck `deck` (the Player bar's ＋).
+    callback add-deck-to-list(deck: int, list: int);
+    callback new-list-with-deck(deck: int, name: string);
+    // The Player bar's heart: whether the track on each deck is in
+    // Favorites, and putting it in or taking it out.
+    in property <[bool]> deck-favorites: [false, false, false, false];
+    callback favorite-deck(deck: int);
+    // The collection narrowed to the row's artist (or album) with the filter bar.
+    callback go-to(row: int, album: bool);
+    // The row's main artist and its album, for the menu's "Go to" lines.
+    pure callback go-to-text(row: int) -> [string];
+    callback load-on-deck(row: int, deck: int);
+    // Opens the side panel's Info tab on the row's track.
+    callback show-info(row: int);
+    // The key that runs this openDJscript line (⌘I), for a menu line's hint.
+    pure callback key-for(script: string) -> string;
+    // How many decks are shown, for "Load on Deck".
+    in property <int> decks: 2;
+    // The window's height, so the track menu can fit in it.
+    in-out property <length> window-height;
+    // The window's width, so the library search can sit in its middle.
+    in-out property <length> window-width;
+    // The top bar's search box (Player) filters the list, so the list's
+    // own box is hidden.
+    in-out property <bool> top-search;
+    // The sidebar shows the history; set when the app goes back to the library.
+    in-out property <bool> history-tab;
+    // The selected node is one of the DJ's lists, so a track can be taken out.
+    in property <bool> in-list;
+    // Makes a crate (0), a folder (1), a playlist (2) or a folder at the top
+    // of Crates (3) and returns its row in the tree. Crates, folders and
+    // playlists go in the folder at tree row `at`, or (-1) at the top of
+    // Crates (a crate) or Playlists.
+    callback create(kind: int, at: int) -> int;
+    callback rename(index: int, name: string);
+    callback delete(index: int);
+    // Makes the import whose top folder is at tree row `index` the DJ's own.
+    callback adopt-import(index: int);
+    // Moves the Inbox album at tree row `index` into the Albums folder.
+    callback move-node-album(index: int);
+    // Whether the track at a row of the list is in an album downloaded
+    // into the Inbox, and moving that album into the Albums folder.
+    pure callback in-inbox-album(row: int) -> bool;
+    callback move-row-album(row: int);
+    // Turns the list at tree row `index` into a crate (true) or a playlist.
+    callback set-crate(index: int, crate: bool);
+    pure callback accepts-drop(index: int, data: data-transfer) -> bool;
+    // A list or folder picked up at tree row `index`; whether a drag
+    // carries one; whether it can go at `zone` of tree row `index` (0
+    // before the row, 1 into it, 2 after it), and dropping it there.
+    pure callback list-payload(index: int) -> data-transfer;
+    pure callback is-list-drag(data: data-transfer) -> bool;
+    pure callback accepts-list-move(index: int, data: data-transfer, zone: int) -> bool;
+    callback drop-list(index: int, data: data-transfer, zone: int);
+    // Running on macOS, for the keys menus show.
+    in property <bool> mac;
+    // Moves the list at tree row `index` up (-1) or down (1) among the
+    // lists beside it.
+    callback nudge-list(index: int, steps: int);
+    // Where the list at tree row `index` can be moved to with Move to…,
+    // and moving it to the `target`th of them.
+    pure callback move-targets(index: int) -> [MoveTarget];
+    callback move-list-to(index: int, target: int);
+    // Shows the list at tree row `index` in the Playlist tab.
+    callback show-in-sidelist(index: int);
+    // Shift-click (`range`) or ⌘-click (Ctrl-click) on tree row `index`:
+    // picks the lists from the current one to it, or adds or drops it.
+    callback pick-lists(index: int, range: bool);
+    // What deleting the list or folder at tree row `index` takes with it,
+    // for the dialog that asks first.
+    pure callback delete-detail(index: int) -> string;
+    // How far down the tree row `index` starts, rows `row` high (and a
+    // separator 11px more).
+    pure callback tree-row-top(index: int, row: length) -> length;
+    // Tracks dropped on tree row `index`; `moving` (⌥ held) takes them
+    // out of the list they came from. Dropped on a folder they go into a
+    // new playlist made in it, whose row comes back to be named (else -1).
+    callback drop(index: int, data: data-transfer, moving: bool) -> int;
+    // What such a drop would do, shown on the row: "Add 3", "Move 3",
+    // "New playlist", why the row takes no tracks, or "".
+    pure callback drop-badge(index: int, data: data-transfer, moving: bool) -> string;
+    // Tracks from the side panel or a deck dropped on the open list (empty
+    // or not) in the track list join it.
+    pure callback accepts-list-drop(data: data-transfer) -> bool;
+    // The open playlist's own rows dropped before row `index` go there.
+    callback drop-on-list(index: int, data: data-transfer, moving: bool);
+    // After tracks are added, moved or taken out: what happened, shown
+    // under the track list with Undo (and Add them again, when an add
+    // skipped tracks the playlist had). `note-serial` counts up with each.
+    in-out property <string> list-note;
+    in property <bool> note-again;
+    in property <int> note-serial;
+    callback add-again();
+    callback set-rating(row: int, rating: int);
+    // Gives the row (or all the picked rows) color `color`: one of the
+    // colors searched as color:red and so on, in their order, or -1 for
+    // none.
+    callback set-color(row: int, color: int);
+    // The total time of the picked tracks, when several are picked.
+    in property <string> picked-time;
+    // Which rows of the track list are picked, one flag per row, and how
+    // many. Click picks a row, shift-click the rows from `from` to `to`
+    // (added to the picks before it with `add`, for Cmd-shift-click), and
+    // Cmd-click (Ctrl-click on Windows and Linux) adds or drops one.
+    in property <[bool]> picks;
+    in property <int> picked-count;
+    callback pick-rows(from: int, to: int, add: bool);
+    callback toggle-row(row: int);
+    // The rows `first` to `last`; when `first` is one of several picked
+    // rows, every picked row. The same for the callbacks below.
+    callback add-to-list(first: int, last: int, list: int);
+    callback remove-from-list(row: int);
+    callback add-to-automix(first: int, last: int);
+    // The album of the track at a list row goes on the Automix list, after
+    // what is there (`add`) or instead of it, to play through gaplessly.
+    callback play-album(row: int, add: bool);
+    // The same for the album at a row of the tree.
+    callback play-album-folder(index: int);
+    // Analyses the rows `first` to `last` again, in the background.
+    callback analyze(first: int, last: int);
+    // Gives the tracks a grid mode (Auto 0, Fixed 1, Flexible 2) and fits
+    // their grids again in it.
+    callback set-grid-mode(first: int, last: int, mode: int);
+    // Replaces the tracks' imported or edited grids with this app's
+    // analysis, kept locked.
+    callback use-own-grid(first: int, last: int);
+    // Analyses every track of the tree's row `row`.
+    callback analyze-all(row: int);
+    // Prepares high-quality stems for every track under sidebar row `row`.
+    callback prepare-hq-stems-all(row: int);
+    // Opens Export to USB for the tree's row `row` (a list or folder).
+    callback export-usb(row: int);
+    // Sends the tree's row `row` (a list or history session) to Spotify as
+    // a new playlist, in its order.
+    callback export-spotify(row: int);
+    // Saves the history session at sidebar row `folder`, or the mixed set
+    // at track row `track` in Recordings, as YouTube chapters.
+    callback export-youtube-chapters(folder: int, track: int);
+    // Saves the list, folder, history session, album or mixed set at a
+    // sidebar row as M3U8 files; asks where first.
+    callback export-m3u(row: int);
+    // Opens the recording made during the history session at a row of the
+    // tree in openDJ Studio.
+    callback open-session-in-studio(row: int);
+    // Saves the Collection (every track and list) or a list or folder at a
+    // sidebar row as a rekordbox XML file; asks where first.
+    callback export-rekordbox(row: int);
+    // File › Export › Stem Files…: an NI STEM file of each track with HQ stems.
+    callback export-stem-files(row: int);
+    // Makes a playlist from an M3U, M3U8, PLS or XSPF file the DJ picks.
+    callback import-playlist-file();
+    // Prepares high-quality stems for the rows `first` to `last`, one
+    // track after another in the background.
+    callback prepare-hq-stems(first: int, last: int);
+    // The sidebar switched between the library and the history.
+    callback show-history(history: bool);
+    // A search can be saved as a smart list (the collection is the saved library).
+    in property <bool> can-save-search;
+    // Nothing matched the search exactly, so the list shows near misses
+    // (a letter off), and the count says "Close Matches".
+    in property <bool> close-matches;
+    // The selected smart list's search, shown above the list; empty otherwise.
+    in property <string> rule;
+    // Saves a search as a smart list, selects it and returns its row in the tree.
+    callback save-search(text: string) -> int;
+    // Set to a row of the tree to have the tree ask for that list's name.
+    in-out property <int> name-row: -1;
+    // The search of the smart list at a row of the tree, and changing it.
+    // The + on Playlists asked for a smart playlist: the whole collection
+    // shows with the filter bar, and Save turns the filters into the list.
+    callback start-smart-list();
+    in-out property <bool> making-smart;
+    // Copies the smart list at a tree row: another smart list, or a
+    // playlist of its tracks now (fixed); returns the copy's row.
+    callback copy-smart-list(index: int, fixed: bool) -> int;
+    pure callback rule-at(index: int) -> string;
+    callback set-rule(index: int, text: string);
+    // The stage folders are set up, so tracks can move between stages.
+    in property <bool> stages;
+    // The stage of the track at a row of the list: 0 = none, 1 = inbox,
+    // 2 = triage, 3 = collection, 4 = passed over.
+    pure callback stage-of(row: int) -> int;
+    // Moves the rows `first` to `last` to a stage (as `stage-of` numbers
+    // them).
+    callback set-stage(first: int, last: int, stage: int);
+    // "Undo To Prep (3 tracks)", or empty when there is nothing to undo.
+    in property <string> undo-text;
+    callback undo-stage();
+}
+
+// The Files source: folders on the computer.
+// One album in the Albums source's covers view.
+export struct AlbumTile {
+    name: string,
+    artist: string,
+    // The line under the name: "2024 · Artist", or the year under an artist.
+    detail: string,
+    cover: image,
+    has-cover: bool,
+}
+
+// The Albums source: its list / covers switch and the covers view.
+export global AlbumsUi {
+    // The Albums source is shown, so the switch is offered.
+    in property <bool> offered;
+    // Covers rather than a list; remembered.
+    in property <bool> covers;
+    // The covers view is shown instead of the list (an artist or All
+    // Albums is selected).
+    in property <bool> grid;
+    // An album is open: "‹ Albums" (or "‹ Artist") goes back to covers.
+    in property <bool> opened;
+    // Where back goes: the album's artist, or "Albums".
+    in property <string> back-to: "Albums";
+    in property <[AlbumTile]> tiles;
+    callback set-covers(on: bool);
+    // Opens the album at `index` of `tiles`: its tracks in the list.
+    callback open(index: int);
+    callback back();
+    // Plays the album at `index`, or adds it to Automix (`add`).
+    callback play(index: int, add: bool);
+}
+
+export global FilesUi {
+    // Listings include the files in subfolders.
+    in-out property <bool> recursive;
+    // "Finder" on macOS, "file manager" elsewhere.
+    in property <string> file-manager: "Finder";
+    // What adding a folder to the collection is doing.
+    in property <string> status;
+    callback set-recursive(on: bool);
+    // Pins the folder at a row of the tree, or unpins it.
+    callback pin(index: int);
+    callback add-folder(index: int);
+    callback reveal-folder(index: int);
+    callback add-track(row: int);
+    callback reveal-track(row: int);
+    // The track at a row of the list is in the collection (not only in Files).
+    pure callback in-collection(row: int) -> bool;
+    // The track at a row of the list is a file on disk.
+    pure callback has-file(row: int) -> bool;
+    // Makes the mixed set at a row of the list into an MP3 for Mixcloud,
+    // its tracklist as chapters (File › Export › Mixcloud…).
+    callback export-mixcloud(row: int);
+    // Signs in to Mixcloud if need be and uploads the mixed set at a row,
+    // with its tracklist, as a private show.
+    callback upload-mixcloud(row: int);
+    // Opens the recording at a row in openDJ Studio, its decks as tracks.
+    callback open-in-studio(row: int);
+    // Saves how the recording at a row mixed each pair of tracks, for
+    // Automix to mix them that way.
+    callback save-pair-mixes(row: int);
+    in property <bool> mixcloud-signed-in;
+    callback mixcloud-sign-out();
+    // What making it is doing, under the Mixed Sets folders.
+    in property <string> mix-status;
+}
+
+// The stores source: switching to it from elsewhere, its search box, and
+// the purchase inbox.
+// One check on the Library Health page.
+export struct HealthCard {
+    title: string,
+    about: string,
+    // Tracks it finds; -1 while it is still looking.
+    count: int,
+    // More on what it found, e.g. "29 without artist or title".
+    detail: string,
+    fixes: [string],
+    // How many things the bar's fix buttons count, in the same order:
+    // groups of copies, say. Empty: the tracks listed.
+    counts: [int],
+    // The fixes the track menu offers (indices into `fixes`): those its
+    // stage lines don't already.
+    menu-fixes: [int],
+}
+
+// A stage on the Health Overview's stage bar: its tracks and their share
+// of the staged collection.
+export struct HealthStage {
+    title: string,
+    count: int,
+    percent: int,
+    note: string,
+}
+
+// A check on the Overview: a tile under its section, with its state
+// (0 clear, 1 something to look at, 2 something won't play, 3 a goal) and
+// its index in `HealthUi.cards`.
+export struct HealthLine {
+    title: string,
+    about: string,
+    count: int,
+    check: int,
+    state: int,
+    // The first check to work on.
+    start: bool,
+}
+
+// A section of the Overview's tiles: Files, Location and so on.
+export struct HealthArea {
+    title: string,
+    lines: [HealthLine],
+}
+
+// A check holding the clean score back: the tracks it finds and the points
+// the score would gain if they were fixed.
+export struct HealthHold {
+    title: string,
+    count: int,
+    gain: int,
+    check: int,
+    state: int,
+}
+
+// A numbered step on a check's page: what it does, and its button.
+export struct HealthStep {
+    title: string,
+    about: string,
+    label: string,
+    // What the button acts on; 0 means the step is done.
+    count: int,
+}
+
+// A Show tab over a check's tracks: a case of copies, say.
+export struct HealthChip {
+    title: string,
+    count: int,
+}
+
+// The review card: one listed track at a time.
+export struct HealthReview {
+    // Which listed track (from 1) of how many.
+    at: int,
+    of: int,
+    check: string,
+    title: string,
+    artist: string,
+    problem: string,
+    fix: string,
+    // What Return does, or "" when the check has no fix for one track.
+    action: string,
+    // Every listed track was seen; `next` names the area after, if any.
+    done: bool,
+    next: string,
+}
+
+// Library Health: the checks' page and the bar over a check's tracks.
+export global HealthUi {
+    // The Overview: tracks, how many are clean and what holds that back,
+    // the stages, and each section's checks.
+    in property <int> total;
+    in property <int> clean;
+    in property <int> clean-percent: 100;
+    in property <[HealthHold]> holds;
+    in property <[HealthStage]> stages;
+    // Tracks in a stage, and on the Wanted list (drawn to the same scale).
+    in property <int> staged;
+    in property <int> wanted;
+    in property <[HealthArea]> areas;
+    // A check page's Show tabs and the one picked, or -1 without tabs.
+    in property <[HealthChip]> chips;
+    in property <int> chip: -1;
+    // The check's progress since it was first opened: tracks fixed, of how
+    // many it found then.
+    in property <int> fixed;
+    in property <int> fixed-of;
+    callback pick-chip(chip: int);
+    // The check page's numbered steps, the one to do now (-1: none), and
+    // running one.
+    in property <[HealthStep]> steps;
+    in property <int> step: -1;
+    callback run-step(step: int);
+    // The review card, while it's open.
+    in property <bool> reviewing;
+    in property <HealthReview> card;
+    // start, use, skip, ignore, edit, close, next.
+    callback review-key(key: string);
+    callback fix-sure();
+    // The tree shows Library Health's checks, picked in the rail.
+    in property <bool> view;
+    // Library Health has a button in the rail; it can be hidden under
+    // the rail's "..." like the sources.
+    in-out property <bool> rail-shown: true;
+    // Shows the checks (true) or the collection again.
+    callback show(on: bool);
+    // Library Health's Overview is selected: its page shows instead of the list.
+    in property <bool> overview;
+    // The check whose tracks are listed (an index into `cards`), or -1.
+    in property <int> check: -1;
+    // The cards: one per check, then Ignored, Quarantine and the Intake
+    // stages (Inbox, In Prep).
+    in property <[HealthCard]> cards;
+    // How many of the cards are checks.
+    in property <int> checks;
+    // What the last fix did.
+    in property <string> status;
+    // Tracks taken out of the library, which can be brought back.
+    in property <int> removed;
+    // Shows a check's tracks.
+    callback review(check: int);
+    // Runs fix `action` of the listed check on rows `first` to `last`, or on
+    // every listed track when `first` is -1.
+    callback fix(action: int, first: int, last: int);
+    // The listed check leaves these rows alone from now on.
+    callback ignore(first: int, last: int);
+    // Brings back every track taken out of the library.
+    callback restore();
+    // Copies of the same track are listed: the track menu offers to keep
+    // the copy at a row and merge the rest of its group into it.
+    in property <bool> copies;
+    callback keep-this(row: int);
+    // Every group of copies is open.
+    in property <bool> all-copies;
+    // Opens or closes a row's group of copies; below 0, every group.
+    callback toggle-copies(row: int);
+    // Merged copies' files in the quarantine folder, or waiting to go
+    // there, and a button to show the folder.
+    in property <int> quarantined;
+    in property <bool> quarantine-exists;
+    callback show-quarantine();
+    // The track menu offers to move tracks to the quarantine folder: there
+    // is a Collection folder for it to sit beside.
+    in property <bool> can-quarantine;
+    // Takes rows `first` to `last` out of the library and moves their files
+    // to the quarantine folder (or queues the moves while Move files is off).
+    callback quarantine(first: int, last: int);
+    // What is wrong in the DJ's lists ("2 empty crates, ..."); empty when
+    // they're fine.
+    in property <string> lists;
+    callback tidy-lists();
+}
+
+// A problem in one of the DJ's lists, on Library Health's Lists page.
+export struct ListIssueRow {
+    name: string,
+    problem: string,
+    // The fix's button.
+    fix: string,
+    // Tidying it needs no look.
+    sure: bool,
+}
+
+// Library Health's Lists page.
+export global ListsUi {
+    in property <bool> open;
+    // Share of lists with nothing wrong, and that as words.
+    in property <int> percent;
+    in property <string> summary;
+    in property <[ListIssueRow]> rows;
+    // Problems Tidy fixes at once.
+    in property <int> sure;
+    callback tidy();
+    callback fix(row: int);
+    callback show(row: int);
+}
+
+// One change the clean-up would make: a field of a track, before and after.
+export struct CleanupRow {
+    track: string,
+    field: string,
+    old: string,
+    new: string,
+    on: bool,
+}
+
+// Fix Names: one tool run on the names of many tracks, with a preview,
+// whose changes go to the review table.
+export global FixNamesUi {
+    in property <bool> open;
+    // How many tracks it is for.
+    in property <int> count;
+    // 0 find and replace, 1 change case, 2 remove brackets, 3 swap artist
+    // and title.
+    in-out property <int> tool;
+    // 0 all names (track, artist, remix, album), then each field: 1 track,
+    // 2 artist, 3 remix, 4 album, 5 genre, 6 comment, 7 grouping.
+    in-out property <int> field;
+    in-out property <string> find;
+    in-out property <string> with;
+    in-out property <bool> match-case;
+    in-out property <bool> whole-words;
+    in-out property <bool> pattern;
+    // 0 Title Case, 1 Sentence case, 2 UPPER, 3 lower.
+    in-out property <int> case;
+    // The first changes it would make, how many tracks change, and why it
+    // can't run.
+    in property <[CleanupRow]> preview;
+    in property <int> changing;
+    in property <string> error;
+    callback start(first: int, last: int);
+    callback update();
+    callback review();
+    callback cancel();
+}
+
+// A genre in the library, with how many tracks have it.
+export struct GenreRow {
+    name: string,
+    count: int,
+    picked: bool,
+    // Spelled like another genre but for case, spaces or punctuation.
+    alike: bool,
+}
+
+// A card on Library Health's Tags page: the genres, or one tag group.
+export struct TagGroupCard {
+    name: string,
+    // Share of the collection's tracks with at least one.
+    percent: int,
+    names: int,
+    // Names spelled like another, that a roll-up merges.
+    twins: int,
+    // Names on one track only.
+    once: int,
+    // The most used names with their tracks.
+    top: string,
+}
+
+// Clean-up: the review table of changes to names, and the Tags page.
+export global CleanupUi {
+    // The review table shows in place of the list.
+    in property <bool> open;
+    in property <string> heading;
+    in property <[CleanupRow]> rows;
+    // Rows ticked.
+    in property <int> picked;
+    callback toggle(row: int);
+    callback all(on: bool);
+    callback apply();
+    callback cancel();
+    // The Tags page shows in place of the list: a card per set (the
+    // genres, then each tag group) and the picked one's names.
+    in property <bool> genres-open;
+    in property <[GenreRow]> genres;
+    in property <[TagGroupCard]> tag-groups;
+    in property <int> tag-group;
+    callback pick-tag-group(i: int);
+    // Show tab: every name, spelled like another, used once; and how many.
+    in property <int> tag-show;
+    in property <[int]> tag-counts;
+    callback show-tags(i: int);
+    // Names the picked set's roll-up merges into another spelling.
+    in property <int> roll-ups;
+    callback roll-up();
+    // How many genres there are, and how many look like another.
+    in property <int> genre-count;
+    in property <int> alike;
+    // The name picked genres are merged into.
+    in-out property <string> into;
+    in property <int> genres-picked;
+    callback open-genres();
+    callback toggle-genre(row: int);
+    callback merge-genres();
+}
+
+// The Wanted list: tracks the DJ means to get. Only the DJ puts tracks on
+// it (Buy, Copy to openDJ, Add to Wanted).
+export global WantedUi {
+    // Whether the track list shows the Wanted list.
+    in property <bool> shown;
+    // Streamed tracks the collection hasn't got, in rows first to last (every
+    // picked row, when first is one of several), go on the Wanted list.
+    callback add-tracks(first: int, last: int);
+    // A streaming playlist, or a list with streamed tracks standing in it,
+    // by its row in the tree: its tracks the collection hasn't got.
+    callback add-list(index: int);
+    // Whether Add to Wanted fits the tree's row.
+    pure callback list-streamed(index: int) -> bool;
+    // A streaming playlist kept in sync with the Wanted list: tracks
+    // added to it later that the collection hasn't got go on it too.
+    pure callback list-synced(index: int) -> bool;
+    callback toggle-sync(index: int);
+    // Rows of the Wanted list come off it.
+    callback remove(first: int, last: int);
+    // A row of the Wanted list: its page on the store or service.
+    callback open(row: int);
+    // What opening a row's page is called: "Open in Spotify".
+    pure callback open-text(row: int) -> string;
+    // The service Wanted tracks can be downloaded from ("TIDAL"), when an
+    // add-on plays its tracks; empty when none does.
+    in property <string> downloads-service;
+    // Rows of the Wanted list are looked for on that service and
+    // downloaded when the same recording is there.
+    callback download-from(first: int, last: int);
+}
+
+// A store on the Buy sheet, with the tracks chosen to buy there.
+export struct BuyGroup {
+    store: string,
+    count: int,
+    // The store has these tracks; false when it's only a search to try.
+    found: bool,
+    // How many of its pages were opened.
+    opened: int,
+}
+
+// A track on the Buy sheet: the store chosen for it, and how many other
+// stores it could be bought on.
+export struct BuyRow {
+    name: string,
+    store: string,
+    found: bool,
+    others: int,
+    // What the chosen store asks for the track ("$1.29"); empty when it
+    // doesn't say.
+    price: string,
+    // Every store it can be bought on, best first ("Bandcamp · €1.00",
+    // "Try Beatport" for a search), and which one is chosen.
+    stores: [string],
+    chosen: int,
+}
+
+// Buy on Wanted rows: each track's best store, artist-direct first,
+// grouped so each store's own cart collects them for one checkout. openDJ
+// never takes payment.
+export global BuyUi {
+    in property <bool> open;
+    in property <int> count;
+    // Tracks looked up so far, of count.
+    in property <int> looked;
+    in property <[BuyGroup]> groups;
+    in property <[BuyRow]> rows;
+    // The purchase inbox: what arrives in Downloads goes to Inbox.
+    in property <bool> inbox-on;
+    in property <string> inbox-note;
+    // The Music app's folder is there to watch (macOS).
+    in property <bool> music-app-offered;
+    in property <bool> music-app-on;
+    callback start(first: int, last: int);
+    callback open-group(index: int);
+    // A track's page on the store chosen for it.
+    callback open-track(row: int);
+    // Buys a track on another of its stores (an index into its stores).
+    callback pick-store(row: int, store: int);
+    callback set-inbox(on: bool);
+    callback set-music-app(on: bool);
+    callback close();
+}
+
+// One match in a streaming service's catalog search (CatalogResults).
+export struct CatalogRow {
+    // 0 a track, 1 an artist, 2 an album.
+    kind: int,
+    title: string,
+    // Under the title, e.g. "Album · Radiohead · 12 tracks".
+    detail: string,
+    cover: image,
+    has-cover: bool,
+    initials: string,
+}
+
+// A streaming service's catalog search, under the list's search box while
+// a service that searches (TIDAL) is shown: artists, albums and tracks.
+export global CatalogSearch {
+    in property <[CatalogRow]> rows;
+    in-out property <bool> open;
+    // The row the arrow keys are on; -1 for none.
+    in-out property <int> current: -1;
+    // "Searching…", or why it went wrong; empty once rows are in.
+    in property <string> note;
+    // mode 0 opens the row (an artist's or album's tracks in the list; a
+    // track loads onto a free deck), 1 downloads a track.
+    callback act(row: int, mode: int);
+    // Every track found (or the artist's), in the list.
+    callback all();
+    // The artist whose page the dropdown shows (top tracks, then albums);
+    // empty for what a search found. back() returns to the search.
+    in property <string> artist;
+    callback back();
+}
+
+// Fixing which collection track a streaming track is, by hand.
+export global StreamMatch {
+    // What the DJ typed to find the track, and what it found.
+    in-out property <string> query;
+    in property <[string]> candidates;
+    // A match set by hand, which "Match automatically" undoes.
+    in property <bool> manual;
+    // Fills in the query and candidates for the row's track.
+    callback open(row: int);
+    callback search(text: string);
+    callback pick(row: int, candidate: int);
+    // It's none of the collection's tracks.
+    callback none(row: int);
+    // Back to matching by ISRC, title and artist.
+    callback auto(row: int);
+    // The row's track downloads through an add-on that plays its service's
+    // tracks: the menu offers Download, as a double-click does.
+    in property <bool> fetchable;
+    callback fetch(row: int);
+}
+
+export global StoreUi {
+    // The source picked in the rail, so the app can switch to the stores.
+    in-out property <int> source;
+    // Whether the built streaming services (Spotify, TIDAL) can be browsed, and
+    // whether the stores and purchase inbox can be used. A source that
+    // can't shows "Coming soon".
+    in property <bool> streaming;
+    in property <bool> stores;
+    // Whether a rail source is a streaming service: Spotify, TIDAL, Apple
+    // Music, SoundCloud, Mixcloud.
+    pure public function stream(source: int) -> bool {
+        return source == 2 || source == 3 || source == 4 || source == 8 || source == 11;
+    }
+    // The text in the list's search box, so the app can fill it in.
+    in-out property <string> search-text;
+    in property <bool> inbox-on;
+    // 0 = move into Purchased, 1 = copy there, 2 = leave where it downloaded.
+    in property <int> inbox-mode;
+    in property <string> inbox-status;
+    callback set-inbox(on: bool);
+    callback set-inbox-mode(mode: int);
+    // "Find in stores" on a track's menu.
+    callback find(row: int);
+    // The add-on source that downloads Spotify playlists and tracks
+    // ("Add to Downloads", "Download Track"), by name; empty when none is installed.
+    in property <string> downloads-to;
+    // A Spotify playlist in the tree, by its row: its page, or downloading it.
+    callback open-playlist(index: int);
+    callback download-playlist(index: int);
+    // The Spotify tracks in rows first to last.
+    callback download-tracks(first: int, last: int);
+}

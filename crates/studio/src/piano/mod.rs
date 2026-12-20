@@ -547,7 +547,7 @@ impl Editor {
             if notes.is_empty() {
                 return;
             }
-            let info = &c.tracks[tr];
+            let info = &c.tracks()[tr];
             out.push(Source {
                 label: format!("{} {} · {}", tr + 1, info.name, name),
                 color: info.color,
@@ -560,9 +560,9 @@ impl Editor {
             add(t, sc);
         }
         if self.ghosts == Ghosts::All {
-            let drums = c.tracks[t].drums();
-            for tr in (0..c.tracks.len()).filter(|&tr| tr != t) {
-                let info = &c.tracks[tr];
+            let drums = c.tracks()[t].drums();
+            for tr in (0..c.tracks().len()).filter(|&tr| tr != t) {
+                let info = &c.tracks()[tr];
                 if !info.audio() && info.drums() == drums {
                     add(tr, s);
                 }
@@ -574,7 +574,8 @@ impl Editor {
     /// Builds the frame for the open clip; None when it is gone.
     pub fn frame(&mut self, c: &Controls) -> Option<Frame> {
         let (t, s) = self.open?;
-        let info = c.tracks.get(t)?;
+        let tracks = c.tracks();
+        let info = tracks.get(t)?;
         if info.audio() {
             return None;
         }
@@ -801,7 +802,8 @@ impl Editor {
 /// A Drum Rack's (or the built-in kit's) pads, lowest note first; None for
 /// a track that plays keys.
 fn drum_pads(c: &Controls, track: usize) -> Option<Vec<(u8, String)>> {
-    let info = c.tracks.get(track)?;
+    let tracks = c.tracks();
+    let info = tracks.get(track)?;
     if !info.drums() {
         return None;
     }
@@ -861,7 +863,7 @@ impl Ctx {
     /// panel, or the window when it is popped out.
     pub fn open(&self, track: usize, scene: usize) -> bool {
         let c = &self.controls;
-        if c.tracks.get(track).is_none_or(|t| t.audio()) || c.notes(track, scene).is_none() {
+        if c.tracks().get(track).is_none_or(|t| t.audio()) || c.notes(track, scene).is_none() {
             return false;
         }
         if !c.has_clip(track, scene) {
@@ -886,7 +888,7 @@ impl Ctx {
         let open = self.editor.borrow().open;
         if open != Some((t, s))
             && c.has_clip(t, s)
-            && c.tracks.get(t).is_some_and(|i| !i.audio())
+            && c.tracks().get(t).is_some_and(|i| !i.audio())
             && c.notes(t, s).is_some()
         {
             self.editor.borrow_mut().open(t, s);
@@ -951,6 +953,7 @@ impl Ctx {
         } else {
             if self.window.borrow().is_none() {
                 let Ok(w) = PianoWindow::new() else { return };
+                crate::skin::piano_opened(&w);
                 wire(&w.global::<Piano>(), self);
                 let from = main.global::<Piano>();
                 let p = w.global::<Piano>();

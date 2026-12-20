@@ -1,0 +1,265 @@
+{
+  "format": "opendj-mapping",
+  "version": 2,
+  "name": "Denon Prime 4",
+  "author": "openDJ",
+  "description": "openDJ's standard mapping, made from the controller's device file: play, cue, sync, tempo, jog, hot cues, loops, mixer and browsing. Not yet checked on the hardware.",
+  "licence": "GPL-2.0-or-later",
+  "device": "Denon Prime 4.opendj-device",
+  "generated": true,
+  "scripts": [
+    {
+      "file": "Lite-standard-scripts.js",
+      "prefix": "LiteStandard"
+    }
+  ],
+  "modifiers": {
+    "shift": {
+      "type": "hold",
+      "control": "shift",
+      "label": "SHIFT"
+    }
+  },
+  "rows": [
+    {
+      "js": "LiteStandard.browse",
+      "group": "[Library]",
+      "control": "browse.knob"
+    },
+    {
+      "script": "deck 1 load",
+      "control": "load1"
+    },
+    {
+      "script": "deck 2 load",
+      "control": "load2"
+    },
+    {
+      "bind": "[Master],headMix",
+      "control": "mixer.phones.mix"
+    },
+    {
+      "bind": "[Master],headGain",
+      "control": "mixer.phones.level"
+    },
+    {
+      "bind": "[Master],crossfader",
+      "control": "mixer.xfader"
+    },
+    {
+      "bind": "[Channel3],pregain",
+      "control": "ch3level"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel3]_Effect1],parameter3",
+      "control": "ch3hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel3]_Effect1],parameter2",
+      "control": "ch3mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel3]_Effect1],parameter1",
+      "control": "ch3low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel3]],super1",
+      "control": "ch3sweep"
+    },
+    {
+      "script": "deck 3 pfl",
+      "control": "ch3cue"
+    },
+    {
+      "bind": "[Channel3],volume",
+      "control": "ch3fader"
+    },
+    {
+      "bind": "[Channel1],pregain",
+      "control": "ch1level"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter3",
+      "control": "ch1hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter2",
+      "control": "ch1mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter1",
+      "control": "ch1low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel1]],super1",
+      "control": "ch1sweep"
+    },
+    {
+      "script": "deck 1 pfl",
+      "control": "ch1cue"
+    },
+    {
+      "bind": "[Channel1],volume",
+      "control": "ch1fader"
+    },
+    {
+      "bind": "[Channel2],pregain",
+      "control": "ch2level"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter3",
+      "control": "ch2hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter2",
+      "control": "ch2mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter1",
+      "control": "ch2low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel2]],super1",
+      "control": "ch2sweep"
+    },
+    {
+      "script": "deck 2 pfl",
+      "control": "ch2cue"
+    },
+    {
+      "bind": "[Channel2],volume",
+      "control": "ch2fader"
+    },
+    {
+      "bind": "[Channel4],pregain",
+      "control": "ch4level"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel4]_Effect1],parameter3",
+      "control": "ch4hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel4]_Effect1],parameter2",
+      "control": "ch4mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel4]_Effect1],parameter1",
+      "control": "ch4low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel4]],super1",
+      "control": "ch4sweep"
+    },
+    {
+      "script": "deck 4 pfl",
+      "control": "ch4cue"
+    },
+    {
+      "bind": "[Channel4],volume",
+      "control": "ch4fader"
+    },
+    {
+      "bind": "[Channel1],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "lpitch"
+    },
+    {
+      "script": "deck 1 sync",
+      "control": "lsync"
+    },
+    {
+      "bind": "[Channel1],cue_default",
+      "control": "lcue"
+    },
+    {
+      "script": "deck 1 play_pause",
+      "control": "lplay"
+    },
+    {
+      "bind": "[Channel1],hotcue_1_activate",
+      "control": "lpad1"
+    },
+    {
+      "bind": "[Channel1],hotcue_2_activate",
+      "control": "lpad2"
+    },
+    {
+      "bind": "[Channel1],hotcue_3_activate",
+      "control": "lpad3"
+    },
+    {
+      "bind": "[Channel1],hotcue_4_activate",
+      "control": "lpad4"
+    },
+    {
+      "bind": "[Channel1],hotcue_5_activate",
+      "control": "lpad5"
+    },
+    {
+      "bind": "[Channel1],hotcue_6_activate",
+      "control": "lpad6"
+    },
+    {
+      "bind": "[Channel1],hotcue_7_activate",
+      "control": "lpad7"
+    },
+    {
+      "bind": "[Channel1],hotcue_8_activate",
+      "control": "lpad8"
+    },
+    {
+      "bind": "[Channel2],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "rpitch"
+    },
+    {
+      "script": "deck 2 sync",
+      "control": "rsync"
+    },
+    {
+      "bind": "[Channel2],cue_default",
+      "control": "rcue"
+    },
+    {
+      "script": "deck 2 play_pause",
+      "control": "rplay"
+    },
+    {
+      "bind": "[Channel2],hotcue_1_activate",
+      "control": "rpad1"
+    },
+    {
+      "bind": "[Channel2],hotcue_2_activate",
+      "control": "rpad2"
+    },
+    {
+      "bind": "[Channel2],hotcue_3_activate",
+      "control": "rpad3"
+    },
+    {
+      "bind": "[Channel2],hotcue_4_activate",
+      "control": "rpad4"
+    },
+    {
+      "bind": "[Channel2],hotcue_5_activate",
+      "control": "rpad5"
+    },
+    {
+      "bind": "[Channel2],hotcue_6_activate",
+      "control": "rpad6"
+    },
+    {
+      "bind": "[Channel2],hotcue_7_activate",
+      "control": "rpad7"
+    },
+    {
+      "bind": "[Channel2],hotcue_8_activate",
+      "control": "rpad8"
+    }
+  ],
+  "lights": []
+}

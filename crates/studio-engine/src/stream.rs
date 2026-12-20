@@ -114,6 +114,15 @@ impl Stream {
             .is_none_or(|b| b.load(Ordering::Acquire) != NONE)
     }
 
+    /// Whether every chunk it wants (around the playhead and where the
+    /// clip comes in) is loaded: an offline render waits for this so it
+    /// never reads a hole.
+    pub fn settled(&self) -> bool {
+        self.wanted()
+            .iter()
+            .all(|&c| self.table[c].load(Ordering::Acquire) != NONE)
+    }
+
     /// The chunks it wants loaded, nearest first.
     fn wanted(&self) -> Vec<usize> {
         let chunks = self.table.len();

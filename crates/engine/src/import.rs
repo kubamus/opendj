@@ -221,6 +221,192 @@ impl StreamedTrack {
     }
 }
 
+/// A part of another app's library the DJ can choose to bring in or leave
+/// out, besides its lists. An importer says which its app keeps
+/// ([`ImportPart::ALL`] by default).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ImportPart {
+    /// Tracks the library hasn't got yet. Off, only tracks already here
+    /// (by file, or the same song) get the other parts.
+    NewTracks,
+    /// Hot cues: numbered cues below the memory cues, without an end.
+    HotCues,
+    /// Memory cues: cues from [`MEMORY_CUE`](crate::track::MEMORY_CUE) up,
+    /// without an end.
+    MemoryCues,
+    /// Saved loops: any cue with an end.
+    Loops,
+    Grids,
+    Phrases,
+    /// Track colours.
+    Colors,
+    /// Stars, play counts and when last played.
+    Ratings,
+}
+
+impl ImportPart {
+    pub const ALL: [ImportPart; 8] = [
+        ImportPart::NewTracks,
+        ImportPart::HotCues,
+        ImportPart::MemoryCues,
+        ImportPart::Loops,
+        ImportPart::Grids,
+        ImportPart::Phrases,
+        ImportPart::Colors,
+        ImportPart::Ratings,
+    ];
+
+    /// Stable, saved in the settings.
+    pub fn id(self) -> &'static str {
+        match self {
+            ImportPart::NewTracks => "new_tracks",
+            ImportPart::HotCues => "hot_cues",
+            ImportPart::MemoryCues => "memory_cues",
+            ImportPart::Loops => "loops",
+            ImportPart::Grids => "grids",
+            ImportPart::Phrases => "phrases",
+            ImportPart::Colors => "colors",
+            ImportPart::Ratings => "ratings",
+        }
+    }
+
+    /// The DJ's name for it.
+    pub fn title(self) -> &'static str {
+        match self {
+            ImportPart::NewTracks => "New tracks",
+            ImportPart::HotCues => "Hot cues",
+            ImportPart::MemoryCues => "Memory cues",
+            ImportPart::Loops => "Saved loops",
+            ImportPart::Grids => "Beat grids",
+            ImportPart::Phrases => "Phrases",
+            ImportPart::Colors => "Colors",
+            ImportPart::Ratings => "Ratings and plays",
+        }
+    }
+
+    /// Whether it is a cue part, and which cues it covers.
+    pub fn takes_cue(self, cue: &crate::track::Hotcue) -> bool {
+        match self {
+            ImportPart::HotCues => cue.end.is_none() && !cue.is_memory(),
+            ImportPart::MemoryCues => cue.end.is_none() && cue.is_memory(),
+            ImportPart::Loops => cue.end.is_some(),
+            _ => false,
+        }
+    }
+
+    /// Whether this part is part of a DJ's prep (cues, loops, grids and
+    /// phrases), for the presets.
+    pub fn is_prep(self) -> bool {
+        matches!(
+            self,
+            ImportPart::HotCues
+                | ImportPart::MemoryCues
+                | ImportPart::Loops
+                | ImportPart::Grids
+                | ImportPart::Phrases
+        )
+    }
+}
+
+/// What a sync brings in from one app, and who wins when the library has
+/// its own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ImportOptions {
+    /// The parts brought in; the rest are left as they are.
+    pub parts: Vec<ImportPart>,
+    /// The other app's tags, ratings and colours replace the library's;
+    /// without it they only fill in what is empty here.
+    pub theirs_win: bool,
+    pub cues: CueRule,
+    pub grid: GridRule,
+    /// Streamed tracks in its playlists go on the wanted list.
+    pub want_streamed: bool,
+}
+
+impl Default for ImportOptions {
+    fn default() -> Self {
+        Self {
+            parts: ImportPart::ALL.to_vec(),
+            theirs_win: true,
+            cues: CueRule::Merge,
+            grid: GridRule::TheirsUnlessEdited,
+            want_streamed: false,
+        }
+    }
+}
+
+impl ImportOptions {
+    pub fn has(&self, part: ImportPart) -> bool {
+        self.parts.contains(&part)
+    }
+
+    /// Whether `cue` is in one of the cue parts brought in.
+    pub fn takes_cue(&self, cue: &crate::track::Hotcue) -> bool {
+        self.parts.iter().any(|p| p.takes_cue(cue))
+    }
+}
+
+/// Whose cues a track keeps when the other app has some too.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CueRule {
+    /// The other app's replace its own earlier ones, unless the DJ set cues
+    /// here; on a song another app brought in first they come in as memory
+    /// cues.
+    #[default]
+    Merge,
+    /// The other app's replace every cue of the parts it brings, the DJ's
+    /// own too.
+    Theirs,
+    /// The other app's only come onto tracks with no cues from anywhere
+    /// else.
+    Mine,
+}
+
+impl CueRule {
+    pub fn id(self) -> &'static str {
+        match self {
+            CueRule::Merge => "merge",
+            CueRule::Theirs => "theirs",
+            CueRule::Mine => "mine",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "theirs" => CueRule::Theirs,
+            "mine" => CueRule::Mine,
+            _ => CueRule::Merge,
+        }
+    }
+}
+
+/// Whose beat grid a track keeps.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum GridRule {
+    /// The other app's, unless the DJ edited the grid here.
+    #[default]
+    TheirsUnlessEdited,
+    /// The other app's only onto tracks with no grid (or its own earlier
+    /// one).
+    Mine,
+}
+
+impl GridRule {
+    pub fn id(self) -> &'static str {
+        match self {
+            GridRule::TheirsUnlessEdited => "theirs",
+            GridRule::Mine => "mine",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "mine" => GridRule::Mine,
+            _ => GridRule::TheirsUnlessEdited,
+        }
+    }
+}
+
 /// A kind of list an importer can bring in, which the DJ can turn on or
 /// off in Settings > Library.
 #[derive(Clone, Debug, PartialEq)]

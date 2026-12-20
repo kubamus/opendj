@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>openDJ 0.9.7 · Release notes</title>
+  <meta name="description" content="openDJ 0.9.7: openDJ Studio in the downloads with recorded sets as arrangements, a clickable phrase bar, stems bar and 16 hot cues on 2-Deck, a closer waveform look with a Mono style, an accent colour, the Map mode table and PipeWire on Linux.">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0e0d17">
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+  <meta property="og:title" content="openDJ 0.9.7 · Release notes">
+  <meta property="og:description" content="openDJ 0.9.7: openDJ Studio in the downloads with recorded sets as arrangements, a clickable phrase bar, stems bar and 16 hot cues on 2-Deck, a closer waveform look with a Mono style, an accent colour, the Map mode table and PipeWire on Linux.">
+  <meta property="og:image" content="https://opendj.app/assets/og.png?v=2">
+  <meta property="og:url" content="https://opendj.app/releases/0.9.7/">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="stylesheet" href="/style.css?v=202611201900">
+  <link rel="stylesheet" href="/home.css?v=202611201900">
+  <link rel="stylesheet" href="/site.css?v=202612141">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="/" aria-label="openDJ home">
+      <img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="163" height="30">
+    </a>
+    <nav class="nav-links" aria-label="Main" onclick="if(event.target.closest('a'))this.closest('.nav').classList.remove('open')">
+      <a href="/features/" data-nav="features">Features</a>
+      <a href="/gear/" data-nav="gear">Gear</a>
+      <a href="/docs/" data-nav="learn">Docs</a>
+      <a href="/make/" data-nav="make">Make</a>
+      <a href="/community/" data-nav="community">Community</a>
+    </nav>
+    <span class="nav-sep" aria-hidden="true"></span>
+    <a class="nav-icon nav-github" href="https://github.com/openwave-studio/opendj" title="Star openDJ on GitHub" aria-label="openDJ on GitHub"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="nav-stars" hidden><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4 6.1 20.5l1.2-6.5L2.5 9.4l6.6-.9z"/></svg><span data-stars></span></span></a>
+    <a class="nav-icon nav-discord" href="https://discord.gg/Q628RYTCy" title="Join the Discord" aria-label="Join the Discord"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg></a>
+    <a class="btn btn-primary btn-sm" href="/download/">Download</a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" onclick="var n=this.closest('.nav'),o=n.classList.toggle('open');this.setAttribute('aria-expanded',o)"><span></span><span></span><span></span></button>
+  </div>
+  <script>
+  // The GitHub star count next to the top bar's GitHub link, cached for an hour.
+  (function () {
+    var KEY = "opendj-stars", el = document.querySelector("[data-stars]");
+    if (!el) return;
+    function show(n) { el.textContent = n.toLocaleString("en-US"); el.parentNode.hidden = false; }
+    try { var c = JSON.parse(localStorage.getItem(KEY) || "null"); if (c && Date.now() - c.t < 3600e3) return show(c.n); } catch (e) {}
+    fetch("https://api.github.com/repos/openwave-studio/opendj")
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (repo) { show(repo.stargazers_count); try { localStorage.setItem(KEY, JSON.stringify({ t: Date.now(), n: repo.stargazers_count })); } catch (e) {} })
+      .catch(function () {});
+  })();
+  </script>
+</header>
+
+
+
+<main id="main" class="rn-page">
+  <div class="wrap">
+    <header class="rn-hero">
+      <p class="rn-kicker"><span class="soon">Test release</span> Released 5 December 2026</p>
+      <h1>openDJ 0.9.7</h1>
+      <p class="rn-lede">Another test release on the way to 1.0. openDJ Studio now comes with every download and opens your recorded sets as an arrangement. The 2-Deck screen gets a cleaner top bar, a phrase bar you can click, a stems bar and 16 hot cues. Waveforms get a closer look, every lilac follows an accent colour you pick, Map mode shows what a controller maps in a table, and Linux plays through PipeWire.</p>
+      <p class="rn-cta"><a class="btn btn-primary" href="/#download">Download openDJ 0.9.7</a> <a href="https://github.com/openwave-studio/opendj/releases/tag/v0.9.7">Full release notes on GitHub</a></p>
+      <nav class="rn-toc" aria-label="On this page">
+        <a href="#decks">Decks</a><a href="#look">Waveforms and look</a><a href="#studio">openDJ Studio</a><a href="#controllers">Controllers</a><a href="#library">Library</a>
+      </nav>
+    </header>
+
+    <section class="rn-area rn-noimg" id="decks">
+      <div class="rn-text">
+        <h2>Decks</h2>
+        <ul>
+          <li>A <strong>phrase bar</strong> under each overview: click a phrase to jump to it, hold to preview, and see the next phrase in the header.</li>
+          <li><strong>Key changes</strong> within a track: the deck's key and KEY match follow the part that plays, with a chip on the waveform at each change.</li>
+          <li><strong>Smart Cues</strong>: up to eight hot cues placed from a track's phrases when it loads, kept only once you edit one.</li>
+          <li><strong>16 hot cues</strong> in banks A and B, on a flush pad block with banks, beat jump sizes and quantize at its side.</li>
+          <li>A <strong>stems bar</strong> with a button and level per stem, Acapella and Instrumental, sharing its place with the grid editor.</li>
+          <li>A tidier <strong>top bar</strong> with one view pill and one status pill, a slim SYNC and a one-box loop unit.</li>
+          <li><strong>Accurate stems on Macs</strong>, and HQ stems made in the background on Analyze and on load, resting while a deck plays.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="rn-area rn-noimg" id="look">
+      <div class="rn-text">
+        <h2>Waveforms and look</h2>
+        <ul>
+          <li>A <strong>closer look</strong> on the large waveforms: more headroom, colours that fade as a sound dies away, white on the start of a hit, and finer zoom steps. <strong>Mono</strong> shades one colour from lows to highs.</li>
+          <li>Overviews follow each column's peak, with deeper edge shading and kicks that glow.</li>
+          <li>A regrouped <strong>Settings</strong> window, and an <strong>accent colour</strong> that every lilac follows.</li>
+          <li><strong>Cue marks</strong> on the track list's mini waveforms, and the new Lilac Satin logo.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="rn-area rn-noimg" id="studio">
+      <div class="rn-text">
+        <h2>openDJ Studio (preview)</h2>
+        <ul>
+          <li><strong>Studio ships in the downloads</strong> for macOS, Windows and Linux.</li>
+          <li><strong>Open in Studio</strong> on a recording rebuilds the set: a track per deck, a DJ Mixer, your moves as automation and the recording as a reference.</li>
+          <li>An <strong>Arrangement view</strong> with long recordings streamed from disk, and File › New Mixed Set with a Tracklist.</li>
+          <li>It replaces the Mixed Set Editor. <strong>Save Pair Mixes</strong> stays on recordings.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="rn-area rn-noimg" id="controllers">
+      <div class="rn-text">
+        <h2>Controllers</h2>
+        <ul>
+          <li><strong>Map mode table</strong>: every mapped control with search and target chips, hover to find, Show Advanced to edit; the Controller Editor uses it too.</li>
+          <li>Per-row <strong>range, smoothing and encoder speed</strong>, and <strong>lights</strong> you can switch, colour or turn into a level meter.</li>
+          <li>Shared <strong>Browse actions</strong> for the library and presets, and Akai <strong>APC Key 25 mk2</strong> and <strong>APC mini mk2</strong> mappings (Beta).</li>
+          <li>Every MIDI mapping is a download on the new <a href="/gear/">Gear page</a>, and openDJ can add one from a file.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="rn-area rn-noimg" id="library">
+      <div class="rn-text">
+        <h2>Library and Linux</h2>
+        <ul>
+          <li>“Collection” is now <strong>Library</strong>, with All Tracks and Library Health.</li>
+          <li><strong>Smart playlist rules</strong> as chips on the filter bar, with a scope, a limit and smart playlists in any folder.</li>
+          <li><strong>YouTube chapters</strong> from a History session, <strong>TIDAL downloads</strong> for Wanted tracks, and a faster start on slow drives.</li>
+          <li>Linux plays through <strong>PipeWire</strong>, and builds need glibc 2.36 (Ubuntu 24.04, Debian 12 or newer).</li>
+          <li>Anonymous weekly <strong>usage stats</strong>, with a switch in Settings › Help &amp; Privacy.</li>
+        </ul>
+      </div>
+    </section>
+    <section class="rn-foot">
+      <p>Every change, fix and known limit is in the <a href="https://github.com/openwave-studio/opendj/releases/tag/v0.9.7">release notes on GitHub</a>.</p>
+      <p>Found a problem? In openDJ, choose <strong>Help › Report a Problem…</strong>: it fills in your version, computer, graphics, audio and controllers. <a href="/releases/">All releases →</a></p>
+    </section>
+  </div>
+</main>
+
+<footer class="footer">
+  <div class="wrap footer-inner">
+    <div class="footer-brand">
+      <a class="brand" href="/"><img class="lockup" src="/assets/lockup.svg" alt="openDJ" width="152" height="28"></a>
+      <p>Free, open-source DJ software for macOS, Linux and Windows.</p>
+      <p class="made">Built with love in Oakland, CA by <a href="/about/">DJ Nahuel</a>.</p>
+    </div>
+    <div class="footer-col">
+      <h4>Product</h4>
+      <a href="/features/">Features</a>
+      <a href="/download/">Download</a>
+      <a href="/releases/">Release notes</a>
+      <a href="/gear/">Gear</a>
+    </div>
+    <div class="footer-col">
+      <h4>Docs</h4>
+      <a href="/docs/">Docs</a>
+      <a href="/tutorials/">Tutorials</a>
+      <a href="/faq/">Questions</a>
+      <a href="https://github.com/openwave-studio/opendj/issues/new/choose">Report a problem</a>
+    </div>
+    <div class="footer-col">
+      <h4>Make</h4>
+      <a href="/make/">Make it yours</a>
+      <a href="/apps/">Open-source apps</a>
+      <a href="/make/mapping-standard/">Mapping standard</a>
+      <a href="/credits/">Built on</a>
+      <a href="https://github.com/openwave-studio/opendj">Source code</a>
+      <a href="https://github.com/openwave-studio/opendj#building-from-source">Build from source</a>
+      <a href="https://github.com/openwave-studio/opendj/blob/main/LICENSE">Licence (GPL-2.0+)</a>
+    </div>
+    <div class="footer-col">
+      <h4>Community</h4>
+      <a href="https://discord.gg/Q628RYTCy">Discord</a>
+      <a href="https://github.com/openwave-studio/opendj/discussions">Discussions</a>
+      <a href="/community/">Help out</a>
+      <a href="/about/">About</a>
+      <a href="/story/">Our story</a>
+      <a href="https://buymeacoffee.com/opendj">Buy me a coffee</a>
+      <a href="/privacy/">Privacy</a>
+    </div>
+  </div>
+  <div class="wrap fine">
+    <p>openDJ is not affiliated with or endorsed by the Mixxx project. Ableton Link is a trademark of Ableton AG. VST is a trademark of Steinberg Media Technologies GmbH. Other names are trademarks of their owners.</p>
+  </div>
+</footer>
+
+</body>
+</html>

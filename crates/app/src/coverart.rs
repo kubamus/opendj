@@ -217,7 +217,7 @@ pub fn thumbnail(url: &str, side: u32) -> Option<(u32, Vec<u8>)> {
     Some((side, small.to_rgba8().into_raw()))
 }
 
-fn agent() -> ureq::Agent {
+pub(crate) fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(12)))
         .user_agent(USER_AGENT)

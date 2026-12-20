@@ -1,0 +1,445 @@
+// The guitar's LOOP page (see the engine's guitar_loop): loops A and B as
+// rings with their speed, REV and ½ beside them, the transport for the
+// loop picked in the middle, the input and loop meters at the sides, and
+// a row of settings under it.
+import { Theme } from "theme.slint";
+import { Controls } from "controls.slint";
+import { StepperPill } from "pills.slint";
+
+global LoopKeys {
+    public pure function value(key: string) -> float {
+        Controls.value(Controls.resolve("[Instrument1]", key), Controls.tick)
+    }
+
+    // Presses a push control once.
+    public function press(key: string) {
+        Controls.set-value(Controls.resolve("[Instrument1]", key), 1);
+        Controls.set-value(Controls.resolve("[Instrument1]", key), 0);
+    }
+}
+
+// A small square button: lit when `on`.
+component LoopChip inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <color> tint: Theme.accent;
+    callback clicked();
+    width: max(32px, label.preferred-width + 14px);
+    height: 22px;
+    border-radius: Theme.corner(5px);
+    background: on ? tint : ta.has-hover && enabled ? Theme.n-2a2a2d : Theme.n-222225;
+    opacity: enabled ? 1 : 0.4;
+    label := Text {
+        text: root.text;
+        color: root.on ? Theme.f-1b1230 : Theme.text-dim;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.4px;
+    }
+    ta := TouchArea {
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => {
+            if root.enabled { root.clicked(); }
+        }
+    }
+}
+
+// A vertical level meter with its name under it.
+component LoopMeter inherits VerticalLayout {
+    in property <string> name;
+    in property <float> level;
+    alignment: center;
+    spacing: 4px;
+    HorizontalLayout {
+        alignment: center;
+        vertical-stretch: 1;
+        Rectangle {
+            width: 8px;
+            border-radius: Theme.corner(3px);
+            background: Theme.f-08080a;
+            clip: true;
+            Rectangle {
+                y: parent.height * (1 - clamp(root.level, 0, 1));
+                height: parent.height * clamp(root.level, 0, 1);
+                background: root.level > 0.95 ? Theme.f-ff5e57 : root.level > 0.8 ? Theme.f-ffd60a : Theme.f-30d158;
+            }
+        }
+    }
+    Text { text: root.name; color: Theme.text-dim; font-size: 10px; horizontal-alignment: center; }
+}
+
+// One loop: its letter (and CLEAR once it has something), its speed on
+// the left, the ring (where it is, how many layers), REV and ½ on the
+// right, and its layer count with undo and redo under it.
+component LoopRing inherits VerticalLayout {
+    in property <int> which;
+    in property <color> tint;
+    property <string> p: which == 0 ? "loop_a_" : "loop_b_";
+    property <int> state: LoopKeys.value(p + "state");
+    property <bool> picked: LoopKeys.value("loop_pick") == which;
+    property <bool> has: state >= 2;
+    property <bool> moving: state == 3 || state == 4;
+    property <float> progress: LoopKeys.value(p + "position");
+    property <int> layers: LoopKeys.value(p + "layers");
+    property <int> undone: LoopKeys.value(p + "undone");
+    property <float> speed: LoopKeys.value(p + "speed");
+    property <bool> reverse: LoopKeys.value(p + "reverse") > 0;
+    property <bool> half: LoopKeys.value(p + "half") > 0;
+    property <color> arc: state == 2 ? Theme.f-ff5e57 : state == 4 ? Theme.f-ffb347 : root.tint;
+    in property <length> ring-size: 96px;
+    alignment: center;
+    spacing: 2px;
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        Text {
+            text: root.which == 0 ? "A" : "B";
+            color: root.picked ? root.tint : Theme.text-dim;
+            font-size: 15px;
+            font-weight: 700;
+            TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(Controls.resolve("[Instrument1]", "loop_pick"), root.which); } }
+        }
+        if root.has: Text {
+            text: "CLEAR";
+            color: cta.has-hover ? Theme.text : Theme.text-dim;
+            font-size: 10px;
+            font-weight: 700;
+            vertical-alignment: center;
+            cta := TouchArea { mouse-cursor: pointer; clicked => { LoopKeys.press(root.p + "clear"); } }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            for s[i] in [2.0, 1.0, 0.5]: LoopChip {
+                text: i == 0 ? "2x" : i == 1 ? "1x" : "½";
+                on: abs(root.speed - s) < 0.01;
+                tint: root.tint;
+                clicked => { Controls.set-value(Controls.resolve("[Instrument1]", root.p + "speed"), s); }
+            }
+        }
+        Rectangle {
+            width: root.ring-size;
+            height: root.ring-size;
+            // The track, then the arc up to where the loop is.
+            Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: Theme.n-2a2a2d;
+                stroke-width: 5px;
+                fill: Theme.f-08080a;
+                commands: "M 50 6 A 44 44 0 1 1 49.99 6 Z";
+            }
+            if root.has && root.progress > 0.002: Path {
+                property <float> a: min(root.progress, 0.999);
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: root.arc;
+                stroke-width: 5px;
+                fill: transparent;
+                commands: "M 50 6 A 44 44 0 " + (a > 0.5 ? "1" : "0") + " 1 "
+                    + (50 + 44 * Math.sin(a * 360deg)) + " " + (50 - 44 * Math.cos(a * 360deg));
+            }
+            if root.state == 2: Path {
+                width: parent.width;
+                height: parent.height;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: root.arc;
+                stroke-width: 5px;
+                fill: transparent;
+                commands: "M 50 6 A 44 44 0 1 1 49.99 6";
+            }
+            // A circle inside for each layer, up to four.
+            for k in min(root.layers, 4): Rectangle {
+                width: parent.width - 28px - k * 12px;
+                height: self.width;
+                border-radius: self.width / 2;
+                border-width: 1.5px;
+                border-color: Theme.n-3a3a3d;
+            }
+            if root.moving: Rectangle {
+                width: 10px;
+                height: 10px;
+                border-radius: 5px;
+                background: root.arc;
+            }
+            Text {
+                visible: root.state == 1 || root.state == 6;
+                text: root.state == 1 ? "armed" : "…";
+                color: Theme.text-dim;
+                font-size: 10px;
+            }
+            TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(Controls.resolve("[Instrument1]", "loop_pick"), root.which); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            LoopChip { text: "REV"; on: root.reverse; tint: root.tint; clicked => { Controls.toggle(Controls.resolve("[Instrument1]", root.p + "reverse")); } }
+            LoopChip { text: "½ ↺"; on: root.half; tint: root.tint; clicked => { Controls.toggle(Controls.resolve("[Instrument1]", root.p + "half")); } }
+            Rectangle { height: 22px; }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 10px;
+        LoopChip {
+            text: "↶";
+            enabled: root.layers > 1 || root.state == 4;
+            clicked => {
+                Controls.set-value(Controls.resolve("[Instrument1]", "loop_pick"), root.which);
+                LoopKeys.press("loop_undo");
+            }
+        }
+        Text {
+            text: root.layers + (root.layers == 1 ? " layer" : " layers");
+            color: root.has ? Theme.text : Theme.text-dim;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        LoopChip {
+            text: "↷";
+            enabled: root.undone > 0;
+            clicked => {
+                Controls.set-value(Controls.resolve("[Instrument1]", "loop_pick"), root.which);
+                LoopKeys.press("loop_redo");
+            }
+        }
+    }
+}
+
+// The LOOP page's middle: meters, ring A, the transport, ring B.
+export component GuitarLoopPage inherits HorizontalLayout {
+    in property <color> tint;
+    in property <bool> short;
+    property <int> pick: LoopKeys.value("loop_pick");
+    property <string> p: pick == 0 ? "loop_a_" : "loop_b_";
+    property <int> state: LoopKeys.value(p + "state");
+    property <float> bars: LoopKeys.value(p + "bars");
+    property <float> position: LoopKeys.value(p + "position");
+    property <bool> ready: LoopKeys.value("loop_ready") > 0;
+    // Held: clears the loop instead of tapping it.
+    property <bool> held;
+    alignment: space-around;
+    spacing: 6px;
+    LoopMeter { name: "Input"; level: LoopKeys.value("loop_input_vu"); }
+    LoopRing { which: 0; tint: root.tint; ring-size: root.short ? 64px : 96px; }
+    VerticalLayout {
+        alignment: center;
+        spacing: root.short ? 4px : 8px;
+        min-width: 170px;
+        HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            Text {
+                text: !root.ready ? "–"
+                    : root.state == 2 ? "REC"
+                    : root.state == 1 ? "Armed"
+                    : root.bars <= 0 ? "Empty"
+                    : (Math.floor(root.position * root.bars) + 1) + "." + (Math.floor(Math.mod(root.position * root.bars * 4, 4)) + 1);
+                color: root.state == 2 ? Theme.f-ff5e57 : root.tint;
+                font-size: root.short ? 18px : 22px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if root.bars > 0: Text {
+                text: "/ " + (Math.round(root.bars * 10) / 10) + (root.bars == 1 ? " bar" : " bars");
+                color: Theme.text-dim;
+                font-size: 14px;
+                vertical-alignment: center;
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: 84px;
+                height: 28px;
+                border-radius: 14px;
+                border-width: 1px;
+                border-color: Theme.n-3a3a3d;
+                HorizontalLayout {
+                    padding: 2px;
+                    for l[i] in ["A", "B"]: Rectangle {
+                        border-radius: 12px;
+                        background: root.pick == i ? root.tint : transparent;
+                        Text { text: l; color: root.pick == i ? Theme.f-1b1230 : Theme.text-dim; font-size: 14px; font-weight: 700; }
+                        TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(Controls.resolve("[Instrument1]", "loop_pick"), i); } }
+                    }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: center;
+            // Tap: record, play, overdub; hold: clear.
+            Rectangle {
+                width: 74px;
+                height: root.short ? 30px : 38px;
+                border-radius: self.height / 2;
+                border-width: 2px;
+                border-color: root.state == 2 ? Theme.f-ff5e57 : root.state == 4 ? Theme.f-ffb347 : root.tint;
+                background: rta.pressed ? root.tint.with-alpha(0.35) : root.tint.with-alpha(0.15);
+                opacity: root.ready ? 1 : 0.4;
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle { width: 13px; height: 13px; border-radius: 6.5px; background: Theme.f-ff5e57; }
+                    }
+                    Text { text: "▶"; color: Theme.text; font-size: 15px; vertical-alignment: center; }
+                }
+                rta := TouchArea {
+                    mouse-cursor: pointer;
+                    pointer-event(e) => {
+                        if e.kind == PointerEventKind.down { root.held = false; }
+                        if e.kind == PointerEventKind.up && !root.held { LoopKeys.press("loop_tap"); }
+                    }
+                }
+                Timer {
+                    interval: 700ms;
+                    running: rta.pressed && !root.held;
+                    triggered => {
+                        root.held = true;
+                        LoopKeys.press("loop_clear");
+                    }
+                }
+            }
+            Rectangle { width: 6px; }
+            Rectangle {
+                width: 44px;
+                height: root.short ? 30px : 38px;
+                border-radius: self.height / 2;
+                border-width: 1px;
+                border-color: Theme.n-3a3a3d;
+                background: sta.pressed ? Theme.n-2a2a2d : transparent;
+                Rectangle { width: 12px; height: 12px; border-radius: 2px; border-width: 2px; border-color: Theme.text-dim; }
+                sta := TouchArea { mouse-cursor: pointer; clicked => { LoopKeys.press("loop_stop"); } }
+            }
+        }
+        if !root.short: Text {
+            text: LoopKeys.value("loop_refused") > 0 ? "That doesn't fit: 48 seconds at most" : "Tap: record → play → overdub · hold: clear";
+            color: LoopKeys.value("loop_refused") > 0 ? Theme.c-ff9f0a : Theme.text-dim;
+            font-size: 10px;
+            horizontal-alignment: center;
+        }
+    }
+    LoopRing { which: 1; tint: root.tint; ring-size: root.short ? 64px : 96px; }
+    LoopMeter { name: "Loop"; level: LoopKeys.value("loop_vu"); }
+}
+
+// A setting tile in the LOOP page's bottom row.
+component LoopTile inherits Rectangle {
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> on;
+    border-radius: Theme.corner(6px);
+    background: on ? Theme.accent.with-alpha(0.12) : Theme.n-1a1a1c;
+    border-width: 1px;
+    border-color: on ? Theme.accent : Theme.n-2a2a2d;
+    VerticalLayout {
+        padding: 6px;
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            height: 14px;
+            spacing: 6px;
+            Text { text: root.name; color: Theme.text; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; vertical-alignment: center; }
+            Text { horizontal-stretch: 1; text: root.detail; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; overflow: elide; }
+        }
+        @children
+    }
+}
+
+// Steps a control through `names`: its values 0, 1, 2… (`kind` 0), Free
+// then 1, 2, 4… bars (1), or 1, 2, 4… (2).
+component LoopStepper inherits StepperPill {
+    in property <string> key;
+    in property <[string]> names;
+    in property <int> kind;
+    property <int> index: Controls.resolve("[Instrument1]", key);
+    property <float> v: Controls.value(index, Controls.tick);
+    property <int> pos: kind == 0 ? round(v)
+        : kind == 1 ? (v < 0.5 ? 0 : round(log(v, 2)) + 1)
+        : round(log(max(1, v), 2));
+    function value-at(p: int) -> float {
+        return kind == 0 ? p : kind == 1 ? (p == 0 ? 0 : pow(2, p - 1)) : pow(2, p);
+    }
+    height: 22px;
+    prev-enabled: pos > 0;
+    next-enabled: pos < names.length - 1;
+    prev => { Controls.set-value(index, root.value-at(pos - 1)); }
+    next => { Controls.set-value(index, root.value-at(pos + 1)); }
+    Text { horizontal-stretch: 1; text: pos >= 0 && pos < names.length ? names[pos] : ""; color: Theme.text; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
+}
+
+// The LOOP page's bottom row: after a recording, length and start, the
+// click, and CAPTURE with SAVE WAV.
+export component GuitarLoopRow inherits HorizontalLayout {
+    in property <bool> narrow;
+    callback save-loop(which: int);
+    property <bool> after: LoopKeys.value("loop_after") > 0;
+    property <bool> click: LoopKeys.value("loop_click") > 0;
+    property <bool> count-in: LoopKeys.value("loop_count_in") > 0;
+    property <int> pick: LoopKeys.value("loop_pick");
+    spacing: narrow ? 6px : 8px;
+    LoopTile {
+        horizontal-stretch: 1;
+        name: "AFTER RECORD";
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 4px;
+            alignment: start;
+            LoopChip { text: "PLAY"; on: !root.after; clicked => { Controls.set-value(Controls.resolve("[Instrument1]", "loop_after"), 0); } }
+            LoopChip { text: "OVERDUB"; on: root.after; clicked => { Controls.set-value(Controls.resolve("[Instrument1]", "loop_after"), 1); } }
+        }
+    }
+    LoopTile {
+        horizontal-stretch: 2;
+        name: "LENGTH";
+        detail: LoopKeys.value("loop_length") == 0 ? "until tapped again" : "bars at the mix's tempo";
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 6px;
+            LoopStepper { horizontal-stretch: 1; key: "loop_length"; names: ["Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars"]; kind: 1; }
+            LoopStepper { horizontal-stretch: 1; key: "loop_start"; names: ["Now", "Next bar", "First note"]; }
+        }
+    }
+    LoopTile {
+        horizontal-stretch: 1;
+        name: "CLICK";
+        detail: (Math.round(LoopKeys.value("loop_bpm") * 10) / 10) + " BPM";
+        on: root.click;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 4px;
+            alignment: start;
+            LoopChip { text: "ON"; on: root.click; clicked => { Controls.toggle(Controls.resolve("[Instrument1]", "loop_click")); } }
+            LoopChip { text: "COUNT-IN"; on: root.count-in; clicked => { Controls.toggle(Controls.resolve("[Instrument1]", "loop_count_in")); } }
+        }
+    }
+    LoopTile {
+        horizontal-stretch: 2;
+        name: "CAPTURE";
+        detail: "the bars just played";
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 4px;
+            LoopStepper { width: 76px; key: "loop_capture_bars"; names: ["1 bar", "2 bars", "4 bars", "8 bars"]; kind: 2; }
+            LoopChip { text: "GRAB"; clicked => { LoopKeys.press("loop_capture"); } }
+            LoopChip {
+                text: "SAVE WAV";
+                enabled: LoopKeys.value(root.pick == 0 ? "loop_a_layers" : "loop_b_layers") > 0;
+                clicked => { root.save-loop(root.pick); }
+            }
+        }
+    }
+}

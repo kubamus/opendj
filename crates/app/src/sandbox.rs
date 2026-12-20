@@ -35,6 +35,36 @@ pub fn open_saved() {
     }
 }
 
+/// Keeps a file dragged in from Finder readable after a restart. The drop
+/// opens it only until openDJ Lite quits, so its bookmark is saved now,
+/// while it can still be made, and [`open_saved`] opens it on later runs.
+/// Nothing to do for a file in a folder already kept (a music folder
+/// picked in the open panel).
+pub fn keep(path: &std::path::Path) {
+    #[cfg(all(target_os = "macos", feature = "lite"))]
+    {
+        let kept = crate::settings::bookmarks();
+        if covered(path, kept.iter().map(|(p, _)| std::path::Path::new(p))) {
+            return;
+        }
+        match mac::file_bookmark(path) {
+            Some(b) => crate::settings::set_bookmark(&path.to_string_lossy(), Some(&b)),
+            None => eprintln!("sandbox: no bookmark for {}", path.display()),
+        }
+    }
+    #[cfg(not(all(target_os = "macos", feature = "lite")))]
+    let _ = path;
+}
+
+/// Whether `path` is one of `kept` or inside one of them.
+#[cfg_attr(not(all(target_os = "macos", feature = "lite")), allow(dead_code))]
+fn covered<'a>(
+    path: &std::path::Path,
+    mut kept: impl Iterator<Item = &'a std::path::Path>,
+) -> bool {
+    kept.any(|k| path.starts_with(k))
+}
+
 /// Shows the open panel on the main thread and hands the picked path to
 /// `picked` on a background thread, saving its bookmark first.
 pub fn open_panel(prompt: &str, folder: bool, picked: impl FnOnce(PathBuf) + Send + 'static) {
@@ -63,6 +93,24 @@ pub fn open_url(url: &str) -> bool {
     return mac::open_url(url);
     #[cfg(not(all(target_os = "macos", feature = "lite")))]
     crate::spotify::open_in_browser(url)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::covered;
+    use std::path::Path;
+
+    #[test]
+    fn a_file_in_a_kept_folder_needs_no_bookmark_of_its_own() {
+        let kept = [Path::new("/Volumes/Music/Collection")];
+        let inside = Path::new("/Volumes/Music/Collection/Library/Maya.flac");
+        assert!(covered(inside, kept.into_iter()));
+        let outside = Path::new("/Volumes/Music/Inbox/Maya.flac");
+        assert!(!covered(outside, kept.into_iter()));
+        // Not fooled by a shared prefix of the name.
+        let sibling = Path::new("/Volumes/Music/Collection 2/Maya.flac");
+        assert!(!covered(sibling, kept.into_iter()));
+    }
 }
 
 #[cfg(all(target_os = "macos", feature = "lite"))]
@@ -106,6 +154,15 @@ mod mac {
         let url = panel.URL()?;
         let path = PathBuf::from(url.path()?.to_string());
         Some((path, bookmark(&url)))
+    }
+
+    /// A security-scoped bookmark of the file at `path`, which the app can
+    /// read now (dropped from Finder this run).
+    #[allow(unused_unsafe)]
+    pub fn file_bookmark(path: &std::path::Path) -> Option<String> {
+        // SAFETY: a plain constructor on a valid string.
+        let url = unsafe { NSURL::fileURLWithPath(&NSString::from_str(&path.to_string_lossy())) };
+        bookmark(&url)
     }
 
     /// A security-scoped bookmark of `url`, as base64 for settings.json.

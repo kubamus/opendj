@@ -67,6 +67,9 @@ struct Entry {
     name: String,
     state: State,
     helper: Option<Helper>,
+    /// It runs as another format of the same plug-in, starting fresh: the
+    /// format the set asked for isn't installed.
+    substitute: Option<String>,
 }
 
 /// The plug-ins a device holds: its own, or those in a rack's chains (by
@@ -127,6 +130,7 @@ impl Book {
             name: name.into(),
             state,
             helper: None,
+            substitute: None,
         });
         self.next_id
     }
@@ -296,7 +300,8 @@ impl Plugins {
         moving: Option<(usize, usize)>,
     ) -> Option<bool> {
         let (c, p) = (&*self.controls, self);
-        let track = c.tracks.get(d.to_track)?;
+        let tracks = c.tracks();
+        let track = tracks.get(d.to_track)?;
         let instrument = crate::control::is_instrument(&device);
         let midi = crate::control::is_midi_effect(&device);
         // An audio track plays recordings: no instrument or MIDI effect
@@ -382,7 +387,8 @@ impl Plugins {
                     return;
                 };
                 match result {
-                    Ok((conn, h)) => {
+                    Ok((conn, h, substitute)) => {
+                        e.substitute = substitute;
                         let on = plugins.controls.device_on(e.track, e.device);
                         let slot = Box::new(PluginSlot::new(e.device, p.instrument, on, conn));
                         plugins.controls.send(match e.inner {
@@ -588,9 +594,99 @@ impl Plugins {
         true
     }
 
+    /// Puts `track` in at `at` while the set plays (see
+    /// [`Controls::add_track`]); its plug-ins start in their helpers.
+    /// Returns where it went; None when the set is full.
+    pub fn add_track(&self, at: usize, track: Track) -> Option<usize> {
+        // Held while the track goes in, so a plug-in coming up elsewhere
+        // attaches by the track numbers the engine has.
+        let mut book = self.entries.lock().ok()?;
+        let devices = track.devices.clone();
+        let at = self.controls.add_track(at, track, f64::from(self.rate))?;
+        for e in book.entries.iter_mut().filter(|e| e.track >= at) {
+            e.track += 1;
+        }
+        let mut jobs = Vec::new();
+        for (d, device) in devices.iter().enumerate() {
+            for (inner, p) in plugins_of(device) {
+                let id = book.add(at, d, inner, &p.name, self.first_state());
+                jobs.push((id, p));
+            }
+        }
+        drop(book);
+        for (id, p) in jobs {
+            self.launch(id, p);
+        }
+        Some(at)
+    }
+
+    /// Takes track `at` out while the set plays and returns it (see
+    /// [`Controls::remove_track`]); its plug-ins' helpers stop.
+    pub fn remove_track(&self, at: usize) -> Option<Track> {
+        let mut book = self.entries.lock().ok()?;
+        let gone = self.controls.remove_track(at)?;
+        let (stopping, kept): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut book.entries)
+            .into_iter()
+            .partition(|e| e.track == at);
+        book.entries = kept;
+        for e in book.entries.iter_mut().filter(|e| e.track > at) {
+            e.track -= 1;
+        }
+        drop(book);
+        // The helpers stop as they drop, outside the lock.
+        drop(stopping);
+        Some(gone)
+    }
+
+    /// Puts `track` in place of track `at` (see
+    /// [`Controls::replace_track`]): the old track's helpers stop and the
+    /// new one's plug-ins start. Returns the track replaced.
+    pub fn replace_track(&self, at: usize, track: Track) -> Option<Track> {
+        let mut book = self.entries.lock().ok()?;
+        let devices = track.devices.clone();
+        let gone = self
+            .controls
+            .replace_track(at, track, f64::from(self.rate))?;
+        let (stopping, kept): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut book.entries)
+            .into_iter()
+            .partition(|e| e.track == at);
+        book.entries = kept;
+        let mut jobs = Vec::new();
+        for (d, device) in devices.iter().enumerate() {
+            for (inner, p) in plugins_of(device) {
+                let id = book.add(at, d, inner, &p.name, self.first_state());
+                jobs.push((id, p));
+            }
+        }
+        drop(book);
+        drop(stopping);
+        for (id, p) in jobs {
+            self.launch(id, p);
+        }
+        Some(gone)
+    }
+
+    /// Whether any plug-in is still starting.
+    pub fn loading(&self) -> bool {
+        self.entries
+            .lock()
+            .is_ok_and(|b| b.entries.iter().any(|e| e.state == State::Loading))
+    }
+
     /// The state of a device's plug-in; None when it has none.
     pub fn state(&self, track: usize, device: usize) -> Option<State> {
         self.state_of(track, device, None)
+    }
+
+    /// Why a device's plug-in doesn't sound as the set saved it: it runs as
+    /// another format of itself, from its first sound.
+    pub fn substitute(&self, track: usize, device: usize) -> Option<String> {
+        let book = self.entries.lock().ok()?;
+        book.entries
+            .iter()
+            .find(|e| e.track == track && e.device == device && e.inner.is_none())?
+            .substitute
+            .clone()
     }
 
     /// The state of a plug-in inside the rack at `device`: chain `b`,
@@ -647,6 +743,43 @@ impl Plugins {
         }
     }
 
+    /// The sound the running plug-in at `device` on `track` has now.
+    /// Waits for the plug-in (seconds at most); call it off the audio thread.
+    pub fn save_sound(&self, track: usize, device: usize) -> Result<Vec<u8>, String> {
+        self.with_helper(track, device, |h| h.save_state())
+    }
+
+    /// Gives the running plug-in at `device` on `track` a saved sound (or,
+    /// with `reference`, one of its own presets) while it plays.
+    pub fn load_sound(
+        &self,
+        track: usize,
+        device: usize,
+        sound: &[u8],
+        reference: Option<&str>,
+    ) -> Result<(), String> {
+        self.with_helper(track, device, |h| match reference {
+            Some(r) => h.load_preset(r),
+            None => h.load_state(sound),
+        })
+    }
+
+    fn with_helper<R>(
+        &self,
+        track: usize,
+        device: usize,
+        f: impl FnOnce(&Helper) -> Result<R, String>,
+    ) -> Result<R, String> {
+        let book = self.entries.lock().map_err(|_| "the plug-ins are busy")?;
+        let h = book
+            .entries
+            .iter()
+            .find(|e| e.track == track && e.device == device && e.inner.is_none())
+            .and_then(|e| e.helper.as_ref())
+            .ok_or("the plug-in isn't running yet")?;
+        f(h)
+    }
+
     /// Puts the sound each running plug-in of the device at `device` has
     /// now (its own, or those inside a rack) into `info`, so a copy or a
     /// rebuilt rack starts where they are rather than where the set
@@ -678,19 +811,45 @@ impl Plugins {
 }
 
 /// Finds the plug-in and starts its helper with the saved sound.
+/// Starts `p` in a helper. When the format the set asked for isn't
+/// installed, the same plug-in in another format (VST3, then CLAP, then
+/// AU) starts instead, from its first sound: a saved sound is one
+/// format's own. The third value then says so.
 fn run(
     helper: &Path,
     p: &PluginRef,
     rate: u32,
-) -> Result<(opendj_plugin_host::Connection, Helper), State> {
-    let plugin = resolve(helper, p)?;
+) -> Result<(opendj_plugin_host::Connection, Helper, Option<String>), State> {
+    let (plugin, state, substitute) = match resolve(helper, p) {
+        Ok(plugin) => (plugin, p.state.as_deref().cloned(), None),
+        Err(State::Missing(why)) if p.format != PluginFormat::Named => {
+            let other = PluginRef {
+                format: PluginFormat::Named,
+                state: None,
+                ..p.clone()
+            };
+            match resolve(helper, &other) {
+                Ok(plugin) => {
+                    let note = format!(
+                        "{} as {}, from its first sound (the set's format isn't installed)",
+                        p.name,
+                        format_name(&plugin)
+                    );
+                    eprintln!("{note}");
+                    (plugin, None, Some(note))
+                }
+                Err(_) => return Err(State::Missing(why)),
+            }
+        }
+        Err(e) => return Err(e),
+    };
     let opts = opendj_plugin_host::Options {
         helper: helper.to_path_buf(),
         plugin,
         sample_rate: rate,
         max_frames: MAX_BLOCK,
         title: Some(p.name.clone()),
-        state: p.state.as_deref().cloned(),
+        state,
         picks: Vec::new(),
     };
     let started = opendj_plugin_host::spawn(&opts);
@@ -709,7 +868,19 @@ fn run(
         }
         other => other,
     };
-    started.map_err(|e| State::Failed(format!("Didn't start: {e}")))
+    started
+        .map(|(conn, h)| (conn, h, substitute))
+        .map_err(|e| State::Failed(format!("Didn't start: {e}")))
+}
+
+/// A plug-in's format, as a word.
+fn format_name(p: &Plugin) -> &'static str {
+    match p {
+        Plugin::Au { .. } => "AU",
+        Plugin::Vst3 { .. } => "VST3",
+        Plugin::Clap { .. } => "CLAP",
+        _ => "a plug-in",
+    }
 }
 
 /// Where a plug-in lives on this computer.

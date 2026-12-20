@@ -1,54 +1,51 @@
 # openDJ
 
-**[Download the latest release](https://github.com/openwave-studio/opendj/releases/latest)** · [Nightly build](https://github.com/openwave-studio/opendj/releases/tag/nightly) · [All releases](https://github.com/openwave-studio/opendj/releases) · [Discord](https://discord.gg/Q628RYTCy)
+**Free, open-source DJ software for macOS, Linux and Windows.** Fast, easy to pick up, and built to be taken apart: add-ons, plugins, skins and scripts let you shape it into your own setup.
 
-openDJ is a free, open-source DJ app for macOS, Linux and Windows (preview).
-It's built to be fast, pleasant to use, and to have a great automix, for DJs
-just starting out and for more experienced DJs alike.
+**[Download](https://opendj.app/download/)** · [Nightly build](https://github.com/openwave-studio/opendj/releases/tag/nightly) · [Website](https://opendj.app) · [User guide](https://opendj.app/docs/) · [Discord](https://discord.gg/Q628RYTCy) · [Discussions](https://github.com/openwave-studio/opendj/discussions)
 
 ![openDJ](docs/screenshot.jpg)
 
-## Features
+openDJ is in beta. The latest release is **v0.9.7**; v0.9.8 is next, and a nightly build comes out of `main` every night. Windows is a preview.
 
-- **Decks**: two or four, with hot cues, loops, beat jumps, slip, sync, key lock,
-  key shift and a beat and phrase counter; 2-Deck, 2-Deck Basic, 4-Deck, Prep and Player layouts
-- **Mixer and effects**: gain, 3-band EQ, Color FX on the filter knob, and an FX bar
-  of beat-locked effects, plus your own CLAP, VST3 and Audio Unit plugins
-- **Stems** on every track: instant stems on load, high quality ones in the background
-- **Automix** that mixes through a list for you, run from the app or from your phone
-- **Collection** of your music folders with stages (Inbox, In Prep, Play Ready),
-  crates, playlists, smart lists, tag groups, batch editing and forgiving search
-- **Library Health** to find missing files, duplicates and poor tags, and fix them
-- **Imports** from rekordbox, VirtualDJ, Traktor and Mixxx, keeping your cues, grids and lists,
-  plus M3U8, PLS and XSPF playlist files in and out
-- **Sources**: browse Spotify and other streaming services, play from your own Plex,
-  Navidrome or Jellyfin server
-- **Sampler, Groove Box** drum machine and instrument plugins on the decks
-- **Recording and broadcasting**: record your mix, export it for Mixcloud, or stream to
-  Icecast and Shoutcast with a loudness meter, with a now-playing overlay for OBS
-- **Ableton Link**, fast GPU waveforms, accurate beat grids and key detection
-- **Tutorials** inside the app, and a [user guide](https://opendj.app/docs/)
+## What's in it
+
+- **Decks and mixer**: two or four decks, sync, loops, pads and effects, with smooth waveforms and your own plugins.
+- **Stems** on every track, ready as soon as it loads.
+- **Automix** that mixes through a list for you.
+- **Library** that keeps your music tidy, with Library Health to fix missing files, duplicates and tags.
+- **Imports** from the DJ apps you already use, keeping your cues, grids and lists, and exports to USB for club gear.
+- **Record and stream** your mixes.
+- **Make it yours** with add-ons, skins, scripts and an accent color.
+
+## Jam: play live over your mix
+
+Any deck can become an instrument. Jam brings live music into a DJ set:
+
+- **Instruments**: your CLAP, VST3 and Audio Unit synths, or hardware synths over MIDI, with presets, scales, chords, an arpeggiator and a step sequencer.
+- **Groove Box**: a drum machine with classic kits, fills and pad controller support.
+- **Sampler and looper**: trigger samples and record loops that stay in time with the mix.
+- **Pure Data** patches as instruments and effects.
+- Everything stays in time with the mix and plays from a keyboard, pads or your DJ controller.
+
+See every feature on [opendj.app/features](https://opendj.app/features/), or
+[make your own](https://opendj.app/make/) add-on, skin or DJ app on openDJ.
 
 ## Controllers
 
-openDJ uses [Mixxx](https://mixxx.org)'s controller mappings, so most MIDI
-controllers that Mixxx supports work as soon as they're plugged in, over 200
-in all. It also looks after about 80 popular controllers itself, each with a
-picture in the Controller Editor and a guide, many with its own mapping
-written from the maker's MIDI list: Pioneer DJ and AlphaTheta DDJ, XDJ and
-DJM gear, Native Instruments Traktor Kontrol, Numark, Hercules, Xone:K2 and
-Midi Fighter Twister ([full list](https://opendj.app/docs/controllers/)).
-USB HID controllers work too: Native Instruments' Traktor Kontrol S2, S3, S4,
-S5, S8, D2, F1, X1 MK3, Z1 and MX2, and the Maschine Mikro MK3. Quit Traktor
-first; on Linux, the .deb and .rpm set up the USB permissions, or add the
-udev rule that comes with the other downloads. The Controller Editor maps
-anything else, with a wizard for controllers that have no mapping.
+Over 200 controllers work as soon as they're plugged in, about 60 of them
+from Pioneer DJ and AlphaTheta, plus Hercules, Numark, Reloop, Native
+Instruments Traktor Kontrol, Denon DJ, Behringer, Novation, Akai and more.
+Anything else can be mapped in the Controller Editor.
+See the full list on [opendj.app/gear](https://opendj.app/gear/).
 
-## Streaming services and stores
+## Coming next
 
-Spotify, TIDAL, Apple Music, SoundCloud and Mixcloud can be browsed, and
-tracks you have as files play from your collection. Streaming services
-can't be played on the decks, and stores are coming later.
+- **openDJ Studio**: a DJ-oriented DAW for making tracks, edits and sets. It opens and edits Ableton Live sets, and your recorded mixes open in it as arrangements. An early version is in the downloads.
+- **openDJ Lite** for the Mac App Store.
+- Skins you can share, and an iPad app.
+
+See the [roadmap](openspec/roadmap.md) toward 1.0.
 
 ## Beta testing
 
@@ -111,3 +108,7 @@ because the app uses [Slint](https://slint.dev). An additional permission
 lets builds go out through app stores, such as openDJ Lite on the Mac App
 Store, while the source stays GPL. See [LICENSE](LICENSE) and
 [NOTICE](NOTICE). To report a security problem, see [SECURITY.md](SECURITY.md).
+
+---
+
+Built with love in Oakland, CA by [DJ Nahuel](https://opendj.app/about/).

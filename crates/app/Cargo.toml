@@ -17,6 +17,7 @@ opendj-broadcast = { path = "../broadcast" }
 opendj-control = { path = "../control" }
 opendj-controllers = { path = "../controllers" }
 opendj-script = { path = "../script" }
+opendj-skin = { path = "../skin" }
 opendj-engine = { path = "../engine" }
 # The Session: openDJ Studio's clips on a channel of their own, without
 # Ableton Link (it follows the master deck).
@@ -24,7 +25,7 @@ opendj-studio-engine = { path = "../studio-engine", default-features = false }
 # Ableton Push 2 on the Session deck, as in openDJ Studio.
 opendj-push = { path = "../push" }
 rtrb = "0.4"
-opendj-library = { version = "0.9.7-dev", path = "../library" }
+opendj-library = { version = "0.9.9-dev", path = "../library" }
 opendj-export = { path = "../export" }
 opendj-plugins = { path = "../plugins" }
 opendj-remote = { path = "../remote" }
@@ -54,6 +55,7 @@ ureq = { version = "3", features = ["json"] }
 write-fonts = "0.50"
 # Sample packs travel as .opendjpack zips.
 zip = { version = "9", default-features = false, features = ["deflate"] }
+trash = "5"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -79,13 +81,13 @@ x11-dl = "2.21"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSMenu", "NSMenuItem", "NSResponder", "NSView", "NSWindow", "NSPanel", "NSSavePanel", "NSOpenPanel", "NSWorkspace", "NSAccessibility"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSGeometry", "NSObject", "NSString", "NSURL", "NSData", "NSError", "NSArray"] }
 
 [target.'cfg(windows)'.dependencies]
 # The system's own Open dialog (macOS and Linux ask osascript and zenity).
 rfd = { version = "0.17", default-features = false }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media", "Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Media", "Win32_Security", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_ProcessStatus", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(windows)'.build-dependencies]
 # Puts the icon and version into openDJ.exe, for Explorer and the taskbar.
@@ -105,6 +107,10 @@ usage-stats = []
 pd = []
 # openDJ Lite, the sandboxed Mac App Store build (src/edition.rs): no
 # add-ons, store or streaming sources, imports, updater or command line, and
-# only the 2-Deck layout. No Ableton Link either: its GPL code stays out
-# of the binary (opendj-engine's `no-link`).
-lite = ["opendj-engine/no-link"]
+# only the 2-Deck layout. No Ableton Link or timecode vinyl either: their
+# GPL code stays out of the binary (opendj-engine's `no-link`, `no-dvs`).
+lite = ["opendj-engine/no-link", "opendj-engine/no-dvs"]
+# openDJ Lite with Audio Unit plugins (AUv3 and sandbox-safe AUv2) through
+# the plugin helper, sandboxed like the app. Not in the App Store build yet:
+# a manual Release run with "lite_au" ticked makes a TestFlight build with it.
+lite-au = ["lite"]

@@ -11,6 +11,10 @@
 //!                   Neural Engine, the GPU and the CPU in turn, from
 //!                   spleeter-4stems.mlpackage and htdemucs.mlpackage in the
 //!                   weights folder (scripts/models/convert_*_coreml.py)
+//!   --onnx          run HTDemucs as an ONNX graph on the CPU (rten), the
+//!                   app's CPU path, from htdemucs.onnx and htdemucs.f16 in
+//!                   the weights folder (scripts/models/convert_htdemucs_onnx.py
+//!                   --split)
 //!   --from SECONDS  where Spleeter starts, as if cued there (default: 0)
 //!   --seconds N     use only the first N seconds of the track
 //!   --out DIR       write the stems as WAV files
@@ -29,6 +33,7 @@ struct Options {
     gpu: bool,
     cpu: bool,
     coreml: bool,
+    onnx: bool,
     from: f64,
     seconds: Option<f64>,
     out: Option<PathBuf>,
@@ -45,6 +50,7 @@ fn options() -> Result<Options, String> {
         gpu: false,
         cpu: false,
         coreml: false,
+        onnx: false,
         from: 0.0,
         seconds: None,
         out: None,
@@ -61,6 +67,7 @@ fn options() -> Result<Options, String> {
             "--gpu" => o.gpu = true,
             "--cpu" => o.cpu = true,
             "--coreml" => o.coreml = true,
+            "--onnx" => o.onnx = true,
             "--from" => o.from = value(&mut args, &a)?.parse().map_err(|_| "bad --from")?,
             "--seconds" => {
                 o.seconds = Some(value(&mut args, &a)?.parse().map_err(|_| "bad --seconds")?)
@@ -72,13 +79,16 @@ fn options() -> Result<Options, String> {
         }
     }
     if o.track.as_os_str().is_empty() {
-        return Err("usage: stem-bench TRACK [--weights DIR] [--spleeter] [--htdemucs] [--gpu] [--cpu] [--coreml] [--from S] [--seconds N] [--out DIR] [--compare DIR]".into());
+        return Err("usage: stem-bench TRACK [--weights DIR] [--spleeter] [--htdemucs] [--gpu] [--cpu] [--coreml] [--onnx] [--from S] [--seconds N] [--out DIR] [--compare DIR]".into());
+    }
+    if o.onnx {
+        o.htdemucs = true;
     }
     if !o.spleeter && !o.htdemucs {
         o.spleeter = true;
         o.htdemucs = true;
     }
-    if !o.coreml && !o.gpu && !o.cpu {
+    if !o.coreml && !o.onnx && !o.gpu && !o.cpu {
         o.gpu = true;
         o.cpu = true;
     }
@@ -303,10 +313,60 @@ fn coreml(_audio: [&[f32]; 2], _o: &Options) -> Result<(), String> {
 }
 
 fn main() {
-    if let Err(e) = run() {
+    // The models' deep call chains outgrow a main thread's stack (1 MiB on
+    // Windows), as they would the app's without its separation thread's
+    // 16 MiB (opendj_engine::stems).
+    let result = std::thread::Builder::new()
+        .name("stem-bench".into())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(run)
+        .expect("thread")
+        .join()
+        .unwrap_or_else(|_| Err("panicked".into()));
+    if let Err(e) = result {
         eprintln!("stem-bench: {e}");
         std::process::exit(1);
     }
+}
+
+fn onnx_run(audio: [&[f32]; 2], o: &Options) -> Result<(), String> {
+    use opendj_separation::htdemucs::onnx::Net;
+    let how = "scripts/models/convert_htdemucs_onnx.py htdemucs.safetensors htdemucs.onnx --split";
+    let graph = o.weights.join("htdemucs.onnx");
+    let weights = o.weights.join("htdemucs.f16");
+    for p in [&graph, &weights] {
+        if !p.is_file() {
+            return Err(format!("{}: missing\n  make it with: {how}", p.display()));
+        }
+    }
+    let t = Instant::now();
+    let model = Net::load(&graph, &weights)?;
+    println!("  onnx-cpu: loaded in {:.2} s", t.elapsed().as_secs_f64());
+    let length = audio[0].len() as f64 / SAMPLE_RATE as f64;
+    let t = Instant::now();
+    let mut first = None;
+    let stems = htdemucs::separate_from(
+        &model,
+        audio,
+        0,
+        &mut |done, _| {
+            if done == 1 {
+                first = Some(t.elapsed().as_secs_f64());
+            }
+        },
+        &|| true,
+        &mut |_, _| {},
+    )?;
+    let total = t.elapsed().as_secs_f64();
+    println!(
+        "  onnx-cpu: first chunk (~7.8 s of audio) {:.2} s, whole track {total:.1} s ({:.1}x real time)",
+        first.unwrap_or(total),
+        length / total
+    );
+    if let Some(dir) = &o.out {
+        write_stems(dir, "htdemucs-onnx-cpu", &htdemucs::STEMS, &stems);
+    }
+    Ok(())
 }
 
 fn run() -> Result<(), String> {
@@ -363,8 +423,14 @@ fn run() -> Result<(), String> {
             spleeter_run("cpu", &model, audio, &o)?;
         }
     }
-    if o.htdemucs {
+    if o.htdemucs && o.onnx {
         println!("HTDemucs (high quality):");
+        onnx_run(audio, &o)?;
+    }
+    if o.htdemucs && (o.gpu || o.cpu) {
+        if !o.onnx {
+            println!("HTDemucs (high quality):");
+        }
         let w = read_weights(
             &o.weights,
             "htdemucs.safetensors",

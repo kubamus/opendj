@@ -15,11 +15,19 @@ opendj-control = { path = "../control" }
 opendj-controllers = { path = "../controllers" }
 # Without Whisper: word-timed lyrics aren't part of the iPad build.
 opendj-engine = { path = "../engine", default-features = false }
+# Audio plugins (AUv3 on iPadOS), run inside the app (see src/plugins.rs).
+opendj-plugin-host = { path = "../plugin-host", default-features = false }
+# The Mac's library, read from one of its backups (see src/shared.rs).
+opendj-library = { path = "../library" }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # The phrase kinds of the desktop's beat counter, which the decks share.
 opendj-waveform = { path = "../waveform" }
 # Hot cues kept between launches (see src/cues.rs).
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Downloads the stem separation models (see src/models.rs).
+sha2 = "0.11"
+ureq = "3"
 
 # On the desktop it runs with the app's Slint, to try changes without an
 # iPad. On iPadOS Slint draws with Skia, the renderer its iOS support uses.
@@ -27,10 +35,10 @@ serde_json = "1"
 slint = "~1.18"
 
 [target.'cfg(target_os = "ios")'.dependencies]
-slint = { version = "~1.18", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia"] }
+slint = { version = "~1.18", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-skia", "unstable-winit-030"] }
 # The audio session: play with the ringer off, and use all four of a
 # controller's output channels (master and headphones).
-objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionTypes"] }
+objc2-avf-audio = { version = "0.3", default-features = false, features = ["std", "AVAudioSession", "AVAudioSessionRoute", "AVAudioSessionTypes"] }
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "NSArray", "NSData", "NSDictionary", "NSEnumerator", "NSError", "NSFileManager", "NSNotification", "NSOperation", "NSSet", "NSString", "NSURL", "NSValue"] }
 # Told when a call or Siri interruption ends (see src/session.rs).
 block2 = "0.6"
@@ -40,5 +48,14 @@ objc2 = "0.6"
 objc2-ui-kit = { version = "0.3", default-features = false, features = ["std", "UIApplication", "UIResponder", "UIDocumentPickerViewController", "UIViewController", "UIView", "UIWindow", "UIScene", "UIWindowScene", "objc2-uniform-type-identifiers"] }
 objc2-uniform-type-identifiers = { version = "0.3", default-features = false, features = ["std", "UTType", "UTCoreTypes"] }
 
+[dev-dependencies]
+# The shared Automix's tests write test tracks.
+hound = "3"
+
 [build-dependencies]
 slint-build = "~1.18"
+
+[features]
+# An App Store build: only openDJ's own controller mappings
+# (controllers-store.txt), none from Mixxx.
+store = []

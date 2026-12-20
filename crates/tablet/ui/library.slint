@@ -1,0 +1,116 @@
+// The library under the decks, as the desktop's: the rail of sources on
+// the left, the tree, the track list and the side panel (Automix) on the
+// right. Its parts are the desktop's own; the tablet fills them from the
+// tracks in its folder (see `library.rs`).
+
+import { Theme } from "../../app/ui/theme.slint";
+import { SourceRail } from "../../app/ui/library_rail.slint";
+import { FolderTree } from "../../app/ui/library_tree.slint";
+import { TrackList } from "../../app/ui/library_tracks.slint";
+import { SidePanel } from "../../app/ui/library_side.slint";
+import { Folder, SideRow, TrackRow } from "../../app/ui/library_state.slint";
+
+export component TabletLibrary inherits Rectangle {
+    in property <[Folder]> folders;
+    in property <int> current-folder;
+    // The Mac's library is here: the tree is headed Library, not Folders.
+    in property <bool> shared;
+    in property <[TrackRow]> rows;
+    in-out property <int> selected;
+    in property <string> folder-name;
+    in property <string> duration;
+    in property <[SideRow]> side-rows;
+    in property <string> side-total;
+    in property <bool> automix-on;
+    in property <string> automix-status;
+    in property <int> automix-length;
+    in property <int> automix-style;
+    in property <bool> automix-repeat;
+    callback select-folder(int);
+    callback toggle-folder(int);
+    callback activate(int);
+    callback side-activate(int);
+    callback side-remove(int, int);
+    callback automix-toggle();
+    callback automix-mix-now();
+    callback automix-skip();
+    callback automix-set-length(int);
+    callback automix-set-style(int);
+    callback automix-set-repeat(bool);
+    background: Theme.edge;
+    HorizontalLayout {
+        spacing: 1px;
+        SourceRail {
+            source: 0;
+            shown: [true];
+        }
+        FolderTree {
+            width: 200px;
+            folders: root.folders;
+            current: root.current-folder;
+            // With the Mac's library, as the desktop's Library (its refresh
+            // button reads the newest backup again); else as Files.
+            source: root.shared ? 0 : 1;
+            show-tabs: false;
+            select(i) => {
+                root.select-folder(i);
+            }
+            toggle(i) => {
+                root.toggle-folder(i);
+            }
+        }
+        tracks := TrackList {
+            horizontal-stretch: 1;
+            rows: root.rows;
+            current <=> root.selected;
+            folder-name: root.folder-name;
+            duration: root.duration;
+            empty-title: root.rows.length == 0 ? "No tracks here" : "";
+            empty-text: "Tap Folder to pick your music, or copy it into openDJ's folder in the Files app.";
+            activate(i) => {
+                root.activate(i);
+            }
+        }
+        SidePanel {
+            width: 330px;
+            panel-width: 330px;
+            tab: 0;
+            rows: root.side-rows;
+            total: root.side-total;
+            automix-on: root.automix-on;
+            automix-status: root.automix-status;
+            automix-length: root.automix-length;
+            automix-style: root.automix-style;
+            automix-repeat: root.automix-repeat;
+            activate(i) => {
+                root.side-activate(i);
+            }
+            remove(first, last) => {
+                root.side-remove(first, last);
+            }
+            automix-toggle => {
+                root.automix-toggle();
+            }
+            automix-mix-now => {
+                root.automix-mix-now();
+            }
+            automix-skip => {
+                root.automix-skip();
+            }
+            automix-set-length(i) => {
+                root.automix-set-length(i);
+            }
+            automix-set-style(i) => {
+                root.automix-set-style(i);
+            }
+            automix-set-repeat(on) => {
+                root.automix-set-repeat(on);
+            }
+        }
+    }
+
+    // Keeps row `index` in view, a little way down the list.
+    public function show-row(index: int) {
+        tracks.show-at(index, 48px, 0px);
+    }
+}

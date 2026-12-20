@@ -13,6 +13,10 @@
 //! a group of its own, `[Browse_<device>]`, as `target` (1-3) and
 //! `target_next` (a press steps to the next).
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
+
 /// The group mappings bind.
 pub const GROUP: &str = "[Browse]";
 
@@ -84,6 +88,15 @@ impl Target {
             Target::Library => "Library",
             Target::Instrument => "Presets",
             Target::Focus => "Focus",
+        }
+    }
+
+    /// What it moves, in words: "your tracks", …
+    pub fn describe(self) -> &'static str {
+        match self {
+            Target::Library => "your tracks",
+            Target::Instrument => "the instrument's presets",
+            Target::Focus => "what you last clicked",
         }
     }
 
@@ -227,6 +240,78 @@ impl Category {
     }
 }
 
+/// Kinds the DJ picked in the Controller Editor, by mapping file name (the
+/// Mixxx mapping's, also for an own mapping run in its place).
+static CHOSEN: Mutex<Option<HashMap<String, Category>>> = Mutex::new(None);
+/// Bumped on every pick, so running controllers look again.
+static CHOSEN_GEN: AtomicU64 = AtomicU64::new(0);
+/// The kind each running device has, by device key.
+static RUNNING: Mutex<Option<HashMap<String, Category>>> = Mutex::new(None);
+
+/// Devices whose browse target changed while running, with the new target,
+/// for the app to say so.
+static SWITCHES: Mutex<Vec<(String, Target)>> = Mutex::new(Vec::new());
+
+pub(crate) fn note_switch(device: &str, target: Target) {
+    SWITCHES.lock().unwrap().push((device.to_string(), target));
+}
+
+/// The target switches since the last call, oldest first.
+pub fn take_switches() -> Vec<(String, Target)> {
+    std::mem::take(&mut *SWITCHES.lock().unwrap())
+}
+
+/// The kind the DJ picked for the mapping in `file`, if any.
+pub fn chosen_category(file: &str) -> Option<Category> {
+    CHOSEN.lock().unwrap().as_ref()?.get(file).copied()
+}
+
+/// Sets the kind of the mapping in `file`, or back to its own for `None`;
+/// controllers running it move to the new kind's browse target.
+pub fn set_chosen_category(file: &str, category: Option<Category>) {
+    let mut chosen = CHOSEN.lock().unwrap();
+    let chosen = chosen.get_or_insert_with(HashMap::new);
+    match category {
+        Some(c) => chosen.insert(file.to_string(), c),
+        None => chosen.remove(file),
+    };
+    CHOSEN_GEN.fetch_add(1, Ordering::Relaxed);
+}
+
+/// Every kind picked, by mapping file, to keep in settings.
+pub fn chosen_categories() -> HashMap<String, Category> {
+    CHOSEN.lock().unwrap().clone().unwrap_or_default()
+}
+
+/// Takes the kinds kept in settings.
+pub fn load_chosen_categories(chosen: HashMap<String, Category>) {
+    *CHOSEN.lock().unwrap() = Some(chosen);
+    CHOSEN_GEN.fetch_add(1, Ordering::Relaxed);
+}
+
+pub(crate) fn chosen_generation() -> u64 {
+    CHOSEN_GEN.load(Ordering::Relaxed)
+}
+
+/// The kind of the running device `device`, if it runs.
+pub fn running_category(device: &str) -> Option<Category> {
+    RUNNING
+        .lock()
+        .unwrap()
+        .as_ref()?
+        .get(&crate::device_key(device))
+        .copied()
+}
+
+pub(crate) fn set_running_category(device: &str, category: Option<Category>) {
+    let mut running = RUNNING.lock().unwrap();
+    let running = running.get_or_insert_with(HashMap::new);
+    match category {
+        Some(c) => running.insert(crate::device_key(device), c),
+        None => running.remove(&crate::device_key(device)),
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -244,6 +329,19 @@ mod tests {
         assert_eq!(Category::Wind.browse_target(), Target::Instrument);
         assert_eq!(Category::Pads.browse_target(), Target::Focus);
         assert_eq!(Category::Pedals.browse_target(), Target::Focus);
+    }
+
+    #[test]
+    fn a_chosen_kind_wins_and_can_be_cleared() {
+        let file = "Test-Kind-Choice.midi.xml";
+        let before = chosen_generation();
+        assert_eq!(chosen_category(file), None);
+        set_chosen_category(file, Some(Category::Pads));
+        assert_eq!(chosen_category(file), Some(Category::Pads));
+        assert!(chosen_generation() > before);
+        assert_eq!(chosen_categories().get(file), Some(&Category::Pads));
+        set_chosen_category(file, None);
+        assert_eq!(chosen_category(file), None);
     }
 
     #[test]

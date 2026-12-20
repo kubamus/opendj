@@ -1,0 +1,2182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opendj.app/schema/skin/1/scheme.json",
+  "title": "openDJ skin scheme, skin API 1",
+  "description": "One colour scheme of a skin. Token reference: https://opendj.app/docs/dev/skin-tokens/. Licence: CC0-1.0.",
+  "type": "object",
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "type": "string"
+    },
+    "base": {
+      "enum": [
+        "dark",
+        "light"
+      ],
+      "description": "Defaults to the skin's base."
+    },
+    "base-colors": {
+      "type": "object",
+      "description": "About 17 colours the rest of the look follows.",
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets background and every colour near it."
+        },
+        "panel": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets panel and every colour near it."
+        },
+        "raised": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets panel-raised and every colour near it."
+        },
+        "line": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets border and every colour near it."
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets text and every colour near it."
+        },
+        "muted-text": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets text-dim and every colour near it."
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets accent and every colour near it."
+        },
+        "selection": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets selection and every colour near it."
+        },
+        "cue": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets cue and every colour near it."
+        },
+        "deck-1": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets deck1 and every colour near it."
+        },
+        "deck-2": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets deck2 and every colour near it."
+        },
+        "deck-3": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets deck3 and every colour near it."
+        },
+        "deck-4": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets deck4 and every colour near it."
+        },
+        "good": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets health-clear and every colour near it."
+        },
+        "warning": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets health-check and every colour near it."
+        },
+        "danger": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets danger and every colour near it."
+        },
+        "waveform-bg": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "Sets wave-well and every colour near it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "colors": {
+      "type": "object",
+      "description": "Any token by name (openDJ's, or Studio's for app = studio): #rrggbb(aa), another token, alpha(token, f), mix(a, b, f) or tint(#rrggbb).",
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "panel": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "card": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "panel-raised": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pill": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pill-hover": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "segment-on": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "segment-track": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "segment-pick": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pill-list": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "thumb": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "thumb-hover": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pill-on-border": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pill-off-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pill-on-fill": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "section-title": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "fader-cap-top": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "fader-cap-bottom": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "fader-cap-edge": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "wheel-slice": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "browser": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scroll-thumb": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scroll-thumb-active": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scroll-lane": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "row": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "row-alt-list": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "row-alt-player": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "control": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "control-pressed": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "border": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "automix": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "automix-ink": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "separator": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "text-dim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "label": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "knob": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "knob-rim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "knob-arc": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "knob-ring": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "knob-matte-hi": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "knob-matte-lo": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "fader-handle": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "tick": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "lilac": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "lilac-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "band-low": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "band-mid": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "band-high": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "wave-well": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "edge": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "lilac-dim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "key-up": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "key-down": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "key-far": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stage-wanted": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stage-inbox": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stage-prep": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stage-ready": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "health-clear": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "health-check": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "health-problem": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "selection": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "selection-idle": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "on-selection": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "on-selection-dim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "on-row-selection": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "on-row-selection-dim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "deck1": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "deck2": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "deck3": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "deck4": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "mic": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "task-paused": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "task-done": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "play": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "cue": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "sync": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "loop": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "danger": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "phase-tight": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "phase-close": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "phase-off": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "well": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "menu-current-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "menu-hover-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pad-fill": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pad-fill-hover": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pad-fill-lit": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pad-fill-empty": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "key-bed": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "key-hi-raised": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "platter-top-raised": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "platter-bottom-raised": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pad-line-empty": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "jog-mark-top": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "jog-mark-bottom": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "pad-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "tab-strip": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "tab-on": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "glow": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "lit-fill": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "lit-fill-hover": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "play-lit": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "cue-lit": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-000000": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-050506": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-0a0a0b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-0b0b0c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-0c0c0e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-0e0e10": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-101012": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-101112": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-111114": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-121214": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-141416": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-19191c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-1a1a1c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-1c1c1e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-1c1c1f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-1d1d20": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-1e1e21": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-1e1f21": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-1f1f22": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-222225": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-232326": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-262629": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-26262a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2a2a2d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2a2a2e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2a2b2e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2c2c2f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2c2c30": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2d2d33": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2e2e32": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2e2e33": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-303034": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-333336": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-333337": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-36363b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-38383c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-3a3a3d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-3a3a3e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-3a3a3f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-3c3c40": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-46464b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-48484a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-48484c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-4a4a4d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-4a4a4f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-505055": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-55555a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-58585d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-5a5a60": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-5d5d5e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-5f5f64": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-5f5f65": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-6a6a70": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-6a6a72": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-6e6e73": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-77777d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-7a7a80": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-7c7c81": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-8a8a8f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-8e8e93": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-98989d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-9e9ea3": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-a0a0a8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-a1a1a6": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-a8a8ad": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ff6b70": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-6e58a8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-2c2c31": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-38373d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-313036": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-a9aaab": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-b0b0b5": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-bbbbbb": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-c8c8cc": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-c8c8cd": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-d0d0d4": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-d1d1d6": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-d4d4d8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-d8d8dc": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-dddddd": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-e4e4e8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-f2f2f4": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-f2f2f7": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff08": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff0a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff0c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff0d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff10": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff12": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff14": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff18": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff1a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff1c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff1e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff20": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff24": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff26": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff2e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff30": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffff40": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffffa0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffffc0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffffd0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffffd8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "n-ffffffe0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-00000000": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-00000026": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-0000002a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-00000040": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-00000060": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-00000080": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-00000090": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-000000a0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-000000a8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-000000b0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "s-000000c0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-30d158": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-4cd07d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-5e5ce6": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-64d2ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-bf5af2": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-cfc4ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-e0b050": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-e5484d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-ff375f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-ff453a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-ff6961": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-ff6b5e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-ff6b6b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-ff9f0a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "c-ffd60a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-000000": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-00000080": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-0000008c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-00000099": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-000000d9": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-0050e0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-c8372d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f0a830": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b4e4ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-e8322a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-3cd25a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-3c82ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-007aff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-08080a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-08080a00": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stem-kick": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stem-hihat": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stem-bass": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stem-instru": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "stem-vocal": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-well": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-thumb": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-queued": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-solo": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-ink": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-progress": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-tag": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-tag-fill": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-kind": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-warning": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-meter-low": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-meter-mid": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-meter-high": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "session-meter-peak": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scrim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scrim-deep": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scope-grid": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scope-level": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scope-bars-line": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "scope-label": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-red": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-amber": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-yellow": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-green": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-blue": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-cyan": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-pink": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-purple": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "led-other": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "track-color-picture": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-0c0c0e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-101012": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-101112": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-111113": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-111114": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-121214": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-141416": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-151329": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-15140f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-161819": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1a1424": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1a1426": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1b1230": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1c1c1e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1d1e23": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1d7bff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1db954": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1ed760": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1f1f23": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-1fd6c1": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-22c7e0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-232428": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-24252a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-26272b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-2a2236": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-2a2440": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-2a2533": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-2a2a2e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-2c2c30": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-2d6a43": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-2e2e33": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-303034": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-30c158": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-30d158": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-314359": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-33d17a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-34c759": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-36363a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-3fd4ee": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-46464b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-4a3f6e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-4a4a4f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-4a4c54": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-4cd07d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-4fd1c5": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-5000ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-505055": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-55575f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-5a4d80": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-5ac8fa": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-5b3fd1": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-5cb3f7": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-5e5ce6": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-62d6cd1f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-63b3ed": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-63e6be": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-64d2ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-6a2d2d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-6b6c70": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-7be495": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-7cc4ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-8a78c8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-8c72d9": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-8d7ff5": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-8e8e93": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-8e8e94": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-98989d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-9d9da3": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-a78bfa": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-af52de": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b4e05a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b59aff1f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b5b5ba": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b69cff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b69cff14": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b69cff1c": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b69cff40": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b69cff55": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-b8b8bec0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-bf5af2": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-c8c8cc": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-c9a27e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-cdb9ff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-d0d0d4": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-d13c41": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-d16be0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-d4d4d8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-d9263d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-dddddd": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-e2e0ea": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-e2e2e6": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-e5484d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-e64d00": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ef3e6e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f0e8d0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f2cf45": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f2f2f4": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f2f2f7": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f3bd671f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f4fbff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f577a81f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f5824a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f5a524": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f78fb3": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-f8a000": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-fa2d48": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-fc5c7d": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff2d55": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff375f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff3b30": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff453a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff453a2a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff5500": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff5e57": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff686f1f": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff6b5e": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff6b6b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff7ae1": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff8fab": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff9500": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff9f0a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff9f0a14": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff9f0a55": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ff9f0a80": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffb347": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffcc00": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffd60a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffe066": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff08": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff10": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff12": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff1a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff24": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff26": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff33": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff40": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff55": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff59": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff66": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffff80": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffffaa": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffffb0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffffd0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffffd8": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffffe0": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "f-ffffffe6": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "field": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "field-active": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "field-border": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "field-hint": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "bg": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "panel-2": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "slot": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "slot-hover": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "line": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "dim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "faint": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "accent": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "accent-dark": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "select": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "playing": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "queued": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "effect": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "midi-fx": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "return-a": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "return-b": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "on-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "on-text-dim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "on-text-soft": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "row-alt": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "row-selected-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "row-selected-dim": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "arrange-bg": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "arrange-ruler": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "tick-major": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "lane": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "lane-head": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "clip-off": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "clip-off-bar": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "playhead": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "solo": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "solo-bright": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "arm": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "recording": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "meter-low": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "button-light": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "loop-on": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "nav-text": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "popup-border": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "shadow": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "shade": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "veil": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "veil-strong": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "piano-key-white": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "piano-key-black": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "piano-key-line": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-bg": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-row": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-row-black": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-root": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-shade": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-line": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-beat": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "grid-bar": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "note-edge": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "note-selected": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        },
+        "velocity-bg": {
+          "type": "string",
+          "pattern": "^(#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?|[a-z0-9-]+|tint\\\\(#[0-9a-fA-F]{6}\\\\)|alpha\\([a-z0-9-]+, ?[0-9.]+\\)|mix\\([a-z0-9-]+, ?[a-z0-9-]+, ?[0-9.]+\\))$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "style": {
+      "type": "object",
+      "properties": {
+        "radius": {
+          "type": "number",
+          "default": 6
+        },
+        "pad-radius": {
+          "type": "number",
+          "default": 3
+        },
+        "small-radius": {
+          "type": "number",
+          "default": 4
+        },
+        "roundness": {
+          "type": "number",
+          "default": 1
+        },
+        "arc-width": {
+          "type": "number",
+          "default": 1
+        },
+        "ring-width": {
+          "type": "number",
+          "default": 1
+        },
+        "glow-blur": {
+          "type": "number",
+          "default": 4
+        },
+        "font-small": {
+          "type": "number",
+          "default": 10
+        },
+        "font-normal": {
+          "type": "number",
+          "default": 13
+        },
+        "font-large": {
+          "type": "number",
+          "default": 17
+        },
+        "font-xl": {
+          "type": "number",
+          "default": 24
+        }
+      },
+      "additionalProperties": false
+    },
+    "waveform": {
+      "type": "object",
+      "description": "The waveforms' band colours, offered as the Skin colour under Wave (RGB and 3-Band) and picked when the skin is.",
+      "properties": {
+        "low": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "The low band."
+        },
+        "mid": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "The mid band."
+        },
+        "high": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "description": "The high band."
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "additionalProperties": false
+}

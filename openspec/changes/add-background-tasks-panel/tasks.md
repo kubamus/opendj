@@ -6,7 +6,7 @@
 - [x] 1.2 Analysis queue: pause between tracks, Do next, time left from recent tracks
 - [x] 1.3 HQ Stems: one queue with Waiting, progress by chunk, pause between chunks, Stop and Do next
 - [x] 1.4 Lyrics: pause inside Whisper's listening
-- [x] 1.5 Sound check and Covers: progress and pause between files
+- [x] 1.5 Health: duplicates (sound fingerprints) and Covers: progress and pause between files
 
 ## 2. Panel
 

@@ -29,6 +29,10 @@ pub fn save_file(prompt: &str, name: &str, picked: impl FnOnce(PathBuf) + Send +
 fn system_dialog(prompt: &str, save_as: Option<&str>) -> Option<PathBuf> {
     let dialog = rfd::FileDialog::new().set_title(prompt);
     match save_as {
+        Some(name) if name.to_lowercase().ends_with(".wav") => dialog
+            .set_file_name(name)
+            .add_filter("WAV audio", &["wav"])
+            .save_file(),
         Some(name) => dialog
             .set_file_name(name)
             .add_filter(

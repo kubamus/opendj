@@ -19,10 +19,10 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use opendj_engine::inputs::SessionSource;
+use opendj_engine::inputs::{SessionLanes, SessionSource};
 use opendj_engine::midi_clock::BeatClock;
 
-use crate::engine::{Lead, Studio};
+use crate::engine::{Lead, Studio, DECK_LANES};
 
 /// The most frames a buffer carries; a longer one is cut short (the rest is
 /// silence), as no sound card plays buffers this long.
@@ -44,6 +44,8 @@ struct Request {
     /// The beat the block's first frame will be heard on, and the tempo;
     /// None while no deck leads, when the Session keeps its own clock.
     lead: Option<Lead>,
+    /// The track each deck plays on its own (see [`SessionLanes`]).
+    wants: [Option<usize>; DECK_LANES],
 }
 
 /// One rendered buffer.
@@ -51,6 +53,10 @@ struct Block {
     seq: u64,
     frames: usize,
     data: Box<[[f32; 2]]>,
+    /// The deck lanes, [`MAX_FRAMES`] each, one after the other.
+    lanes: Box<[[f32; 2]]>,
+    /// The cued tracks, for the headphones.
+    cue: Box<[[f32; 2]]>,
 }
 
 impl Block {
@@ -59,6 +65,8 @@ impl Block {
             seq: 0,
             frames: 0,
             data: vec![[0.0; 2]; MAX_FRAMES].into_boxed_slice(),
+            lanes: vec![[0.0; 2]; MAX_FRAMES * DECK_LANES].into_boxed_slice(),
+            cue: vec![[0.0; 2]; MAX_FRAMES].into_boxed_slice(),
         })
     }
 }
@@ -103,7 +111,40 @@ impl SessionFeed {
 
 impl SessionSource for SessionFeed {
     fn render(&mut self, out: &mut [[f32; 2]]) {
+        let mut none: SessionLanes = Default::default();
+        self.play(out, &mut none, &mut [], [None; DECK_LANES]);
+    }
+
+    fn render_lanes(
+        &mut self,
+        out: &mut [[f32; 2]],
+        lanes: &mut SessionLanes,
+        cue: &mut [[f32; 2]],
+        wants: [Option<usize>; DECK_LANES],
+    ) {
+        self.play(out, lanes, cue, wants);
+    }
+}
+
+impl SessionFeed {
+    /// Plays the block rendered for this buffer into `out` and the lanes
+    /// (those long enough), and asks for the next one, with the tracks the
+    /// decks want then.
+    fn play(
+        &mut self,
+        out: &mut [[f32; 2]],
+        lanes: &mut SessionLanes,
+        cue: &mut [[f32; 2]],
+        wants: [Option<usize>; DECK_LANES],
+    ) {
         out.fill([0.0; 2]);
+        let frames = out.len();
+        for lane in lanes.iter_mut() {
+            let n = frames.min(lane.len());
+            lane[..n].fill([0.0; 2]);
+        }
+        let n = frames.min(cue.len());
+        cue[..n].fill([0.0; 2]);
         let mut heard = false;
         // Blocks for buffers already gone are dropped; the one for this
         // buffer plays.
@@ -113,8 +154,15 @@ impl SessionSource for SessionFeed {
             }
             let Ok(block) = self.filled.pop() else { break };
             if seq == self.want {
-                let n = block.frames.min(out.len());
+                let n = block.frames.min(frames);
                 out[..n].copy_from_slice(&block.data[..n]);
+                for (d, lane) in lanes.iter_mut().enumerate() {
+                    let m = n.min(lane.len());
+                    let from = &block.lanes[d * MAX_FRAMES..d * MAX_FRAMES + m];
+                    lane[..m].copy_from_slice(from);
+                }
+                let m = n.min(cue.len());
+                cue[..m].copy_from_slice(&block.cue[..m]);
                 heard = true;
             }
             // The queue has room for every block there is.
@@ -123,12 +171,13 @@ impl SessionSource for SessionFeed {
         if self.want > 0 && !heard {
             self.stats.late.fetch_add(1, Ordering::Relaxed);
         }
-        let frames = out.len().min(MAX_FRAMES);
+        let frames = frames.min(MAX_FRAMES);
         self.want += 1;
         let request = Request {
             seq: self.want,
             frames,
             lead: self.next_lead(frames),
+            wants,
         };
         if self.requests.push(request).is_ok() {
             if let Some(t) = &self.wake {
@@ -167,11 +216,17 @@ impl Worker {
             return;
         };
         let started = Instant::now();
+        self.studio.engine.set_lanes(r.wants);
         let out = &mut block.data[..r.frames];
         match r.lead {
             Some(lead) => self.studio.process_following(out, lead),
             None => self.studio.process(out),
         }
+        for (d, lane) in self.studio.engine.lanes(r.frames).iter().enumerate() {
+            block.lanes[d * MAX_FRAMES..d * MAX_FRAMES + lane.len()].copy_from_slice(lane);
+        }
+        let cue = self.studio.engine.cue(r.frames);
+        block.cue[..cue.len()].copy_from_slice(cue);
         let span = r.frames as f64 / self.rate;
         if span > 0.0 {
             let load = started.elapsed().as_secs_f64() / span;
@@ -375,6 +430,46 @@ mod tests {
         feed.render(&mut out);
         assert_eq!(first_sound(&out), None);
         assert_eq!(feed.stats.late(), 5);
+    }
+
+    #[test]
+    fn a_deck_gets_its_track_in_its_lane() {
+        let (studio, mut remote) = Studio::new(&set(), RATE, 120.0);
+        let clock = Arc::new(BeatClock::default());
+        let (mut feed, mut worker) = pair(studio, clock);
+        remote
+            .commands
+            .push(Command::Launch { track: 0, scene: 0 })
+            .ok();
+        let mut out = vec![[0.0; 2]; BLOCK];
+        let mut lanes: SessionLanes = std::array::from_fn(|_| vec![[0.0; 2]; BLOCK]);
+        // Deck 4 asks for the first track: from the next block on it is in
+        // deck 4's lane, the main mix and the other lanes silent.
+        let wants = [None, None, None, Some(0)];
+        let (mut main, mut lane, mut others) = (false, false, false);
+        for i in 0..40 {
+            feed.render_lanes(&mut out, &mut lanes, &mut [], wants);
+            worker.step();
+            // The fade over, after the first blocks.
+            if i > 2 {
+                main |= first_sound(&out).is_some();
+                lane |= first_sound(&lanes[3]).is_some();
+                others |= lanes[..3].iter().any(|l| first_sound(l).is_some());
+            }
+        }
+        assert!(lane, "the track plays in deck 4's lane");
+        assert!(!main && !others);
+        // Asked back: the main mix again.
+        let (mut main, mut lane) = (false, false);
+        for i in 0..40 {
+            feed.render_lanes(&mut out, &mut lanes, &mut [], [None; DECK_LANES]);
+            worker.step();
+            if i > 2 {
+                main |= first_sound(&out).is_some();
+                lane |= first_sound(&lanes[3]).is_some();
+            }
+        }
+        assert!(main && !lane);
     }
 
     #[test]

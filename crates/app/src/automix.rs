@@ -162,18 +162,18 @@ impl DeckHandles {
 
 /// A press of a push control since the last look, even one shorter than a
 /// UI frame.
-struct Press {
+pub(crate) struct Press {
     control: ControlHandle,
     version: u32,
 }
 
 impl Press {
-    fn new(control: ControlHandle) -> Self {
+    pub(crate) fn new(control: ControlHandle) -> Self {
         let version = control.version();
         Self { control, version }
     }
 
-    fn pressed(&mut self) -> bool {
+    pub(crate) fn pressed(&mut self) -> bool {
         let v = self.control.version();
         let changes = v.wrapping_sub(self.version);
         self.version = v;

@@ -37,20 +37,35 @@ const MIXXX_MARKS: [&str; 7] = [
     "dj3730",
 ];
 
-/// Lite's own mappings and scripts, in res/macos/lite/ (the full app
-/// doesn't ship them).
-fn own() -> Vec<(String, PathBuf)> {
-    let dir = repo().join("res/macos/lite");
-    let mut out: Vec<_> = std::fs::read_dir(&dir)
+/// Files in `dir` by name.
+fn files_in(dir: &std::path::Path) -> Vec<(String, PathBuf)> {
+    let mut out: Vec<_> = std::fs::read_dir(dir)
         .unwrap()
         .map(|e| e.unwrap().path())
+        .filter(|p| p.is_file())
         .map(|p| (p.file_name().unwrap().to_string_lossy().into_owned(), p))
         .collect();
     out.sort();
     out
 }
 
-/// Every file Lite bundles: the list from res/controllers and its own.
+/// Lite's own mappings and scripts, in res/macos/lite/ (the full app
+/// doesn't ship them), with the standard mappings made from device files
+/// in res/macos/lite/mappings/ (scripts/generate-lite-mappings.py).
+fn own() -> Vec<(String, PathBuf)> {
+    let dir = repo().join("res/macos/lite");
+    let mut out = files_in(&dir);
+    out.extend(files_in(&dir.join("mappings")));
+    out
+}
+
+/// The standard mappings made from device files.
+fn standard() -> Vec<(String, PathBuf)> {
+    files_in(&repo().join("res/macos/lite/mappings"))
+}
+
+/// Every file Lite bundles: the list from res/controllers, its own, and
+/// every device file (in devices/).
 fn bundled() -> Vec<(String, PathBuf)> {
     let dir = default_mappings_dir().unwrap();
     let mut out: Vec<_> = listed()
@@ -61,6 +76,11 @@ fn bundled() -> Vec<(String, PathBuf)> {
         })
         .collect();
     out.extend(own());
+    out.extend(
+        files_in(&dir.join("devices"))
+            .into_iter()
+            .map(|(f, p)| (format!("devices/{f}"), p)),
+    );
     out
 }
 
@@ -73,7 +93,9 @@ fn lite_folder() -> PathBuf {
     ));
     std::fs::create_dir_all(&dir).unwrap();
     for (file, path) in bundled() {
-        std::fs::copy(&path, dir.join(&file)).unwrap();
+        let to = dir.join(&file);
+        std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+        std::fs::copy(&path, to).unwrap();
     }
     std::fs::write(dir.join("common-controller-scripts.js"), stand_in()).unwrap();
     dir
@@ -148,10 +170,13 @@ fn the_stand_in_has_every_helper_lite_mappings_use() {
 #[test]
 fn lite_mappings_start_with_the_stand_in() {
     let dir = lite_folder();
-    for (file, _) in bundled().iter().filter(|(f, _)| f.ends_with(".xml")) {
+    let mappings = bundled()
+        .into_iter()
+        .filter(|(f, _)| f.ends_with(".xml") || f.ends_with(".opendj-mapping"));
+    for (file, _) in mappings {
         let reg = ControlRegistry::new();
         let _engine = opendj_engine::engine::Engine::new(&reg, 44_100.0);
-        let mapping = Mapping::load(&dir.join(file)).unwrap();
+        let mapping = Mapping::load(&dir.join(&file)).unwrap();
         let c = Controller::new("test", mapping, reg.clone()).unwrap();
         assert_eq!(
             c.errors(),
@@ -160,6 +185,19 @@ fn lite_mappings_start_with_the_stand_in() {
         );
     }
     std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A plugged-in Xone:K2 gets openDJ's own K2 mapping in Lite, as it does in
+/// the full app, without picking it by hand.
+#[test]
+fn lite_picks_the_xone_k2_mapping_automatically() {
+    let dir = lite_folder();
+    let mappings = opendj_controllers::list_mappings(&dir);
+    let picked = opendj_controllers::match_mapping("XONE:K2", &mappings)
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned());
+    std::fs::remove_dir_all(&dir).ok();
+    let picked = picked.expect("no mapping for the Xone:K2");
+    assert!(picked.starts_with("Allen and Heath Xone K2"), "{picked}");
 }
 
 fn get(reg: &ControlRegistry, group: &str, key: &str) -> f64 {
@@ -186,7 +224,7 @@ fn lite_ddj_flx4() {
     let dir = lite_folder();
     let reg = ControlRegistry::new();
     let (mut engine, _input) = opendj_engine::engine::Engine::new(&reg, 44_100.0);
-    let mapping = Mapping::load(&dir.join("Pioneer-DDJ-FLX4-Lite.midi.xml")).unwrap();
+    let mapping = Mapping::load(&dir.join("Pioneer-DDJ-FLX4-Lite.opendj-mapping")).unwrap();
     assert_eq!(mapping.name, "Pioneer DDJ-FLX4");
     let mut c = Controller::new("test", mapping, reg.clone()).unwrap();
     std::fs::remove_dir_all(&dir).ok();
@@ -283,7 +321,8 @@ fn lite_ddj_flx4() {
     assert_eq!(get(&reg, "[Master]", "crossfader"), -1.0);
 
     // Every message the mapping takes, pressed and let go: no script errors.
-    let mapping = Mapping::load(&repo().join("res/macos/lite/Pioneer-DDJ-FLX4-Lite.midi.xml"));
+    let mapping =
+        Mapping::load(&repo().join("res/macos/lite/Pioneer-DDJ-FLX4-Lite.opendj-mapping"));
     let mut keys: Vec<(u8, u8)> = mapping.unwrap().inputs.keys().copied().collect();
     keys.sort();
     for (status, number) in keys {
@@ -296,4 +335,162 @@ fn lite_ddj_flx4() {
     assert_eq!(c.errors(), Vec::<String>::new());
     c.shutdown();
     assert_eq!(c.errors(), Vec::<String>::new());
+}
+
+/// openDJ's own mappings Lite leaves out, and why. Any other mapping of
+/// openDJ's own must be on Lite's list, so a new one isn't forgotten.
+const LEFT_OUT: [(&str, &str); 16] = [
+    (
+        "Akai APC Key 25 mk2.opendj-mapping",
+        "plays the instrument deck, which Lite hides",
+    ),
+    (
+        "Akai APC mini mk2.opendj-mapping",
+        "plays the instrument deck, which Lite hides",
+    ),
+    (
+        "Novation Launch Control XL 3.opendj-mapping",
+        "plays the instrument deck, which Lite hides",
+    ),
+    (
+        "Novation Launchpad X.opendj-mapping",
+        "pads with no crossfader, as Lite's standard mappings have",
+    ),
+    (
+        "AlphaTheta-OMNIS-DUO.opendj-mapping",
+        "script built on Mixxx's",
+    ),
+    ("Pioneer-DDJ-FLX2.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-DDJ-REV5.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-DDJ-XP1.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-DDJ-XP2.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-XDJ-AERO.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-XDJ-AN.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-XDJ-R1.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-XDJ-RR.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-XDJ-RX.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-XDJ-RX2.opendj-mapping", "script built on Mixxx's"),
+    ("Pioneer-XDJ-XZ.opendj-mapping", "script built on Mixxx's"),
+];
+
+#[test]
+fn every_own_midi_mapping_is_in_lite_or_left_out_on_purpose() {
+    let listed: BTreeSet<String> = listed().into_iter().collect();
+    let dir = default_mappings_dir().unwrap();
+    for entry in std::fs::read_dir(&dir).unwrap() {
+        let path = entry.unwrap().path();
+        let file = path.file_name().unwrap().to_string_lossy().into_owned();
+        let midi = (file.ends_with(".midi.xml") || file.ends_with(".opendj-mapping"))
+            && !opendj_controllers::mapping::is_hid_file(&path);
+        if !midi || listed.contains(&file) || LEFT_OUT.iter().any(|(f, _)| *f == file) {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap();
+        let own =
+            text.contains("<author>openDJ</author>") || text.contains("\"author\": \"openDJ\"");
+        assert!(
+            !own,
+            "{file} is one of openDJ's own mappings: add it to res/macos/lite-controllers.txt or LEFT_OUT"
+        );
+    }
+}
+
+/// Each standard mapping loads in Lite's folder with every control it
+/// names found in its device file, and has play, cue and the crossfader.
+#[test]
+fn lite_standard_mappings_load() {
+    let dir = lite_folder();
+    let all = standard();
+    assert!(all.len() > 50, "only {} standard mappings", all.len());
+    for (file, _) in &all {
+        let text = std::fs::read_to_string(dir.join(file)).unwrap();
+        assert!(text.contains("\"author\": \"openDJ\""), "{file}");
+        for word in ["play", "cue", "crossfader"] {
+            if word == "play" && !text.contains("play_pause") {
+                continue; // a mixer or a deck with no PLAY of its own
+            }
+            assert!(text.contains(word), "{file} has no {word}");
+        }
+        let reg = ControlRegistry::new();
+        let _engine = opendj_engine::engine::Engine::new(&reg, 44_100.0);
+        let mapping = Mapping::load(&dir.join(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
+        assert!(!mapping.inputs.is_empty(), "{file}: no inputs");
+        let c = Controller::new("test", mapping, reg.clone()).unwrap();
+        assert_eq!(
+            c.errors(),
+            Vec::<String>::new(),
+            "{file}: errors during init"
+        );
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A plugged-in DDJ-400, which has no mapping of openDJ's own in the full
+/// app, gets its standard mapping in Lite.
+#[test]
+fn lite_picks_a_standard_mapping_automatically() {
+    let dir = lite_folder();
+    let mappings = opendj_controllers::list_mappings(&dir);
+    let picked = opendj_controllers::match_mapping("DDJ-400", &mappings)
+        .map(|p| p.file_name().unwrap().to_string_lossy().into_owned());
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(picked.as_deref(), Some("Pioneer DDJ-400.opendj-mapping"));
+}
+
+/// The standard DDJ-400 mapping, made from its device file, plays the
+/// basics: PLAY and its LED, a channel fader, tempo, the jog wheel, browse
+/// and a hot cue pad.
+#[test]
+fn lite_standard_ddj_400() {
+    let dir = lite_folder();
+    let reg = ControlRegistry::new();
+    let (_engine, _input) = opendj_engine::engine::Engine::new(&reg, 44_100.0);
+    let mapping = Mapping::load(&dir.join("Pioneer DDJ-400.opendj-mapping")).unwrap();
+    let mut c = Controller::new("test", mapping, reg.clone()).unwrap();
+    std::fs::remove_dir_all(&dir).ok();
+    assert_eq!(c.errors(), Vec::<String>::new());
+
+    press(&mut c, 0x90, 0x0B);
+    assert_eq!(get(&reg, "[Channel1]", "play"), 1.0);
+    reg.get("[Channel1]", "play_indicator").unwrap().set(1.0);
+    c.poll(Instant::now());
+    let out = c.take_output();
+    assert!(
+        out.iter().any(|m| m[..] == [0x90, 0x0B, 0x7F]),
+        "play LED: {out:x?}"
+    );
+    press(&mut c, 0x90, 0x0B);
+    assert_eq!(get(&reg, "[Channel1]", "play"), 0.0);
+
+    // Channel fader (14 bits, picked up on the way).
+    for v in (0..=0x7F).chain((0x20..0x7F).rev()) {
+        c.receive(&[0xB1, 0x13, v]);
+        c.receive(&[0xB1, 0x33, 0x00]);
+    }
+    let v = get(&reg, "[Channel2]", "volume");
+    assert!((v - 0.25).abs() < 0.02, "volume {v}");
+
+    // Tempo fader at the top: rate +1, as on Lite's own FLX4 mapping.
+    for msb in (0..=0x40).rev() {
+        c.receive(&[0xB0, 0x00, msb]);
+        c.receive(&[0xB0, 0x20, 0x00]);
+    }
+    assert_eq!(get(&reg, "[Channel1]", "rate"), 1.0);
+
+    // The jog's ticks add up, either way round, around 64.
+    c.receive(&[0xB0, 0x21, 0x42]);
+    c.receive(&[0xB0, 0x21, 0x41]);
+    assert_eq!(get(&reg, "[Channel1]", "jog_bend"), 3.0);
+    c.receive(&[0xB0, 0x21, 0x3F]);
+    assert_eq!(get(&reg, "[Channel1]", "jog_bend"), 2.0);
+
+    // Browse one step down.
+    c.receive(&[0xB6, 0x40, 0x01]);
+    assert_eq!(get(&reg, "[Library]", "MoveVertical"), 1.0);
+
+    // Pad 1 in hot cue mode sets hot cue 1.
+    c.receive(&[0x97, 0x00, 0x7F]);
+    let set = get(&reg, "[Channel1]", "hotcue_1_activate");
+    c.receive(&[0x97, 0x00, 0x00]);
+    assert_eq!(set, 1.0);
 }

@@ -129,7 +129,7 @@ export component LiteDeck inherits Rectangle {
         if !mirrored && LiteUi.jogs: LiteJog { group: group; info: info; tint: tint; spin: spin; }
     }
     if TrackDrag.active || InstrumentsUi.dragging || TrackDrag.files-over || drop.has-drag: Rectangle {
-        border-radius: Theme.radius + 2px;
+        border-radius: Theme.radius + Theme.corner(2px);
         border-width: drop.has-drag || files-here ? 3px : 2px;
         border-color: drop.has-drag || files-here ? tint : tint.transparentize(0.55);
         background: drop.has-drag || files-here ? tint.transparentize(0.9) : transparent;

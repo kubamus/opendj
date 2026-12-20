@@ -33,7 +33,7 @@ component Segment inherits Rectangle {
     callback clicked();
     width: label.preferred-width + 16px;
     height: 22px;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     // Joined segments: the one set filled grey, the others dim.
     background: picked ? Theme.segment-pick : ta.has-hover ? Theme.n-ffffff10 : transparent;
     label := Text {
@@ -53,7 +53,7 @@ component Segment inherits Rectangle {
 // A row of segments in a dark well.
 component Segments inherits Rectangle {
     height: 26px;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     background: Theme.segment-track;
     border-width: 1px;
     border-color: Theme.n-2c2c31;
@@ -208,7 +208,7 @@ component Lever inherits VerticalLayout {
         Rectangle {
             width: root.size;
             height: 42px;
-            border-radius: 7px;
+            border-radius: Theme.corner(7px);
             background: Theme.pill;
             border-width: 1px;
             border-color: root.on ? root.tint : ta.has-hover ? Theme.n-6e58a8 : Theme.n-2c2c31;
@@ -218,7 +218,7 @@ component Lever inherits VerticalLayout {
                 y: root.on ? parent.height - self.height - 4px : 4px;
                 width: parent.width - 8px;
                 height: 16px;
-                border-radius: 5px;
+                border-radius: Theme.corner(5px);
                 background: root.on ? root.tint : Theme.n-48484c;
                 animate y { duration: 60ms; }
             }
@@ -350,14 +350,14 @@ component XPad inherits VerticalLayout {
     spacing: 4px;
     strip := Rectangle {
         height: 18px;
-        border-radius: 5px;
+        border-radius: Theme.corner(5px);
         background: Theme.pill;
         border-width: 1px;
         border-color: roll.has-hover || roll.pressed ? Theme.n-6e58a8 : Theme.n-2c2c31;
         for name[i] in RemixUi.roll-rates: Rectangle {
             x: i * strip.width / max(1, root.count);
             width: strip.width / max(1, root.count);
-            border-radius: 5px;
+            border-radius: Theme.corner(5px);
             background: root.rate == i + 1 ? Theme.lit-fill : transparent;
             border-width: root.rate == i + 1 ? 1px : 0px;
             border-color: Theme.n-6e58a8;
@@ -396,7 +396,7 @@ component XPad inherits VerticalLayout {
             property <bool> down: Controls.value(index, Controls.tick) > 0.5;
             height: 26px;
             horizontal-stretch: 1;
-            border-radius: 6px;
+            border-radius: Theme.corner(6px);
             background: pad.down ? Theme.lit-fill-hover : hit.has-hover ? Theme.pill-hover : Theme.pill;
             border-width: 1px;
             border-color: pad.down ? Theme.n-6e58a8 : hit.has-hover ? Theme.n-48484c : Theme.n-2c2c31;

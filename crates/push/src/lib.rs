@@ -183,7 +183,8 @@ fn set_status(status: &Status, s: &str) {
 }
 
 fn run(c: Arc<Controls>, stop: Arc<AtomicBool>, status: Status) {
-    let colors: Vec<u32> = c.tracks.iter().map(|t| t.color).collect();
+    let track_colors = || -> Vec<u32> { c.tracks().iter().map(|t| t.color).collect() };
+    let mut colors = track_colors();
     let mut surface = Surface::new();
     let mut conn: Option<Connection> = None;
     // The eight tracks whose colours the palette holds.
@@ -244,9 +245,12 @@ fn run(c: Arc<Controls>, stop: Arc<AtomicBool>, status: Status) {
                     }
                 }
             }
-            if surface::bank(&c) != bank {
-                // Another eight tracks: their colours into the palette.
+            let now = track_colors();
+            if surface::bank(&c) != bank || now != colors {
+                // Another eight tracks, or tracks added, taken out or
+                // recoloured: their colours into the palette.
                 bank = surface::bank(&c);
+                colors = now;
                 for m in surface::palette(&colors[bank.min(colors.len())..]) {
                     let _ = k.output.send(&m);
                 }

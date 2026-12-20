@@ -7,8 +7,8 @@
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 
-use super::cleanup::{info_proposals, query_for, QueryFor};
-use crate::lookup::{Found, Miss};
+use super::cleanup::{blank, info_proposals, query_for, QueryFor};
+use crate::lookup::{Found, Miss, Step};
 
 use opendj_engine::cover::{self, Cover};
 use opendj_engine::preview::PREVIEW_GROUP;
@@ -56,9 +56,18 @@ const TRACK_TAB: i32 = 0;
 const TAGS_TAB: i32 = 1;
 const FILE_TAB: i32 = 2;
 
+/// What the Info tab's look-up thread sends: each step as it starts, then
+/// what it found.
+enum LookupEvent {
+    Step(Step),
+    Done(Box<Result<Found, Miss>>),
+}
+
 pub(super) struct InfoState {
     /// 0 the selected track, 1 deck A, 2 deck B.
     pub(super) subject: i32,
+    /// The side panel shows the Tags tab, not Info.
+    pub(super) tags_side: bool,
     /// The library's copy of the track shown, and where it is in `library`.
     pub(super) shown: Option<(usize, Arc<Track>)>,
     fields: Rc<VecModel<InfoLine>>,
@@ -95,7 +104,7 @@ pub(super) struct InfoState {
     looked_up: HashSet<String>,
     /// Look up online for the track shown: where it is in `library`, and
     /// what comes back.
-    lookup: Option<(usize, Receiver<Result<Found, Miss>>)>,
+    lookup: Option<(usize, Receiver<LookupEvent>)>,
     /// Tags added lately (tag field, tag), newest first, which the track
     /// menu's Add Tag offers first.
     pub(super) recent_tags: Vec<(i64, String)>,
@@ -107,6 +116,7 @@ impl InfoState {
         let (picked_tx, picked_rx) = mpsc::channel();
         Self {
             subject: 0,
+            tags_side: false,
             shown: None,
             fields: Rc::new(VecModel::default()),
             cover_job: None,
@@ -447,7 +457,7 @@ fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<In
     }
     out.extend(
         [
-            text("grouping", &names.grouping.to_uppercase(), &t.info.grouping),
+            text("grouping", "GROUPING", &t.info.grouping),
             text("comment", "COMMENT", &t.info.comment),
         ]
         .map(|f| on(TAGS_TAB, f)),
@@ -725,7 +735,6 @@ fn many_fields(
         let id = f.name().into_owned();
         let label = match f {
             Field::Title => "TRACK".to_string(),
-            Field::Grouping => names.grouping.to_uppercase(),
             other => other.label().to_uppercase(),
         };
         if let Field::Tag(group) = f {
@@ -1001,6 +1010,18 @@ impl Browser {
         ui.on_save_cover(move |i| w(&|b| b.save_cover(i.max(0) as usize)));
     }
 
+    /// The fields shown: the tag fields on the Tags tab; on the Info tab,
+    /// Track or File (Tags has its own tab now).
+    fn shown_info_tab(&self) -> i32 {
+        if self.info.tags_side {
+            TAGS_TAB
+        } else if self.info.tab == TAGS_TAB {
+            TRACK_TAB
+        } else {
+            self.info.tab
+        }
+    }
+
     /// Where in `library` the track the Info tab shows is.
     fn info_index(&self) -> Option<usize> {
         self.info.shown.as_ref().map(|(i, _)| *i)
@@ -1019,8 +1040,14 @@ impl Browser {
 
     /// Keeps the Info tab up to date; called every frame.
     pub(super) fn poll_info(&mut self, app: &AppWindow, tab: usize) {
-        if tab != INFO_TAB {
+        let on_tags = tab == TAGS_SIDE_TAB;
+        if tab != INFO_TAB && !on_tags {
             return;
+        }
+        // The Tags tab shows Info's tag fields on their own.
+        if on_tags != self.info.tags_side {
+            self.info.tags_side = on_tags;
+            self.refresh_info(app);
         }
         let subject = self.info_subject(app);
         let now = subject.map(|i| (i, self.library[i].clone()));
@@ -1133,7 +1160,7 @@ impl Browser {
     pub(super) fn refresh_info(&mut self, app: &AppWindow) {
         let ui = app.global::<TrackInfo>();
         ui.set_subject(self.info.subject);
-        ui.set_tab(self.info.tab);
+        ui.set_tab(self.shown_info_tab());
         let edited: Vec<bool> = (TRACK_TAB..=FILE_TAB)
             .map(|tab| {
                 self.info
@@ -1171,7 +1198,7 @@ impl Browser {
                 f.edited = true;
             }
         }
-        let fields = shown_fields(fields, self.info.tab);
+        let fields = shown_fields(fields, self.shown_info_tab());
         self.show_info_fields(fields);
     }
 
@@ -1301,7 +1328,7 @@ impl Browser {
                 many_fields(&tracks, &self.info.pending, self.camelot, writable_files),
                 self.list_fields(),
             ),
-            self.info.tab,
+            self.shown_info_tab(),
         );
         self.show_info_fields(fields);
     }
@@ -1461,11 +1488,17 @@ impl Browser {
             crate::settings::discogs_token(),
         );
         let Some(QueryFor { query, .. }) = query_for(&t, &key, &token) else {
+            let missing = match (blank(&t.artist), blank(&t.title)) {
+                (true, true) => "an artist and a title",
+                (true, false) => "an artist",
+                _ => "a title",
+            };
             ui.set_status(
-                "There's no artist and title to look this track up by, in its tags or \
-                 file name. An AcoustID key in Settings › Library lets openDJ \
-                 recognise it by its sound."
-                    .into(),
+                format!(
+                    "Needs {missing} to search by. Or add an AcoustID key in \
+                     Settings › Library to match by sound."
+                )
+                .into(),
             );
             ui.set_status_ok(false);
             return;
@@ -1474,7 +1507,11 @@ impl Browser {
         let spawned = std::thread::Builder::new()
             .name("info-lookup".into())
             .spawn(move || {
-                let _ = tx.send(crate::lookup::look_up(&query));
+                let steps = tx.clone();
+                let found = crate::lookup::look_up_with(&query, &|s| {
+                    let _ = steps.send(LookupEvent::Step(s));
+                });
+                let _ = tx.send(LookupEvent::Done(Box::new(found)));
             });
         if spawned.is_err() {
             return;
@@ -1490,12 +1527,27 @@ impl Browser {
         let Some((index, rx)) = &self.info.lookup else {
             return;
         };
-        let Ok(result) = rx.try_recv() else {
+        let index = *index;
+        let ui = app.global::<TrackInfo>();
+        let mut result = None;
+        while let Ok(e) = rx.try_recv() {
+            match e {
+                LookupEvent::Step(s) => {
+                    if self.info_index() == Some(index) {
+                        ui.set_status(s.line().into());
+                        ui.set_status_ok(true);
+                    }
+                }
+                LookupEvent::Done(r) => {
+                    result = Some(*r);
+                    break;
+                }
+            }
+        }
+        let Some(result) = result else {
             return;
         };
-        let index = *index;
         self.info.lookup = None;
-        let ui = app.global::<TrackInfo>();
         ui.set_looking_up(false);
         if self.info_index() != Some(index) || !self.info.many.is_empty() {
             return;
@@ -1513,24 +1565,40 @@ impl Browser {
                 Some(f),
                 format!("Found on {} ({:.0}% sure).", f.source, f.score * 100.0),
             ),
-            Err(Miss::NotFound) => (None, "Not found online.".to_string()),
+            Err(Miss::NotFound) => (None, "Not found on MusicBrainz.".to_string()),
             Err(Miss::Unreachable) => {
                 ui.set_status(
-                    "Couldn't reach MusicBrainz. Check the connection and try again.".into(),
+                    "Couldn't reach MusicBrainz or AcoustID. Check the connection and try again."
+                        .into(),
+                );
+                ui.set_status_ok(false);
+                return;
+            }
+            Err(Miss::BadKey) => {
+                ui.set_status(
+                    "AcoustID didn't accept the key in Settings › Library. It needs an \
+                     application key (acoustid.org/new-application), not your user key."
+                        .into(),
                 );
                 ui.set_status_ok(false);
                 return;
             }
         };
         let changes = info_proposals(&t, found, name.as_ref(), &hand);
+        let key_note = if found.is_some_and(|f| f.key_refused) {
+            " AcoustID didn't accept your key, so this was matched by name."
+        } else {
+            ""
+        };
         let status = match (changes.is_empty(), found.is_some()) {
-            (true, true) => format!("{status} Nothing to change."),
+            (true, true) => format!("{status} The tags already match."),
             (true, false) => status,
             (false, true) => format!("{status} Check the ● fields, then Apply."),
             (false, false) => {
                 format!("{status} The file name gives the ● fields; check them, then Apply.")
             }
         };
+        let status = format!("{status}{key_note}");
         for c in changes {
             let id = c.field.name().into_owned();
             self.info.pending.insert(id.clone(), c.new);

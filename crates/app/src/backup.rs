@@ -221,6 +221,9 @@ pub fn write(config: &Path, to: &Path) -> Result<Summary, String> {
             "app": "openDJ",
             "version": env!("CARGO_PKG_VERSION"),
             "created": chrono::Local::now().to_rfc3339(),
+            // Paths in the library and settings are this system's own:
+            // a restore elsewhere moves them (see `folder_moves`).
+            "os": std::env::consts::OS,
             "collection": summary.collection,
             "settings": summary.settings,
             "mappings": summary.mappings,
@@ -448,6 +451,105 @@ pub fn cancel_restore(config: &Path) {
     let _ = std::fs::remove_dir_all(config.join(PENDING));
 }
 
+/// The name a system goes by in notes.
+fn os_name(os: &str) -> &str {
+    match os {
+        "macos" => "a Mac",
+        "windows" => "Windows",
+        "linux" => "Linux",
+        other => other,
+    }
+}
+
+/// The folders in restored settings that aren't on this computer, paired
+/// with the folder the current settings have for the same thing, which
+/// `restored` then takes. A backup from another computer (another system,
+/// another drive letter, the music drive under another name) keeps this
+/// computer's folders, and the tracks under the old ones move with them.
+/// Folders that are here are left alone, so a restore on the same
+/// computer changes nothing.
+fn folder_moves(
+    restored: &mut Value,
+    current: &Value,
+    here: impl Fn(&Path) -> bool,
+) -> Vec<(String, PathBuf)> {
+    use opendj_library::portable::{file_name, is_absolute_anywhere};
+    let missing = |s: &str| is_absolute_anywhere(s) && !here(Path::new(s));
+    let usable = |s: &str| is_absolute_anywhere(s) && here(Path::new(s));
+    let mut moves: Vec<(String, PathBuf)> = Vec::new();
+    let Value::Object(r) = restored else {
+        return moves;
+    };
+    for (key, value) in r.iter_mut() {
+        if is_secret(key) {
+            continue;
+        }
+        match (value, &current[key.as_str()]) {
+            (Value::String(old), Value::String(new)) if missing(old) && usable(new) => {
+                moves.push((old.clone(), PathBuf::from(new.as_str())));
+                *old = new.clone();
+            }
+            (Value::Array(olds), Value::Array(news)) => {
+                // This computer's folders the backup doesn't name.
+                let mut free: Vec<&str> = news
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .filter(|n| usable(n) && !olds.iter().any(|o| o.as_str() == Some(*n)))
+                    .collect();
+                let gone: Vec<usize> = (0..olds.len())
+                    .filter(|&i| olds[i].as_str().is_some_and(missing))
+                    .collect();
+                for &i in &gone {
+                    let Some(old) = olds[i].as_str().map(str::to_string) else {
+                        continue;
+                    };
+                    // The folder of the same name, or the only one left.
+                    let name = file_name(&old).map(str::to_lowercase);
+                    let pick = free
+                        .iter()
+                        .position(|n| file_name(n).map(str::to_lowercase) == name)
+                        .or((gone.len() == 1 && free.len() == 1).then_some(0));
+                    if let Some(at) = pick {
+                        let new = free.remove(at).to_string();
+                        moves.push((old, PathBuf::from(&new)));
+                        olds[i] = Value::String(new);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // The deepest folder first: a Prep folder inside the music folder
+    // goes where this computer's Prep folder is.
+    moves.sort_by_key(|(from, _)| std::cmp::Reverse(opendj_library::portable::parts(from).len()));
+    moves.dedup_by(|a, b| a.0 == b.0);
+    moves
+}
+
+/// The line after a restore: where the backup came from, and which of its
+/// folders now point at this computer's.
+fn restored_note(from_os: &str, moves: &[(String, PathBuf)]) -> String {
+    let mut note =
+        "Restored the backup. How things were before is saved in the backup folder.".to_string();
+    if !from_os.is_empty() && from_os != std::env::consts::OS {
+        note.push_str(&format!(" It came from {}.", os_name(from_os)));
+    }
+    if !moves.is_empty() {
+        let list: Vec<String> = moves
+            .iter()
+            .map(|(from, to)| format!("{from} → {}", to.display()))
+            .collect();
+        note.push_str(&format!(
+            " Folders now on this computer: {}.",
+            list.join(", ")
+        ));
+    }
+    if (!from_os.is_empty() && from_os != std::env::consts::OS) || !moves.is_empty() {
+        note.push_str(" Tracks still not found are in Library Health, Missing files.");
+    }
+    note
+}
+
 /// Puts a waiting restore in place; call before anything reads settings or
 /// opens the library. How things were is saved first as a "Before restore"
 /// backup in `backups`. Returns a line for the DJ, or `None` if nothing was
@@ -464,11 +566,18 @@ pub fn apply_pending(config: &Path, backups: Option<&Path>) -> Option<String> {
             "The backup wasn't restored: couldn't save how things are now first ({e})."
         ));
     }
+    let from_os = settings::load_from(&pending.join(MANIFEST))["os"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    let mut moves = Vec::new();
     let result = (|| -> std::io::Result<()> {
         let restored = pending.join(SETTINGS);
         if restored.is_file() {
             let mut v = settings::load_from(&restored);
-            keep_secrets(&mut v, &settings::load_from(&config.join(SETTINGS)));
+            let current = settings::load_from(&config.join(SETTINGS));
+            moves = folder_moves(&mut v, &current, Path::is_dir);
+            keep_secrets(&mut v, &current);
             std::fs::write(config.join(SETTINGS), v.to_string())?;
             settings::forget();
         }
@@ -482,6 +591,9 @@ pub fn apply_pending(config: &Path, backups: Option<&Path>) -> Option<String> {
             }
             let _ = std::fs::remove_file(&to);
             std::fs::rename(&library, &to)?;
+            if let Err(e) = opendj_library::portable::move_roots(&to, &moves) {
+                eprintln!("restore: couldn't move the tracks to this computer's folders: {e}");
+            }
         }
         let plugins = pending.join(AUDIO_PLUGINS);
         if plugins.is_file() {
@@ -497,9 +609,7 @@ pub fn apply_pending(config: &Path, backups: Option<&Path>) -> Option<String> {
     })();
     let _ = std::fs::remove_dir_all(&pending);
     Some(match result {
-        Ok(()) => {
-            "Restored the backup. How things were before is saved in the backup folder.".to_string()
-        }
+        Ok(()) => restored_note(&from_os, &moves),
         Err(e) => format!("Part of the backup couldn't be restored: {e}"),
     })
 }
@@ -665,5 +775,94 @@ mod tests {
         assert!(due(None, day, now));
         assert!(!due(Some(now - Duration::from_secs(60)), day, now));
         assert!(due(Some(now - day), day, now));
+    }
+
+    #[test]
+    fn folders_from_another_computer_become_this_ones() {
+        let mut restored = json!({
+            "music_folders": [r"D:\Music", r"D:\Sets", "/still/here"],
+            "albums_folder": r"D:\Music\Albums",
+            "mixed_sets_folder": r"D:\Gone",
+            "camelot_keys": true,
+        });
+        let current = json!({
+            "music_folders": ["/home/dj/Sets", "/home/dj/Music", "/still/here"],
+            "albums_folder": "/home/dj/Music/Albums",
+        });
+        let here = |p: &Path| p.starts_with("/home/dj") || p.starts_with("/still");
+        let moves = folder_moves(&mut restored, &current, here);
+        assert_eq!(
+            moves,
+            [
+                (
+                    r"D:\Music\Albums".to_string(),
+                    PathBuf::from("/home/dj/Music/Albums")
+                ),
+                (r"D:\Music".to_string(), PathBuf::from("/home/dj/Music")),
+                (r"D:\Sets".to_string(), PathBuf::from("/home/dj/Sets")),
+            ]
+        );
+        assert_eq!(
+            restored,
+            json!({
+                "music_folders": ["/home/dj/Music", "/home/dj/Sets", "/still/here"],
+                "albums_folder": "/home/dj/Music/Albums",
+                // Nothing here stands for it: left for the DJ to set.
+                "mixed_sets_folder": r"D:\Gone",
+                "camelot_keys": true,
+            })
+        );
+    }
+
+    #[test]
+    fn a_restore_on_the_same_computer_moves_nothing() {
+        let mut restored = json!({ "music_folders": ["/m"], "albums_folder": "/m/A" });
+        let current = json!({ "music_folders": ["/n"], "albums_folder": "/n/A" });
+        let before = restored.clone();
+        assert!(folder_moves(&mut restored, &current, |_| true).is_empty());
+        assert_eq!(restored, before);
+    }
+
+    #[test]
+    fn a_windows_backup_restored_here_finds_its_tracks() {
+        // #1761: a Windows library restored on Linux showed every track
+        // missing.
+        let config = temp("cross-os");
+        let out = temp("cross-os-out");
+        let music = out.join("Music");
+        std::fs::create_dir_all(&music).unwrap();
+        // The backup, as Windows made it.
+        let from = temp("cross-os-windows");
+        std::fs::write(
+            from.join(SETTINGS),
+            json!({ "music_folders": [r"D:\Music"] }).to_string(),
+        )
+        .unwrap();
+        drop(opendj_library::Library::open(&from.join(LIBRARY)).unwrap());
+        rusqlite::Connection::open(from.join(LIBRARY))
+            .unwrap()
+            .execute(
+                "INSERT INTO tracks (path) VALUES (?1)",
+                [r"D:\Music\prep\Song.flac"],
+            )
+            .unwrap();
+        let file = out.join("w.opendjbackup");
+        write(&from, &file).unwrap();
+        // This computer's own settings name its music folder.
+        std::fs::write(
+            config.join(SETTINGS),
+            json!({ "music_folders": [music.to_string_lossy()] }).to_string(),
+        )
+        .unwrap();
+        stage_restore(&config, &file).unwrap();
+        let note = apply_pending(&config, Some(&out.join("Backups"))).unwrap();
+        assert!(note.contains(r"D:\Music →"), "{note}");
+        let path: String = rusqlite::Connection::open(config.join(LIBRARY))
+            .unwrap()
+            .query_row("SELECT path FROM tracks", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(PathBuf::from(path), music.join("prep").join("Song.flac"));
+        let v = settings::load_from(&config.join(SETTINGS));
+        assert_eq!(v["music_folders"], json!([music.to_string_lossy()]));
     }
 }

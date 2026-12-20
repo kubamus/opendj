@@ -57,6 +57,8 @@ pub struct Found {
     pub genre: String,
     /// The genre is the artist's, not this recording's: a guess.
     pub genre_guessed: bool,
+    /// AcoustID turned the key down, so this was found by name only.
+    pub key_refused: bool,
     /// From 0 to 1.
     pub score: f32,
     /// Where the match came from: "AcoustID" or "MusicBrainz".
@@ -73,28 +75,74 @@ pub enum Miss {
     NotFound,
     /// MusicBrainz or AcoustID couldn't be reached, or stayed busy.
     Unreachable,
+    /// AcoustID turned the key in Settings down, and the name gave nothing.
+    BadKey,
+}
+
+/// What a look-up is doing, for the DJ watching one track's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Step {
+    /// Fingerprinting the audio and asking AcoustID.
+    Listening,
+    /// Searching MusicBrainz by artist and title.
+    Searching,
+    /// Asking Discogs for the label, year and style.
+    Discogs,
+    /// Asking MusicBrainz for the artist's genre.
+    Genre,
+}
+
+impl Step {
+    /// A short line for the Info panel.
+    pub fn line(self) -> &'static str {
+        match self {
+            Step::Listening => "Listening to the track…",
+            Step::Searching => "Searching MusicBrainz…",
+            Step::Discogs => "Checking Discogs…",
+            Step::Genre => "Finding the genre…",
+        }
+    }
 }
 
 /// Looks a track up.
 pub fn look_up(q: &Query) -> Result<Found, Miss> {
+    look_up_with(q, &|_| {})
+}
+
+/// Looks a track up, saying each step as it starts.
+pub fn look_up_with(q: &Query, step: &dyn Fn(Step)) -> Result<Found, Miss> {
     let mut unreachable = false;
+    let mut bad_key = false;
+    if !q.acoustid_key.trim().is_empty() && q.path.is_some() {
+        step(Step::Listening);
+    }
     let by_sound = match by_fingerprint(q) {
         Ok(f) => Some(f),
         Err(Miss::Unreachable) => {
             unreachable = true;
             None
         }
+        Err(Miss::BadKey) => {
+            bad_key = true;
+            None
+        }
         Err(Miss::NotFound) => None,
     };
     let mut found = match by_sound {
         Some(f) => f,
-        None => match by_name(q) {
-            Ok(f) => f,
-            Err(Miss::NotFound) if unreachable => return Err(Miss::Unreachable),
-            Err(e) => return Err(e),
-        },
+        None => {
+            step(Step::Searching);
+            match by_name(q) {
+                Ok(f) => f,
+                Err(Miss::NotFound) if bad_key => return Err(Miss::BadKey),
+                Err(Miss::NotFound) if unreachable => return Err(Miss::Unreachable),
+                Err(e) => return Err(e),
+            }
+        }
     };
+    found.key_refused = bad_key;
     if !q.discogs_token.trim().is_empty() {
+        step(Step::Discogs);
         if let Some(d) = discogs(q, &found) {
             if found.year.is_empty() {
                 found.year = d.year;
@@ -107,6 +155,7 @@ pub fn look_up(q: &Query) -> Result<Found, Miss> {
         }
     }
     if found.genre.is_empty() && !found.artist_id.is_empty() {
+        step(Step::Genre);
         let url = format!(
             "https://musicbrainz.org/ws/2/artist/{}?inc=genres&fmt=json",
             found.artist_id
@@ -188,11 +237,53 @@ fn by_fingerprint(q: &Query) -> Result<Found, Miss> {
         duration.round() as u64,
         fingerprint
     );
-    let (id, score) = acoustid_best(&ACOUSTID.get(&url, None)?).ok_or(Miss::NotFound)?;
+    let (id, score) = acoustid_best(&acoustid_get(&url)?).ok_or(Miss::NotFound)?;
     let mut found = recording_by_id(&id)?;
     found.score = score;
     found.source = "AcoustID";
     Ok(found)
+}
+
+/// Asks AcoustID, telling a key it turns down from a service that's
+/// down: AcoustID answers a bad request with 400 and says why.
+fn acoustid_get(url: &str) -> Result<Value, Miss> {
+    for attempt in 0..2 {
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_secs(3));
+        }
+        ACOUSTID.wait();
+        let answer = crate::coverart::agent()
+            .get(url)
+            .header("Accept", "application/json")
+            .config()
+            .http_status_as_error(false)
+            .build()
+            .call();
+        let Ok(mut r) = answer else {
+            continue;
+        };
+        let status = r.status().as_u16();
+        let Ok(v) = r.body_mut().read_json::<Value>() else {
+            continue;
+        };
+        match status {
+            200 => return Ok(v),
+            400..=499 => return Err(acoustid_refusal(&v)),
+            _ => {}
+        }
+    }
+    Err(Miss::Unreachable)
+}
+
+/// Why AcoustID turned a request down: its key (error 4, an unknown
+/// application key; a user's own key is the usual mix-up), or something
+/// else about the request, which counts as not found so the name search
+/// still runs.
+fn acoustid_refusal(v: &Value) -> Miss {
+    match v["error"]["code"].as_i64() {
+        Some(4) => Miss::BadKey,
+        _ => Miss::NotFound,
+    }
 }
 
 /// A MusicBrainz recording with its artist, releases and genres.
@@ -381,6 +472,24 @@ pub fn fingerprint(path: &Path) -> Option<(String, f64)> {
 /// comes, and the file's length in seconds.
 pub fn raw_fingerprint(path: &Path) -> Option<(Vec<u32>, f64)> {
     let audio = Decoder::open(path).ok()?.run(|_| true).ok()?;
+    print_of(&audio)
+}
+
+/// For Library Health, from one decode: the fingerprint of `path` (see
+/// [`raw_fingerprint`]), and where its sound stops in Hz, 0 where it isn't
+/// cut off or its sample rate is too low to tell.
+pub fn listen(path: &Path) -> Option<(Vec<u32>, f32)> {
+    let audio = Decoder::open(path).ok()?.run(|_| true).ok()?;
+    let print = print_of(&audio).map(|(p, _)| p).unwrap_or_default();
+    let cutoff = if audio.sample_rate >= 44_100 {
+        opendj_engine::bandwidth::cutoff(&audio).unwrap_or(0.0)
+    } else {
+        0.0
+    };
+    Some((print, cutoff))
+}
+
+fn print_of(audio: &opendj_engine::track::Audio) -> Option<(Vec<u32>, f64)> {
     let rate = audio.sample_rate;
     let config = Configuration::preset_test2();
     let mut printer = Fingerprinter::new(&config);
@@ -661,5 +770,15 @@ mod tests {
         };
         assert!(agrees(&f, "kerala", "Bonobo"));
         assert!(!agrees(&f, "Cirrus", "Bonobo"));
+    }
+
+    #[test]
+    fn a_refused_key_is_told_apart_from_other_refusals() {
+        let key = json!({"status": "error", "error": {"code": 4, "message": "invalid API key"}});
+        assert_eq!(acoustid_refusal(&key), Miss::BadKey);
+        let print =
+            json!({"status": "error", "error": {"code": 3, "message": "invalid fingerprint"}});
+        assert_eq!(acoustid_refusal(&print), Miss::NotFound);
+        assert_eq!(acoustid_refusal(&json!({})), Miss::NotFound);
     }
 }

@@ -23,6 +23,7 @@ use rustfft::num_complex::Complex32;
 use rustfft::{Fft, FftPlanner};
 
 use crate::beats::BeatGrid;
+use crate::drone;
 use crate::dsp::Isolator;
 use crate::gridfit::{self, Fitted, GridMode};
 use crate::key::{self, Detector, Key, KeyDetector};
@@ -253,6 +254,13 @@ pub fn detect_key(audio: &Audio, detector: Detector) -> Option<Key> {
             }
             s.key().or_else(standard)
         }
+        Detector::Compact => {
+            let mut s = drone::Spectrogram::new(sr);
+            for f in audio.decoded_chunks().flatten() {
+                s.push((f[0] + f[1]) * 0.5);
+            }
+            s.key().or_else(standard)
+        }
     }
 }
 
@@ -276,7 +284,10 @@ pub struct Analyser {
     /// The key network's input: always kept, for the key over time (see
     /// [`crate::key_changes`]), and the track's key when Neural is chosen.
     spectrogram: Spectrogram,
-    neural: bool,
+    /// The detector the track's key comes from.
+    detector: Detector,
+    /// drone's input, when it is the detector.
+    compact: Option<drone::Spectrogram>,
     loudness: LoudnessMeter,
     flux: SpectralFlux,
     slices: Vec<Slice>,
@@ -300,7 +311,8 @@ impl Analyser {
             eq: Isolator::new(sr),
             key: KeyDetector::new(sr),
             spectrogram: Spectrogram::new(sr),
-            neural: key::detector() == Detector::Neural,
+            detector: key::detector(),
+            compact: (key::detector() == Detector::Compact).then(|| drone::Spectrogram::new(sr)),
             loudness: LoudnessMeter::new(sr),
             flux: SpectralFlux::new(sr, bin_len, bins),
             slices: vec![Slice::default(); slices],
@@ -334,6 +346,9 @@ impl Analyser {
             let mono = (f[0] + f[1]) * 0.5;
             self.flux.push(mono);
             self.spectrogram.push(mono);
+            if let Some(c) = &mut self.compact {
+                c.push(mono);
+            }
             let bands = [lo, mid, hi, *f];
             let slice = &mut self.slices[s];
             for (k, x) in bands.iter().enumerate() {
@@ -424,17 +439,15 @@ impl Analyser {
         } else {
             (bpm, first_beat)
         };
-        let key_detector = match self.neural {
-            true => Detector::Neural,
-            false => Detector::Standard,
-        };
+        let key_detector = self.detector;
         waveform.keys = keynet::timeline(&self.spectrogram.frames());
-        // Audio too short for the network gets the standard detector's key.
-        let key = self
-            .neural
-            .then(|| keynet::overall(&waveform.keys))
-            .flatten()
-            .or_else(|| self.key.key());
+        // Audio too short for a network gets the standard detector's key.
+        let key = match key_detector {
+            Detector::Standard => None,
+            Detector::Neural => keynet::overall(&waveform.keys),
+            Detector::Compact => self.compact.and_then(drone::Spectrogram::key),
+        }
+        .or_else(|| self.key.key());
         Analysis {
             waveform,
             key,

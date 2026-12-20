@@ -1,0 +1,242 @@
+// The live looper panel and its layers.
+import { Theme, CloseIcon } from "theme.slint";
+import { ControlKnob, Controls } from "controls.slint";
+import { StepperPill, SwitchPill } from "pills.slint";
+import { GrooveButton, PlayButton, SectionRule } from "deck_widgets.slint";
+
+// A toggle control as a GrooveButton.
+// Presses a push control (`[LooperN],layer1_tap` and the like) once.
+component LooperButton inherits GrooveButton {
+    in property <string> g;
+    in property <string> key;
+    property <int> index: Controls.resolve(g, key);
+    clicked => {
+        Controls.set-value(index, 1);
+        Controls.set-value(index, 0);
+    }
+}
+
+// Steps one Looper control through its choices, the current one named in
+// the pill. `powers`: the values are 1, 2, 4, 8…; otherwise 0, 1, 2…
+component LooperStepper inherits StepperPill {
+    in property <string> g;
+    in property <string> key;
+    in property <[string]> names;
+    in property <bool> powers;
+    property <int> index: Controls.resolve(g, key);
+    property <int> value: Controls.value(index, Controls.tick);
+    property <int> pos: powers ? round(log(max(1, value), 2)) : value;
+    height: 26px;
+    prev-enabled: pos > 0;
+    next-enabled: pos < names.length - 1;
+    prev => { Controls.set-value(index, powers ? pow(2, pos - 1) : pos - 1); }
+    next => { Controls.set-value(index, powers ? pow(2, pos + 1) : pos + 1); }
+    Text {
+        horizontal-stretch: 1;
+        text: pos >= 0 && pos < names.length ? names[pos] : "";
+        color: Theme.text;
+        font-size: 11.5px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// A quiet label before a control in an instrument's bar.
+export component BarLabel inherits Text {
+    color: Theme.text-dim;
+    font-size: 11px;
+    font-weight: 500;
+    vertical-alignment: center;
+}
+
+// One of the Looper's four layers: a big button that records, overdubs
+// and plays it, where it is in its loop, its level, mute and clear.
+component LooperLayer inherits Rectangle {
+    in property <string> g;
+    in property <int> layer;
+    in property <color> tint;
+    property <string> n: "layer" + (layer + 1);
+    property <int> state: Controls.value(Controls.resolve(g, n + "_state"), Controls.tick);
+    property <float> bars: Controls.value(Controls.resolve(g, n + "_bars"), Controls.tick);
+    property <float> position: Controls.value(Controls.resolve(g, n + "_position"), Controls.tick);
+    property <int> mute-index: Controls.resolve(g, n + "_mute");
+    property <bool> muted: Controls.value(mute-index, Controls.tick) > 0;
+    property <int> tap-index: Controls.resolve(g, n + "_tap");
+    property <int> clear-index: Controls.resolve(g, n + "_clear");
+    // Empty, armed, recording, playing, overdubbing: red while it records,
+    // amber while it overdubs, lilac while it plays.
+    property <color> state-color: state == 1 || state == 2 ? Theme.danger : state == 4 ? Theme.c-ff9f0a : state == 3 ? Theme.lilac-text : Theme.pill-off-text;
+    property <bool> blink: Controls.blink;
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    min-height: 34px;
+    HorizontalLayout {
+        spacing: 6px;
+        // The tap: records, overdubs and plays; filled as the loop goes round.
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.corner(7px);
+            border-width: 1px;
+            border-color: state == 1 && blink ? Theme.n-2c2c31 : state == 0 ? (tta.has-hover ? Theme.n-48484c : Theme.n-2c2c31) : state-color;
+            background: tta.pressed ? Theme.control-pressed : tta.has-hover ? Theme.pill-hover : Theme.pill;
+            clip: true;
+            if state >= 2: Rectangle {
+                x: 0;
+                width: state == 2 ? parent.width : parent.width * position;
+                height: parent.height;
+                background: (muted ? Theme.text-dim : state-color).with-alpha(0.14);
+            }
+            HorizontalLayout {
+                alignment: center;
+                spacing: 6px;
+                if state == 0: VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 8px; height: 8px; border-radius: Theme.corner(4px); background: Theme.danger; }
+                }
+                Text {
+                    text: state == 0 ? "Rec" : state == 1 ? "Next bar" : state == 2 ? "Recording" : state == 3 ? (muted ? "Muted" : "Playing") : "Overdub";
+                    color: state-color;
+                    font-size: 12px;
+                    font-weight: 500;
+                    vertical-alignment: center;
+                }
+                if state >= 3: Text {
+                    text: bars == 1 ? "1 bar" : bars + " bars";
+                    color: Theme.text-dim;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+            tta := TouchArea {
+                mouse-cursor: pointer;
+                clicked => {
+                    Controls.set-value(tap-index, 1);
+                    Controls.set-value(tap-index, 0);
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            SwitchPill { text: "M"; on: muted; width: 26px; height: 24px; font-size: 11px; clicked => { Controls.toggle(mute-index); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            ControlKnob { group: g; key: n + "_volume"; size: 24px; look: 4; arc-color: Theme.accent; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 24px;
+                height: 24px;
+                border-radius: Theme.corner(12px);
+                border-width: 1px;
+                border-color: cta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
+                background: cta.has-hover ? Theme.pill-hover : Theme.pill;
+                CloseIcon { size: 8px; color: cta.has-hover ? Theme.text : Theme.text-dim; }
+                cta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        Controls.set-value(clear-index, 1);
+                        Controls.set-value(clear-index, 0);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A deck playing its Looper, on the Groove Box's frame: a top bar with
+// Play and the beat of the bar, what it records from, how long a new layer
+// is, Capture of the bars just heard, Undo and Redo; the four layers; and
+// at the bottom Then overdub and what to do next.
+export component LooperPanel inherits Rectangle {
+    in property <int> deck;
+    in property <string> group;
+    in property <color> tint;
+    property <string> g: "[Looper" + (deck + 1) + "]";
+    property <bool> ready: Controls.value(Controls.resolve(g, "ready"), Controls.tick) > 0;
+    property <bool> too-long: Controls.value(Controls.resolve(g, "too_long"), Controls.tick) > 0;
+    property <float> bar-beat: Controls.value(Controls.resolve(g, "bar_beat"), Controls.tick);
+    property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
+    property <int> after-index: Controls.resolve(g, "after");
+    property <bool> after: Controls.value(after-index, Controls.tick) > 0;
+    background: Theme.panel;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 30px;
+            spacing: 4px;
+            PlayButton { group: group; tint: tint; width: 42px; }
+            // The beat of the bar, the first one lilac.
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 2px;
+                spacing: 4px;
+                for beat in 4: VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 7px;
+                        height: 7px;
+                        border-radius: Theme.corner(3.5px);
+                        background: playing && floor(bar-beat) == beat ? (beat == 0 ? Theme.accent : Theme.text) : Theme.n-2c2c31;
+                    }
+                }
+            }
+            SectionRule { }
+            BarLabel { text: "From"; }
+            VerticalLayout {
+                alignment: center;
+                LooperStepper { g: g; key: "input"; names: ["Mix", "Mic", "Aux", "Instrument", "Aux 2", "Aux 3"]; width: 104px; }
+            }
+            BarLabel { text: "Bars"; }
+            VerticalLayout {
+                alignment: center;
+                LooperStepper { g: g; key: "length"; names: ["1", "2", "4", "8", "16"]; powers: true; width: 62px; }
+            }
+            SectionRule { }
+            // Capture the last bars heard, without having pressed Rec.
+            BarLabel { text: "Last"; }
+            VerticalLayout {
+                alignment: center;
+                LooperStepper { g: g; key: "capture_bars"; names: ["1", "2", "4", "8"]; powers: true; width: 56px; }
+            }
+            LooperButton { g: g; key: "capture"; text: "Capture"; height: 30px; width: 66px; font-size: 11.5px; }
+            Rectangle { horizontal-stretch: 1; }
+            SectionRule { }
+            LooperButton { g: g; key: "undo"; text: "Undo"; height: 30px; width: 48px; font-size: 11.5px; }
+            LooperButton { g: g; key: "redo"; text: "Redo"; height: 30px; width: 48px; font-size: 11.5px; }
+        }
+        // The layers, two by two.
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+            VerticalLayout {
+                spacing: 6px;
+                LooperLayer { g: g; layer: 0; tint: tint; }
+                LooperLayer { g: g; layer: 2; tint: tint; }
+            }
+            VerticalLayout {
+                spacing: 6px;
+                LooperLayer { g: g; layer: 1; tint: tint; }
+                LooperLayer { g: g; layer: 3; tint: tint; }
+            }
+        }
+        HorizontalLayout {
+            height: 26px;
+            spacing: 8px;
+            // A new layer goes straight on to overdub once it has recorded.
+            SwitchPill { text: "Then overdub"; on: after; height: 26px; font-size: 11px; clicked => { Controls.toggle(after-index); } }
+            Text {
+                horizontal-stretch: 1;
+                text: !ready ? "Getting ready…" : too-long ? "Too long to fit: pick fewer bars." : "Tap a layer to record from the next bar, or Capture the bars just heard.";
+                color: too-long ? Theme.c-ff9f0a : Theme.text-dim;
+                font-size: 11px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}

@@ -33,7 +33,7 @@ component Box inherits Rectangle {
     in property <bool> auto;
     width: 18px;
     height: 18px;
-    border-radius: 4px;
+    border-radius: Theme.corner(4px);
     border-width: ticked ? 0px : 1.5px;
     border-color: Theme.text-dim;
     background: ticked ? (auto ? Theme.stage-ready.with-alpha(0.55) : Theme.stage-ready) : transparent;
@@ -57,7 +57,7 @@ export component ChecklistPanel inherits Rectangle {
             if ChecklistUi.rows.length > 0: Text {
                 text: done + "/" + ChecklistUi.rows.length;
                 color: done >= ChecklistUi.rows.length ? Theme.stage-ready : Theme.text-dim;
-                font-family: "Inter Tabular";
+                font-family: Theme.number-font;
                 font-size: 13px;
                 font-weight: 600;
                 vertical-alignment: center;
@@ -89,7 +89,7 @@ export component ChecklistPanel inherits Rectangle {
                 if i < 9: Text {
                     text: "⌥" + (i + 1);
                     color: Theme.text-dim.with-alpha(0.7);
-                    font-family: "Inter Tabular";
+                    font-family: Theme.number-font;
                     font-size: 11px;
                     vertical-alignment: center;
                 }

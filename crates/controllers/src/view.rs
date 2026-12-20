@@ -60,6 +60,9 @@ pub struct Source {
     /// An openDJscript line, in an openDJ mapping.
     pub action: Option<String>,
     pub layer: Vec<(String, Option<f64>)>,
+    /// A version 2 condition as the file writes it; empty for version 1
+    /// layers (then `layer` says it).
+    pub condition: String,
     pub when: When,
     pub feel: crate::mapping::Feel,
 }
@@ -74,9 +77,25 @@ impl Source {
             options: input.options,
             action: input.action.clone(),
             layer: input.layer.clone(),
+            condition: input.if_text.clone(),
             when: input.when,
             feel: input.feel,
         }
+    }
+
+    /// The row's condition as a mapping file writes it: `shift & m1=2` for
+    /// version 1, `shift & padmode == loops` for version 2.
+    pub fn layer_text(&self) -> String {
+        if self.condition.is_empty() {
+            crate::edit::layer_text(&self.layer)
+        } else {
+            self.condition.clone()
+        }
+    }
+
+    /// Whether an own mapping row's `layer` is this source's condition.
+    pub fn same_layer(&self, layer: &str) -> bool {
+        crate::edit::same_layer(layer, &self.layer_text())
     }
 
     pub fn message(&self) -> MessageKey {
@@ -109,6 +128,88 @@ pub struct MappingView {
     pub layout: Option<Layout>,
     /// Problems running the mapping in the sandbox, if any.
     pub notes: Vec<String>,
+    /// A version 2 mapping's modifiers, for the editor's list of them.
+    pub modifiers: Vec<ModifierInfo>,
+    /// The mapping takes version 2 conditions in "Only when".
+    pub conditions: bool,
+    /// The kind of controller it's for: the mapping's own, else a guess.
+    pub category: crate::browse::Category,
+}
+
+/// One of a version 2 mapping's modifiers, in words.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModifierInfo {
+    pub name: String,
+    /// "Hold", "Toggle", "Latch", "Cycle", "Radio", "Timed", "Chord", "Value".
+    pub kind: String,
+    /// What it holds: "1 while held", "hotcues → loops → rolls".
+    pub values: String,
+    /// The controls that set it.
+    pub controls: Vec<String>,
+}
+
+fn modifier_kind(k: crate::modifiers::Kind) -> &'static str {
+    use crate::modifiers::Kind;
+    match k {
+        Kind::Hold => "Hold",
+        Kind::Toggle => "Toggle",
+        Kind::Latch => "Latch",
+        Kind::Cycle => "Cycle",
+        Kind::Radio => "Radio",
+        Kind::Timed => "Timed",
+        Kind::Chord => "Chord",
+        Kind::Value => "Value",
+    }
+}
+
+fn modifier_values(d: &crate::modifiers::Def) -> String {
+    use crate::modifiers::Kind;
+    let states = || {
+        d.states
+            .iter()
+            .map(|s| s.to_string())
+            .collect::<Vec<_>>()
+            .join(" → ")
+    };
+    match d.kind {
+        Kind::Hold => "1 while held".into(),
+        Kind::Toggle => "1 or 0, each press".into(),
+        Kind::Latch => "1 while held; double press keeps it".into(),
+        Kind::Cycle => states(),
+        Kind::Radio => states(),
+        Kind::Timed => match d.span {
+            Some(crate::modifiers::Span::Time(t)) => format!("1 for {} ms", t.as_millis()),
+            Some(crate::modifiers::Span::Beats(b)) => format!("1 for {b} beats"),
+            None => "1 for 500 ms".into(),
+        },
+        Kind::Chord => "1 while all are held".into(),
+        Kind::Value => "set by scripts".into(),
+    }
+}
+
+/// A version 2 condition as the table shows it, beside SHIFT and the pad
+/// modes: `shift & padmode == loops` → "SHIFT + PADMODE LOOPS",
+/// `deck1.playing` → "DECK1 PLAYING", `!shift` → "NOT SHIFT".
+pub fn condition_label(text: &str) -> String {
+    let tidy = opendj_mapping::Condition::parse(text)
+        .map(|c| c.to_string())
+        .unwrap_or_else(|_| text.trim().to_string());
+    tidy.replace(" & ", " + ")
+        .replace(" | ", " OR ")
+        .replace(" == ", " ")
+        .replace(" != ", " NOT ")
+        .replace('!', "NOT ")
+        .replace('.', " ")
+        .to_uppercase()
+}
+
+/// An own mapping row's layer as the table shows it.
+fn layer_label(layer: &str) -> String {
+    if crate::format::is_condition(layer) {
+        condition_label(layer)
+    } else {
+        layer.to_uppercase()
+    }
 }
 
 /// "Note 0B · ch 1", "CC 13 · ch 7", "Pitch bend · ch 2".
@@ -316,14 +417,18 @@ impl Builder<'_> {
             None => String::new(),
         };
         // An openDJ mapping's own layer and when: "SHIFT", "Long press".
-        let mut extra: Vec<String> = input
-            .layer
-            .iter()
-            .map(|(n, v)| match v {
-                Some(v) => format!("{} {v}", n.to_uppercase()),
-                None => n.to_uppercase(),
-            })
-            .collect();
+        let mut extra: Vec<String> = if input.if_text.is_empty() {
+            input
+                .layer
+                .iter()
+                .map(|(n, v)| match v {
+                    Some(v) => format!("{} {v}", n.to_uppercase()),
+                    None => n.to_uppercase(),
+                })
+                .collect()
+        } else {
+            vec![condition_label(&input.if_text)]
+        };
         if input.when != When::Press {
             extra.push(when_text(input.when).into());
         }
@@ -636,7 +741,7 @@ pub fn build_own(
         } else {
             r.name.clone()
         };
-        let mut layer = r.layer.to_uppercase();
+        let mut layer = layer_label(&r.layer);
         if r.when != When::Press {
             layer = [layer, when_text(r.when).into()]
                 .into_iter()
@@ -666,6 +771,11 @@ pub fn build_own(
                 options: Options::default(),
                 action: None,
                 layer: r.layer_conditions(),
+                condition: if crate::format::is_condition(&r.layer) {
+                    r.layer.clone()
+                } else {
+                    String::new()
+                },
                 when: r.when,
                 feel: Default::default(),
             }],
@@ -691,7 +801,7 @@ pub fn build_own(
             function: Function::new("Controller", what, ""),
             control: found.map_or(name, |(p, _)| p.label.clone()),
             part: found.map(|(p, _)| p.id.clone()),
-            layer: r.layer.to_uppercase(),
+            layer: layer_label(&r.layer),
             kind: found.map_or_else(
                 || guess_kind(s, Options::default()).into(),
                 |(p, _)| p.kind.clone(),
@@ -804,6 +914,75 @@ pub fn build_from(
             .then_with(|| a.key.cmp(&b.key))
     });
 
+    // The controls of modifiers that take their messages: a row each, so
+    // the table shows what they do.
+    let mut modifiers = Vec::new();
+    for d in &mapping.modifiers {
+        let named = |k: (u8, u8)| {
+            layout
+                .as_ref()
+                .and_then(|l| l.find(k.0, k.1))
+                .map_or_else(|| message_text(k.0, k.1), |(p, _)| p.label.clone())
+        };
+        let mut sets: Vec<((u8, u8), String)> = Vec::new();
+        for (i, k) in d.keys.iter().enumerate() {
+            let what = match d.kind {
+                crate::modifiers::Kind::Radio => format!(
+                    "{} = {}",
+                    d.name,
+                    d.states.get(i).map(|s| s.to_string()).unwrap_or_default()
+                ),
+                _ => d.name.clone(),
+            };
+            sets.push((*k, what));
+        }
+        sets.extend(d.next.map(|k| (k, format!("{} next", d.name))));
+        sets.extend(d.prev.map(|k| (k, format!("{} back", d.name))));
+        modifiers.push(ModifierInfo {
+            name: d.name.clone(),
+            kind: modifier_kind(d.kind).into(),
+            values: modifier_values(d),
+            controls: sets.iter().map(|(k, _)| named(*k)).collect(),
+        });
+        // Hold and toggle have their `set_var` rows already.
+        if matches!(
+            d.kind,
+            crate::modifiers::Kind::Hold | crate::modifiers::Kind::Toggle
+        ) || !d.consumes
+        {
+            continue;
+        }
+        for ((s, n), what) in sets {
+            if rows
+                .iter()
+                .any(|r| r.keys.contains(&message_key(s, n)) && r.layer.is_empty())
+            {
+                continue;
+            }
+            let found = layout.as_ref().and_then(|l| l.find(s, n));
+            rows.push(Row {
+                function: Function::new(
+                    "Controller",
+                    format!("{} modifier: {what}", modifier_kind(d.kind)),
+                    "",
+                ),
+                control: named((s, n)),
+                part: found.map(|(p, _)| p.id.clone()),
+                layer: String::new(),
+                kind: found.map_or_else(|| "button".into(), |(p, _)| p.kind.clone()),
+                keys: vec![message_key(s, n)],
+                midi: message_text(s, n),
+                script: None,
+                description: String::new(),
+                options: String::new(),
+                sources: Vec::new(),
+                edited: false,
+                off: false,
+                note: String::new(),
+            });
+        }
+    }
+
     Ok(MappingView {
         name: mapping.name.clone(),
         author: mapping.author.clone(),
@@ -813,6 +992,9 @@ pub fn build_from(
         options: mapping.setting_defs.clone(),
         layout,
         notes,
+        modifiers,
+        conditions: mapping.most_terms,
+        category: crate::browse::Category::of(&mapping, &mapping.name),
     })
 }
 
@@ -868,6 +1050,9 @@ fn hid_view(mapping: &Mapping, file: String, layout: Option<Layout>) -> MappingV
         options: mapping.setting_defs.clone(),
         layout,
         notes,
+        modifiers: Vec::new(),
+        conditions: false,
+        category: crate::browse::Category::of(mapping, &mapping.name),
     }
 }
 

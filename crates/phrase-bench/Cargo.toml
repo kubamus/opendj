@@ -9,3 +9,14 @@ publish = false
 [dependencies]
 opendj-engine = { path = "../engine" }
 opendj-library = { path = "../library" }
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+opendj-waveform = { path = "../waveform" }
+pollster = "1.0"
+wgpu = { version = "30", features = ["vulkan", "wgsl"] }
+
+[lints.cargo]
+# Only examples/render_waveforms.rs uses opendj-waveform; the lint does not
+# look at examples.
+unused_dependencies = "allow"

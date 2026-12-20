@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: OpenwaveStudio.openDJ
+PackageVersion: 0.9.7
+InstallerType: inno
+Scope: user
+UpgradeBehavior: install
+ProductCode: '{59D890AB-0739-4D1A-987B-2E441345DC98}_is1'
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/openwave-studio/opendj/releases/download/v0.9.7/openDJ-0.9.7-windows-x64-setup.exe
+  InstallerSha256: AE05F836FFF237A6150D450EA5FCE21FA7D5DC7F6115A162E64C878C6339D9D1
+ManifestType: installer
+ManifestVersion: 1.9.0

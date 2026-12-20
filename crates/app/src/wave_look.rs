@@ -8,7 +8,7 @@
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use opendj_waveform::{Palette, StemLayout, Style, BAND_PALETTES, RGB_PALETTES};
+use opendj_waveform::{Palette, StemLayout, Style, BAND_PALETTES};
 
 use crate::settings;
 
@@ -27,6 +27,9 @@ pub const NEEDLE_KEY: &str = "waveform_needle";
 /// Settings › Appearance › Size follows gain, on at first: a deck's gain
 /// knob sizes its large waveform (not the overview).
 pub const GAIN_KEY: &str = "waveform_follows_gain";
+/// The Wave panel's Follow EQ switch, off at first: a deck's EQ knobs and
+/// kills shape its large waveform (not the overview).
+pub const EQ_KEY: &str = "waveform_follows_eq";
 /// Vocals, in the waveforms button's drop-down: what runs along the bottom
 /// of the large waveforms, one of [`VOCALS_LABELS`]. Lyrics at first.
 pub const VOCALS_KEY: &str = "waveform_vocals";
@@ -81,17 +84,33 @@ static HALF: AtomicU32 = AtomicU32::new(0);
 static NEEDLE: AtomicU32 = AtomicU32::new(0);
 static VERSION: AtomicU32 = AtomicU32::new(1);
 static GAIN: AtomicU32 = AtomicU32::new(1);
+static EQ: AtomicU32 = AtomicU32::new(0);
 static VOCALS: AtomicU32 = AtomicU32::new(VOCALS_LYRICS);
 static MONO_TINT: AtomicU32 = AtomicU32::new(0);
 static MONO_SWATCH: AtomicU32 = AtomicU32::new(0);
+/// The skin's waveform colours (`[waveform]` in its scheme), low, mid and
+/// high as `0xRRGGBB`, or [`NO_COLOUR`] where it sets none.
+static SKIN_WAVE: [AtomicU32; 3] = [
+    AtomicU32::new(NO_COLOUR),
+    AtomicU32::new(NO_COLOUR),
+    AtomicU32::new(NO_COLOUR),
+];
+const NO_COLOUR: u32 = u32::MAX;
+/// The Skin palette's place in the RGB and 3-Band rows: after the
+/// built-in ones, shown only while the skin has waveform colours.
+pub const SKIN_PALETTE: usize = PALETTE_LABELS.len();
+const _: () = assert!(SKIN_PALETTE == opendj_waveform::RGB_PALETTES.len());
+/// The last skin whose waveform colours were picked for the DJ (its id and
+/// colours), so a skin's colours are picked once, when it is.
+const SKIN_SEEN_KEY: &str = "waveform_skin_seen";
 
 /// Reads the saved choices; called once at start.
 pub fn load() {
     let read = |key, len: usize| (settings::number(key, 0.0).max(0.0) as usize).min(len - 1) as u32;
     let saved = settings::number(COLOR_KEY, 0.0).max(0.0) as u32;
     COLOR.store(color_from_saved(saved) as u32, Ordering::Relaxed);
-    PALETTE.store(read(PALETTE_KEY, PALETTE_LABELS.len()), Ordering::Relaxed);
-    RGB_PALETTE.store(read(RGB_PALETTE_KEY, RGB_PALETTES.len()), Ordering::Relaxed);
+    PALETTE.store(read(PALETTE_KEY, SKIN_PALETTE + 1), Ordering::Relaxed);
+    RGB_PALETTE.store(read(RGB_PALETTE_KEY, SKIN_PALETTE + 1), Ordering::Relaxed);
     STEM_LAYOUT.store(
         read(STEM_LAYOUT_KEY, STEM_LAYOUT_LABELS.len()),
         Ordering::Relaxed,
@@ -107,6 +126,7 @@ pub fn load() {
         Ordering::Relaxed,
     );
     GAIN.store(settings::flag(GAIN_KEY, true) as u32, Ordering::Relaxed);
+    EQ.store(settings::flag(EQ_KEY, false) as u32, Ordering::Relaxed);
     VOCALS.store(saved_vocals(), Ordering::Relaxed);
     crate::browser::set_wave_lyrics(vocals() == VOCALS_LYRICS as usize);
     VERSION.fetch_add(1, Ordering::Relaxed);
@@ -155,11 +175,91 @@ pub fn choose_color(index: usize) {
 }
 
 pub fn choose_palette(index: usize) {
-    pick(&PALETTE, PALETTE_KEY, index, PALETTE_LABELS.len());
+    pick(&PALETTE, PALETTE_KEY, index, SKIN_PALETTE + 1);
 }
 
 pub fn choose_rgb_palette(index: usize) {
-    pick(&RGB_PALETTE, RGB_PALETTE_KEY, index, RGB_PALETTES.len());
+    pick(&RGB_PALETTE, RGB_PALETTE_KEY, index, SKIN_PALETTE + 1);
+}
+
+/// The skin in use changed: `id` and its scheme's waveform colours by
+/// band name (none for a skin without them). The Wave menu offers them as
+/// Skin under RGB and 3-Band, and picks them the first time this skin (with
+/// these colours) is used. Returns whether anything changed.
+pub fn set_skin_colours(id: Option<&str>, colours: &[(String, u32)]) -> bool {
+    let mut changed = false;
+    for (i, band) in opendj_skin::WAVEFORM_BANDS.iter().enumerate() {
+        let v = colours
+            .iter()
+            .find(|(n, _)| n == band)
+            .map_or(NO_COLOUR, |(_, c)| *c);
+        changed |= SKIN_WAVE[i].swap(v, Ordering::Relaxed) != v;
+    }
+    if colours.is_empty() {
+        if changed {
+            VERSION.fetch_add(1, Ordering::Relaxed);
+        }
+        return changed;
+    }
+    let key = format!(
+        "{}:{}",
+        id.unwrap_or(""),
+        colours
+            .iter()
+            .map(|(n, c)| format!("{n}={c:06x}"))
+            .collect::<Vec<_>>()
+            .join(",")
+    );
+    if settings::load()[SKIN_SEEN_KEY].as_str() != Some(key.as_str()) {
+        settings::set(SKIN_SEEN_KEY, serde_json::json!(key));
+        choose_palette(SKIN_PALETTE);
+        choose_rgb_palette(SKIN_PALETTE);
+        changed = true;
+    }
+    if changed {
+        VERSION.fetch_add(1, Ordering::Relaxed);
+    }
+    changed
+}
+
+/// The skin's waveform colours, each band falling back to `fallback`'s;
+/// None when the skin sets none.
+fn skin_palette(fallback: Palette) -> Option<Palette> {
+    let band = |i: usize, f: [f32; 4]| match SKIN_WAVE[i].load(Ordering::Relaxed) {
+        NO_COLOUR => f,
+        v => {
+            let c = |shift: u32| ((v >> shift) & 0xFF) as f32 / 255.0;
+            [c(16), c(8), c(0), 1.0]
+        }
+    };
+    if SKIN_WAVE
+        .iter()
+        .all(|c| c.load(Ordering::Relaxed) == NO_COLOUR)
+    {
+        return None;
+    }
+    Some(Palette {
+        low: band(0, fallback.low),
+        mid: band(1, fallback.mid),
+        high: band(2, fallback.high),
+        ..fallback
+    })
+}
+
+/// The Skin palette's colours for the Wave menu's swatches (low, mid,
+/// high), or none when the skin sets no waveform colours.
+pub fn skin_swatches() -> Vec<slint::Color> {
+    skin_palette(Palette::bands(0))
+        .map(|p| {
+            [p.low, p.mid, p.high]
+                .iter()
+                .map(|c| {
+                    let b = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+                    slint::Color::from_rgb_u8(b(c[0]), b(c[1]), b(c[2]))
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 pub fn choose_stem_layout(index: usize) {
@@ -223,6 +323,25 @@ pub fn set_follows_gain(on: bool) {
 
 pub fn follows_gain() -> bool {
     GAIN.load(Ordering::Relaxed) == 1
+}
+
+/// Switches Follow EQ, and saves it.
+pub fn choose_follows_eq(on: bool) {
+    EQ.store(on as u32, Ordering::Relaxed);
+    settings::set(EQ_KEY, serde_json::json!(on));
+}
+
+pub fn follows_eq() -> bool {
+    EQ.load(Ordering::Relaxed) == 1
+}
+
+/// The EQ gains a deck's large waveform follows, from its low, mid and
+/// high knobs (1 flat, 0 to 4) and kills: none unless Follow EQ is on, nor
+/// while an outside mixer does the mixing (the knobs then change nothing
+/// heard).
+pub fn eq_gains(knobs: [f64; 3], kills: [bool; 3], external_mixer: bool) -> Option<[f32; 3]> {
+    (follows_eq() && !external_mixer)
+        .then(|| std::array::from_fn(|i| if kills[i] { 0.0 } else { knobs[i] as f32 }))
 }
 
 /// Picks what runs along the bottom of the large waveforms, and saves it.
@@ -330,6 +449,8 @@ pub fn install(app: &crate::AppWindow) {
     ui.on_pick_mono_swatch(move |i| a(&|| choose_mono_swatch(i.max(0) as usize)));
     let a = after.clone();
     ui.on_pick_vocals(move |i| a(&|| choose_vocals(i.max(0) as usize)));
+    let a = after.clone();
+    ui.on_pick_follows_eq(move |on| a(&|| choose_follows_eq(on)));
     // Phrases: the overviews' bar and the large waveforms' flags.
     let phrases = app.global::<crate::PhraseView>();
     phrases.set_visible(settings::flag(PHRASE_BAR_KEY, true));
@@ -361,8 +482,16 @@ fn show(ui: &crate::WaveLook) {
     ui.set_half(half());
     ui.set_needle(needle());
     ui.set_vocals(vocals() as i32);
+    ui.set_follows_eq(follows_eq());
     ui.set_mono_tint(MONO_TINT.load(Ordering::Relaxed) as i32);
     ui.set_mono_swatch(MONO_SWATCH.load(Ordering::Relaxed) as i32);
+    ui.set_skin_colors(slint::ModelRc::new(slint::VecModel::from(skin_swatches())));
+}
+
+/// Shows the Wave menu's choices again, after the skin's colours changed.
+pub fn refresh(app: &crate::AppWindow) {
+    use slint::ComponentHandle;
+    show(&app.global::<crate::WaveLook>());
 }
 
 /// Changes whenever a choice does.
@@ -383,8 +512,14 @@ pub fn style() -> Style {
 /// The band colours: RGB and 3-Band use the palette picked for each.
 pub fn palette() -> Palette {
     match style() {
-        Style::Bands => Palette::bands(palette_index()),
-        Style::Rgb => Palette::rgb(RGB_PALETTE.load(Ordering::Relaxed) as usize),
+        Style::Bands => match palette_index() {
+            SKIN_PALETTE => skin_palette(Palette::bands(0)).unwrap_or(Palette::bands(0)),
+            i => Palette::bands(i),
+        },
+        Style::Rgb => match RGB_PALETTE.load(Ordering::Relaxed) as usize {
+            SKIN_PALETTE => skin_palette(Palette::rgb(0)).unwrap_or(Palette::rgb(0)),
+            i => Palette::rgb(i),
+        },
         Style::Tone => {
             let v = mono_tint();
             let c = |shift: u32| ((v >> shift) & 0xFF) as f32 / 255.0;
@@ -409,6 +544,27 @@ mod tests {
 
     fn lock() -> MutexGuard<'static, ()> {
         LOOK.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    #[test]
+    fn skin_palette_fills_missing_bands() {
+        let _look = lock();
+        for c in &SKIN_WAVE {
+            c.store(NO_COLOUR, Ordering::Relaxed);
+        }
+        assert_eq!(skin_palette(Palette::bands(0)), None);
+        SKIN_WAVE[0].store(0x0050e0, Ordering::Relaxed);
+        let p = skin_palette(Palette::rgb(0)).unwrap();
+        assert_eq!(p.low, [0.0, 0x50 as f32 / 255.0, 0xe0 as f32 / 255.0, 1.0]);
+        assert_eq!(p.mid, Palette::rgb(0).mid);
+        COLOR.store(1, Ordering::Relaxed);
+        PALETTE.store(SKIN_PALETTE as u32, Ordering::Relaxed);
+        assert_eq!(palette().low, p.low);
+        SKIN_WAVE[0].store(NO_COLOUR, Ordering::Relaxed);
+        // The skin's colours gone: Skin falls back to the first palette.
+        assert_eq!(palette(), Palette::bands(0));
+        PALETTE.store(0, Ordering::Relaxed);
+        COLOR.store(0, Ordering::Relaxed);
     }
 
     #[test]
@@ -488,6 +644,26 @@ mod tests {
         assert_eq!(PHRASES_LABELS[phrases_index(true, false)], "Overview");
         assert_eq!(PHRASES_LABELS[phrases_index(false, true)], "Waveform");
         assert_eq!(PHRASES_LABELS[phrases_index(true, true)], "Both");
+    }
+
+    #[test]
+    fn eq_gains_only_when_on() {
+        let knobs = [0.5, 1.0, 2.0];
+        choose_follows_eq_quietly(false);
+        assert_eq!(eq_gains(knobs, [false; 3], false), None);
+        choose_follows_eq_quietly(true);
+        assert_eq!(eq_gains(knobs, [false; 3], false), Some([0.5, 1.0, 2.0]));
+        assert_eq!(
+            eq_gains(knobs, [true, false, true], false),
+            Some([0.0, 1.0, 0.0])
+        );
+        assert_eq!(eq_gains(knobs, [false; 3], true), None, "outside mixer");
+        choose_follows_eq_quietly(false);
+    }
+
+    /// Switches Follow EQ without saving it.
+    fn choose_follows_eq_quietly(on: bool) {
+        EQ.store(on as u32, Ordering::Relaxed);
     }
 
     #[test]

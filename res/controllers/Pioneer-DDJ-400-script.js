@@ -35,7 +35,8 @@
 //      * Loop Section:
 //        * -4BEAT auto loop (hacky---prefer a clean way to set a 4 beat loop
 //                            from a previous position on long press)
-//        * CUE/LOOP CALL - memory & delete (complex and not useful. Hot cues are sufficient)
+//        * SHIFT + CUE/LOOP CALL memory set & delete (openDJ: CUE/LOOP CALL
+//          calls memory cues when no loop plays)
 //
 var PioneerDDJ400 = {};
 
@@ -401,14 +402,28 @@ PioneerDDJ400.loopToggle = function(value, group, control) {
 //
 
 PioneerDDJ400.cueLoopCallLeft = function(_channel, _control, value, _status, group) {
-    if (value) {
+    // openDJ: as in rekordbox, changes a playing loop's length, else calls
+    // the memory cue before the playhead.
+    if (!value) {
+        return;
+    }
+    if (engine.getValue(group, "loop_enabled")) {
         engine.setValue(group, "loop_scale", 0.5);
+    } else {
+        engine.setValue(group, "memory_prev", 1);
     }
 };
 
 PioneerDDJ400.cueLoopCallRight = function(_channel, _control, value, _status, group) {
-    if (value) {
+    // openDJ: as in rekordbox, changes a playing loop's length, else calls
+    // the memory cue after the playhead.
+    if (!value) {
+        return;
+    }
+    if (engine.getValue(group, "loop_enabled")) {
         engine.setValue(group, "loop_scale", 2.0);
+    } else {
+        engine.setValue(group, "memory_next", 1);
     }
 };
 

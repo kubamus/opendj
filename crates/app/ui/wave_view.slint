@@ -1,0 +1,656 @@
+// The scrolling waveform on the main window, with its macro lanes, grid
+// edit button and text links.
+import { Theme } from "theme.slint";
+import { SectionTitle } from "pills.slint";
+import { DownbeatIcon, GridEditorUi } from "grid_editor.slint";
+import { Controls } from "controls.slint";
+import { DeckInfo } from "deck.slint";
+import { WaveZoom, ZoomReadout } from "zoom.slint";
+import { WaveHeight } from "wave_height.slint";
+import { WaveLook } from "wave_look.slint";
+import { WaveLyrics, LyricsLane } from "lyrics.slint";
+import { InstrumentsUi } from "instruments.slint";
+import { Icons } from "icons.slint";
+
+// An instrument deck's large waveform: its view and look, and its macro
+// lanes (its knobs drawn as lines, 2-Deck Basic only, a colour each).
+export global MacroLanes {
+    // `view[d]`: what deck d's large waveform shows: 0 its sound (Wave),
+    // 1 its knobs as macro lanes (Knobs), 2 its notes (Notes). Set by the
+    // app; `cycle` steps one on.
+    in property <[int]> view: [0, 0, 0, 0];
+    // `look[d]`: 0 lilac, 1 the same layers in the instrument's color.
+    // Set by the app; `choose("look", ..)` picks one.
+    in property <[int]> look: [0, 0, 0, 0];
+    // `octaves[d]`: how many octaves (2 to 4) the Notes view shows.
+    in property <[int]> octaves: [4, 4, 4, 4];
+    // `backdrop[d]`: 1 for a fade in the look's color behind the scope.
+    in property <[int]> backdrop: [0, 0, 0, 0];
+    // Which of the page's eight knobs moved in view and so draw a line.
+    // Set by the app.
+    in property <[bool]> moved: [false, false, false, false, false, false, false, false];
+    // Each knob's line colour, as the waveform draws it (LEVEL_COLORS).
+    out property <[color]> colors: [Theme.f-ff6b6b, Theme.f-ffb347, Theme.f-ffe066, Theme.f-7be495, Theme.f-4fd1c5, Theme.f-63b3ed, Theme.f-b69cff, Theme.f-f78fb3];
+    callback cycle(deck: int);
+    // Sets deck `deck`'s "look", "octaves" or "backdrop" to `value`.
+    callback choose(what: string, deck: int, value: int);
+}
+
+// One knob's colour, name and value, beside the play line; dimmed while
+// it draws no line.
+component MacroLabel inherits HorizontalLayout {
+    in property <string> name;
+    in property <float> value;
+    in property <color> tint;
+    in property <bool> moved;
+    spacing: 5px;
+    if name != "": Rectangle {
+        width: 7px;
+        height: 7px;
+        y: (parent.height - self.height) / 2;
+        border-radius: Theme.corner(1px);
+        background: moved ? tint : tint.with-alpha(0.35);
+    }
+    if name != "": Text {
+        text: name + "  " + round(value * 100) + "%";
+        color: moved ? Theme.text : Theme.text-dim;
+        font-size: clamp(root.height - 1px, 7px, 10px);
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+// A button in the Edit Grid popover: presses `key` once, or runs
+// `clicked` where there's no key.
+component EditGridButton inherits Rectangle {
+    in property <string> group;
+    in property <string> key;
+    in property <string> text;
+    in property <color> ink: Theme.text;
+    // The one to press: lilac, as a lit pill.
+    in property <bool> lit;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.pad-radius;
+    background: lit ? (ta.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
+    Text { text: root.text; color: lit ? Theme.on-selection : ink; font-size: 12px; font-weight: lit ? 600 : 500; horizontal-alignment: center; vertical-alignment: center; }
+    @children
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            if key != "" {
+                Controls.set-value(Controls.resolve(group, key), 1);
+                Controls.set-value(Controls.resolve(group, key), 0);
+            }
+            root.clicked();
+        }
+    }
+}
+
+// A text button in the Edit Grid popover (Reset, Show Editor).
+component TextLink inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.text;
+    callback clicked();
+    height: 28px;
+    border-radius: Theme.pad-radius;
+    background: ta.has-hover ? Theme.pill-hover : transparent;
+    Text { text: root.text; color: root.ink; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Scrolling waveform, rendered on the GPU into `source`. Hold it to stop
+// the track under the pointer, like a hand on a record, and drag left or
+// right to move through it, hearing what passes, to set cues and grids by
+// ear. Letting go carries on as before, playing or paused.
+//
+// The dimmed pencil in its bottom right corner edits the beat grid: it
+// turns on the deck's grid edit mode (`beats_edit`) and opens the Edit Grid
+// popover. While editing, the grid is drawn louder and dragging moves an
+// unlocked grid with the audio (Alt-drag still scrubs). The pencil again,
+// Done or Esc finishes. Prep's waveform always edits.
+export component Waveform inherits Rectangle {
+    in property <image> source;
+    in property <string> group;
+    // The deck it shows (0 up), where it can switch to macro lanes; -1 where
+    // it can't (4-Deck, Prep).
+    in property <int> deck: -1;
+    // The deck whose lyrics run along the bottom (0 up), in every layout.
+    in property <int> lyrics-deck: deck;
+    // The deck's grid, for the Edit Grid popover and its More… menu.
+    in property <DeckInfo> info;
+    // Prep's waveform: always in grid edit mode.
+    in property <bool> drag-grid;
+    // The track seconds the waveform shows across its width: the shared
+    // zoom's, more when the deck plays faster (as the app draws it). The
+    // engine's `speed`, as a synced deck can play past its fader's range.
+    property <float> visible-seconds: WaveZoom.seconds * max(Controls.value(speed-index, Controls.tick), 0.01);
+    // The top large waveform of the layout: the zoom's step shows on it
+    // after a change from the keys, menus or a controller.
+    in property <bool> first;
+    // When the last mouse wheel notch came, so a notch's second event
+    // isn't taken as another step.
+    property <duration> wheel-notched: -1s;
+    // The zoom's step shows a moment after it changes.
+    property <int> zoom-changes: WaveZoom.changes;
+    property <bool> zoom-flash;
+    changed zoom-changes => {
+        zoom-flash = true;
+        zoom-hide.running = false;
+        zoom-hide.running = true;
+    }
+    zoom-hide := Timer {
+        interval: 900ms;
+        running: false;
+        triggered => {
+            zoom-flash = false;
+            self.running = false;
+        }
+    }
+    property <int> speed-index: Controls.resolve(group, "speed");
+    property <int> position-index: Controls.resolve(group, "playposition");
+    property <int> duration-index: Controls.resolve(group, "duration");
+    property <int> scrub-index: Controls.resolve(group, "scrub_position");
+    property <int> scrub-enable-index: Controls.resolve(group, "scrub_enable");
+    property <int> grid-by-index: Controls.resolve(group, "beats_translate_by");
+    property <int> edit-index: Controls.resolve(group, "beats_edit");
+    property <bool> locked: Controls.value(Controls.resolve(group, "bpmlock"), Controls.tick) > 0;
+    property <bool> editing: drag-grid || Controls.value(edit-index, Controls.tick) > 0;
+    property <bool> grid-open: editing && !locked;
+    property <bool> loaded: Controls.value(duration-index, Controls.tick) > 0;
+    property <float> press-position;
+    property <bool> holding;
+    // While the grid is dragged: whether it is, and how far it has moved.
+    property <bool> moving-grid;
+    property <float> grid-moved;
+    // An instrument deck: its knobs can show as macro lanes. (A Groove Box
+    // deck keeps its step lanes.)
+    property <bool> groove: deck >= 0 && Controls.value(Controls.resolve("[Groove" + (deck + 1) + "]", "enabled"), Controls.tick) > 0;
+    property <bool> live-knobs: deck >= 0 && !groove && Controls.value(duration-index, Controls.tick) <= 0
+        && InstrumentsUi.is-instrument(InstrumentsUi.live(deck));
+    property <int> inst: max(0, InstrumentsUi.slot-of(InstrumentsUi.live(deck)));
+    property <int> live-view: live-knobs ? MacroLanes.view[deck] : 0;
+    property <bool> macros: live-view == 1;
+    property <int> page: InstrumentsUi.knob-page(inst);
+    background: Theme.well;
+    clip: true;
+    Image { width: parent.width; height: parent.height; source: source; image-fit: fill; }
+    // Where the right-click menu opens.
+    property <length> menu-x;
+    property <length> menu-y;
+    wave-touch := TouchArea {
+        mouse-cursor: Controls.value(duration-index, Controls.tick) > 0 ? ew-resize : default;
+        // Up zooms in, down out, on every large waveform at once: smoothly,
+        // settling on the nearest step once the wheel or trackpad stops. A
+        // trackpad moves a step per 40 px of swipe; a mouse wheel's notch
+        // (a big jump of scroll, which can come as two events) one step.
+        scroll-event(e) => {
+            if e.delta-y == 0 {
+                return reject;
+            }
+            if abs(e.delta-y) >= 40px {
+                if animation-tick() - wheel-notched < 70ms {
+                    return accept;
+                }
+                wheel-notched = animation-tick();
+            }
+            WaveZoom.nudge(clamp(e.delta-y / 40px, -1, 1));
+            accept
+        }
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                menu-x = self.mouse-x;
+                menu-y = self.mouse-y;
+                wave-menu.show();
+                return;
+            }
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if e.kind == PointerEventKind.down {
+                holding = Controls.value(duration-index, Controls.tick) > 0;
+                if holding {
+                    moving-grid = grid-open && !e.modifiers.alt;
+                    grid-moved = 0;
+                    press-position = Controls.value(position-index, Controls.tick);
+                    Controls.set-value(scrub-index, press-position);
+                    Controls.set-value(scrub-enable-index, 1);
+                }
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                if holding {
+                    Controls.set-value(scrub-enable-index, 0);
+                }
+                holding = false;
+            }
+        }
+        moved => {
+            if self.pressed && holding {
+                // Dragging right pulls earlier audio under the playhead.
+                Controls.set-value(scrub-index, clamp(press-position - (self.mouse-x - self.pressed-x) / self.width * visible-seconds / Controls.value(duration-index, Controls.tick), 0, 1));
+                // The grid moves back as far as the audio does, so it stays
+                // where it is on screen while the audio slides under it.
+                if moving-grid {
+                    let moved = -(self.mouse-x - self.pressed-x) / self.width * visible-seconds;
+                    Controls.set-value(grid-by-index, Controls.value(grid-by-index, Controls.tick) + moved - grid-moved);
+                    grid-moved = moved;
+                }
+            }
+        }
+    }
+    // Each lane's knob and value, top first, just past the play line: the
+    // instrument's knobs on the page its deck shows, or the Groove Box's
+    // tracks' levels.
+    if macros: Rectangle {
+        x: parent.width * WaveLook.needle + 6px;
+        width: parent.width * (1 - WaveLook.needle) - 40px;
+        for i in 8: MacroLabel {
+            y: i * parent.height / 8;
+            height: parent.height / 8;
+            width: parent.width;
+            name: InstrumentsUi.slots[inst].param-names[page * 8 + i];
+            value: Controls.value(Controls.resolve(InstrumentsUi.group-of(inst), "parameter" + (page * 8 + i + 1)), Controls.tick);
+            tint: MacroLanes.colors[i];
+            moved: MacroLanes.moved[i];
+        }
+    }
+    // The track's timed lyrics along the bottom: the sung stretches as a
+    // bar, the words near the play line over it.
+    property <bool> lyrics-here: lyrics-deck >= 0 && lyrics-deck < WaveLyrics.decks.length;
+    if WaveLyrics.shown && lyrics-here && WaveLyrics.decks[lyrics-deck].spans.length > 0 && !macros: LyricsLane {
+        x: 0;
+        y: parent.height - self.height;
+        width: parent.width;
+        deck: lyrics-deck;
+        spans: WaveLyrics.decks[lyrics-deck].spans;
+        words: WaveLyrics.decks[lyrics-deck].words;
+        now: WaveLyrics.now(lyrics-deck);
+        visible-seconds: root.visible-seconds;
+    }
+    // The pointer over this waveform shows the zoom's bar (at the left
+    // edge of the whole strip, beside every deck's waveform) and puts the
+    // zoom's step on this one a moment after it changes; with the pointer
+    // elsewhere, the step shows on the layout's top waveform, so it shows
+    // once whatever the number of decks.
+    property <bool> pointer-here: wave-touch.has-hover;
+    changed pointer-here => {
+        if pointer-here {
+            WaveZoom.hovered = group;
+        } else if WaveZoom.hovered == group {
+            WaveZoom.hovered = "";
+        }
+    }
+    ZoomReadout {
+        x: 28px;
+        y: 6px;
+        shown: zoom-flash && (WaveZoom.hovered == group || (WaveZoom.hovered == "" && first));
+    }
+    // Right-click: zoom every scrolling waveform.
+    wave-menu := PopupWindow {
+        x: min(menu-x, root.width - 130px);
+        y: min(menu-y, root.height - (live-knobs ? 260px : 134px));
+        width: 130px;
+        Rectangle {
+            background: Theme.panel-raised;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: Theme.s-00000080;
+        }
+        VerticalLayout {
+            padding: 4px;
+            for item[i] in [
+                { text: "Zoom in", enabled: WaveZoom.level < WaveZoom.steps, by: 1 },
+                { text: "Zoom out", enabled: WaveZoom.level > 1, by: -1 },
+                { text: "Reset zoom", enabled: WaveZoom.level != WaveZoom.default-level, by: 0 },
+            ]: Rectangle {
+                height: 24px;
+                background: zta.has-hover && item.enabled ? Theme.panel-raised.brighter(0.3) : transparent;
+                border-radius: Theme.corner(4px);
+                Text {
+                    x: 10px;
+                    text: item.text;
+                    color: item.enabled ? Theme.text : Theme.text-dim;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if i == 0: Text {
+                    x: parent.width - self.width - 10px;
+                    text: WaveZoom.percent(WaveZoom.level);
+                    color: Theme.text-dim;
+                    font-family: Theme.number-font;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                zta := TouchArea {
+                    enabled: item.enabled;
+                    clicked => {
+                        if item.by == 0 {
+                            WaveZoom.reset();
+                        } else {
+                            WaveZoom.step(item.by);
+                        }
+                    }
+                }
+            }
+            // How tall the large waveforms are in this layout.
+            Rectangle {
+                height: 22px;
+                Text {
+                    x: 10px;
+                    text: "Height";
+                    color: Theme.text-dim;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            // − step +, as the zoom steps are in Prep.
+            HorizontalLayout {
+                height: 26px;
+                spacing: 4px;
+                padding-left: 6px;
+                padding-right: 6px;
+                padding-bottom: 2px;
+                for b in [{ text: "−", by: -1 }, { text: "", by: 0 }, { text: "+", by: 1 }]: Rectangle {
+                    property <bool> enabled: b.by < 0 ? WaveHeight.level > 1 : b.by > 0 ? WaveHeight.level < WaveHeight.steps : false;
+                    border-radius: Theme.corner(4px);
+                    background: b.by == 0 ? transparent : hta.has-hover && enabled ? Theme.panel-raised.brighter(0.3) : Theme.panel-raised.brighter(0.12);
+                    Text {
+                        text: b.by == 0 ? WaveHeight.level : b.text;
+                        color: b.by == 0 || enabled ? Theme.text : Theme.text-dim;
+                        font-family: Theme.number-font;
+                        font-size: b.by == 0 ? 12px : 14px;
+                        font-weight: b.by == 0 ? 700 : 500;
+                    }
+                    hta := TouchArea {
+                        enabled: enabled;
+                        clicked => { WaveHeight.step(b.by); }
+                    }
+                }
+            }
+            // An instrument deck's look: lilac, or the same layers in the
+            // instrument's own color.
+            if live-knobs: Rectangle {
+                height: 22px;
+                Text {
+                    x: 10px;
+                    text: "Look";
+                    color: Theme.text-dim;
+                    font-size: 10px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+            }
+            if live-knobs: VerticalLayout {
+                for item[i] in ["Lilac", "Instrument color"]: Rectangle {
+                    height: 24px;
+                    background: lta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+                    border-radius: Theme.corner(4px);
+                    Text {
+                        x: 10px;
+                        text: item;
+                        color: Theme.text;
+                        font-size: 11px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                    if MacroLanes.look[deck] == i: Text {
+                        x: parent.width - self.width - 10px;
+                        text: "✓";
+                        color: Theme.accent;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    lta := TouchArea {
+                        clicked => {
+                            MacroLanes.choose("look", deck, i);
+                            wave-menu.close();
+                        }
+                    }
+                }
+            }
+            // A fade in the look's color behind the scope, on or off.
+            if live-knobs: Rectangle {
+                height: 24px;
+                background: bta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+                border-radius: Theme.corner(4px);
+                Text {
+                    x: 10px;
+                    text: "Scope fade";
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                if MacroLanes.backdrop[deck] == 1: Text {
+                    x: parent.width - self.width - 10px;
+                    text: "✓";
+                    color: Theme.accent;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+                bta := TouchArea {
+                    clicked => {
+                        MacroLanes.choose("backdrop", deck, 1 - MacroLanes.backdrop[deck]);
+                        wave-menu.close();
+                    }
+                }
+            }
+            // How many octaves the Notes view shows.
+            if live-knobs: HorizontalLayout {
+                height: 26px;
+                spacing: 4px;
+                padding-left: 10px;
+                padding-right: 6px;
+                padding-bottom: 2px;
+                Text {
+                    text: "Octaves";
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+                for n in [2, 3, 4]: Rectangle {
+                    property <bool> on: MacroLanes.octaves[deck] == n;
+                    width: 22px;
+                    border-radius: Theme.corner(4px);
+                    background: on ? Theme.accent : ota.has-hover ? Theme.panel-raised.brighter(0.3) : Theme.panel-raised.brighter(0.12);
+                    Text {
+                        text: n;
+                        color: on ? Theme.f-ffffff : Theme.text;
+                        font-family: Theme.number-font;
+                        font-size: 11px;
+                        font-weight: 700;
+                    }
+                    ota := TouchArea {
+                        clicked => { MacroLanes.choose("octaves", deck, n); }
+                    }
+                }
+            }
+        }
+    }
+    // The pencil: dimmed until hovered, lit while editing.
+    if loaded: Rectangle {
+        x: parent.width - self.width - 5px;
+        y: parent.height - self.height - 5px;
+        width: 24px;
+        height: 22px;
+        border-radius: Theme.corner(5px);
+        background: pta.pressed ? Theme.control-pressed : pta.has-hover ? Theme.s-000000c0 : transparent;
+        // A pencil, point down to the left.
+        Image {
+            width: 14px;
+            height: 14px;
+            opacity: grid-open || pta.has-hover ? 1 : 0.4;
+            source: Icons.grid-pencil;
+            colorize: grid-open ? Theme.accent : Theme.text;
+        }
+        pta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                if drag-grid || !editing {
+                    if !drag-grid {
+                        Controls.set-value(edit-index, 1);
+                    }
+                    edit-popup.show();
+                } else {
+                    Controls.set-value(edit-index, 0);
+                }
+            }
+        }
+    }
+    // Edit Grid, as the pencil opens it: bar 1 at the play line, bar 1 a
+    // beat either way, back to the detected grid, and the grid editor bar
+    // shown or hidden.
+    property <bool> detected: info.grid-source == "Detected";
+    edit-popup := PopupWindow {
+        x: root.width - self.width - 5px;
+        y: root.height - 2px;
+        width: 236px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.pill-list;
+            border-radius: Theme.corner(9px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: Theme.s-000000a0;
+        }
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            HorizontalLayout {
+                height: 22px;
+                SectionTitle { title: "Edit Grid"; horizontal-stretch: 1; }
+                if info.grid-unsure && detected: Text {
+                    text: "Check by ear";
+                    color: Theme.stage-prep;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                }
+            }
+            if locked: Text {
+                text: "The grid is locked.";
+                color: Theme.text-dim;
+                font-size: 12px;
+            }
+            if locked: EditGridButton {
+                text: "Unlock";
+                clicked => { Controls.set-value(Controls.resolve(group, "bpmlock"), 0); }
+            }
+            if !locked: EditGridButton {
+                group: group;
+                key: "beats_downbeat_here";
+                height: 36px;
+                lit: true;
+                text: "";
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    // On the accent-coloured button: its text colour, whatever
+                    // the accent.
+                    DownbeatIcon { y: (parent.height - self.height) / 2; ink: Theme.on-selection; beats: Theme.on-selection.transparentize(0.45); }
+                    Text { text: "Set Downbeat"; color: Theme.on-selection; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+                }
+            }
+            if !locked: HorizontalLayout {
+                spacing: 6px;
+                EditGridButton { group: group; key: "beats_downbeat_earlier"; text: ""; DownbeatIcon { dir: -1; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+                EditGridButton { group: group; key: "beats_downbeat_later"; text: ""; DownbeatIcon { dir: 1; x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; } }
+            }
+            if !locked: TextLink {
+                text: "Reset";
+                ink: detected ? Theme.n-48484c : Theme.f-ff6b6b;
+                clicked => {
+                    if !detected {
+                        Controls.set-value(Controls.resolve(group, "beats_reset"), 1);
+                        Controls.set-value(Controls.resolve(group, "beats_reset"), 0);
+                    }
+                }
+            }
+            TextLink {
+                text: GridEditorUi.shown ? "Hide Editor" : "Show Editor";
+                ink: Theme.lilac-text;
+                clicked => {
+                    GridEditorUi.group = group;
+                    GridEditorUi.shown = !GridEditorUi.shown;
+                    edit-popup.close();
+                }
+            }
+        }
+    }
+    // The switch between the instrument deck's views: Wave, Knobs, Notes.
+    // Its icon shows the view now (each icon its own Path: a Path doesn't
+    // redraw when its commands change).
+    if live-knobs: Rectangle {
+        property <color> ink: live-view > 0 ? Theme.accent : kta.has-hover ? Theme.text : Theme.text-dim;
+        x: parent.width - self.width - 6px;
+        y: 4px;
+        width: 24px;
+        height: 18px;
+        border-radius: Theme.corner(4px);
+        background: kta.pressed ? Theme.control-pressed : kta.has-hover ? Theme.n-2a2b2e : Theme.s-000000a0;
+        border-width: 1px;
+        border-color: live-view > 0 ? Theme.accent : transparent;
+        // Wave: a waveform.
+        if live-view == 0: Image {
+            width: 14px;
+            height: 12px;
+            source: Icons.view-wave;
+            colorize: ink;
+        }
+        // Knobs: three sliders.
+        if live-view == 1: Image {
+            width: 14px;
+            height: 12px;
+            source: Icons.view-knobs;
+            colorize: ink;
+        }
+        // Notes: notes as capsules on rows.
+        if live-view == 2: Image {
+            width: 14px;
+            height: 12px;
+            source: Icons.view-notes;
+            colorize: ink;
+        }
+        kta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { MacroLanes.cycle(deck); }
+        }
+    }
+    // A streamed track downloading to load here: its name and how far
+    // along, over the waveform until it loads.
+    if info.fetching: Rectangle {
+        background: Theme.s-000000a0;
+        VerticalLayout {
+            alignment: center;
+            padding-left: 24px;
+            padding-right: 24px;
+            spacing: 8px;
+            Text {
+                text: info.fetch-note;
+                color: info.fetch-failed ? Theme.lilac-text : Theme.text;
+                font-size: 13px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            if !info.fetch-failed: Rectangle {
+                height: 4px;
+                border-radius: Theme.corner(2px);
+                background: Theme.n-ffffff14;
+                Rectangle {
+                    x: 0px;
+                    width: parent.width * clamp(info.fetch-progress, 0, 1);
+                    height: parent.height;
+                    border-radius: Theme.corner(2px);
+                    background: Theme.accent;
+                    animate width { duration: 200ms; }
+                }
+            }
+        }
+    }
+}

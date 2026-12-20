@@ -5,6 +5,7 @@
 // display in its own panel (deck.slint).
 
 import { Theme, CloseIcon } from "theme.slint";
+import { Icons } from "icons.slint";
 
 export global FxDisplay {
     // Whether the effect in slot `fx` (its control group) draws a display;
@@ -114,7 +115,7 @@ export component FxDisplayPanel inherits Rectangle {
         y: 3px;
         width: 24px;
         height: 24px;
-        border-radius: 5px;
+        border-radius: Theme.corner(5px);
         background: close.has-hover ? Theme.control : transparent;
         CloseIcon { size: 9px; color: close.has-hover ? Theme.text : Theme.text-dim; }
         close := TouchArea { mouse-cursor: pointer; clicked => { FxDisplay.shown = ""; } }
@@ -138,14 +139,13 @@ export component FxDisplayPanel inherits Rectangle {
         y: root.height - self.height;
         width: 16px;
         height: 16px;
-        Path {
+        Image {
             width: 8px;
             height: 8px;
             x: 4px;
             y: 4px;
-            commands: "M 8 0 L 0 8 M 8 4 L 4 8";
-            stroke: grip.has-hover ? Theme.text : Theme.text-dim;
-            stroke-width: 1px;
+            source: Icons.resize-grip-small;
+            colorize: grip.has-hover ? Theme.text : Theme.text-dim;
         }
         grip := TouchArea {
             mouse-cursor: nwse-resize;

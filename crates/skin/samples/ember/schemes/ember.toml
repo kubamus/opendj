@@ -1,0 +1,21 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Ember"
+
+# The rest of the look follows these.
+[base-colors]
+background = "#120e0c"
+panel = "#1d1613"
+raised = "#28201b"
+line = "#3a2d26"
+text = "#f6ece6"
+muted-text = "#b8a69b"
+accent = "#ff8a4c"
+selection = "#8a4523"
+deck-1 = "#ffb347"
+deck-2 = "#ff6b6b"
+deck-3 = "#ffd166"
+deck-4 = "#f78fb3"
+waveform-bg = "#0c0908"
+
+[style]
+roundness = 0.4

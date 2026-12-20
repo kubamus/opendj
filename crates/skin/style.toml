@@ -1,0 +1,24 @@
+# Theme style values for the shared controls (add-skin-format 1.4). Skins
+# override them by name in a scheme's [style]. Lengths are in logical pixels;
+# `roundness`, `arc-width` and `ring-width` are scales, 1 being the built-in
+# look. Keep theme.slint's defaults the same (a test checks).
+
+# Corners: the panels' and pills' corner, pads and their tabs, small deck
+# buttons, and every other corner scaled by `roundness`.
+radius = 6
+pad-radius = 3
+small-radius = 4
+roundness = 1
+
+# Knob arcs and rings, and round buttons' rings (power, headphone cue).
+arc-width = 1
+ring-width = 1
+
+# The lit round buttons' glow.
+glow-blur = 4
+
+# Font size steps.
+font-small = 10
+font-normal = 13
+font-large = 17
+font-xl = 24

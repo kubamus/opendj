@@ -9,20 +9,15 @@ import { AudioSettings, Knob } from "mixer.slint";
 import { Preferences } from "preferences.slint";
 import { RoomEqUi } from "room_eq.slint";
 import { MapMode } from "mapmark.slint";
+import { Icons } from "icons.slint";
 
 // A speaker, with one or two waves; for the ends of a level slider.
-component SpeakerIcon inherits Path {
+component SpeakerIcon inherits Image {
     in property <bool> loud;
     width: 14px;
     height: 12px;
-    viewbox-width: 14;
-    viewbox-height: 12;
-    fill: transparent;
-    stroke: Theme.text-dim;
-    stroke-width: 1.2px;
-    commands: loud
-        ? "M 1 4 L 3.5 4 L 6.5 1.5 L 6.5 10.5 L 3.5 8 L 1 8 Z M 8.5 4 A 2.5 2.5 0 0 1 8.5 8 M 10.5 2 A 5 5 0 0 1 10.5 10"
-        : "M 1 4 L 3.5 4 L 6.5 1.5 L 6.5 10.5 L 3.5 8 L 1 8 Z";
+    source: loud ? Icons.speaker-loud : Icons.speaker-quiet;
+    colorize: Theme.text-dim;
 }
 
 // A horizontal level slider in the style of macOS's volume slider: a thin
@@ -50,14 +45,14 @@ export component LevelSlider inherits Rectangle {
         x: thumb / 2;
         width: travel;
         height: 4px;
-        border-radius: 2px;
+        border-radius: Theme.corner(2px);
         background: Theme.n-3a3a3e;
     }
     Rectangle {
         x: thumb / 2 + min(origin, pos) * travel;
         width: abs(pos - origin) * travel;
         height: 4px;
-        border-radius: 2px;
+        border-radius: Theme.corner(2px);
         background: tint;
     }
     if detent: Rectangle {
@@ -65,14 +60,14 @@ export component LevelSlider inherits Rectangle {
         y: 0px;
         width: 2px;
         height: 4px;
-        border-radius: 1px;
+        border-radius: Theme.corner(1px);
         background: Theme.text-dim;
     }
     if hardware >= 0: PickupGhost {
         x: hardware * travel;
         width: thumb;
         height: 14px;
-        border-radius: 7px;
+        border-radius: Theme.corner(7px);
         tint: tint;
         arrow: false;
     }
@@ -80,7 +75,7 @@ export component LevelSlider inherits Rectangle {
         x: pos * travel;
         width: thumb;
         height: 14px;
-        border-radius: 7px;
+        border-radius: Theme.corner(7px);
         background: touch.pressed ? Theme.n-d4d4d8 : Theme.n-f2f2f4;
         drop-shadow-blur: 3px;
         drop-shadow-color: Theme.s-00000080;
@@ -137,7 +132,7 @@ component LevelRow inherits VerticalLayout {
 // The panel's rounded, shadowed background.
 component PanelBackground inherits Rectangle {
     background: Theme.pill-list;
-    border-radius: 9px;
+    border-radius: Theme.corner(9px);
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 14px;
@@ -186,7 +181,7 @@ component LeaderRow inherits VerticalLayout {
                 // openDJ Lite has no Link (see LinkRow).
                 for seg in Edition.lite ? [{ name: "Deck", i: 0 }, { name: "Clock", i: 2 }]
                     : [{ name: "Deck", i: 0 }, { name: "Link", i: 1 }, { name: "Clock", i: 2 }]: Rectangle {
-                    border-radius: Theme.radius - 2px;
+                    border-radius: Theme.radius - Theme.corner(2px);
                     background: seg.i == source ? Theme.n-3a3a3d : seg-ta.has-hover ? Theme.n-222225 : transparent;
                     HorizontalLayout {
                         padding-left: 8px;
@@ -229,13 +224,13 @@ component PanelSwitch inherits VerticalLayout {
     Rectangle {
         width: 34px;
         height: 20px;
-        border-radius: 10px;
+        border-radius: Theme.corner(10px);
         background: on ? Theme.accent : Theme.n-48484c;
         Rectangle {
             x: on ? parent.width - self.width - 2px : 2px;
             width: 16px;
             height: 16px;
-            border-radius: 8px;
+            border-radius: Theme.corner(8px);
             background: Theme.n-ffffff;
             animate x { duration: 120ms; }
         }
@@ -303,7 +298,7 @@ component ClockRow inherits HorizontalLayout {
         Rectangle {
             height: 20px;
             width: restart-text.preferred-width + 14px;
-            border-radius: 10px;
+            border-radius: Theme.corner(10px);
             border-width: 1px;
             border-color: restart-ta.has-hover ? Theme.text-dim : Theme.border;
             background: restart-ta.pressed ? Theme.control-pressed : transparent;
@@ -456,7 +451,7 @@ component ControllerRow inherits HorizontalLayout {
                 Rectangle {
                     width: 6px;
                     height: 6px;
-                    border-radius: 3px;
+                    border-radius: Theme.corner(3px);
                     background: Theme.c-30d158;
                 }
             }
@@ -474,7 +469,7 @@ component ControllerRow inherits HorizontalLayout {
     Rectangle {
         height: 26px;
         width: ml.preferred-width;
-        border-radius: 7px;
+        border-radius: Theme.corner(7px);
         border-width: 1px;
         border-color: Theme.lilac;
         background: mta.has-hover ? Theme.lilac.with-alpha(0.15) : transparent;
@@ -700,7 +695,7 @@ component StationRow inherits HorizontalLayout {
         Rectangle {
             width: 8px;
             height: 8px;
-            border-radius: 4px;
+            border-radius: Theme.corner(4px);
             background: BroadcastState.light(station.state);
         }
     }
@@ -745,7 +740,7 @@ export component OnAirPanel inherits PopupWindow {
         // The big switch.
         Rectangle {
             height: 40px;
-            border-radius: 10px;
+            border-radius: Theme.corner(10px);
             background: go.pressed ? Theme.control-pressed : on ? Theme.f-e5484d.with-alpha(go.has-hover ? 0.3 : 0.2) : !BroadcastState.ready ? Theme.well : go.has-hover ? Theme.f-e5484d : Theme.f-d13c41;
             border-width: 1px;
             border-color: on ? Theme.f-e5484d : transparent;
@@ -786,5 +781,34 @@ export component OnAirPanel inherits PopupWindow {
                 Preferences.show-tab(Preferences.broadcast-page, Preferences.broadcast-tab);
             }
         }
+    }
+}
+
+// The mic strip, a band a skin layout can show (Layout.mic): the MIC
+// panel's controls in one row (ON, cue, meter, level, gain and EQ).
+export component MicStrip inherits Rectangle {
+    property <string> group: "[Microphone]";
+    property <string> eq: "[EqualizerRack1_" + group + "_Effect1]";
+    property <bool> configured: Controls.value(Controls.resolve(group, "input_configured"), Controls.tick) > 0;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 10px;
+        Text { text: "MIC"; color: Theme.text-dim; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; vertical-alignment: center; width: 62px; }
+        VerticalLayout { alignment: center; ControlButton { group: group; key: "talkover"; text: "ON"; tint: Theme.mic; fill-when-lit: true; width: 40px; height: 22px; font-size: 10px; } }
+        VerticalLayout { alignment: center; CueHeadphones { group: group; tint: Theme.mic; width: 32px; } }
+        if !configured: Text { text: "Choose an input in Audio Settings"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+        HorizontalLayout {
+            spacing: 10px;
+            opacity: configured ? 1 : 0.4;
+            VerticalLayout { alignment: center; width: 140px; VuMeter { group: group; key: "VuMeter"; height: 5px; vertical: false; segments: 24; } }
+            VerticalLayout { alignment: center; width: 160px; LevelSlider { group: group; key: "volume"; tint: Theme.mic; } }
+            Knob { group: group; key: "pregain"; label: "Gain"; size: 20px; look: 4; readout: 1; arc-color: Theme.accent; }
+            Knob { group: eq; key: "parameter3"; label: "High"; size: 20px; look: 4; readout: 1; arc-color: Theme.band-high; }
+            Knob { group: eq; key: "parameter2"; label: "Mid"; size: 20px; look: 4; readout: 1; arc-color: Theme.band-mid; }
+            Knob { group: eq; key: "parameter1"; label: "Low"; size: 20px; look: 4; readout: 1; arc-color: Theme.band-low; }
+        }
+        Rectangle { horizontal-stretch: 1; }
     }
 }

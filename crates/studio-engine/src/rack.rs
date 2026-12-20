@@ -8,6 +8,9 @@
 //! - A **Drum Rack** is an instrument rack with one branch per pad: a
 //!   branch takes one note, plays it as its own note (C3 by default) and
 //!   cuts off the other pads in its choke group.
+//! - A **MIDI Effect Rack** sends the track's notes into every branch's
+//!   MIDI effects and merges the notes that come out, before the
+//!   instrument. Its chains hold only MIDI effects.
 //!
 //! In an instrument or drum rack, a branch's MIDI effects come before its
 //! instrument and change the notes it plays, on the song's beat.
@@ -23,7 +26,7 @@ use opendj_plugin_host::shm::Midi;
 use crate::clip::DeviceInfo;
 use crate::devices::{from_db, Device, Param, Settings, Unit};
 use crate::kit::Smooth;
-use crate::midifx::{push as add, Note, NoteEvent};
+use crate::midifx::{push as add, MidiSettings, Note, NoteEvent};
 use opendj_plugin_host::Transport;
 use std::time::{Duration, Instant};
 
@@ -77,6 +80,8 @@ pub enum Kind {
     Audio,
     Instrument,
     Drum,
+    /// Notes in, notes out (see the module's notes).
+    Midi,
 }
 
 /// A chain inside a rack.
@@ -323,6 +328,9 @@ impl RackSettings {
     /// effect plug-ins, and instruments (plug-ins too) and MIDI effects in
     /// a rack that plays notes. Racks inside racks come later.
     pub fn accepts(&self, d: &DeviceInfo) -> bool {
+        if self.kind == Kind::Midi {
+            return matches!(d.builtin, Some(Settings::Midi(_)));
+        }
         let Some(s) = d.builtin.as_ref() else {
             return d
                 .plugin
@@ -434,13 +442,95 @@ impl RackSettings {
 
     /// Whether it plays notes (an instrument or drum rack).
     pub fn plays_notes(&self) -> bool {
-        self.kind != Kind::Audio
+        matches!(self.kind, Kind::Instrument | Kind::Drum)
+    }
+
+    /// Whether it changes notes on their way to the instrument (a MIDI
+    /// Effect Rack).
+    pub fn is_midi_effect(&self) -> bool {
+        self.kind == Kind::Midi
     }
 
     /// The branch a Drum Rack plays for `note`.
     pub fn pad(&self, note: u8) -> Option<usize> {
         self.branches.iter().position(|b| b.note == note)
     }
+}
+
+/// The MIDI Effect Rack preset that bundles the note helpers a deck
+/// plays with: scale, chords and arpeggio.
+pub const SCALE_CHORD_ARP: &str = "Scale · Chord · Arp";
+
+/// Its devices' places in its one chain.
+pub const CHORD_AT: usize = 0;
+pub const SCALE_AT: usize = 1;
+pub const ARP_AT: usize = 2;
+
+/// [`SCALE_CHORD_ARP`]: one chain of Chord into Scale (so the chord's
+/// added notes land in the key) into Arpeggiator, all on, in C minor,
+/// with its eight macros mapped: Root, Scale, Chord Size, Spread, Rate,
+/// Style, Gate and Octaves.
+pub fn scale_chord_arp() -> RackSettings {
+    let built_in = |name: &str| {
+        let s = MidiSettings::catalog()
+            .into_iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, s)| s)
+            .expect("a MIDI effect in the catalog");
+        DeviceInfo {
+            name: name.into(),
+            kind: "Built-in".into(),
+            on: true,
+            plugin: None,
+            builtin: Some(Settings::Midi(s)),
+        }
+    };
+    let mut r = RackSettings::new(Kind::Midi);
+    r.branches.push(Branch {
+        name: SCALE_CHORD_ARP.into(),
+        devices: vec![
+            built_in("Chord"),
+            built_in("Scale"),
+            built_in("Arpeggiator"),
+        ],
+        ..Default::default()
+    });
+    let last_scale = (crate::scale::SCALES.len() - 1) as f32;
+    let last_style = (crate::midifx::ARP_STYLES.len() - 1) as f32;
+    // (name, its value, its targets: device, setting, bottom, top). The
+    // Chord's shifts 3 and 4 add a seventh and a ninth once the Scale
+    // moves them into the key; Spread lifts the third an octave; Rate
+    // runs from a quarter (9) to a 32nd (1) on `fx::NOTES`.
+    type Targets<'a> = &'a [(usize, usize, f32, f32)];
+    let macros: [(&str, f32, Targets<'_>); 8] = [
+        ("Root", 0.0, &[(SCALE_AT, 0, 0.0, 11.0)]),
+        ("Scale", 1.0 / last_scale, &[(SCALE_AT, 1, 0.0, last_scale)]),
+        (
+            "Chord Size",
+            0.0,
+            &[(CHORD_AT, 2, 0.0, 11.0), (CHORD_AT, 3, 0.0, 14.0)],
+        ),
+        ("Spread", 0.0, &[(CHORD_AT, 0, 4.0, 16.0)]),
+        ("Rate", 0.75, &[(ARP_AT, 1, 9.0, 1.0)]),
+        ("Style", 0.0, &[(ARP_AT, 0, 0.0, last_style)]),
+        ("Gate", 0.45 / 0.95, &[(ARP_AT, 2, 0.05, 1.0)]),
+        ("Octaves", 0.0, &[(ARP_AT, 3, 1.0, 4.0)]),
+    ];
+    for (m, (name, value, targets)) in macros.into_iter().enumerate() {
+        r.macros[m].name = name.into();
+        r.macros[m].targets = targets
+            .iter()
+            .map(|&(device, param, low, high)| Target {
+                branch: 0,
+                device: device as u8,
+                param: param as u16,
+                low,
+                high,
+            })
+            .collect();
+        r.set(m, value);
+    }
+    r
 }
 
 fn is_instrument(x: &DeviceInfo) -> bool {
@@ -726,7 +816,19 @@ impl Rack {
         match k % BRANCH_PARAMS {
             0 => r.gain.set(from_db(v.clamp(-70.0, 6.0))),
             1 => r.pan = v.clamp(-1.0, 1.0),
-            2 => r.on = v >= 0.5,
+            2 => {
+                let was = r.on;
+                r.on = v >= 0.5;
+                // A MIDI chain switched off lets go of what it holds.
+                if was && !r.on && self.kind == Kind::Midi {
+                    for (_, d) in r.devices.iter_mut() {
+                        if let Some(fx) = d.midi_mut() {
+                            fx.reset();
+                        }
+                    }
+                    r.flush = true;
+                }
+            }
             _ => r.solo = v >= 0.5,
         }
     }
@@ -741,13 +843,83 @@ impl Rack {
     }
 
     pub fn plays_notes(&self) -> bool {
-        self.kind != Kind::Audio
+        matches!(self.kind, Kind::Instrument | Kind::Drum)
+    }
+
+    /// Whether it changes notes on their way to the instrument.
+    pub fn is_midi_effect(&self) -> bool {
+        self.kind == Kind::Midi
+    }
+
+    /// MIDI Effect Rack: the notes `input` (in order, in `lo..hi`) become
+    /// those of every heard branch's MIDI effects, merged in order into
+    /// `out`. With no chains the notes pass through. Never allocates.
+    pub fn run_notes(&mut self, input: &[NoteEvent], out: &mut Vec<NoteEvent>, hi: f64, bpm: f64) {
+        if self.kind != Kind::Midi || self.runs.is_empty() {
+            for e in input {
+                add(out, e.beat, e.note);
+            }
+            return;
+        }
+        let lo = input
+            .first()
+            .map_or(self.beat, |e| e.beat.min(self.beat))
+            .min(hi);
+        let any_solo = self.runs.iter().any(|r| r.solo);
+        for r in self.runs.iter_mut() {
+            // A chain (or a device in it) switched off: what it held ends.
+            if r.flush {
+                r.flush = false;
+                add(out, lo, Note::AllOff);
+            }
+            if !(r.on && (!any_solo || r.solo)) {
+                continue;
+            }
+            r.fx_in.clear();
+            for e in input {
+                add(&mut r.fx_in, e.beat, e.note);
+            }
+            for (on, d) in r.devices.iter_mut() {
+                if !*on {
+                    continue;
+                }
+                if let Some(fx) = d.midi_mut() {
+                    r.fx_out.clear();
+                    fx.run(&r.fx_in, &mut r.fx_out, hi, bpm);
+                    std::mem::swap(&mut r.fx_in, &mut r.fx_out);
+                }
+            }
+            for e in &r.fx_in {
+                add(out, e.beat, e.note);
+            }
+        }
+        // By beat, keeping each chain's order within one (an insertion
+        // sort: no allocation, and the lists are short).
+        for i in 1..out.len() {
+            let mut j = i;
+            while j > 0 && out[j - 1].beat > out[j].beat {
+                out.swap(j - 1, j);
+                j -= 1;
+            }
+        }
+        self.beat = hi;
+    }
+
+    /// Ends everything its MIDI effects hold (the rack bypassed).
+    pub fn reset_notes(&mut self) {
+        for r in self.runs.iter_mut() {
+            for (_, d) in r.devices.iter_mut() {
+                if let Some(fx) = d.midi_mut() {
+                    fx.reset();
+                }
+            }
+        }
     }
 
     /// Audio Effect Rack: every branch processes `buf`, and their sum
     /// takes its place.
     pub fn process(&mut self, buf: &mut [[f32; 2]], tempo: f64) {
-        if self.plays_notes() {
+        if self.kind != Kind::Audio {
             return;
         }
         if self.runs.is_empty() {
@@ -1493,6 +1665,87 @@ mod tests {
             plugin: None,
             builtin: Some(Settings::Midi(m)),
         }
+    }
+
+    fn pitches(events: &[NoteEvent]) -> Vec<u8> {
+        let mut on: Vec<u8> = events
+            .iter()
+            .filter_map(|e| match e.note {
+                Note::On(p, _) => Some(p),
+                _ => None,
+            })
+            .collect();
+        on.sort();
+        on
+    }
+
+    #[test]
+    fn a_midi_effect_rack_takes_only_midi_effects_and_merges_its_chains() {
+        use crate::midifx::MidiSettings;
+        let mut r = RackSettings::new(Kind::Midi);
+        assert!(r.is_midi_effect() && !r.plays_notes());
+        r.add_chain(Some(midi("Pitch", MidiSettings::Pitch { shift: 12 })));
+        r.add_chain(Some(midi("Pitch", MidiSettings::Pitch { shift: -12 })));
+        assert_eq!(r.insert(0, 0, utility(1.0)), None);
+        assert_eq!(r.insert(0, 0, simpler(220.0, 0)), None);
+        let mut rack = Rack::new(&r, RATE);
+        let mut input = Vec::with_capacity(8);
+        add(&mut input, 0.0, Note::On(60, 0.8));
+        add(&mut input, 0.5, Note::Off(60));
+        let mut out = Vec::with_capacity(64);
+        rack.run_notes(&input, &mut out, 1.0, 120.0);
+        assert_eq!(pitches(&out), [48, 72]);
+        // In order: both notes start before either ends.
+        let first_off = out.iter().position(|e| matches!(e.note, Note::Off(_)));
+        assert_eq!(first_off, Some(2));
+        // A chain switched off: what it held ends, and it's not heard.
+        out.clear();
+        input.clear();
+        add(&mut input, 1.0, Note::On(62, 0.8));
+        rack.set(MACROS + 2, 0.0);
+        rack.run_notes(&input, &mut out, 2.0, 120.0);
+        assert_eq!(out[0].note, Note::AllOff);
+        assert_eq!(pitches(&out), [50]);
+        // Audio passes by it untouched.
+        let mut buf = vec![[0.5f32; 2]; 64];
+        rack.process(&mut buf, 120.0);
+        assert!(buf.iter().all(|f| f[0] == 0.5));
+    }
+
+    #[test]
+    fn scale_chord_arp_puts_the_chord_in_the_key_its_root_macro_sets() {
+        let mut r = scale_chord_arp();
+        assert_eq!(r.kind, Kind::Midi);
+        assert_eq!(r.macros[0].name, "Root");
+        // The arpeggio off: the whole chord at once.
+        r.set(inner(0, ARP_AT, ON), 0.0);
+        let chord = |r: &RackSettings| {
+            let mut rack = Rack::new(r, RATE);
+            let mut input = Vec::with_capacity(8);
+            add(&mut input, 0.0, Note::On(64, 0.8));
+            let mut out = Vec::with_capacity(64);
+            rack.run_notes(&input, &mut out, 1.0, 120.0);
+            pitches(&out)
+        };
+        // C minor: E, G# and B fall to Eb, Ab and Bb.
+        assert_eq!(chord(&r), [63, 68, 70]);
+        // Root A (A minor): E, G and B.
+        r.set(0, 9.0 / 11.0);
+        assert_eq!(chord(&r), [64, 67, 71]);
+        // The arpeggio on: one note at a time, a 16th apart.
+        r.set(inner(0, ARP_AT, ON), 1.0);
+        let mut rack = Rack::new(&r, RATE);
+        let mut input = Vec::with_capacity(8);
+        add(&mut input, 0.0, Note::On(64, 0.8));
+        let mut out = Vec::with_capacity(64);
+        rack.run_notes(&input, &mut out, 1.0, 120.0);
+        let starts: Vec<f64> = out
+            .iter()
+            .filter(|e| matches!(e.note, Note::On(..)))
+            .map(|e| e.beat)
+            .collect();
+        assert_eq!(starts.len(), 4, "{starts:?}");
+        assert!((starts[1] - starts[0] - 0.25).abs() < 1e-9);
     }
 
     /// Sign changes in the left channel: twice the pitch, twice as many.

@@ -1,0 +1,20 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Paper"
+
+[base-colors]
+background = "#e8e4da"
+panel = "#f6f3ec"
+raised = "#fffdf8"
+line = "#d3ccbf"
+text = "#211f1b"
+muted-text = "#5d574e"
+accent = "#2f5bd3"
+selection = "#2f5bd3"
+deck-1 = "#2f5bd3"
+deck-2 = "#c8414f"
+deck-3 = "#21877b"
+deck-4 = "#c98a1e"
+waveform-bg = "#efebe2"
+
+[style]
+roundness = 1.4

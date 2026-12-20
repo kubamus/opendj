@@ -1,0 +1,1099 @@
+// Deck title bars for the instrument, Groove Box, Remix and Mixer decks.
+import { CloseIcon, Theme } from "theme.slint";
+import { Controls, HoverTip, TipWatch } from "controls.slint";
+import { StepperPill } from "pills.slint";
+import { RemixMode, RemixSource } from "remix.slint";
+import { PresetBox } from "preset_picker.slint";
+import { GuitarUi, HardwareUi, InstrumentsUi, LiveIcon, PresetUi } from "instruments.slint";
+import { LineEdit } from "line_edit.slint";
+import { ListView } from "scroll.slint";
+import { FormatChip, MidiFromButton, PresetNamer, PresetStep, PresetTagger } from "deck_presets.slint";
+import { DeckActions, EffectList, StripColors } from "deck_state.slint";
+import { GrooveMenuBackground, GrooveMenuItem } from "deck_widgets.slint";
+import { Icons } from "icons.slint";
+
+// A small square button with a line icon or a glyph, for the Mixer's
+// title row.
+component TitleButton inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    // On: lilac, as the deck's lit buttons.
+    in property <bool> lit;
+    // Its tooltip; none when empty.
+    in property <string> tip;
+    callback clicked();
+    // An icon alone (⏏) is a small round button, as the power button.
+    height: icon.width > 0 ? 20px : 18px;
+    min-width: icon.width > 0 ? 20px : 22px;
+    horizontal-stretch: 0;
+    border-radius: icon.width > 0 ? Theme.corner(10px) : Theme.corner(6px);
+    // An icon button keeps its ring; a word is a lit button: filled lilac
+    // while on, grey while off.
+    border-width: icon.width > 0 ? 1.5px : 0px;
+    border-color: ta.has-hover ? Theme.accent : Theme.n-48484c;
+    background: icon.width > 0 ? (ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : Theme.pill)
+        : lit ? Theme.accent : ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
+    HorizontalLayout {
+        padding-left: icon.width > 0 ? 0px : 6px;
+        padding-right: icon.width > 0 ? 0px : 6px;
+        alignment: center;
+        if icon.width == 0: Text { text: text; color: lit ? Theme.on-selection : Theme.text; font-size: text == "+" ? 13px : 9px; font-weight: 700; vertical-alignment: center; }
+        if icon.width > 0: Image {
+            width: 11px;
+            height: 11px;
+            y: (parent.height - self.height) / 2;
+            source: icon;
+            colorize: ta.has-hover ? Theme.lilac-text : Theme.n-a8a8ad;
+        }
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.tip; }
+}
+
+// The ☰ that starts every live deck's title (an instrument plugin, the
+// Mixer, a Groove Box): three thin lilac lines opening the deck's menu.
+component DeckMenuButton inherits Rectangle {
+    in property <int> deck;
+    // What the deck plays: 0 an instrument plugin, 1 the Mixer, 2 a Groove
+    // Box, 3 the Remix deck.
+    in property <int> kind;
+    // The instrument slot an instrument deck shows, 0 for `[Instrument1]`.
+    in property <int> inst;
+    // The instrument's preset actions that ask something first: the title
+    // that holds the name and tag popups shows them.
+    callback save-as();
+    callback rename();
+    callback tags();
+    property <string> preset: PresetUi.name(deck);
+    // A Session track's built-in instrument has no presets yet.
+    property <bool> presets: root.inst < 4 || InstrumentsUi.format(root.inst) != "";
+    property <int> keys-index: Controls.resolve(InstrumentsUi.group-of(inst), "keyboard_pads");
+    width: 24px;
+    height: 22px;
+    border-radius: Theme.corner(4px);
+    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.accent.with-alpha(0.18) : transparent;
+    for i in 3: Rectangle {
+        x: 4px;
+        y: 5px + i * 5px;
+        width: 16px;
+        height: 1.5px;
+        border-radius: Theme.corner(1px);
+        background: Theme.accent;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { menu.show(); } }
+    menu := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: 250px;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 4px;
+            if kind == 0 && presets && preset != "": GrooveMenuItem {
+                text: "Save preset";
+                detail: "Over “" + preset + "”";
+                clicked => { PresetUi.save(deck); }
+            }
+            if kind == 0 && presets: GrooveMenuItem { text: "Save preset as…"; clicked => { root.save-as(); } }
+            if kind == 0 && presets && preset != "": GrooveMenuItem { text: "Rename…"; clicked => { root.rename(); } }
+            if kind == 0 && presets && preset != "": GrooveMenuItem { text: "Tags…"; clicked => { root.tags(); } }
+            if kind == 0 && presets: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+            if kind == 0 && root.inst < 4: GrooveMenuItem {
+                text: "Keys on pads";
+                checked: Controls.value(keys-index, Controls.tick) > 0;
+                clicked => { Controls.toggle(keys-index); }
+            }
+            if kind == 0 && root.inst < 4: GrooveMenuItem {
+                text: "Show keyboard";
+                checked: InstrumentsUi.keys-shown;
+                clicked => { InstrumentsUi.keys-shown = !InstrumentsUi.keys-shown; }
+            }
+            if kind == 0 && root.inst < 4: VerticalLayout {
+                padding-left: 22px;
+                padding-right: 8px;
+                padding-top: 4px;
+                padding-bottom: 4px;
+                spacing: 4px;
+                Text { text: "Color"; color: Theme.text; font-size: 12px; }
+                for row in 2: HorizontalLayout {
+                    spacing: 4px;
+                    for k in 8: Rectangle {
+                        property <int> c: row * 8 + k;
+                        width: 18px;
+                        height: 18px;
+                        border-radius: Theme.corner(9px);
+                        background: StripColors.palette(c);
+                        border-width: InstrumentsUi.color-index(root.inst) == c ? 2px : 0px;
+                        border-color: Theme.text;
+                        TouchArea { mouse-cursor: pointer; clicked => { InstrumentsUi.set-color(InstrumentsUi.instrument-in(root.inst), c); } }
+                    }
+                }
+            }
+            if kind == 0 && root.inst < 4 && InstrumentsUi.format(inst) != "": GrooveMenuItem {
+                text: "Map Macros";
+                checked: InstrumentsUi.panel-shown && InstrumentsUi.panel-slot == root.inst && (InstrumentsUi.panel-controls || !InstrumentsUi.has-display);
+                clicked => {
+                    if self.checked {
+                        InstrumentsUi.panel-open = false;
+                    } else {
+                        InstrumentsUi.show-parameters(root.inst);
+                    }
+                }
+            }
+            if kind == 0 && root.inst < 4: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+            GrooveMenuItem { text: "Unload deck"; clicked => { DeckActions.eject(root.deck); } }
+        }
+    }
+}
+
+// The preset heart: filled while the deck plays one of the user's
+// presets (a click saves over it), empty for a sound not saved yet (a
+// click names and saves it).
+component PresetHeart inherits Rectangle {
+    in property <bool> saved;
+    callback clicked();
+    width: 24px;
+    height: 22px;
+    border-radius: Theme.corner(4px);
+    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.accent.with-alpha(0.15) : transparent;
+    Image {
+        width: 16px;
+        height: 15px;
+        source: root.saved ? Icons.heart-filled : Icons.heart;
+        colorize: Theme.accent;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.saved ? "Save over preset" : "Save as preset"; }
+}
+
+// One line of a hardware synth's setup: its name, then what is picked,
+// which lists the choices.
+component SetupChoice inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <[string]> options;
+    in property <int> picked;
+    callback chose(index: int);
+    height: 28px;
+    HorizontalLayout {
+        spacing: 10px;
+        Text { width: 70px; text: root.label; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+        Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.corner(6px);
+            border-width: 1px;
+            border-color: Theme.n-3a3a3d;
+            background: cta.has-hover ? Theme.control : Theme.panel;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                Text { horizontal-stretch: 1; text: root.value; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                Text { text: "▾"; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+            }
+            cta := TouchArea { mouse-cursor: pointer; clicked => { list.show(); } }
+            list := PopupWindow {
+                y: parent.height + 2px;
+                width: max(parent.width, 200px);
+                height: min(root.options.length * 24px + 8px, 300px);
+                GrooveMenuBackground { }
+                ListView {
+                    x: 4px;
+                    y: 4px;
+                    width: parent.width - 8px;
+                    height: parent.height - 8px;
+                    for o[i] in root.options: GrooveMenuItem {
+                        text: o;
+                        checked: i == root.picked;
+                        clicked => { root.chose(i); }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A hardware synth's setup, over the deck from the title's SETUP: the MIDI
+// output and channel it plays on, the audio input its sound comes back
+// on, how late that sound is (the step sequencer and arpeggiator run that
+// far ahead), and whether its clock and Start/Stop follow the deck.
+component HardwareSetup inherits Rectangle {
+    property <int> latency-index: Controls.resolve("[Instrument1]", "hardware_latency");
+    property <float> latency: Controls.value(latency-index, Controls.tick);
+    property <int> clock-index: Controls.resolve("[Instrument1]", "hardware_clock");
+    property <bool> clock: Controls.value(clock-index, Controls.tick) > 0;
+    property <bool> open: Controls.value(Controls.resolve("[Instrument1]", "hardware_open"), Controls.tick) > 0;
+    // Its input gain in whole dB (0 to +18), and the limiter after it.
+    property <int> gain-index: Controls.resolve("[Instrument1]", "hardware_gain");
+    property <int> gain-db: Math.round(20 * Math.log(max(0.001, Controls.value(gain-index, Controls.tick)), 10));
+    property <int> limit-index: Controls.resolve("[Instrument1]", "hardware_limit");
+    property <bool> limit: Controls.value(limit-index, Controls.tick) > 0;
+    property <[string]> channels: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16"];
+    init => { HardwareUi.refresh-setup(); }
+    width: 330px;
+    height: 338px;
+    border-radius: Theme.corner(8px);
+    background: Theme.pill-list;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: Theme.s-000000a0;
+    // Clicks on the panel stay on it.
+    TouchArea { }
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 9px;
+        HorizontalLayout {
+            height: 26px;
+            Text { horizontal-stretch: 1; text: HardwareUi.name + " setup"; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+            // Settings' close button (CloseButton in preferences.slint).
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: Theme.corner(13px);
+                background: xta.has-hover ? Theme.n-38373d : transparent;
+                Image {
+                    width: 10px;
+                    height: 10px;
+                    source: Icons.close-thin;
+                    colorize: xta.has-hover ? Theme.text : Theme.text-dim;
+                }
+                xta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        HardwareUi.save-setup();
+                        HardwareUi.setup-open = false;
+                    }
+                }
+            }
+        }
+        SetupChoice {
+            label: "MIDI out";
+            value: HardwareUi.port >= 0 && HardwareUi.port < HardwareUi.ports.length ? HardwareUi.ports[HardwareUi.port] + (root.open ? "  ●" : "") : "None found";
+            options: HardwareUi.ports;
+            picked: HardwareUi.port;
+            chose(i) => { HardwareUi.set-port(i); }
+        }
+        SetupChoice {
+            label: "Channel";
+            value: HardwareUi.channel + 1;
+            options: root.channels;
+            picked: HardwareUi.channel;
+            chose(i) => { HardwareUi.set-channel(i); }
+        }
+        SetupChoice {
+            label: "Interface";
+            value: HardwareUi.device >= 0 && HardwareUi.device < HardwareUi.devices.length ? HardwareUi.devices[HardwareUi.device] : "Pick its interface";
+            options: HardwareUi.devices;
+            picked: HardwareUi.device;
+            chose(i) => { HardwareUi.set-device(i); }
+        }
+        SetupChoice {
+            label: "Audio in";
+            value: HardwareUi.input >= 0 ? HardwareUi.input-short() : "Pick its input";
+            options: HardwareUi.inputs;
+            picked: HardwareUi.input;
+            chose(i) => { HardwareUi.set-input(i); }
+        }
+        HorizontalLayout {
+            height: 28px;
+            spacing: 10px;
+            Text { width: 70px; text: "Gain"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+            StepperPill {
+                horizontal-stretch: 2;
+                height: 28px;
+                prev-enabled: root.gain-db > 0;
+                next-enabled: root.gain-db < 18;
+                prev => { Controls.set-value(root.gain-index, Math.pow(10, max(0, root.gain-db - 1) / 20)); }
+                next => { Controls.set-value(root.gain-index, Math.pow(10, min(18, root.gain-db + 1) / 20)); }
+                Text { horizontal-stretch: 1; text: (root.gain-db > 0 ? "+" : "") + root.gain-db + " dB"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+            // The limiter after the gain, lit while on.
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.corner(6px);
+                border-width: 1px;
+                border-color: root.limit ? Theme.accent : Theme.n-3a3a3d;
+                background: root.limit ? Theme.accent.with-alpha(0.18) : lta.has-hover ? Theme.control : transparent;
+                Text { text: "LIMIT"; color: root.limit ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 700; }
+                lta := TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(root.limit-index, root.limit ? 0 : 1); } }
+            }
+        }
+        HorizontalLayout {
+            height: 28px;
+            spacing: 10px;
+            Text { width: 70px; text: "Latency"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+            StepperPill {
+                horizontal-stretch: 1;
+                height: 28px;
+                prev-enabled: root.latency > 0;
+                next-enabled: root.latency < 200;
+                prev => { Controls.set-value(root.latency-index, max(0, Math.round(root.latency) - 1)); }
+                next => { Controls.set-value(root.latency-index, min(200, Math.round(root.latency) + 1)); }
+                Text { horizontal-stretch: 1; text: Math.round(root.latency) + " ms"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        HorizontalLayout {
+            height: 28px;
+            spacing: 10px;
+            Text { width: 70px; text: "Clock"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+            for c[i] in ["Follow this deck", "Off"]: Rectangle {
+                horizontal-stretch: i == 0 ? 2 : 1;
+                border-radius: Theme.corner(6px);
+                border-width: 1px;
+                border-color: (i == 0) == root.clock ? Theme.accent : Theme.n-3a3a3d;
+                background: (i == 0) == root.clock ? Theme.accent.with-alpha(0.18) : kta.has-hover ? Theme.control : transparent;
+                Text { text: c; color: (i == 0) == root.clock ? Theme.text : Theme.text-dim; font-size: 12px; }
+                kta := TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(root.clock-index, i == 0 ? 1 : 0); } }
+            }
+        }
+        Text {
+            text: "Kept for this synth. Its sequencer and arpeggiator follow the deck's clock and Start/Stop.";
+            color: Theme.text-dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// The guitar's setup, over the deck from the title's SETUP: the audio
+// input it comes in on, and the tuner's A.
+component GuitarSetup inherits Rectangle {
+    property <int> ref-index: Controls.resolve("[Instrument1]", "tuner_ref");
+    property <int> ref: Math.round(Controls.value(ref-index, Controls.tick));
+    init => { GuitarUi.refresh-setup(); }
+    width: 330px;
+    height: 196px;
+    border-radius: Theme.corner(8px);
+    background: Theme.pill-list;
+    border-width: 1px;
+    border-color: Theme.border;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: Theme.s-000000a0;
+    // Clicks on the panel stay on it.
+    TouchArea { }
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 9px;
+        HorizontalLayout {
+            height: 26px;
+            Text { horizontal-stretch: 1; text: "Guitar setup"; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+            Rectangle {
+                width: 26px;
+                height: 26px;
+                border-radius: Theme.corner(13px);
+                background: xta.has-hover ? Theme.n-38373d : transparent;
+                Image {
+                    width: 10px;
+                    height: 10px;
+                    source: Icons.close-thin;
+                    colorize: xta.has-hover ? Theme.text : Theme.text-dim;
+                }
+                xta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { GuitarUi.setup-open = false; }
+                }
+            }
+        }
+        SetupChoice {
+            label: "Interface";
+            value: GuitarUi.device >= 0 && GuitarUi.device < GuitarUi.devices.length ? GuitarUi.devices[GuitarUi.device] : "Pick its interface";
+            options: GuitarUi.devices;
+            picked: GuitarUi.device;
+            chose(i) => { GuitarUi.set-device(i); }
+        }
+        SetupChoice {
+            label: "Audio in";
+            value: GuitarUi.input >= 0 ? GuitarUi.input-short() : "Pick its input";
+            options: GuitarUi.inputs;
+            picked: GuitarUi.input;
+            chose(i) => { GuitarUi.set-input(i); }
+        }
+        HorizontalLayout {
+            height: 28px;
+            spacing: 10px;
+            Text { width: 70px; text: "Tuner A"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+            StepperPill {
+                horizontal-stretch: 1;
+                height: 28px;
+                prev-enabled: root.ref > 415;
+                next-enabled: root.ref < 466;
+                prev => { Controls.set-value(root.ref-index, max(415, root.ref - 1)); }
+                next => { Controls.set-value(root.ref-index, min(466, root.ref + 1)); }
+                Text { horizontal-stretch: 1; text: root.ref + " Hz"; color: Theme.text; font-size: 12px; horizontal-alignment: center; vertical-alignment: center; }
+            }
+        }
+        Text {
+            text: "Plug the guitar into an instrument (Hi-Z) input.";
+            color: Theme.text-dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// An instrument deck's slim title, as the Mixer's and the Groove Box's:
+// ☰, the plugin's name and format; its preset with ‹ › and the heart;
+// then which keyboard plays it, its window and ⏏.
+export component InstrumentTitle inherits Rectangle {
+    in property <int> deck;
+    // The instrument slot shown, 0 for `[Instrument1]`.
+    in property <int> inst;
+    // The deck is on screen: a layout keeps its hidden decks, and only the
+    // shown one opens the hardware synth's setup panel.
+    in property <bool> shown: true;
+    in property <color> tint;
+    property <int> instrument: InstrumentsUi.instrument-in(inst);
+    property <bool> ready: Controls.value(Controls.resolve(InstrumentsUi.group-of(inst), "input_configured"), Controls.tick) > 0;
+    // A hardware synth plays instead of a plugin (see HardwareUi); only
+    // the first slot takes one.
+    property <bool> hardware: inst == 0 && HardwareUi.playing();
+    // A guitar plays through the deck's pedalboard (see GuitarUi); only
+    // the first slot takes one.
+    property <bool> guitar: inst == 0 && GuitarUi.playing();
+    property <float> latency: Controls.value(Controls.resolve(InstrumentsUi.group-of(inst), "guitar_latency"), Controls.tick);
+    property <string> name: guitar ? "Guitar" : hardware ? HardwareUi.name : InstrumentsUi.name-of(inst);
+    property <string> preset: PresetUi.name(deck);
+    // Its knobs moved since it was loaded or saved.
+    property <bool> changed: PresetUi.is-changed(deck);
+    // What the name popup is for: 0 a new preset, 1 a new name.
+    property <int> asking;
+    // The preset box, narrower on a narrow deck (the smallest window) so
+    // the name and the buttons keep their room.
+    property <length> box: root.width < 640px ? 150px : 230px;
+    height: 30px;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            DeckMenuButton {
+                deck: root.deck;
+                inst: root.inst;
+                kind: 0;
+                save-as => {
+                    root.asking = 0;
+                    namer.show();
+                }
+                rename => {
+                    root.asking = 1;
+                    namer.show();
+                }
+                tags => { tagger.show(); }
+            }
+        }
+        Text {
+            text: root.name;
+            color: Theme.text;
+            font-size: 14px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if root.guitar || root.hardware || InstrumentsUi.format(root.inst) != "": VerticalLayout {
+            alignment: center;
+            FormatChip { text: root.guitar ? "GTR" : root.hardware ? "HW" : InstrumentsUi.format(root.inst); tint: root.tint; compact: true; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        // How long the guitar takes from the input to the outputs.
+        if root.guitar && root.latency > 0: Text {
+            text: (Math.round(root.latency * 10) / 10) + " ms";
+            color: Theme.text-dim;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        if !root.guitar: VerticalLayout { alignment: center; MidiFromButton { tint: root.tint; size: 22px; } }
+        // The guitar's setup: its audio input and the tuner's A.
+        if root.ready && root.guitar: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 52px;
+                height: 22px;
+                border-radius: Theme.corner(4px);
+                border-width: 1px;
+                border-color: GuitarUi.setup-open ? Theme.accent : Theme.n-3a3a3d;
+                background: GuitarUi.setup-open ? Theme.accent.with-alpha(0.18) : gsta.has-hover ? Theme.control : transparent;
+                Text { text: "SETUP"; color: GuitarUi.setup-open ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
+                gsta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { GuitarUi.setup-open = !GuitarUi.setup-open; }
+                }
+            }
+        }
+        // A hardware synth's setup: its MIDI out, channel, audio input,
+        // latency and clock, in a panel over the deck.
+        if root.ready && root.hardware: VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 52px;
+                height: 22px;
+                border-radius: Theme.corner(4px);
+                border-width: 1px;
+                border-color: HardwareUi.setup-open ? Theme.accent : Theme.n-3a3a3d;
+                background: HardwareUi.setup-open ? Theme.accent.with-alpha(0.18) : sta.has-hover ? Theme.control : transparent;
+                Text { text: "SETUP"; color: HardwareUi.setup-open ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
+                sta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { HardwareUi.setup-open = !HardwareUi.setup-open; }
+                }
+            }
+        }
+        // A Session track's built-in instrument has no panel of its own here.
+        if root.ready && !root.hardware && !root.guitar && (root.inst < 4 || InstrumentsUi.has-window(root.inst)): VerticalLayout {
+            alignment: center;
+            // A CLAP, VST3 or AU plugin: opens its own window, lit while
+            // open. A Pd patch or openDJ's own synth: shows its display in
+            // the deck, lit while it shows. Every parameter is in the ☰
+            // menu (Map Macros), also in the deck.
+            Rectangle {
+                width: 52px;
+                height: 22px;
+                border-radius: Theme.corner(4px);
+                border-width: 1px;
+                property <bool> window: InstrumentsUi.has-window(root.inst);
+                property <int> editor: Controls.resolve(InstrumentsUi.group-of(root.inst), "show_editor");
+                property <bool> lit: window
+                    ? Controls.value(editor, Controls.tick) > 0
+                    : InstrumentsUi.panel-shown && InstrumentsUi.panel-slot == root.inst;
+                border-color: lit ? Theme.accent : Theme.n-3a3a3d;
+                background: lit ? Theme.accent.with-alpha(0.18) : ota.has-hover ? Theme.control : transparent;
+                Text { text: "OPEN"; color: parent.lit ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
+                ota := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if parent.window {
+                            Controls.toggle(parent.editor);
+                        } else if parent.lit {
+                            InstrumentsUi.panel-open = false;
+                        } else {
+                            InstrumentsUi.panel-controls = false;
+                            InstrumentsUi.open-panel(root.inst);
+                        }
+                    }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            TitleButton {
+                icon: Icons.eject-outline;
+                tip: "Unload deck";
+                clicked => { DeckActions.eject(root.deck); }
+            }
+        }
+    }
+    // The preset (‹ name › and its heart) on the deck's centre line,
+    // whatever sits left and right of it.
+    // A hardware synth's own presets: ‹ › step them, the name lists them.
+    if root.ready && root.hardware: HorizontalLayout {
+        x: (root.width - root.box) / 2;
+        height: root.height;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.box;
+                height: 22px;
+                border-radius: Theme.corner(4px);
+                background: Theme.control;
+                HorizontalLayout {
+                    PresetStep { text: "‹"; clicked => { HardwareUi.step-preset(-1); } }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            if HardwareUi.preset-number != "": Text {
+                                text: HardwareUi.preset-number;
+                                color: Theme.text-dim;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: HardwareUi.preset >= 0 ? HardwareUi.preset-name : "Pick a preset";
+                                color: HardwareUi.preset >= 0 ? Theme.text : Theme.text-dim;
+                                font-size: 12px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { synth-presets.show(); } }
+                    }
+                    PresetStep { text: "›"; clicked => { HardwareUi.step-preset(1); } }
+                }
+            }
+        }
+    }
+    // The guitar's rig (amp, cab and knobs) on the centre line: ‹ › step
+    // the rigs, the name opens the picker, the heart saves.
+    if root.ready && root.guitar: HorizontalLayout {
+        x: (root.width - root.box) / 2;
+        height: root.height;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: root.box;
+                height: 22px;
+                border-radius: Theme.corner(4px);
+                background: Theme.control;
+                HorizontalLayout {
+                    PresetStep { text: "‹"; clicked => { GuitarUi.step-rig(-1); } }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        Text {
+                            text: GuitarUi.rig >= 0 && GuitarUi.rig < GuitarUi.rigs.length
+                                ? GuitarUi.rigs[GuitarUi.rig] + (GuitarUi.rig-changed ? " *" : "")
+                                : "Pick a rig";
+                            color: GuitarUi.rig >= 0 ? Theme.text : Theme.text-dim;
+                            font-size: 12px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        TouchArea { mouse-cursor: pointer; clicked => { GuitarUi.open-picker(0); } }
+                    }
+                    PresetStep { text: "›"; clicked => { GuitarUi.step-rig(1); } }
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            PresetHeart {
+                saved: GuitarUi.rig >= 0 && !GuitarUi.rig-changed;
+                clicked => {
+                    if GuitarUi.rig >= 0 && GuitarUi.rig < GuitarUi.rigs.length {
+                        GuitarUi.save-rig(GuitarUi.rigs[GuitarUi.rig]);
+                    } else {
+                        rig-namer.show();
+                    }
+                }
+            }
+        }
+    }
+    // RIGS, AMPS and CABS: for amps and cabs the folders on the left and
+    // the files of the one picked on the right; rigs are one list, saved
+    // from the bottom row.
+    property <int> picker-ask: GuitarUi.picker-ask;
+    changed picker-ask => {
+        if root.shown && root.guitar { rig-picker.show(); }
+    }
+    rig-picker := PopupWindow {
+        property <bool> files: GuitarUi.picker-tab > 0;
+        x: (root.width - self.width) / 2;
+        y: root.height + 2px;
+        width: files ? 440px : 300px;
+        height: 380px;
+        close-policy: close-on-click-outside;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 2px;
+                for tab[i] in ["RIGS", "AMPS", "CABS"]: Rectangle {
+                    property <bool> on: GuitarUi.picker-tab == i;
+                    height: 24px;
+                    horizontal-stretch: 1;
+                    border-radius: Theme.corner(5px);
+                    background: on ? Theme.accent.with-alpha(0.28) : tta.has-hover ? Theme.n-38373d : transparent;
+                    Text { text: tab; color: parent.on ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; }
+                    tta := TouchArea { mouse-cursor: pointer; clicked => { GuitarUi.open-picker(i); } }
+                }
+            }
+            LineEdit {
+                text: GuitarUi.search;
+                placeholder-text: "Search names";
+                edited(t) => { GuitarUi.set-search(t); }
+            }
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 4px;
+                if files: VerticalLayout {
+                    width: 150px;
+                    Text { text: "FOLDERS"; color: Theme.text-dim; font-size: 10px; height: 18px; vertical-alignment: center; x: 8px; }
+                    ListView {
+                        vertical-stretch: 1;
+                        for f[i] in GuitarUi.folders: Rectangle {
+                            height: 24px;
+                            GrooveMenuItem {
+                                width: parent.width;
+                                text: f;
+                                checked: i == GuitarUi.folder;
+                                clicked => { GuitarUi.pick-folder(i); }
+                            }
+                            if fta.has-hover || i == GuitarUi.folder: Rectangle {
+                                x: parent.width - 20px;
+                                width: 18px;
+                                height: 18px;
+                                border-radius: Theme.corner(4px);
+                                background: fta.has-hover ? Theme.n-38373d : transparent;
+                                CloseIcon { size: 8px; }
+                            }
+                            fta := TouchArea {
+                                x: parent.width - 20px;
+                                width: 18px;
+                                mouse-cursor: pointer;
+                                clicked => { GuitarUi.remove-folder(i); }
+                            }
+                        }
+                    }
+                    GrooveMenuItem { text: "+ Add folder…"; clicked => { GuitarUi.add-folder(); } }
+                }
+                if files: Rectangle { width: 1px; background: Theme.border; }
+                VerticalLayout {
+                    Text {
+                        text: GuitarUi.picker-tab == 0 ? "RIGS" : GuitarUi.picker-tab == 1 ? "AMP CAPTURES" : "CABINETS";
+                        color: Theme.text-dim;
+                        font-size: 10px;
+                        height: 18px;
+                        vertical-alignment: center;
+                        x: 8px;
+                    }
+                    ListView {
+                        vertical-stretch: 1;
+                        for f[i] in GuitarUi.files: Rectangle {
+                            height: 24px;
+                            GrooveMenuItem {
+                                width: parent.width;
+                                text: f;
+                                checked: i == GuitarUi.file;
+                                clicked => {
+                                    if GuitarUi.picker-tab == 0 {
+                                        GuitarUi.pick-rig(i);
+                                        rig-picker.close();
+                                    } else {
+                                        GuitarUi.pick-file(i);
+                                    }
+                                }
+                            }
+                            // A rig can be deleted from here.
+                            if GuitarUi.picker-tab == 0 && dta.has-hover: Rectangle {
+                                x: parent.width - 20px;
+                                width: 18px;
+                                height: 18px;
+                                border-radius: Theme.corner(4px);
+                                background: Theme.n-38373d;
+                                CloseIcon { size: 8px; }
+                            }
+                            dta := TouchArea {
+                                x: parent.width - 20px;
+                                width: GuitarUi.picker-tab == 0 ? 18px : 0px;
+                                mouse-cursor: pointer;
+                                clicked => { GuitarUi.delete-rig(i); }
+                            }
+                        }
+                    }
+                    if GuitarUi.picker-tab == 0 && GuitarUi.files.length == 0: Text {
+                        text: "No rigs yet: pick an amp and a cab, set the knobs, then save.";
+                        color: Theme.text-dim;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                        x: 8px;
+                    }
+                    if GuitarUi.picker-tab == 0: GrooveMenuItem { text: "Save this sound as a rig…"; clicked => { rig-picker.close(); rig-namer.show(); } }
+                    if GuitarUi.picker-tab == 1: GrooveMenuItem { text: "Load a file…"; clicked => { rig-picker.close(); GuitarUi.pick-amp(); } }
+                    if GuitarUi.picker-tab == 2: GrooveMenuItem { text: "Load a file…"; clicked => { rig-picker.close(); GuitarUi.pick-cab(); } }
+                }
+            }
+        }
+    }
+    rig-namer := PopupWindow {
+        x: (root.width - 280px) / 2;
+        y: root.height + 2px;
+        width: 280px;
+        close-policy: close-on-click-outside;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            Text { text: "Name the rig"; color: Theme.text; font-size: 12px; }
+            HorizontalLayout {
+                spacing: 6px;
+                rig-field := LineEdit {
+                    placeholder-text: "Rig name";
+                    init => { self.focus(); }
+                    accepted => {
+                        if rig-field.text != "" { GuitarUi.save-rig(rig-field.text); }
+                        rig-namer.close();
+                    }
+                }
+                Rectangle {
+                    width: 60px;
+                    border-radius: Theme.corner(4px);
+                    background: nta.pressed ? Theme.control-pressed : Theme.accent;
+                    Text { text: "Save"; color: Theme.f-000000; font-size: 12px; font-weight: 600; }
+                    nta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            if rig-field.text != "" { GuitarUi.save-rig(rig-field.text); }
+                            rig-namer.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Banks or categories on the left, the presets in the one picked on the
+    // right; a search looks through them all.
+    synth-presets := PopupWindow {
+        property <bool> grouped: HardwareUi.groups.length > 0;
+        x: (root.width - self.width) / 2;
+        y: root.height + 2px;
+        width: grouped ? 420px : 280px;
+        height: 380px;
+        close-policy: close-on-click-outside;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 6px;
+                LineEdit {
+                    text: HardwareUi.search;
+                    placeholder-text: "Search names";
+                    edited(t) => { HardwareUi.set-search(t); }
+                }
+                if HardwareUi.can-read: Rectangle {
+                    width: 28px;
+                    border-radius: Theme.corner(6px);
+                    background: rta.has-hover ? Theme.n-38373d : transparent;
+                    Text {
+                        text: HardwareUi.reading ? Math.round(HardwareUi.read-progress * 100) + "%" : "↻";
+                        color: Theme.text;
+                        font-size: HardwareUi.reading ? 9px : 14px;
+                    }
+                    rta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { HardwareUi.read-names(); }
+                    }
+                }
+            }
+            if HardwareUi.reading || HardwareUi.read-note != "": Text {
+                text: HardwareUi.reading ? "Reading the names and categories from the synth…" : HardwareUi.read-note;
+                color: Theme.text-dim;
+                font-size: 10px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                if grouped: VerticalLayout {
+                    width: 140px;
+                    Text { text: HardwareUi.group-caption; color: Theme.text-dim; font-size: 10px; height: 18px; vertical-alignment: center; x: 8px; }
+                    ListView {
+                        for g[i] in HardwareUi.groups: GrooveMenuItem {
+                            text: g;
+                            checked: i == HardwareUi.group && HardwareUi.search == "";
+                            clicked => { HardwareUi.set-group(i); }
+                        }
+                    }
+                }
+                if grouped: Rectangle { width: 1px; background: Theme.border; }
+                VerticalLayout {
+                    Text { text: HardwareUi.list-caption; color: Theme.text-dim; font-size: 10px; height: 18px; vertical-alignment: center; x: 8px; overflow: elide; }
+                    ListView {
+                        for p in HardwareUi.list: GrooveMenuItem {
+                            text: p.number + "  " + p.name;
+                            checked: p.index == HardwareUi.preset;
+                            clicked => {
+                                HardwareUi.pick-preset(p.index);
+                                synth-presets.close();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // Over the deck: shown and hidden with SETUP (the app shows it the
+    // first time a synth loads), closed with its ✕.
+    property <bool> setup-wanted: root.shown && root.ready && root.hardware && HardwareUi.setup-open;
+    changed setup-wanted => {
+        if setup-wanted { setup-popup.show(); } else { setup-popup.close(); }
+    }
+    setup-popup := PopupWindow {
+        close-policy: no-auto-close;
+        x: root.width - 330px - 40px;
+        y: root.height + 4px;
+        width: 330px;
+        height: 338px;
+        HardwareSetup { }
+    }
+    property <bool> guitar-setup-wanted: root.shown && root.ready && root.guitar && GuitarUi.setup-open;
+    changed guitar-setup-wanted => {
+        if guitar-setup-wanted { guitar-popup.show(); } else { guitar-popup.close(); }
+    }
+    guitar-popup := PopupWindow {
+        close-policy: no-auto-close;
+        x: root.width - 330px - 40px;
+        y: root.height + 4px;
+        width: 330px;
+        height: 196px;
+        GuitarSetup { }
+    }
+    // A Session track's plug-in too: its presets load where it runs.
+    if root.ready && !root.hardware && !root.guitar && (root.inst < 4 || InstrumentsUi.format(root.inst) != ""): HorizontalLayout {
+        // The name box centred, the heart beside it.
+        x: (root.width - root.box) / 2;
+        height: root.height;
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            // Clicking the name opens the preset picker.
+            PresetBox { width: root.box; deck: root.deck; }
+        }
+        VerticalLayout {
+            alignment: center;
+            // The user's own preset saves over itself; a plugin's own
+            // preset, or a sound with none, asks a name for a copy.
+            PresetHeart {
+                saved: root.preset != "" && !root.changed;
+                clicked => {
+                    if root.preset != "" && PresetUi.is-own(root.deck) {
+                        PresetUi.save(root.deck);
+                    } else {
+                        root.asking = 0;
+                        namer.show();
+                    }
+                }
+            }
+        }
+    }
+    tagger := PresetTagger { x: (root.width - 300px) / 2; y: root.height + 2px; deck: root.deck; }
+    namer := PresetNamer {
+        x: (root.width - 280px) / 2;
+        y: root.height + 2px;
+        deck: root.deck;
+        asking: root.asking;
+        name: root.preset;
+    }
+}
+
+// A Groove Box deck's slim title, as the Mixer's (see MixerTitle): GROOVE
+// BOX on the left, ⏏ (unload the deck) on the right while it is stopped.
+export component GrooveTitle inherits Rectangle {
+    in property <int> deck;
+    in property <string> group;
+    in property <string> title: "GROOVE BOX";
+    property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
+    // The ⏏ goes while the Groove Box plays: so does its tip.
+    changed playing => {
+        if playing && HoverTip.title == "Unload deck" {
+            HoverTip.shown = false;
+        }
+    }
+    height: 26px;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; DeckMenuButton { deck: root.deck; kind: 2; } }
+        Text { text: root.title; color: Theme.text; font-size: 12px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+        Rectangle { horizontal-stretch: 1; }
+        if !playing: VerticalLayout {
+            alignment: center;
+            TitleButton {
+                icon: Icons.eject-outline;
+                tip: "Unload deck";
+                clicked => { DeckActions.eject(root.deck); }
+            }
+        }
+    }
+}
+
+// The Remix deck's slim title: REMIX and what it plays on the left;
+// SEND or INSERT and ⏏ (unload the deck) on the right.
+export component RemixTitle inherits Rectangle {
+    in property <int> deck;
+    property <string> group: "[Remix" + (deck + 1) + "]";
+    height: 30px;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 10px;
+        VerticalLayout { alignment: center; DeckMenuButton { deck: root.deck; kind: 3; } }
+        Text { text: "REMIX"; color: Theme.text; font-size: 12px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; }
+        RemixSource { deck: root.deck; group: root.group; }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout { alignment: center; RemixMode { group: root.group; } }
+        VerticalLayout {
+            alignment: center;
+            TitleButton {
+                icon: Icons.eject-outline;
+                tip: "Unload deck";
+                clicked => { DeckActions.eject(root.deck); }
+            }
+        }
+    }
+}
+
+// A Mixer deck's slim title in place of the deck header: MIXER with its
+// interfaces and count on the left; CLEAR SOLO and ⏏ (unload the deck)
+// on the right. A channel is added with + after the strips.
+export component MixerTitle inherits Rectangle {
+    in property <int> deck;
+    // Showing a channel's panel (see InstrumentsUi.mixer-view): the title
+    // reads MIXER › its name, and a click on MIXER comes back to the strips.
+    in property <bool> in-view;
+    // Which panel: 1 an instrument's (KEYS), 2 the Groove Box's.
+    in property <int> view;
+    property <int> instrument: InstrumentsUi.instrument-in(0);
+    property <string> view-name: view == 2 ? "GROOVE BOX"
+        : instrument > 0 && instrument <= EffectList.instruments.length ? EffectList.instruments[instrument - 1].to-uppercase() : "INSTRUMENT";
+    property <bool> any-solo: Controls.value(Controls.resolve("[Auxiliary1]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Auxiliary2]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Auxiliary3]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Auxiliary4]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Auxiliary5]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Auxiliary6]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Auxiliary7]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Auxiliary8]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Instrument1]", "solo"), Controls.tick) > 0
+        || Controls.value(Controls.resolve("[Microphone]", "solo"), Controls.tick) > 0;
+    height: 26px;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 8px;
+        spacing: 8px;
+        VerticalLayout { alignment: center; DeckMenuButton { deck: root.deck; kind: 1; } }
+        Text {
+            text: "MIXER";
+            color: root.in-view && back.has-hover ? Theme.lilac-text : root.in-view ? Theme.text-dim : Theme.text;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            vertical-alignment: center;
+            back := TouchArea {
+                enabled: root.in-view;
+                mouse-cursor: root.in-view ? pointer : default;
+                clicked => { InstrumentsUi.mixer-view = 0; }
+            }
+        }
+        if root.in-view: Text { text: "›"; color: Theme.text-dim; font-size: 14px; font-weight: 700; vertical-alignment: center; }
+        if root.in-view: VerticalLayout { alignment: center; LiveIcon { kind: root.view == 2 ? 1 : 2; tint: Theme.accent; size: 16px; } }
+        if root.in-view: Text { text: root.view-name; color: Theme.text; font-size: 12px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
+        Rectangle { horizontal-stretch: 1; }
+        if any-solo: VerticalLayout { alignment: center; TitleButton { text: "CLEAR SOLO"; clicked => { InstrumentsUi.solo-alone(0); } } }
+        // Last, where the cover's ⏏ would be: the Mixer has no cover.
+        VerticalLayout {
+            alignment: center;
+            TitleButton {
+                icon: Icons.eject-outline;
+                tip: "Unload deck";
+                clicked => { DeckActions.eject(root.deck); }
+            }
+        }
+    }
+}

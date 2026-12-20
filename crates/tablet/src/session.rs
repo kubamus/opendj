@@ -30,8 +30,8 @@ pub fn start() {
                 eprintln!("audio session category: {}", e.localizedDescription());
             }
         }
-        // About 5 ms at 48 kHz: short enough to scratch and cue by ear.
-        let _ = session.setPreferredIOBufferDuration_error(0.005);
+        // The buffer picked in the AUDIO menu (256 frames, about 5 ms, at
+        // first) is asked for in `set_buffer`, as the outputs open.
         if let Err(e) = session.setActive_error(true) {
             eprintln!("audio session: {}", e.localizedDescription());
         }
@@ -142,6 +142,42 @@ pub fn channels() -> u16 {
         session.outputNumberOfChannels().clamp(0, u16::MAX as isize) as u16
     }
 }
+
+/// The output's name, as iPadOS calls it ("DDJ-FLX4", "Headphones",
+/// "Speaker").
+#[cfg(target_os = "ios")]
+pub fn output_name() -> String {
+    use objc2_avf_audio::AVAudioSession;
+    // SAFETY: as in `start`; reading the current route.
+    unsafe {
+        let route = AVAudioSession::sharedInstance().currentRoute();
+        let outputs = route.outputs();
+        outputs
+            .firstObject()
+            .map(|port| port.portName().to_string())
+            .unwrap_or_default()
+    }
+}
+
+/// Asks for callbacks of `frames` frames (at 48 kHz), which the engine's
+/// buffer setting can't set on iPadOS by itself.
+#[cfg(target_os = "ios")]
+pub fn set_buffer(frames: u32) {
+    use objc2_avf_audio::AVAudioSession;
+    // SAFETY: as in `start`.
+    unsafe {
+        let _ = AVAudioSession::sharedInstance()
+            .setPreferredIOBufferDuration_error(f64::from(frames) / 48_000.0);
+    }
+}
+
+#[cfg(not(target_os = "ios"))]
+pub fn output_name() -> String {
+    "Default output".into()
+}
+
+#[cfg(not(target_os = "ios"))]
+pub fn set_buffer(_frames: u32) {}
 
 /// On the desktop the system's sound settings apply as they are.
 #[cfg(not(target_os = "ios"))]

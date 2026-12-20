@@ -1,0 +1,22 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+# Pick it for High contrast dark in Settings.
+name = "Nocturne High Contrast"
+
+[base-colors]
+background = "#000000"
+panel = "#08090c"
+raised = "#14161c"
+line = "#6e7686"
+text = "#ffffff"
+muted-text = "#d6dbe6"
+accent = "#7dffd4"
+selection = "#00936e"
+deck-1 = "#7dffd4"
+deck-2 = "#9bb8ff"
+deck-3 = "#f8c2ff"
+deck-4 = "#ffe08a"
+waveform-bg = "#000000"
+
+[style]
+ring-width = 1.5
+arc-width = 1.5

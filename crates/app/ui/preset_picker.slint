@@ -4,7 +4,7 @@
 // group picked on the right. ‹ › beside the name step within that group.
 // The app fills it (see presets.rs `show_picker`).
 
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit } from "line_edit.slint";
 import { Theme } from "theme.slint";
 import { ListView } from "scroll.slint";
 import { PresetUi } from "instruments.slint";
@@ -17,7 +17,7 @@ component PickerLine inherits Rectangle {
     in property <bool> cursor;
     callback clicked();
     height: 24px;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     border-width: cursor ? 1px : 0px;
     border-color: Theme.accent;
     background: ta.has-hover ? Theme.n-38373d : checked ? Theme.n-313036 : transparent;
@@ -41,7 +41,7 @@ export component PresetPicker inherits PopupWindow {
     close-policy: close-on-click-outside;
     Rectangle {
         background: Theme.pill-list;
-        border-radius: 9px;
+        border-radius: Theme.corner(9px);
         border-width: 1px;
         border-color: Theme.border;
         drop-shadow-blur: 14px;
@@ -99,7 +99,7 @@ component Step inherits Rectangle {
     in property <string> text;
     callback clicked();
     width: 24px;
-    border-radius: 4px;
+    border-radius: Theme.corner(4px);
     background: sta.pressed ? Theme.control-pressed : sta.has-hover ? Theme.n-2a2b2e : Theme.control;
     Text { text: root.text; color: Theme.text; font-size: 16px; }
     sta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
@@ -116,13 +116,13 @@ export component PresetBox inherits Rectangle {
     // in the accent colour until it loads or rests.
     property <bool> browsing: PresetUi.cursor-deck == deck && PresetUi.cursor-name != "";
     height: 22px;
-    border-radius: 4px;
+    border-radius: Theme.corner(4px);
     background: Theme.control;
     HorizontalLayout {
         Step { text: "‹"; clicked => { PresetUi.step(root.deck, -1); } }
         Rectangle {
             horizontal-stretch: 1;
-            border-radius: 4px;
+            border-radius: Theme.corner(4px);
             background: nta.has-hover ? Theme.n-38373d : transparent;
             Text {
                 width: parent.width - 4px;

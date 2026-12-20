@@ -62,7 +62,7 @@ impl State {
 /// the keyboard list current; keep it alive.
 pub fn install(app: &AppWindow, controllers: Option<Rc<Controllers>>) -> slint::Timer {
     let (device, channel) = settings::instrument_midi_from();
-    routing::set_instrument_source(device.as_deref(), channel);
+    routing::set_instrument_source(0, device.as_deref(), channel);
     let state = Rc::new(RefCell::new(State {
         keyboards: Vec::new(),
         device,
@@ -94,7 +94,7 @@ pub fn install(app: &AppWindow, controllers: Option<Rc<Controllers>>) -> slint::
                     .ok()
                     .and_then(|i| s.keyboards.get(i).cloned());
                 s.channel = channel.clamp(0, 16) as u8;
-                routing::set_instrument_source(s.device.as_deref(), s.channel);
+                routing::set_instrument_source(0, s.device.as_deref(), s.channel);
                 settings::set_instrument_midi_from(s.device.as_deref(), s.channel);
                 s.show(&app.global::<InstrumentsUi>());
             });

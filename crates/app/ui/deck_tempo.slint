@@ -1,0 +1,636 @@
+// The tempo column and tempo panel: fader, range, key lock and steps.
+import { Theme } from "theme.slint";
+import { FieldInput } from "line_edit.slint";
+import { ControlFader, Controls, PitchReset, Switch, SyncButton } from "controls.slint";
+import { MapMark } from "mapmark.slint";
+import { ListRow, PillCaret, TitledList, ValuePill } from "pills.slint";
+import { DeckInfo } from "deck_state.slint";
+import { PadTab } from "deck_widgets.slint";
+import { Icons } from "icons.slint";
+
+// The column beside the tempo fader: pitch reset at its middle, level
+// with 0%.
+component PitchSide inherits Rectangle {
+    in property <string> group;
+    in property <color> tint;
+    in property <bool> mirrored;
+    in property <bool> notch;
+    width: 12px;
+    reset := PitchReset {
+        y: (parent.height - self.height) / 2;
+        group: group;
+        tint: tint;
+        points-left: mirrored;
+        notch: notch;
+    }
+}
+
+// A fine tempo step, − or +: just the sign, no button around it, held
+// down to keep stepping as the button did.
+export component TempoStep inherits Rectangle {
+    in property <string> group;
+    in property <string> key;
+    in property <string> text;
+    in property <color> tint;
+    property <int> index: Controls.resolve(group, key);
+    width: 22px;
+    height: 22px;
+    Text {
+        text: root.text;
+        color: touch.pressed ? tint : touch.has-hover ? Theme.text : Theme.text-dim;
+        font-size: 20px;
+        font-weight: 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if e.kind == PointerEventKind.down {
+                Controls.set-value(index, 1);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                Controls.set-value(index, 0);
+            }
+        }
+    }
+}
+
+// Key lock as a slim padlock beside the tempo fader: grey while off, lilac
+// while on; a click switches it.
+export component KeyLockIcon inherits Rectangle {
+    in property <string> group;
+    property <int> index: Controls.resolve(group, "keylock");
+    property <bool> on: Controls.value(index, Controls.tick) > 0;
+    property <color> ink: on ? Theme.lilac : ta.has-hover ? Theme.text-dim : Theme.text-dim.with-alpha(0.6);
+    width: 12px;
+    height: 18px;
+    Image {
+        width: 11px;
+        height: 15px;
+        x: 0.5px;
+        y: 1.5px;
+        source: Icons.key-lock-shackle;
+        colorize: root.ink;
+    }
+    Rectangle {
+        x: 2px;
+        y: 8.5px;
+        width: 8px;
+        height: 6.5px;
+        border-radius: Theme.corner(1.25px);
+        background: root.ink;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Controls.toggle(root.index); }
+    }
+    MapMark { key: root.group + ",keylock"; }
+}
+
+// A ▾ like a menu's, after a tempo or a range.
+component TempoChevron inherits Image {
+    in property <bool> hover;
+    width: 6px;
+    height: 4px;
+    source: Icons.chevron-tiny;
+    colorize: hover ? Theme.text : Theme.text-dim;
+}
+
+// The Range row of a tempo menu, "Range  8% ▾": a click lists the tempo
+// fader ranges with the deck's own ticked. Picking one keeps the tempo
+// where it is (rate_range_set): the fader moves to match.
+export component TempoRangeRow inherits Rectangle {
+    in property <string> group;
+    // The deck's range as shown, e.g. "8%".
+    in property <string> range;
+    // Open the list leftwards, towards the middle, for a deck on the right.
+    in property <bool> mirrored;
+    // A row of the tempo panel's list: the range in lilac and a ▾, no pill.
+    in property <bool> plain;
+    property <int> set-index: Controls.resolve(group, "rate_range_set");
+    property <float> current: Controls.value(Controls.resolve(group, "rateRange"), Controls.tick);
+    height: 24px;
+    HorizontalLayout {
+        spacing: 6px;
+        Text { text: "Range"; color: plain ? Theme.text : Theme.text-dim; font-size: plain ? 12px : 11px; vertical-alignment: center; horizontal-stretch: 1; }
+        if plain: Rectangle {
+            width: plain-row.preferred-width;
+            plain-row := HorizontalLayout {
+                spacing: 5px;
+                Text { text: range; color: Theme.lilac-text; font-size: 12px; font-family: Theme.number-font; vertical-alignment: center; }
+                TempoChevron { y: (parent.height - self.height) / 2; hover: plain-ta.has-hover; }
+            }
+            plain-ta := TouchArea { mouse-cursor: pointer; clicked => { list.show(); } }
+        }
+        if !plain: ValuePill {
+            width: 64px;
+            height: 22px;
+            open: false;
+            clicked => { list.show(); }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 7px;
+                spacing: 4px;
+                Text { text: range; color: Theme.lilac-text; font-size: 11px; font-family: Theme.number-font; vertical-alignment: center; horizontal-stretch: 1; }
+                PillCaret { y: (parent.height - self.height) / 2; }
+            }
+        }
+    }
+    list := PopupWindow {
+        // Beside the tempo menu, its bottom level with this row.
+        x: mirrored ? -96px - 14px : root.width + 14px;
+        y: root.height - (Controls.rate-ranges.length * 29px + 50px);
+        width: 96px;
+        close-policy: close-on-click-outside;
+        TitledList {
+            title: "Range";
+            for option in Controls.rate-ranges: ink-row := ListRow {
+                selected: abs(root.current - option) < 0.0001;
+                clicked => {
+                    Controls.set-value(root.set-index, option);
+                    list.close();
+                }
+                Text {
+                    x: 10px;
+                    text: round(option * 100) + "%";
+                    color: ink-row.ink;
+                    font-size: 12px;
+                    font-family: Theme.number-font;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// The deck's tempo fader range ("±8%") under the fader in 2-Deck: always
+// visible without opening the tempo panel, and a click lists the ranges.
+component TempoRangeButton inherits Rectangle {
+    in property <string> group;
+    // The deck's range as shown, e.g. "8%".
+    in property <string> range;
+    // Open the list leftwards, towards the middle, for a deck on the right.
+    in property <bool> mirrored;
+    property <int> set-index: Controls.resolve(group, "rate_range_set");
+    property <float> current: Controls.value(Controls.resolve(group, "rateRange"), Controls.tick);
+    height: 16px;
+    min-width: label-row.preferred-width;
+    border-radius: Theme.corner(5px);
+    background: ta.has-hover ? Theme.pill-hover : transparent;
+    label-row := HorizontalLayout {
+        alignment: center;
+        padding-left: 5px;
+        padding-right: 5px;
+        spacing: 3px;
+        Text {
+            text: "±" + range;
+            color: ta.has-hover ? Theme.text : Theme.text-dim;
+            font-size: 10px;
+            font-family: "Inter Tabular";
+            vertical-alignment: center;
+        }
+        VerticalLayout { alignment: center; TempoChevron { hover: ta.has-hover; } }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { list.show(); }
+    }
+    list := PopupWindow {
+        // Beside the tempo column, its bottom level with this button.
+        x: mirrored ? -96px - 8px : root.width + 8px;
+        y: root.height - (Controls.rate-ranges.length * 29px + 50px);
+        width: 96px;
+        close-policy: close-on-click-outside;
+        TitledList {
+            title: "Range";
+            for option in Controls.rate-ranges: ink-row := ListRow {
+                selected: abs(root.current - option) < 0.0001;
+                clicked => {
+                    Controls.set-value(root.set-index, option);
+                    list.close();
+                }
+                Text {
+                    x: 10px;
+                    text: round(option * 100) + "%";
+                    color: ink-row.ink;
+                    font-size: 12px;
+                    font-family: "Inter Tabular";
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// A plain text button in the tempo panel (Reset, Undo): grey, white
+// with a faint fill under the pointer.
+component PanelTextButton inherits Rectangle {
+    in property <string> text;
+    // Lilac while it has something to do (Apply with changes waiting).
+    in property <bool> lit;
+    callback clicked();
+    height: 24px;
+    border-radius: Theme.small-radius;
+    background: lit ? (ta.has-hover ? Theme.lit-fill-hover : Theme.lit-fill) : ta.has-hover ? Theme.pill-hover : transparent;
+    Text { text: root.text; color: lit ? Theme.lilac-text : ta.has-hover ? Theme.text : Theme.text-dim; font-size: 12px; font-weight: 600; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// A part of a tempo panel box: /2 and ×2 (clicked), or Tap (pressed and
+// released on `key`).
+component PanelPush inherits Rectangle {
+    in property <string> group;
+    in property <string> key;
+    in property <string> text;
+    callback clicked();
+    property <int> index: key == "" ? -1 : Controls.resolve(group, key);
+    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.pill-hover : transparent;
+    Text { text: root.text; color: ta.has-hover || ta.pressed ? Theme.text : Theme.n-d1d1d6; font-size: 12px; font-weight: 600; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if key == "" {
+                if e.kind == PointerEventKind.up {
+                    root.clicked();
+                }
+            } else if e.kind == PointerEventKind.down {
+                Controls.set-value(index, 1);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                Controls.set-value(index, 0);
+            }
+        }
+    }
+}
+
+// Edit BPM: the track's beat grid, the same edits as the grid editor
+// bar, waiting for Apply (Tap sets the BPM as you tap): /2, the BPM to
+// type, ×2, Tap, the grid type, Reset and Apply. In the tempo panel, and
+// `compact` (the grid type as one segmented row) in the jog's menu.
+export component BpmEditor inherits VerticalLayout {
+    in property <string> group;
+    in property <bool> compact;
+    property <float> bpm: Controls.value(Controls.resolve(group, "bpm"), Controls.tick);
+    // The track's own BPM where it plays: the BPM heard over the speed
+    // it plays at (the engine's, as sync can go past the fader's range).
+    property <float> speed: Controls.value(Controls.resolve(group, "speed"), Controls.tick);
+    property <float> track-bpm: speed > 0 ? bpm / speed : 0;
+    property <int> mode-index: Controls.resolve(group, "beats_mode");
+    property <int> mode: Controls.value(mode-index, Controls.tick);
+    // Edit BPM's changes, waiting for Apply: /2 and ×2 so far, a typed
+    // BPM (0: none), and the grid type (-1: as it is).
+    property <float> draft-scale: 1;
+    property <float> typed: 0;
+    property <int> draft-mode: -1;
+    property <float> draft-bpm: typed > 0 ? typed : track-bpm * draft-scale;
+    property <bool> pending: typed > 0 || draft-scale != 1 || (draft-mode >= 0 && draft-mode != mode);
+    function forget() {
+        draft-scale = 1;
+        typed = 0;
+        draft-mode = -1;
+    }
+    function scale-by(by: float) {
+        if typed > 0 {
+            typed = clamp(typed * by, 20, 300);
+        } else {
+            draft-scale = clamp(draft-scale * by, 0.25, 4);
+        }
+    }
+    function press(key: string) {
+        Controls.set-value(Controls.resolve(group, key), 1);
+        Controls.set-value(Controls.resolve(group, key), 0);
+    }
+    // Halving or doubling once keeps the grid's own tempo changes; any
+    // other change sets the BPM where the deck is.
+    function apply() {
+        if typed > 0 {
+            Controls.set-value(Controls.resolve(group, "beats_set_bpm"), typed);
+        } else if draft-scale == 0.5 {
+            press("beats_scale_half");
+        } else if draft-scale == 2 {
+            press("beats_scale_double");
+        } else if draft-scale != 1 && track-bpm > 0 {
+            Controls.set-value(Controls.resolve(group, "beats_set_bpm"), track-bpm * draft-scale);
+        }
+        if draft-mode >= 0 && draft-mode != mode {
+            Controls.set-value(mode-index, draft-mode);
+        }
+        forget();
+    }
+    spacing: compact ? 6px : 8px;
+    // /2, the track's BPM (click to type one, Enter sets it), ×2.
+    Rectangle {
+        height: 30px;
+        border-radius: Theme.small-radius;
+        background: Theme.pill;
+        border-width: 1px;
+        border-color: bpm-input.has-focus ? Theme.n-6e58a8 : Theme.n-2c2c31;
+        clip: true;
+        HorizontalLayout {
+            PanelPush { width: compact ? 32px : 38px; text: "/2"; clicked => { root.scale-by(0.5); } }
+            Rectangle { width: 1px; background: Theme.n-2c2c31; }
+            Rectangle {
+                clip: true;
+                horizontal-stretch: 1;
+                bpm-input := FieldInput {
+                    inset: 6px;
+                    room: parent.width - 12px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    color: root.pending ? Theme.lilac-text : Theme.text;
+                    font-size: 14px;
+                    font-weight: 600;
+                    font-family: Theme.number-font;
+                    input-type: decimal;
+                    init => { self.text = root.draft-bpm > 0 ? root.draft-bpm.to-fixed(1) : ""; }
+                    changed has-focus => {
+                        if self.has-focus {
+                            self.select-all();
+                        } else {
+                            self.text = root.draft-bpm > 0 ? root.draft-bpm.to-fixed(1) : "";
+                        }
+                    }
+                    accepted => {
+                        if self.text.is-float() && self.text.to-float() >= 20 && self.text.to-float() <= 300 {
+                            root.typed = self.text.to-float();
+                        }
+                        self.clear-focus();
+                    }
+                }
+                // Shows the BPM (with its changes) while not typing.
+                property <float> shown: root.draft-bpm;
+                changed shown => {
+                    if !bpm-input.has-focus {
+                        bpm-input.text = shown > 0 ? shown.to-fixed(1) : "";
+                    }
+                }
+            }
+            Rectangle { width: 1px; background: Theme.n-2c2c31; }
+            PanelPush { width: compact ? 32px : 38px; text: "×2"; clicked => { root.scale-by(2); } }
+        }
+    }
+    // Tap along to set it.
+    Rectangle {
+        height: 26px;
+        border-radius: Theme.small-radius;
+        background: Theme.pill;
+        border-width: 1px;
+        border-color: Theme.n-2c2c31;
+        PanelPush { width: parent.width; height: parent.height; group: group; key: "bpm_tap"; text: "Tap"; }
+    }
+    // The grid type (beats_mode: Auto 0, Fixed 1, Flexible 2): one
+    // segmented row when compact.
+    if compact: Rectangle {
+        height: 24px;
+        border-radius: Theme.small-radius;
+        background: Theme.tab-strip;
+        border-width: 1px;
+        border-color: Theme.n-2c2c31;
+        clip: true;
+        HorizontalLayout {
+            for item[i] in [{ text: "Auto", id: 0, detail: "Follows the music" }, { text: "Fixed", id: 1, detail: "One BPM" }, { text: "Flexible", id: 2, detail: "Keeps anchors" }]: Rectangle {
+                property <bool> on: (root.draft-mode >= 0 ? root.draft-mode : root.mode) == item.id;
+                horizontal-stretch: 1;
+                background: on ? Theme.tab-on : gta.has-hover ? Theme.pill-hover : transparent;
+                if i > 0: Rectangle { x: 0; width: 1px; background: Theme.n-2c2c31; }
+                Text { text: item.text; color: on || gta.has-hover ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: on ? 600 : 400; }
+                gta := TouchArea { mouse-cursor: pointer; clicked => { root.draft-mode = item.id; } }
+            }
+        }
+    }
+    if !compact: Text { text: "Grid"; color: Theme.text-dim; font-size: 11px; x: 2px; }
+    if !compact: Rectangle {
+        border-radius: Theme.small-radius;
+        background: Theme.tab-strip;
+        border-width: 1px;
+        border-color: Theme.n-2c2c31;
+        VerticalLayout {
+            for item[i] in [{ text: "Auto", id: 0, detail: "Follows the music" }, { text: "Fixed", id: 1, detail: "One BPM" }, { text: "Flexible", id: 2, detail: "Keeps anchors" }]: Rectangle {
+                height: 30px;
+                background: mta.has-hover ? Theme.pill-hover : transparent;
+                if i > 0: Rectangle { y: 0; height: 1px; background: Theme.n-2c2c31; }
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 9px;
+                    spacing: 6px;
+                    Rectangle {
+                        width: 12px;
+                        if (root.draft-mode >= 0 ? root.draft-mode : root.mode) == item.id: Image {
+                            width: 11px;
+                            height: 9px;
+                            source: Icons.check;
+                            colorize: Theme.lilac;
+                        }
+                    }
+                    Text { text: item.text; color: (root.draft-mode >= 0 ? root.draft-mode : root.mode) == item.id || mta.has-hover ? Theme.text : Theme.text-dim; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: item.id == 1 && root.draft-bpm > 0 ? root.draft-bpm.to-fixed(1) : item.detail; color: Theme.text-dim; font-size: 11px; font-family: Theme.number-font; vertical-alignment: center; }
+                }
+                mta := TouchArea { mouse-cursor: pointer; clicked => { root.draft-mode = item.id; } }
+            }
+        }
+    }
+    HorizontalLayout {
+        spacing: 6px;
+        // Reset: back to the grid analysis found. Apply: the changes above.
+        PanelTextButton { horizontal-stretch: 1; text: "Reset"; clicked => { root.forget(); root.press("beats_reset"); } }
+        PanelTextButton { horizontal-stretch: 1; text: "Apply"; lit: root.pending; clicked => { root.apply(); } }
+    }
+}
+
+// The tempo % in a small value pill (2-Deck over the fader, 2-Deck Basic beside it).
+// A click opens the tempo panel: Tempo (the BPM and %, the tempo fader on
+// its side with fine − and +, key lock, the fader's range and Reset) or
+// Edit BPM (the track's beat grid: /2, its BPM to type, ×2, Tap, the grid
+// type, Undo and Reset). Quantize is on SYNC's right-click. It opens towards the
+// middle of the screen.
+export component TempoPanelMenu inherits Rectangle {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    // Deck B: the panel opens leftwards.
+    in property <bool> mirrored;
+    // Just the % as text, no pill or caret (2-Deck, over its fader); a
+    // faint backdrop under the pointer says it opens.
+    in property <bool> plain;
+    property <int> rate-index: Controls.resolve(group, "rate");
+    // A small value pill, as the kit's: the tempo % and its caret.
+    height: 18px;
+    min-width: rate-row.preferred-width;
+    border-radius: Theme.corner(6px);
+    background: ta.has-hover ? Theme.pill-hover : plain ? transparent : Theme.pill;
+    border-width: plain ? 0px : 1px;
+    border-color: ta.has-hover ? Theme.n-6e58a8 : Theme.n-2c2c31;
+    rate-row := HorizontalLayout {
+        alignment: center;
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 4px;
+        Text { text: info.rate; color: ta.has-hover || plain ? Theme.text : Theme.text-dim; font-size: plain ? 12px : 10px; font-family: Theme.number-font; vertical-alignment: center; }
+        if !plain: VerticalLayout { alignment: center; PillCaret { } }
+        // Over the fader: a small ▾, so it reads as a menu.
+        if plain: VerticalLayout { alignment: center; TempoChevron { hover: ta.has-hover; } }
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { panel.show(); } }
+    property <float> bpm: Controls.value(Controls.resolve(group, "bpm"), Controls.tick);
+    property <int> keylock-index: Controls.resolve(group, "keylock");
+    // Tempo, or Edit BPM: the track's beat grid.
+    property <bool> editing;
+    panel := PopupWindow {
+        x: mirrored ? root.width - 196px : 0px;
+        y: root.height + 6px;
+        width: 196px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.pill-list;
+            border-radius: Theme.small-radius + Theme.corner(2px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: Theme.s-000000a0;
+        }
+        VerticalLayout {
+            padding: 10px;
+            spacing: 8px;
+            // Tempo | Edit BPM, as the pad page tabs.
+            Rectangle {
+                height: 24px;
+                border-radius: Theme.small-radius;
+                background: Theme.tab-strip;
+                HorizontalLayout {
+                    padding: 2px;
+                    spacing: 2px;
+                    PadTab { height: 20px; text: "Tempo"; on: !root.editing; clicked(shift) => { root.editing = false; } }
+                    PadTab { height: 20px; text: "Edit BPM"; on: root.editing; clicked(shift) => { root.editing = true; } }
+                }
+            }
+            if !root.editing: VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    height: 18px;
+                    Text { text: root.bpm > 0 ? root.bpm.to-fixed(1) + " BPM" : "– BPM"; color: Theme.text-dim; font-size: 12px; font-family: Theme.number-font; vertical-alignment: center; horizontal-stretch: 1; }
+                    Text { text: info.rate; color: Theme.text; font-size: 12px; font-family: Theme.number-font; vertical-alignment: center; }
+                }
+                // The deck's own tempo fader, on its side.
+                HorizontalLayout {
+                    spacing: 4px;
+                    height: 26px;
+                    TempoStep { group: group; key: "rate_perm_down_small"; text: "−"; tint: tint; width: 16px; y: (parent.height - self.height) / 2; }
+                    ControlFader {
+                        horizontal-stretch: 1;
+                        height: 26px;
+                        group: group;
+                        key: "rate";
+                        vertical: false;
+                        center-mark: true;
+                        ticks: 9;
+                        tint: tint;
+                        look: 1;
+                        lit-track: false;
+                    }
+                    TempoStep { group: group; key: "rate_perm_up_small"; text: "+"; tint: tint; width: 16px; y: (parent.height - self.height) / 2; }
+                }
+                // Key lock and the range, as a Settings list.
+                Rectangle {
+                    border-radius: Theme.small-radius;
+                    background: Theme.tab-strip;
+                    border-width: 1px;
+                    border-color: Theme.n-2c2c31;
+                    VerticalLayout {
+                        HorizontalLayout {
+                            height: 32px;
+                            padding-left: 9px;
+                            padding-right: 7px;
+                            spacing: 6px;
+                            KeyLockIcon { group: group; y: (parent.height - self.height) / 2; }
+                            Text { text: "Key lock"; color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                            Switch {
+                                y: (parent.height - self.height) / 2;
+                                on: Controls.value(root.keylock-index, Controls.tick) > 0;
+                                toggled(v) => { Controls.set-value(root.keylock-index, v ? 1 : 0); }
+                            }
+                        }
+                        Rectangle { height: 1px; background: Theme.n-2c2c31; }
+                        HorizontalLayout {
+                            padding-left: 9px;
+                            padding-right: 9px;
+                            TempoRangeRow { height: 32px; group: group; range: info.range; mirrored: mirrored; plain: true; }
+                        }
+                    }
+                }
+                // Back to the track's own tempo.
+                PanelTextButton { text: "Reset"; clicked => { Controls.set-value(rate-index, 0); } }
+            }
+            // The track's beat grid (see BpmEditor).
+            if root.editing: BpmEditor { group: group; }
+        }
+    }
+}
+
+// The tempo column, everything on its centre line, in djay Pro's order:
+// SYNC (Shift-click to sync once, right-click for quantize), the BPM, the
+// tempo % (a click opens the tempo panel, see TempoPanelMenu), the fader,
+// then the fine − and +.
+// Pitch reset sits in the margin on the fader's outer side, key lock as a
+// padlock on its inner side (a right-click on the fader switches it too).
+export component Pitch inherits VerticalLayout {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    // Deck B: pitch reset goes on the fader's right, its outer side.
+    in property <bool> mirrored;
+    // SYNC under the fader; off where it sits in the deck's bar.
+    in property <bool> sync: true;
+    property <int> keylock-index: Controls.resolve(group, "keylock");
+    // The BPM is on the jog.
+    width: 66px;
+    spacing: 3px;
+    // The tempo % on top, the fader, then the selected tempo range ("±8%");
+    // SYNC sits in the deck's bar when `sync` is off.
+    HorizontalLayout { alignment: center; TempoPanelMenu { group: group; info: info; tint: tint; mirrored: mirrored; plain: true; } }
+    Rectangle {
+        vertical-stretch: 1;
+        // Slight overhang into the gaps above and below without overlapping
+        // the tempo % or range buttons.
+        ControlFader {
+            x: (parent.width - self.width) / 2;
+            y: -2px;
+            width: 48px;
+            height: parent.height + 4px;
+            group: group;
+            key: "rate";
+            center-mark: true;
+            ticks: 9;
+            tint: tint;
+            look: 1;
+            lit-track: false;
+            context-menu(x, y) => { Controls.toggle(keylock-index); }
+        }
+        // Key lock: a padlock on the fader's inner side at its middle.
+        KeyLockIcon {
+            x: mirrored ? (parent.width - 40px) / 2 - self.width : (parent.width + 40px) / 2;
+            y: (parent.height - self.height) / 2;
+            group: group;
+        }
+        PitchSide {
+            x: mirrored ? (parent.width + 40px) / 2 : (parent.width - 40px) / 2 - self.width;
+            height: parent.height;
+            group: group;
+            tint: tint;
+            mirrored: mirrored;
+            notch: true;
+        }
+    }
+    HorizontalLayout { alignment: center; TempoRangeButton { group: group; range: info.range; mirrored: mirrored; } }
+    // A slim SYNC right under the fader, level with the middle of the
+    // deck's bar (Play, CUE, the loop).
+    if sync: HorizontalLayout {
+        alignment: center;
+        SyncButton { group: group; tint: tint; font-size: 10px; width: 46px; height: 20px; radius: Theme.small-radius; menu-right-aligned: mirrored; tour-id: group + ",sync_enabled"; }
+    }
+    if sync: Rectangle { height: 11px; }
+}

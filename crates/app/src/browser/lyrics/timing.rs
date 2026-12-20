@@ -126,16 +126,7 @@ impl Browser {
     /// The Time words button and what timing says, for the track shown.
     pub(super) fn show_timing(&self, ui: &LyricsUi) {
         ui.set_can_time(self.can_time_words());
-        ui.set_can_transcribe(
-            self.lyrics.timing.is_none()
-                && self.lyrics.job.is_none()
-                && self.lyrics.lyrics.is_none()
-                && self
-                    .lyrics
-                    .shown
-                    .as_ref()
-                    .is_some_and(|(_, t)| matches!(t.source, Source::File(_))),
-        );
+        ui.set_can_transcribe(self.lyrics.can_transcribe());
         let here = self.lyrics.timing.as_ref().filter(|j| {
             self.lyrics
                 .shown

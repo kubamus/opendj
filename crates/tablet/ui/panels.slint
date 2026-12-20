@@ -1,0 +1,423 @@
+// The effects panel under the decks, from the desktop's control-bound
+// parts where they fit a finger and sized for touch where they don't.
+
+import { Theme } from "../../app/ui/theme.slint";
+import { Controls, ControlKnob } from "../../app/ui/controls.slint";
+import { EffectList, StepperPart } from "../../app/ui/deck.slint";
+
+// An effect in the picker: its name and `loaded_effect` number.
+export struct FxChoice {
+    name: string,
+    number: int,
+}
+
+// A row of choices, one picked, as the desktop Wave panel's segments.
+export component Segments inherits Rectangle {
+    in property <[string]> choices;
+    in property <int> chosen;
+    in property <length> font-size: 14px;
+    callback picked(int);
+    height: 40px;
+    border-radius: Theme.radius;
+    background: Theme.well;
+    HorizontalLayout {
+        padding: 3px;
+        spacing: 3px;
+        for c[i] in root.choices: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.radius - 2px;
+            background: i == root.chosen ? Theme.accent : seg-touch.pressed ? Theme.control-pressed : transparent;
+            Text {
+                text: c;
+                color: i == root.chosen ? Theme.on-selection : Theme.text;
+                font-size: root.font-size;
+                font-weight: i == root.chosen ? 600 : 500;
+            }
+            seg-touch := TouchArea {
+                clicked => {
+                    root.picked(i);
+                }
+            }
+        }
+    }
+}
+
+
+// ‹ length › for a beat-synced effect: halved and doubled from 1/16 to 4
+// beats, as the desktop FX bar's.
+component BeatSteps inherits Rectangle {
+    in property <int> index;
+    property <float> beats: Controls.value(index, Controls.tick);
+    min-width: 96px;
+    height: 44px;
+    border-radius: Theme.radius;
+    background: Theme.control;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    HorizontalLayout {
+        Rectangle {
+            width: 36px;
+            background: less.pressed ? Theme.control-pressed : transparent;
+            Text { text: "‹"; color: Theme.text-dim; font-size: 20px; }
+            less := TouchArea {
+                clicked => {
+                    if root.beats > 1 / 16 {
+                        Controls.set-value(root.index, root.beats / 2);
+                    }
+                }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.beats <= 0 ? "–" : root.beats < 1 ? "1/" + round(1 / root.beats) : round(root.beats);
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 36px;
+            background: more.pressed ? Theme.control-pressed : transparent;
+            Text { text: "›"; color: Theme.text-dim; font-size: 20px; }
+            more := TouchArea {
+                clicked => {
+                    if root.beats > 0 && root.beats < 4 {
+                        Controls.set-value(root.index, root.beats * 2);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The effect in a slot, ‹ name ›: the arrows step through the list as a
+// controller's do, a tap on the name lists every effect to pick from.
+component EffectName inherits Rectangle {
+    in property <string> fx;
+    in property <string> title;
+    in property <[FxChoice]> choices;
+    property <int> loaded-index: Controls.resolve(fx, "loaded_effect");
+    property <int> loaded: Controls.value(loaded-index, Controls.tick);
+    property <string> name: loaded >= 1 && loaded <= EffectList.names.length ? EffectList.names[loaded - 1] : "None";
+    height: 52px;
+    border-radius: Theme.radius;
+    background: Theme.control;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    HorizontalLayout {
+        StepperPart { width: 26px; index: Controls.resolve(root.fx, "prev_effect"); text: "‹"; font-size: 20px; label-color: Theme.text-dim; }
+        Rectangle {
+            horizontal-stretch: 1;
+            background: name-touch.pressed ? Theme.control-pressed : transparent;
+            VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text {
+                    text: root.title;
+                    color: Theme.label;
+                    font-size: 10px;
+                    font-weight: 600;
+                    letter-spacing: 0.5px;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.name;
+                    color: Theme.text;
+                    font-size: 15px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    overflow: elide;
+                }
+            }
+            name-touch := TouchArea {
+                clicked => {
+                    picker.show();
+                }
+            }
+        }
+        StepperPart { width: 26px; index: Controls.resolve(root.fx, "next_effect"); text: "›"; font-size: 20px; label-color: Theme.text-dim; }
+    }
+    picker := PopupWindow {
+        x: 0px;
+        y: root.height + 4px;
+        width: 420px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.pill-list;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #000000a0;
+        }
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            for r in ceil(root.choices.length / 3): HorizontalLayout {
+                spacing: 4px;
+                for c in 3: Rectangle {
+                    horizontal-stretch: 1;
+                    height: 40px;
+                    property <int> at: r * 3 + c;
+                    property <bool> exists: at < root.choices.length;
+                    property <bool> current: exists && root.choices[at].number == root.loaded;
+                    border-radius: Theme.radius;
+                    background: !exists ? transparent : current ? Theme.accent : pick-touch.pressed ? Theme.control-pressed : Theme.control;
+                    Text {
+                        text: parent.exists ? root.choices[parent.at].name : "";
+                        color: parent.current ? Theme.on-selection : Theme.text;
+                        font-size: 14px;
+                        font-weight: parent.current ? 600 : 500;
+                    }
+                    pick-touch := TouchArea {
+                        enabled: parent.exists;
+                        clicked => {
+                            Controls.set-value(root.loaded-index, root.choices[parent.at].number);
+                            picker.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// ON for an effect: a wide key, filled with the deck's colour while on.
+// The Synth channel's keys too, with their own labels.
+export component OnKey inherits Rectangle {
+    in property <int> index;
+    in property <color> tint;
+    in property <string> label: "ON";
+    property <bool> on: Controls.value(index, Controls.tick) > 0;
+    height: 40px;
+    border-radius: Theme.radius;
+    border-width: on ? 0px : 1px;
+    border-color: Theme.border;
+    background: on ? tint : on-touch.pressed ? Theme.control-pressed : Theme.control;
+    drop-shadow-blur: on ? 12px : 0px;
+    drop-shadow-color: tint.with-alpha(0.45);
+    Text {
+        text: root.label;
+        color: root.on ? #ffffff : Theme.text-dim;
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: 1px;
+    }
+    on-touch := TouchArea {
+        clicked => {
+            Controls.toggle(root.index);
+        }
+    }
+}
+
+// One effect slot as a card, as an effect unit on a controller: the
+// effect (‹ name ›, a tap lists them all), its knobs (its own parameter,
+// or its length for beat-synced effects, and D/W), and ON along the bottom.
+component FxSlot inherits Rectangle {
+    in property <string> fx;
+    in property <string> title;
+    in property <[FxChoice]> choices;
+    in property <color> tint;
+    in property <string> level-label: "D/W";
+    property <int> on-index: Controls.resolve(fx, "enabled");
+    property <bool> on: Controls.value(on-index, Controls.tick) > 0;
+    property <int> loaded: Controls.value(Controls.resolve(fx, "loaded_effect"), Controls.tick);
+    property <int> beats-index: Controls.resolve(fx, "beats");
+    property <float> beats: Controls.value(beats-index, Controls.tick);
+    property <int> param: loaded >= 1 && loaded <= EffectList.slider-params.length ? EffectList.slider-params[loaded - 1] : -1;
+    property <string> param-name: loaded >= 1 && loaded <= EffectList.slider-labels.length ? EffectList.slider-labels[loaded - 1] : "";
+    border-radius: 8px;
+    background: Theme.well;
+    border-width: 1px;
+    border-color: on ? tint.with-alpha(0.7) : Theme.border;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        EffectName { height: 46px; fx: root.fx; title: root.title; choices: root.choices; }
+        HorizontalLayout {
+            alignment: space-around;
+            vertical-stretch: 1;
+            if root.param >= 0: VerticalLayout {
+                alignment: center;
+                ControlKnob {
+                    group: root.fx;
+                    key: "parameter" + (max(root.param, 0) + 1);
+                    label: root.param-name != "" ? root.param-name : "Amount";
+                    size: 38px;
+                    look: 4;
+                    arc-color: root.tint;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                ControlKnob {
+                    group: root.fx;
+                    key: "meta";
+                    label: root.level-label;
+                    size: 38px;
+                    look: 4;
+                    arc-color: Theme.accent;
+                }
+            }
+        }
+        if root.beats > 0: BeatSteps { height: 34px; index: root.beats-index; }
+        HorizontalLayout {
+            spacing: 6px;
+            OnKey { horizontal-stretch: 1; index: root.on-index; tint: root.tint; }
+            // A plugin's own view, as a sheet over the app.
+            if root.loaded > EffectList.builtin-count: OnKey {
+                width: 64px;
+                label: "EDIT";
+                index: Controls.resolve(root.fx, "show_editor");
+                tint: Theme.accent;
+            }
+        }
+    }
+}
+
+// One deck's three effects, side by side under the deck.
+component DeckFx inherits Rectangle {
+    in property <int> deck;
+    in property <[FxChoice]> choices;
+    background: Theme.panel;
+    HorizontalLayout {
+        padding: 10px;
+        spacing: 8px;
+        for slot in 3: FxSlot {
+            horizontal-stretch: 1;
+            fx: "[EffectRack1_EffectUnit" + (root.deck + 1) + "_Effect" + (slot + 1) + "]";
+            title: (root.deck == 0 ? "A" : "B") + " · FX " + (slot + 1);
+            tint: root.deck == 0 ? Theme.deck1 : Theme.deck2;
+            choices: root.choices;
+        }
+    }
+}
+
+// A deck's Color FX, the one its filter knob plays: ‹ name ›, stepping
+// through Filter, Space, Dub Echo, Noise, Crush and Pitch.
+component ColorFxRow inherits Rectangle {
+    in property <int> deck;
+    in property <color> tint;
+    property <string> unit: "[QuickEffectRack1_[Channel" + (deck + 1) + "]]";
+    property <int> index: Controls.resolve(unit, "loaded_chain_preset");
+    property <int> cfx: Controls.value(index, Controls.tick);
+    property <int> count: max(EffectList.color-fx.length, 1);
+    height: 36px;
+    border-radius: Theme.radius;
+    background: Theme.control;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    HorizontalLayout {
+        Rectangle {
+            width: 16px;
+            Rectangle {
+                x: 8px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: root.tint;
+            }
+        }
+        Rectangle {
+            width: 24px;
+            background: prev.pressed ? Theme.control-pressed : transparent;
+            Text { text: "‹"; color: Theme.text-dim; font-size: 18px; }
+            prev := TouchArea {
+                clicked => {
+                    Controls.set-value(root.index, root.cfx <= 1 ? root.count : root.cfx - 1);
+                }
+            }
+        }
+        Text {
+            horizontal-stretch: 1;
+            text: root.cfx >= 1 && root.cfx <= EffectList.color-fx.length ? EffectList.color-fx[root.cfx - 1] : "–";
+            color: Theme.text;
+            font-size: 13px;
+            font-weight: 600;
+            overflow: elide;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 24px;
+            background: next.pressed ? Theme.control-pressed : transparent;
+            Text { text: "›"; color: Theme.text-dim; font-size: 18px; }
+            next := TouchArea {
+                clicked => {
+                    Controls.set-value(root.index, root.cfx >= root.count ? 1 : root.cfx + 1);
+                }
+            }
+        }
+        Rectangle { width: 4px; }
+    }
+}
+
+// The Beat FX as a card, its length beside its LEVEL to fit under the
+// mixer with the Color FX.
+component BeatFxCard inherits Rectangle {
+    in property <[FxChoice]> choices;
+    property <string> fx: "[EffectRack1_EffectUnit5_Effect1]";
+    property <int> on-index: Controls.resolve(fx, "enabled");
+    property <bool> on: Controls.value(on-index, Controls.tick) > 0;
+    property <int> beats-index: Controls.resolve(fx, "beats");
+    border-radius: 8px;
+    background: Theme.well;
+    border-width: 1px;
+    border-color: on ? Theme.accent.with-alpha(0.7) : Theme.border;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        EffectName { height: 46px; fx: root.fx; title: "BEAT FX"; choices: root.choices; }
+        HorizontalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                BeatSteps { height: 34px; index: root.beats-index; }
+            }
+            ControlKnob {
+                group: root.fx;
+                key: "meta";
+                label: "Level";
+                size: 34px;
+                look: 4;
+                arc-color: Theme.accent;
+            }
+        }
+        OnKey { index: root.on-index; tint: Theme.accent; }
+    }
+}
+
+// The middle, under the mixer: the Beat FX card, then each deck's Color FX.
+component MiddleFx inherits Rectangle {
+    in property <[FxChoice]> choices;
+    background: Theme.panel;
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        BeatFxCard { vertical-stretch: 1; choices: root.choices; }
+        HorizontalLayout {
+            spacing: 6px;
+            ColorFxRow { deck: 0; tint: Theme.deck1; }
+            ColorFxRow { deck: 1; tint: Theme.deck2; }
+        }
+    }
+}
+
+// The FX panel, lined up with the decks and mixer above: each deck's three
+// effects under it, the Beat FX and Color FX under the mixer.
+export component FxPanel inherits Rectangle {
+    in property <[FxChoice]> choices;
+    in property <length> middle: 254px;
+    background: Theme.edge;
+    HorizontalLayout {
+        spacing: 1px;
+        DeckFx { horizontal-stretch: 1; deck: 0; choices: root.choices; }
+        MiddleFx { width: root.middle; choices: root.choices; }
+        DeckFx { horizontal-stretch: 1; deck: 1; choices: root.choices; }
+    }
+}

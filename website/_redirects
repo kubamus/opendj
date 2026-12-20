@@ -1,0 +1,11 @@
+# Community mapping pages (functions/api/mappings): one page each, filled in
+# by gear/community.js from the address. The fixed ones come first.
+/gear/submit/ /gear/submit 200
+/gear/me/ /gear/people 200
+/gear/moderate/ /gear/moderate 200
+/gear/by/:login/ /gear/people 200
+/gear/:controller/:id/ /gear/mapping 200
+/gear/:controller/ /gear/controller 200
+# Skin gallery pages (functions/api/skins), filled in by skins/skins.js.
+/skins/submit/ /skins/submit 200
+/skins/:slug/ /skins/skin 200

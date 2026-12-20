@@ -9,11 +9,11 @@
 // globals with the main one: mini_player.rs copies what is playing into
 // its properties and runs its buttons on the main window.
 import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
 
 component MiniButton inherits Rectangle {
     in property <bool> enabled: true;
-    in property <string> icon;
-    in property <bool> filled: true;
+    in property <image> icon;
     in property <length> glyph: 16px;
     in property <brush> rest: transparent;
     callback clicked();
@@ -21,15 +21,11 @@ component MiniButton inherits Rectangle {
     height: 34px;
     border-radius: self.width / 2;
     background: enabled && ta.has-hover ? Theme.f-ffffff26 : rest;
-    Path {
+    Image {
         width: glyph;
         height: glyph;
-        viewbox-width: 18;
-        viewbox-height: 18;
-        fill: filled ? (enabled ? Theme.f-ffffffe6 : Theme.f-ffffff55) : transparent;
-        stroke: filled ? transparent : (enabled ? Theme.f-ffffffe6 : Theme.f-ffffff55);
-        stroke-width: filled ? 0px : 1.8px;
-        commands: icon;
+        source: icon;
+        colorize: enabled ? Theme.f-ffffffe6 : Theme.f-ffffff55;
     }
     ta := TouchArea {
         mouse-cursor: enabled ? pointer : default;
@@ -49,22 +45,18 @@ component MiniPlay inherits Rectangle {
     height: size;
     border-radius: size / 2;
     background: ta.pressed ? Theme.f-d0d0d4 : Theme.f-ffffff;
-    if playing: Path {
+    if playing: Image {
         width: size * 0.4;
         height: size * 0.4;
-        viewbox-width: 16;
-        viewbox-height: 16;
-        fill: Theme.f-111113;
-        commands: "M 3 2 L 6 2 L 6 14 L 3 14 Z M 10 2 L 13 2 L 13 14 L 10 14 Z";
+        source: Icons.pause-thin;
+        colorize: Theme.f-111113;
     }
-    if !playing: Path {
+    if !playing: Image {
         x: size * 0.33;
         width: size * 0.4;
         height: size * 0.4;
-        viewbox-width: 16;
-        viewbox-height: 16;
-        fill: Theme.f-111113;
-        commands: "M 2 1 L 15 8 L 2 15 Z";
+        source: Icons.play;
+        colorize: Theme.f-111113;
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -107,9 +99,6 @@ export component MiniPlayer inherits Window {
     min-height: 200px;
     preferred-width: 300px;
     preferred-height: 300px;
-    property <string> prev-icon: "M 2 3 L 4 3 L 4 15 L 2 15 Z M 15 3 L 6 9 L 15 15 Z";
-    property <string> next-icon: "M 14 3 L 16 3 L 16 15 L 14 15 Z M 3 3 L 12 9 L 3 15 Z";
-    property <string> close-icon: "M 4 4 L 14 14 M 14 4 L 4 14";
     property <length> side: min(root.width, root.height);
 
     // The art fills the window.
@@ -146,8 +135,7 @@ export component MiniPlayer inherits Window {
                 y: 10px;
                 width: 36px;
                 height: 36px;
-                icon: close-icon;
-                filled: false;
+                icon: Icons.close-large;
                 glyph: 15px;
                 rest: Theme.f-ffffff1a;
                 clicked => { expand(); }
@@ -184,9 +172,9 @@ export component MiniPlayer inherits Window {
                 HorizontalLayout {
                     alignment: center;
                     spacing: 24px;
-                    VerticalLayout { alignment: center; MiniButton { icon: prev-icon; enabled: loaded; clicked => { previous(); } } }
+                    VerticalLayout { alignment: center; MiniButton { icon: Icons.previous; enabled: loaded; clicked => { previous(); } } }
                     MiniPlay { playing: playing; clicked => { play-pause(); } }
-                    VerticalLayout { alignment: center; MiniButton { icon: next-icon; enabled: can-next; clicked => { next(); } } }
+                    VerticalLayout { alignment: center; MiniButton { icon: Icons.next; enabled: can-next; clicked => { next(); } } }
                 }
             }
 
@@ -196,14 +184,11 @@ export component MiniPlayer inherits Window {
                 y: root.height - self.height;
                 width: 18px;
                 height: 18px;
-                Path {
+                Image {
                     width: 10px;
                     height: 10px;
-                    viewbox-width: 10;
-                    viewbox-height: 10;
-                    stroke: Theme.f-ffffff80;
-                    stroke-width: 1.2px;
-                    commands: "M 9 3 L 3 9 M 9 6 L 6 9";
+                    source: Icons.resize-grip;
+                    colorize: Theme.f-ffffff80;
                 }
                 TouchArea {
                     mouse-cursor: nwse-resize;

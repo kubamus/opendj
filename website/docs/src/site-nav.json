@@ -1,0 +1,31 @@
+{
+  "links": [
+    {
+      "href": "/features/",
+      "id": "features",
+      "label": "Features"
+    },
+    {
+      "href": "/gear/",
+      "id": "gear",
+      "label": "Gear"
+    },
+    {
+      "href": "/docs/",
+      "id": "learn",
+      "label": "Docs"
+    },
+    {
+      "href": "/make/",
+      "id": "make",
+      "label": "Make"
+    },
+    {
+      "href": "/community/",
+      "id": "community",
+      "label": "Community"
+    }
+  ],
+  "discord": "https://discord.gg/Q628RYTCy",
+  "download": "/download/"
+}

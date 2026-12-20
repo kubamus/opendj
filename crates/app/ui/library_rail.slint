@@ -1,0 +1,572 @@
+// The source rail beside the browser and its small pieces.
+import { BrowserFocus, BrowserPane } from "browser_focus.slint";
+import { Theme } from "theme.slint";
+import { TipWatch } from "controls.slint";
+import { SourceUi } from "sources.slint";
+import { CrateIcon, CrateColors } from "crate_icon.slint";
+import { SourceIcon } from "source_icon.slint";
+import { HealthUi, RailOrder } from "library_state.slint";
+import { Icons } from "icons.slint";
+
+// Glyph per node kind, the collection's stages in their colors.
+export component FolderIcon inherits Rectangle {
+    in property <int> kind;
+    // A crate's color (-1 for none) and icon; see Folder.
+    in property <int> tint: -1;
+    in property <int> icon;
+    width: 18px;
+    height: 18px;
+    // Folder: tab and body; a set's in lilac.
+    if kind == 1 || kind == 14: Rectangle {
+        Rectangle { x: 1px; y: 3px; width: 7px; height: 3px; border-radius: Theme.corner(1px); background: kind == 14 ? Theme.accent : Theme.text; }
+        Rectangle { x: 1px; y: 5px; width: 16px; height: 11px; border-radius: Theme.corner(2px); background: kind == 14 ? Theme.accent : Theme.text; }
+    }
+    // Drive: a flat box with a light.
+    if kind == 7: Rectangle {
+        Rectangle { x: 1px; y: 5px; width: 16px; height: 9px; border-radius: Theme.corner(2px); border-width: 1.5px; border-color: Theme.text; }
+        Rectangle { x: 12px; y: 8.5px; width: 2.5px; height: 2.5px; border-radius: Theme.corner(1.25px); background: Theme.text; }
+    }
+    // Bandcamp, in the stores list.
+    if kind == 6: Image { width: 18px; height: 18px; source: @image-url("icons/bandcamp.png"); }
+    // Cloud drive: a cloud outline.
+    if kind == 9: Image {
+        width: 18px;
+        height: 18px;
+        source: Icons.cloud;
+        colorize: Theme.text;
+    }
+    // Artist: a head and shoulders.
+    if kind == 20: Image {
+        width: 18px;
+        height: 18px;
+        source: Icons.artist;
+        colorize: Theme.text;
+    }
+    // Album: a record.
+    if kind == 15: Image {
+        width: 18px;
+        height: 18px;
+        source: Icons.album;
+        colorize: Theme.text;
+    }
+    // Mixed sets: a long waveform.
+    if kind == 16: Image {
+        width: 18px;
+        height: 18px;
+        source: Icons.mixed-set;
+        colorize: Theme.text;
+    }
+    // Crate: an open box seen from the front, with its slats, or the icon
+    // the DJ picked for it, in its color.
+    if kind == 17: CrateIcon { icon: icon; tint: tint; }
+    // Playlist: lines of a running order with a note, so it reads apart
+    // from a folder and from a crate's slatted box. Always this icon.
+    if kind == 2: Rectangle {
+        Image {
+            width: 18px;
+            height: 18px;
+            source: Icons.playlist;
+            colorize: Theme.text;
+        }
+        Rectangle {
+            x: 10.6px;
+            y: 11.7px;
+            width: 4.6px;
+            height: 4.2px;
+            border-radius: Theme.corner(2.1px);
+            background: Theme.text;
+        }
+    }
+    // Library Health's Overview: the rail's Health icon.
+    if kind == 12: Image {
+        width: 18px;
+        height: 18px;
+        source: @image-url("icons/rail-health.svg");
+    }
+    // Library Health's Ignored: a hollow dot.
+    if kind == 22: Rectangle {
+        x: 5px;
+        y: 5px;
+        width: 8px;
+        height: 8px;
+        border-radius: Theme.corner(4px);
+        border-width: 1.5px;
+        border-color: Theme.text-dim;
+    }
+    // A Health check: a dot in its state's colour (`icon`), a tick once
+    // it finds nothing.
+    if kind == 21 && icon != 0: Rectangle {
+        x: 5px;
+        y: 5px;
+        width: 8px;
+        height: 8px;
+        border-radius: Theme.corner(4px);
+        background: Theme.health-state(icon);
+    }
+    if kind == 21 && icon == 0: Text {
+        text: "✓";
+        color: Theme.health-clear;
+        font-size: 12px;
+        font-weight: 700;
+    }
+    // In Prep: a half-filled circle, drawn, as fonts' ◐ differ (macOS
+    // falls back to one that shows stacked bars).
+    if kind == 11: Rectangle {
+        Image {
+            width: 18px;
+            height: 18px;
+            source: Icons.half-circle;
+            colorize: Theme.stage-prep;
+        }
+        Image {
+            width: 18px;
+            height: 18px;
+            source: Icons.circle;
+            colorize: Theme.stage-prep;
+        }
+    }
+    if kind != 1 && kind != 2 && kind != 6 && kind != 7 && kind != 9 && kind != 11 && kind != 12 && kind != 21 && kind != 14 && kind != 15 && kind != 16 && kind != 17 && kind != 18 && kind != 20 && kind != 24: Text {
+        text: kind == 0 || kind == 19 ? "♫" : kind == 3 ? "✦" : kind == 4 ? "♥" : kind == 5 ? "◷" : kind == 8 ? "★" : kind == 10 ? "↓" : kind == 12 ? "✚" : kind == 13 ? "◦" : "≡";
+        // The collection's stages in their own colors; a smart list that
+        // follows the playing deck in green.
+        color: kind == 3 && tint >= 0 ? CrateColors.colors[tint] : Theme.stage-tint(kind);
+        font-size: kind == 2 ? 18px : 14px;
+        font-weight: 700;
+    }
+}
+
+// A short centred note where content will go.
+export component Placeholder inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        padding: 16px;
+        Text { text: title; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+        Text { text: text; color: Theme.text-dim; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+    }
+}
+
+// Icon for a music source in the rail: the collection,
+// files, and the streaming services.
+// Library Health in the rail: a first-aid cross, in pink.
+component HealthIcon inherits Rectangle {
+    width: 30px;
+    height: 30px;
+    border-radius: Theme.corner(7px);
+    background: Theme.f-f577a81f;
+    Image { width: 22px; height: 22px; source: @image-url("icons/rail-health.svg"); }
+}
+
+// A button in the source rail, named in a tooltip beside it after a
+// moment's hover.
+component RailButton inherits Rectangle {
+    in property <bool> selected;
+    in property <string> tip;
+    callback clicked();
+    height: 42px;
+    border-radius: Theme.corner(8px);
+    background: selected ? Theme.n-3a3a3d : (ta.has-hover ? Theme.n-262629 : transparent);
+    @children
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    // Clicked: no tip until the pointer leaves, so it doesn't come back
+    // over the panel that just opened.
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.tip; }
+}
+
+// Circling arrows at the top right of the Collection sidebar: looks for
+// new and changed tracks in the music folders now. Turns once when clicked.
+// The round-arrow refresh button at the top right of the side panel: Update
+// collection under Library, reload playlists under a streaming service.
+export component RefreshButton inherits Rectangle {
+    in property <string> tip;
+    // Another icon in the same button; it doesn't spin when clicked.
+    in property <image> icon;
+    callback activated();
+    property <int> turns;
+    width: 22px;
+    height: 22px;
+    border-radius: Theme.corner(5px);
+    background: uta.has-hover ? Theme.n-2a2a2e : transparent;
+    Image {
+        width: 14px;
+        height: 14px;
+        colorize: uta.has-hover ? Theme.text : Theme.text-dim;
+        transform-rotation: icon.width > 0 ? 0deg : turns * 360deg;
+        animate transform-rotation { duration: 700ms; easing: ease-in-out; }
+        source: icon.width > 0 ? icon : Icons.refresh;
+    }
+    uta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            turns += 1;
+            activated();
+        }
+    }
+    TipWatch { hovered: uta.has-hover; pressed: uta.pressed; title: root.tip; }
+}
+
+// A drag handle: two columns of three dots, as in macOS lists.
+export component DragGrip inherits Rectangle {
+    in property <color> dot-color: Theme.text-dim;
+    // Six fine dots, two by three, close together.
+    width: 6px;
+    height: 10px;
+    for k in 6: Rectangle {
+        x: mod(k, 2) * 4px;
+        y: floor(k / 2) * 4px;
+        width: 2px;
+        height: 2px;
+        border-radius: Theme.corner(1px);
+        background: root.dot-color;
+    }
+}
+
+// An on/off switch, as in macOS.
+export component Switch inherits Rectangle {
+    in property <bool> on;
+    callback toggled();
+    width: 34px;
+    height: 20px;
+    border-radius: Theme.corner(10px);
+    background: on ? Theme.accent : Theme.n-48484a;
+    Rectangle {
+        x: on ? 16px : 2px;
+        width: 16px;
+        height: 16px;
+        border-radius: Theme.corner(8px);
+        // The knob stays white in Light too, as macOS draws it.
+        background: Theme.f-ffffff;
+    }
+    TouchArea { mouse-cursor: pointer; clicked => { toggled(); } }
+}
+
+// A section title in the rail's "..." menu.
+export component SourceMenuTitle inherits Rectangle {
+    in property <string> text;
+    height: 28px;
+    Text {
+        x: 6px;
+        y: parent.height - self.height - 4px;
+        text: root.text;
+        color: Theme.text-dim;
+        font-size: 11px;
+        font-weight: 600;
+    }
+}
+
+// A source's icon in the rail and its menu: openDJ's own drawing, or an
+// add-on's picture (sources numbered from `built-ins`).
+component RailIcon inherits Rectangle {
+    in property <int> kind;
+    in property <int> built-ins;
+    width: 30px;
+    height: 30px;
+    if kind < built-ins: SourceIcon { kind: root.kind; }
+    if kind >= built-ins: Image { width: 30px; height: 30px; source: SourceUi.sources[root.kind - root.built-ins].icon; }
+}
+
+// One section of the rail's "•••" menu: a row per source with a grip to
+// drag it up or down and a switch to show it.
+component SourceDragList inherits Rectangle {
+    in property <[int]> items;
+    in property <[string]> names;
+    in property <[bool]> shown;
+    callback toggled(source: int);
+    property <length> row-h: 40px;
+    property <int> drag-from: -1;
+    property <length> drag-dy;
+    property <length> drag-start;
+    property <int> drag-to: drag-from < 0 ? -1 : max(0, min(items.length - 1, drag-from + round(drag-dy / row-h)));
+    property <int> drag-kind;
+    function name-of(i: int) -> string {
+        i == -1 ? "Library Health" : i < names.length ? names[i] : SourceUi.sources[i - names.length].name
+    }
+    height: items.length * row-h;
+    for i[pos] in items: Rectangle {
+        // Rows between where the dragged one was and where it would go
+        // step aside for it.
+        property <length> shift: drag-from < 0 || pos == drag-from ? 0px
+            : drag-from < drag-to && pos > drag-from && pos <= drag-to ? -row-h
+            : drag-from > drag-to && pos < drag-from && pos >= drag-to ? row-h : 0px;
+        // The dragged row stays put, unseen, so its grip keeps the mouse.
+        opacity: pos == drag-from ? 0 : 1;
+        x: 0;
+        y: pos * row-h + shift;
+        width: parent.width;
+        height: row-h;
+        animate y { duration: 100ms; }
+        HorizontalLayout {
+            padding-left: 2px;
+            padding-right: 6px;
+            spacing: 8px;
+            Rectangle {
+                width: 14px;
+                DragGrip { dot-color: grip.has-hover ? Theme.text : Theme.text-dim; }
+                grip := TouchArea {
+                    mouse-cursor: drag-from >= 0 ? MouseCursor.grabbing : MouseCursor.grab;
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                            drag-from = pos;
+                            drag-kind = i;
+                            drag-start = self.absolute-position.y + self.mouse-y;
+                            drag-dy = 0px;
+                        }
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && drag-from >= 0 {
+                            if drag-to != drag-from {
+                                RailOrder.moved(i, drag-to - drag-from);
+                            }
+                            drag-from = -1;
+                            drag-dy = 0px;
+                        }
+                    }
+                    moved => {
+                        if drag-from >= 0 {
+                            drag-dy = self.absolute-position.y + self.mouse-y - drag-start;
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                if i == -1: HealthIcon {}
+                if i != -1: RailIcon { kind: i; built-ins: names.length; }
+            }
+            Text { text: name-of(i); color: Theme.text; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                // The Library always shows: it has no switch.
+                if i != 0: Switch {
+                    on: i == -1 ? HealthUi.rail-shown : shown[i];
+                    toggled => { root.toggled(i); }
+                }
+            }
+        }
+    }
+    // The row being dragged, over the others.
+    if drag-from >= 0: Rectangle {
+        y: max(0px, min(parent.height - row-h, drag-from * row-h + drag-dy));
+        width: parent.width;
+        height: row-h;
+        border-radius: Theme.corner(8px);
+        background: Theme.n-36363b;
+        drop-shadow-blur: 10px;
+        drop-shadow-color: Theme.s-00000080;
+        HorizontalLayout {
+            padding-left: 2px;
+            padding-right: 6px;
+            spacing: 8px;
+            Rectangle { width: 14px; DragGrip { dot-color: Theme.text; } }
+            VerticalLayout {
+                alignment: center;
+                if drag-kind == -1: HealthIcon {}
+                if drag-kind != -1: RailIcon { kind: drag-kind; built-ins: names.length; }
+            }
+            Text { text: name-of(drag-kind); color: Theme.text; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; }
+            VerticalLayout { alignment: center; Switch { on: drag-kind == -1 ? HealthUi.rail-shown : shown[drag-kind]; } }
+        }
+    }
+}
+
+// The column of music sources down the left edge. The "..."
+// under them picks which sources are shown; the collection always is.
+export component SourceRail inherits Rectangle {
+    property <int> navigation-request: BrowserFocus.request;
+    changed navigation-request => { focus-pending = true; }
+    property <bool> focus-pending;
+    Timer {
+        interval: 1ms;
+        running: root.focus-pending;
+        triggered => {
+            root.focus-pending = false;
+            if root.visible && BrowserFocus.pane == BrowserPane.sources { rail-keys.focus(); root.reveal-entry(); }
+        }
+    }
+    rail-keys := FocusScope {
+        focus-on-click: false;
+        changed has-focus => {
+            if self.has-focus { BrowserFocus.pane = BrowserPane.sources; }
+        }
+        key-pressed(e) => {
+            if !e.modifiers.control && !e.modifiers.meta && !e.modifiers.alt && BrowserFocus.tab-key(e.text, e.modifiers.shift) { return accept; }
+            if e.modifiers.control || e.modifiers.meta || e.modifiers.alt || e.modifiers.shift { return reject; }
+            if e.text == Key.UpArrow { BrowserFocus.navigate(0, 1); }
+            else if e.text == Key.DownArrow { BrowserFocus.navigate(1, 1); }
+            else if e.text == Key.LeftArrow && !BrowserFocus.prep { BrowserFocus.navigate(2, 1); }
+            else if e.text == Key.RightArrow && !BrowserFocus.prep { BrowserFocus.navigate(3, 1); }
+            else { return reject; }
+            accept
+        }
+    }
+    function activate-entry(entry: int) {
+        RailOrder.cursor = -2;
+        rail-keys.focus();
+        source = entry < 0 ? 0 : entry;
+        if entry < 0 { health-picked(); } else { picked(entry); }
+    }
+    // The knob's or ↑ ↓'s highlight stays in view while it waits to open.
+    property <int> rail-cursor: RailOrder.cursor;
+    changed rail-cursor => { reveal-entry(); }
+    function reveal-entry() {
+        let top = (RailOrder.cursor == -2
+            ? RailOrder.position(source, HealthUi.view)
+            : RailOrder.position(max(RailOrder.cursor, 0), RailOrder.cursor == -1)) * 48px;
+        if top + rail-scroll.content-y < 0 { rail-scroll.content-y = -top; }
+        else if top + 48px + rail-scroll.content-y > rail-scroll.height {
+            rail-scroll.content-y = rail-scroll.height - top - 48px;
+        }
+    }
+
+    in-out property <int> source;
+    in-out property <[bool]> shown;
+    callback picked(source: int);
+    callback health-picked();
+    callback shown-changed(source: int, on: bool);
+    property <[string]> names: ["Library", "Files", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud", "Jam"];
+    // The rail shows Collection, then RailOrder's sections in the DJ's
+    // order. OneLibrary (7) isn't a source: openDJ writes it when exporting
+    // to a USB stick. Bandcamp (5) and Beatport (6) wait for the stores.
+
+    width: 52px;
+    border-width: rail-keys.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    background: Theme.browser;
+    // On a short window the sources scroll under the "•••", which stays in
+    // view; they would otherwise set how short the whole window can be.
+    column := VerticalLayout {
+        alignment: start;
+        padding: 5px;
+        rail-scroll := Flickable {
+            min-height: 0px;
+            preferred-height: rail.preferred-height;
+            max-height: rail.preferred-height;
+            content-height: rail.preferred-height;
+            interactive: self.content-height > self.height;
+            rail := VerticalLayout {
+                width: rail-scroll.width;
+                alignment: start;
+                // Hidden sources fold to nothing; each shown one carries its own gap.
+                // Library Health sits under the collection, with how many checks
+                // find something.
+                // Collection, always first.
+                Rectangle {
+                    height: 48px;
+                    RailButton {
+                        y: 0;
+                        selected: RailOrder.cursor == -2 ? 0 == source && !HealthUi.view : RailOrder.cursor == 0;
+                        tip: names[0];
+                        SourceIcon { kind: 0; }
+                        clicked => { root.activate-entry(0); }
+                    }
+                }
+                // The rest in the DJ's order; add-ons' sources are numbered
+                // on from the built-in ones.
+                // Library Health (-1) moves among them.
+                for i in RailOrder.built-in: Rectangle {
+                    property <bool> on: i == -1 ? HealthUi.rail-shown : shown[i];
+                    height: on ? 48px : 0px;
+                    visible: on;
+                    if i == -1: RailButton {
+                        y: 0;
+                        selected: RailOrder.cursor == -2 ? source == 0 && HealthUi.view : RailOrder.cursor == -1;
+                        tip: "Library Health";
+                        HealthIcon {}
+                        clicked => { root.activate-entry(-1); }
+                    }
+                    if i != -1: RailButton {
+                        y: 0;
+                        selected: RailOrder.cursor == -2 ? i == source : RailOrder.cursor == i;
+                        tip: i < names.length ? names[i] : SourceUi.sources[i - names.length].name;
+                        RailIcon { kind: i; built-ins: names.length; }
+                        clicked => { root.activate-entry(i); }
+                    }
+                }
+                for i in RailOrder.external: Rectangle {
+                    height: shown[i] ? 48px : 0px;
+                    visible: shown[i];
+                    RailButton {
+                        y: 0;
+                        selected: RailOrder.cursor == -2 ? i == source : RailOrder.cursor == i;
+                        tip: i < names.length ? names[i] : SourceUi.sources[i - names.length].name;
+                        RailIcon { kind: i; built-ins: names.length; }
+                        clicked => { root.activate-entry(i); }
+                    }
+                }
+            }
+        }
+        more := Rectangle {
+            height: 30px;
+            border-radius: Theme.corner(8px);
+            background: mta.has-hover ? Theme.n-262629 : transparent;
+            Text { text: "•••"; color: mta.has-hover ? Theme.text : Theme.text-dim; font-size: 11px; letter-spacing: 1px; }
+            mta := TouchArea { mouse-cursor: pointer; clicked => { RailOrder.refresh(); menu.show(); } }
+        }
+    }
+    menu := PopupWindow {
+        x: root.width + 4px;
+        y: max(4px, column.y + more.y + more.height - self.height);
+        width: 264px;
+        height: list.preferred-height;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.n-2a2a2d;
+            border-radius: Theme.corner(12px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.s-00000080;
+        }
+        list := VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+            SourceMenuTitle { text: "Built-in"; }
+            SourceDragList {
+                items: RailOrder.built-in;
+                names: names;
+                shown: shown;
+                toggled(i) => {
+                    if i == -1 {
+                        HealthUi.rail-shown = !HealthUi.rail-shown;
+                        shown-changed(-1, HealthUi.rail-shown);
+                    } else {
+                        shown[i] = !shown[i];
+                        shown-changed(i, shown[i]);
+                    }
+                }
+            }
+            SourceMenuTitle { text: "External"; }
+            SourceDragList {
+                items: RailOrder.menu-external;
+                names: names;
+                shown: shown;
+                toggled(i) => {
+                    shown[i] = !shown[i];
+                    shown-changed(i, shown[i]);
+                }
+            }
+            // Everything not set up waits on Settings › Sources.
+            Rectangle {
+                height: 36px;
+                border-radius: Theme.corner(8px);
+                background: msa.has-hover ? Theme.n-262629 : transparent;
+                Text {
+                    x: 24px;
+                    text: "More sources…";
+                    color: msa.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: 14px;
+                    vertical-alignment: center;
+                }
+                msa := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        menu.close();
+                        SourceUi.open-settings();
+                    }
+                }
+            }
+        }
+    }
+}

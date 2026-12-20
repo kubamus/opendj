@@ -21,7 +21,7 @@ use opendj_engine::import::{ImportedEntry, ImportedList, ImportedListKind};
 use opendj_engine::{Hotcue, LibraryInfo, Marker, MarkerKind, Source, Track, MEMORY_CUE};
 use roxmltree::{Document, Node};
 
-use crate::{ImportedLibrary, LibraryImport, ListGroup};
+use crate::{ImportPart, ImportedLibrary, LibraryImport, ListGroup};
 
 pub const PLAYLISTS: &str = "playlists";
 
@@ -70,6 +70,18 @@ impl LibraryImport for Traktor {
 
     fn database(&self) -> Option<PathBuf> {
         default_database()
+    }
+
+    fn parts(&self) -> Vec<ImportPart> {
+        vec![
+            ImportPart::NewTracks,
+            ImportPart::HotCues,
+            ImportPart::MemoryCues,
+            ImportPart::Loops,
+            ImportPart::Grids,
+            ImportPart::Colors,
+            ImportPart::Ratings,
+        ]
     }
 
     fn list_groups(&self) -> Vec<ListGroup> {

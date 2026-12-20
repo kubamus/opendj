@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use opendj_control::{ControlHandle, ControlRegistry};
 pub use opendj_plugin_host::display as plugin_display;
+pub use opendj_plugin_host::fm;
 pub use opendj_plugin_host::pd_patch;
 pub use opendj_plugin_host::presets as plugin_presets;
 pub use opendj_plugin_host::{
@@ -33,10 +34,9 @@ use crate::effects::{
     MAX_PARAMETERS, MAX_PLUGINS, PLUGIN_BASE, TARGETS,
 };
 use crate::inputs::{
-    input_group, AUXILIARIES, AUXILIARY, INSTRUMENT, INSTRUMENT_PARAMETERS, MICROPHONE, NUM_INPUTS,
+    instrument_group, instrument_number, AUXILIARIES, AUXILIARY, INSTRUMENT_PARAMETERS, MICROPHONE,
+    NUM_INPUTS, NUM_INSTRUMENTS,
 };
-
-const INSTRUMENT_GROUP: &str = input_group(INSTRUMENT);
 
 /// One plugin the slots can load, from the app's scan.
 #[derive(Clone, Debug)]
@@ -115,42 +115,70 @@ struct List {
     sounds: Option<PathBuf>,
     /// Asked of the instrument, served on the plugin host thread.
     requests: Vec<SoundRequest>,
-    /// The playing instrument's parameter names, as its knobs show them.
-    instrument_params: Vec<String>,
-    /// A name for each page of 8 of its knobs ("" for none); empty when
-    /// the plugin names none.
-    instrument_pages: Vec<String>,
-    /// Every parameter of the playing instrument, (id, name), to pick from
-    /// for a knob.
-    instrument_all: Vec<(u32, String)>,
-    /// The knobs the DJ picked a parameter for on the playing instrument:
-    /// (knob, parameter id).
-    instrument_picks: Vec<(usize, u32)>,
-    /// The parameter id each of the playing instrument's knobs turns.
-    instrument_ids: Vec<u32>,
-    /// Where the playing instrument's display for the deck is (see
-    /// `opendj_plugin_host::display`): a file that exists only once the
-    /// plugin draws one.
-    instrument_display: Option<PathBuf>,
+    /// What each instrument's plugin offers, `[Instrument1]` first.
+    instrument_info: [InstrumentInfo; NUM_INSTRUMENTS],
     /// The same for each effect slot, `[unit][slot]`, from the first deck
     /// (or the master) it plays on.
     /// Each FX slot's: its display file and the plugin's name.
     slot_displays: Vec<Vec<Option<(PathBuf, String)>>>,
 }
 
-/// What the app asks of the instrument's sound (see
+/// What an instrument's playing plugin offers, for the app.
+#[derive(Default)]
+struct InstrumentInfo {
+    /// Its parameter names, as its knobs show them.
+    params: Vec<String>,
+    /// A name for each page of 8 of its knobs ("" for none); empty when
+    /// the plugin names none.
+    pages: Vec<String>,
+    /// Every parameter, (id, name), to pick from for a knob.
+    all: Vec<(u32, String)>,
+    /// The knobs the DJ picked a parameter for: (knob, parameter id).
+    picks: Vec<(usize, u32)>,
+    /// The parameter id each of its knobs turns.
+    ids: Vec<u32>,
+    /// Where its display for the deck is (see
+    /// `opendj_plugin_host::display`): a file that exists only once the
+    /// plugin draws one.
+    display: Option<PathBuf>,
+    /// Parameter ids the app follows the values of (a list's rows on
+    /// screen), and their values from 0 to 1 (-1 not read yet), in step.
+    watch: Vec<u32>,
+    watched: Vec<f32>,
+}
+
+/// What the app asks of an instrument's sound (see
 /// [`PluginHost::instrument_sound`]).
+/// Each names its instrument first (0 for `[Instrument1]`).
 enum SoundRequest {
-    Save(Sender<Result<(String, Vec<u8>), String>>),
-    Load(String, Vec<u8>, Sender<Result<(), String>>),
+    Save(usize, Sender<Result<(String, Vec<u8>), String>>),
+    Load(usize, String, Vec<u8>, Sender<Result<(), String>>),
     /// Puts parameter id (none: the plugin's own choice) on a knob of the
     /// playing instrument.
-    Pick(usize, Option<u32>, Sender<Result<(), String>>),
+    Pick(usize, usize, Option<u32>, Sender<Result<(), String>>),
+    /// All the knob picks of the playing instrument at once (empty: every
+    /// knob back to the plugin's own choice).
+    Repick(usize, Vec<(usize, u32)>, Sender<Result<(), String>>),
     /// All of plugin `key`'s knob picks, as a preset has them.
-    Picks(String, Vec<(usize, u32)>, Sender<Result<(), String>>),
+    Picks(usize, String, Vec<(usize, u32)>, Sender<Result<(), String>>),
     /// One of plugin `key`'s own presets, by the reference its preset list
     /// gave (see `opendj_plugin_host::presets`).
-    Preset(String, String, Sender<Result<(), String>>),
+    Preset(usize, String, String, Sender<Result<(), String>>),
+}
+
+/// A change to an instrument plugin's sound the app hands over without
+/// waiting (see [`PluginHost::tell`]).
+#[derive(Clone, Debug)]
+pub enum SoundChange {
+    /// All of plugin `key`'s knob picks, as a preset has them (see
+    /// [`PluginHost::set_instrument_picks`]).
+    Picks(String, Vec<(usize, u32)>),
+    /// A preset's whole sound for plugin `key` (see
+    /// [`PluginHost::load_instrument_sound`]).
+    Load(String, Vec<u8>),
+    /// One of plugin `key`'s own presets (see
+    /// [`PluginHost::load_instrument_preset`]).
+    Preset(String, String),
 }
 
 /// How long the app waits for a plugin to hand over or take a sound.
@@ -206,9 +234,9 @@ impl PluginHost {
         self.num_plugins.set(n as f64);
     }
 
-    /// The instruments the Instrument input can load:
-    /// `[Instrument1],instrument` i + 1 is `entries[i]`, 0 none. With a new
-    /// list the input keeps its instrument (by key) if it is still there.
+    /// The instruments each instrument input can load:
+    /// `[InstrumentN],instrument` i + 1 is `entries[i]`, 0 none. With a new
+    /// list each keeps its instrument (by key) if it is still there.
     pub fn set_instruments(&self, mut entries: Vec<PluginEntry>) {
         entries.truncate(MAX_PLUGINS);
         let mut list = self.list.lock().unwrap();
@@ -223,88 +251,121 @@ impl PluginHost {
         self.list.lock().unwrap().sounds = Some(folder);
     }
 
-    /// The Instrument input's plugin and its whole sound now, for a preset:
-    /// (its key, its state). Waits for the plugin, a few seconds at most.
-    pub fn instrument_sound(&self) -> Result<(String, Vec<u8>), String> {
-        let (tx, rx) = mpsc::channel();
-        self.list
-            .lock()
-            .unwrap()
-            .requests
-            .push(SoundRequest::Save(tx));
-        rx.recv_timeout(SOUND_WAIT)
-            .unwrap_or_else(|_| Err("the instrument didn't answer".into()))
-    }
-
-    /// Gives instrument plugin `key` the sound `data` (a preset's): now if
-    /// it is playing, else when it next starts. Waits for the plugin, a few
+    /// Instrument `n`'s plugin (0 for `[Instrument1]`) and its whole sound
+    /// now, for a preset: (its key, its state). Waits for the plugin, a few
     /// seconds at most.
-    pub fn load_instrument_sound(&self, key: &str, data: Vec<u8>) -> Result<(), String> {
+    pub fn instrument_sound(&self, n: usize) -> Result<(String, Vec<u8>), String> {
         let (tx, rx) = mpsc::channel();
         self.list
             .lock()
             .unwrap()
             .requests
-            .push(SoundRequest::Load(key.into(), data, tx));
+            .push(SoundRequest::Save(n, tx));
         rx.recv_timeout(SOUND_WAIT)
             .unwrap_or_else(|_| Err("the instrument didn't answer".into()))
     }
 
-    /// Loads one of instrument plugin `key`'s own presets, by the
-    /// reference its preset list gave: now if it is playing, else as soon as
-    /// it starts. The sound it makes is kept as the plugin's. Waits for the
+    /// Gives instrument `n`'s plugin `key` the sound `data` (a preset's):
+    /// now if it is playing, else when it next starts. Waits for the
     /// plugin, a few seconds at most.
-    pub fn load_instrument_preset(&self, key: &str, reference: &str) -> Result<(), String> {
-        let (tx, rx) = mpsc::channel();
-        self.list
-            .lock()
-            .unwrap()
-            .requests
-            .push(SoundRequest::Preset(key.into(), reference.into(), tx));
-        rx.recv_timeout(SOUND_WAIT)
-            .unwrap_or_else(|_| Err("the instrument didn't answer".into()))
+    pub fn load_instrument_sound(&self, n: usize, key: &str, data: Vec<u8>) -> Result<(), String> {
+        self.ask(|tx| SoundRequest::Load(n, key.into(), data, tx))
     }
 
-    /// The playing instrument's parameter names: `[Instrument1],parameterN`
-    /// is the N-th. Empty while none plays.
-    pub fn instrument_parameters(&self) -> Vec<String> {
-        self.list.lock().unwrap().instrument_params.clone()
+    /// Loads one of plugin `key`'s own presets on instrument `n`, by the
+    /// reference its preset list gave: now if it is playing, else as soon
+    /// as it starts. The sound it makes is kept as the plugin's. Waits for
+    /// the plugin, a few seconds at most.
+    pub fn load_instrument_preset(
+        &self,
+        n: usize,
+        key: &str,
+        reference: &str,
+    ) -> Result<(), String> {
+        self.ask(|tx| SoundRequest::Preset(n, key.into(), reference.into(), tx))
     }
 
-    /// A name for each page of 8 of the playing instrument's knobs, from
-    /// its maker ("" for none). Empty while none plays or it names none.
-    pub fn instrument_pages(&self) -> Vec<String> {
-        self.list.lock().unwrap().instrument_pages.clone()
+    /// What instrument `n`'s plugin offers, read under the lock.
+    fn info<T>(&self, n: usize, read: impl FnOnce(&InstrumentInfo) -> T) -> T {
+        let list = self.list.lock().unwrap();
+        read(&list.instrument_info[n.min(NUM_INSTRUMENTS - 1)])
     }
 
-    /// Every parameter of the playing instrument, (id, name) in its own
+    /// Instrument `n`'s parameter names: `[InstrumentN],parameterK` is the
+    /// K-th. Empty while none plays.
+    pub fn instrument_parameters(&self, n: usize) -> Vec<String> {
+        self.info(n, |i| i.params.clone())
+    }
+
+    /// A name for each page of 8 of instrument `n`'s knobs, from its maker
+    /// ("" for none). Empty while none plays or it names none.
+    pub fn instrument_pages(&self, n: usize) -> Vec<String> {
+        self.info(n, |i| i.pages.clone())
+    }
+
+    /// Every parameter of instrument `n`'s plugin, (id, name) in its own
     /// order, to pick from for a knob. Empty while none plays.
-    pub fn instrument_all_parameters(&self) -> Vec<(u32, String)> {
-        self.list.lock().unwrap().instrument_all.clone()
+    pub fn instrument_all_parameters(&self, n: usize) -> Vec<(u32, String)> {
+        self.info(n, |i| i.all.clone())
     }
 
-    /// The knobs the DJ picked a parameter for on the playing instrument:
-    /// (knob from 0, parameter id), for a preset.
-    pub fn instrument_picks(&self) -> Vec<(usize, u32)> {
-        self.list.lock().unwrap().instrument_picks.clone()
+    /// The knobs the DJ picked a parameter for on instrument `n`: (knob
+    /// from 0, parameter id), for a preset.
+    pub fn instrument_picks(&self, n: usize) -> Vec<(usize, u32)> {
+        self.info(n, |i| i.picks.clone())
     }
 
-    /// The parameter id each of the playing instrument's knobs turns.
-    pub fn instrument_knob_ids(&self) -> Vec<u32> {
-        self.list.lock().unwrap().instrument_ids.clone()
+    /// Follows the values of instrument `n`'s parameters `ids` (any of its
+    /// plugin's, up to 32; empty stops), read by
+    /// [`PluginHost::instrument_watched`].
+    pub fn watch_instrument(&self, n: usize, ids: Vec<u32>) {
+        let mut list = self.list.lock().unwrap();
+        let info = &mut list.instrument_info[n.min(NUM_INSTRUMENTS - 1)];
+        if info.watch != ids {
+            info.watched = vec![-1.0; ids.len()];
+            info.watch = ids;
+        }
     }
 
-    /// Puts the playing instrument's parameter `id` on knob `knob` (from
+    /// The followed parameters' ids and their values from 0 to 1 (-1 not
+    /// read yet), as [`PluginHost::watch_instrument`] asked.
+    pub fn instrument_watched(&self, n: usize) -> (Vec<u32>, Vec<f32>) {
+        self.info(n, |i| (i.watch.clone(), i.watched.clone()))
+    }
+
+    /// The parameter id each of instrument `n`'s knobs turns.
+    pub fn instrument_knob_ids(&self, n: usize) -> Vec<u32> {
+        self.info(n, |i| i.ids.clone())
+    }
+
+    /// Puts parameter `id` of instrument `n`'s plugin on knob `knob` (from
     /// 0), or gives the knob back to the plugin's own choice. The plugin
     /// restarts with its sound to take it, and keeps the pick from then on.
-    pub fn pick_instrument_knob(&self, knob: usize, id: Option<u32>) -> Result<(), String> {
-        self.ask(|tx| SoundRequest::Pick(knob, id, tx))
+    pub fn pick_instrument_knob(
+        &self,
+        n: usize,
+        knob: usize,
+        id: Option<u32>,
+    ) -> Result<(), String> {
+        self.ask(|tx| SoundRequest::Pick(n, knob, id, tx))
     }
 
-    /// Sets all of instrument plugin `key`'s knob picks (a preset's),
-    /// restarting it if it plays and they changed.
-    pub fn set_instrument_picks(&self, key: &str, picks: Vec<(usize, u32)>) -> Result<(), String> {
-        self.ask(|tx| SoundRequest::Picks(key.into(), picks, tx))
+    /// Sets all of the knob picks of the plugin instrument `n` plays (empty
+    /// gives every knob back to the plugin's own choice), restarting it
+    /// once if they changed.
+    pub fn repick_instrument(&self, n: usize, picks: Vec<(usize, u32)>) -> Result<(), String> {
+        self.ask(|tx| SoundRequest::Repick(n, picks, tx))
+    }
+
+    /// Sets all of instrument plugin `key`'s knob picks (a preset's) on
+    /// instrument `n`, restarting it if it plays and they changed.
+    pub fn set_instrument_picks(
+        &self,
+        n: usize,
+        key: &str,
+        picks: Vec<(usize, u32)>,
+    ) -> Result<(), String> {
+        self.ask(|tx| SoundRequest::Picks(n, key.into(), picks, tx))
     }
 
     fn ask(
@@ -317,11 +378,59 @@ impl PluginHost {
             .unwrap_or_else(|_| Err("the instrument didn't answer".into()))
     }
 
-    /// The playing instrument's display file, for the deck (see
+    /// Queues sound requests for instrument `n` in order and returns at
+    /// once: the plugin host thread serves them on its next round, which
+    /// can be a moment away while it looks after other plugins, so the
+    /// caller (the UI) never waits for it. `done` hears how they went, on
+    /// a thread of its own: the first error, or `Ok` once all were served.
+    pub fn tell(
+        &self,
+        n: usize,
+        changes: Vec<SoundChange>,
+        done: impl FnOnce(Result<(), String>) + Send + 'static,
+    ) {
+        let mut answers = Vec::with_capacity(changes.len());
+        {
+            let mut list = self.list.lock().unwrap();
+            for change in changes {
+                let (tx, rx) = mpsc::channel();
+                list.requests.push(match change {
+                    SoundChange::Picks(key, picks) => SoundRequest::Picks(n, key, picks, tx),
+                    SoundChange::Load(key, data) => SoundRequest::Load(n, key, data, tx),
+                    SoundChange::Preset(key, reference) => {
+                        SoundRequest::Preset(n, key, reference, tx)
+                    }
+                });
+                answers.push(rx);
+            }
+        }
+        let waiting = std::thread::Builder::new()
+            .name("plugin answer".into())
+            .spawn(move || {
+                // Starting a plugin can take its full start time before
+                // its sound is loaded.
+                let wait = opendj_plugin_host::client::READY_TIMEOUT + SOUND_WAIT;
+                let end = Instant::now() + wait;
+                for rx in answers {
+                    let left = end.saturating_duration_since(Instant::now());
+                    match rx.recv_timeout(left) {
+                        Ok(Ok(())) => {}
+                        Ok(Err(e)) => return done(Err(e)),
+                        Err(_) => return done(Err("the instrument didn't answer".into())),
+                    }
+                }
+                done(Ok(()));
+            });
+        if let Err(e) = waiting {
+            eprintln!("plugin host: no thread to wait for an answer: {e}");
+        }
+    }
+
+    /// Instrument `n`'s display file, for the deck (see
     /// `opendj_plugin_host::display::Display::open`); none while no
-    /// instrument plays. The file exists only for a plugin that draws one.
-    pub fn instrument_display(&self) -> Option<PathBuf> {
-        self.list.lock().unwrap().instrument_display.clone()
+    /// plugin plays there. The file exists only for a plugin that draws one.
+    pub fn instrument_display(&self, n: usize) -> Option<PathBuf> {
+        self.info(n, |i| i.display.clone())
     }
 
     /// Effect slot `slot` of unit `unit`'s display file and plugin name, as for
@@ -384,7 +493,9 @@ fn target_name(target: usize) -> String {
         match (target - MAIN - 1).min(NUM_INPUTS - 1) {
             MICROPHONE => "Mic".into(),
             AUXILIARY => "Aux".into(),
-            INSTRUMENT => "Instrument".into(),
+            i if instrument_number(i).is_some() => {
+                format!("Instrument {}", instrument_number(i).unwrap_or(0) + 1)
+            }
             i => format!(
                 "Aux {}",
                 AUXILIARIES.iter().position(|&a| a == i).unwrap_or(0) + 1
@@ -442,33 +553,56 @@ struct Supervisor {
     /// Per plugin, this session.
     policies: HashMap<u16, Policy>,
     disabled: HashSet<u16>,
-    instrument: InstrumentState,
+    /// Each instrument input's plugin, `[Instrument1]` first.
+    instruments: Vec<InstrumentState>,
     /// When open windows' sounds are next kept (see
     /// [`Supervisor::keep_open_sounds`]).
     next_keep: Instant,
 }
 
-/// The Instrument input's plugin.
+/// A helper starting on a thread of its own (see
+/// [`Supervisor::follow_instrument`]).
+struct Starting {
+    plugin: u16,
+    key: String,
+    /// The knob picks it starts with.
+    picks: Vec<(usize, u32)>,
+    rx: Receiver<std::io::Result<(opendj_plugin_host::Connection, Helper)>>,
+}
+
+/// An instrument input's plugin; the controls named are in its own group,
+/// `[InstrumentN]`.
 struct InstrumentState {
     entries: Vec<PluginEntry>,
-    /// `[Instrument1],instrument`: 1 + its place in `entries`, 0 for none.
+    /// `instrument`: 1 + its place in `entries`, 0 for none.
     choice: ControlHandle,
-    /// `[Instrument1],main_mix`, switched off after a crash.
+    /// `main_mix`, switched off after a crash.
     on: ControlHandle,
     running: Option<(u16, Helper)>,
+    /// A helper on its way up.
+    starting: Option<Starting>,
+    /// A sound given while its plugin started: (key, state).
+    pending_sound: Option<(String, Vec<u8>)>,
     /// The running plugin's key, for its sound file.
     running_key: String,
-    /// `[Instrument1],show_editor`, and whether its editor was asked for.
+    /// `show_editor`, and whether its editor was asked for.
     show_editor: ControlHandle,
     editor: bool,
-    /// `[Instrument1],parameterN` and `num_parameters`.
+    /// `parameterN` and `num_parameters`.
     params: Vec<ControlHandle>,
     num_parameters: ControlHandle,
-    /// `[Instrument1],hardware`: a hardware synth plays instead, so its
+    /// `hardware`: a hardware synth plays instead, so its
     /// knob count stays.
     hardware: ControlHandle,
     /// Following the plugin's own changes to its parameters.
     follow: ParamFollow,
+    /// The helper (by id) last told which parameters the app follows, and
+    /// those ids.
+    watching: (u32, Vec<u32>),
+    /// `fm_algorithm` and `fm_op1` to `fm_op6`: openDJ FM's algorithm and
+    /// how bright each operator glows, for the deck's ALGO view (all 0
+    /// for any other instrument).
+    readout: Vec<ControlHandle>,
     policies: HashMap<u16, Policy>,
     disabled: HashSet<u16>,
     /// A plugin's own preset to load once it starts: (key, reference).
@@ -699,24 +833,33 @@ impl Supervisor {
             knobs: vec![[None; EFFECTS_PER_UNIT]; NUM_EFFECT_UNITS],
             policies: HashMap::new(),
             disabled: HashSet::new(),
-            instrument: InstrumentState {
-                entries: Vec::new(),
-                choice: get(reg, INSTRUMENT_GROUP, "instrument"),
-                on: get(reg, INSTRUMENT_GROUP, "main_mix"),
-                running: None,
-                running_key: String::new(),
-                show_editor: get(reg, INSTRUMENT_GROUP, "show_editor"),
-                editor: false,
-                params: (1..=INSTRUMENT_PARAMETERS)
-                    .map(|k| get(reg, INSTRUMENT_GROUP, &format!("parameter{k}")))
-                    .collect(),
-                num_parameters: get(reg, INSTRUMENT_GROUP, "num_parameters"),
-                hardware: reg.indicator(INSTRUMENT_GROUP, "hardware", 1.0),
-                follow: ParamFollow::default(),
-                policies: HashMap::new(),
-                disabled: HashSet::new(),
-                pending_preset: None,
-            },
+            instruments: (0..NUM_INSTRUMENTS)
+                .map(|n| {
+                    let g = instrument_group(n);
+                    InstrumentState {
+                        entries: Vec::new(),
+                        choice: get(reg, g, "instrument"),
+                        on: get(reg, g, "main_mix"),
+                        running: None,
+                        starting: None,
+                        pending_sound: None,
+                        running_key: String::new(),
+                        show_editor: get(reg, g, "show_editor"),
+                        editor: false,
+                        params: (1..=INSTRUMENT_PARAMETERS)
+                            .map(|k| get(reg, g, &format!("parameter{k}")))
+                            .collect(),
+                        num_parameters: get(reg, g, "num_parameters"),
+                        hardware: reg.indicator(g, "hardware", 1.0),
+                        follow: ParamFollow::default(),
+                        watching: (0, Vec::new()),
+                        readout: crate::inputs::fm_readout(reg, g),
+                        policies: HashMap::new(),
+                        disabled: HashSet::new(),
+                        pending_preset: None,
+                    }
+                })
+                .collect(),
             next_keep: Instant::now() + KEEP_EVERY,
         }
     }
@@ -731,9 +874,10 @@ impl Supervisor {
         for r in self.running.iter().flatten().filter(|r| r.editor) {
             keep_sound(&self.list, &r.key, &r.helper);
         }
-        let ins = &self.instrument;
-        if let (true, Some((_, helper))) = (ins.editor, &ins.running) {
-            keep_sound(&self.list, &ins.running_key, helper);
+        for ins in &self.instruments {
+            if let (true, Some((_, helper))) = (ins.editor, &ins.running) {
+                keep_sound(&self.list, &ins.running_key, helper);
+            }
         }
     }
 
@@ -743,48 +887,71 @@ impl Supervisor {
         self.take_list();
         self.watch();
         self.follow_slots();
-        self.follow_instrument();
-        self.follow_instrument_params();
+        // Before the instruments are followed: a preset hands over its
+        // sound and knob picks just before it switches the instrument, so
+        // the new plugin starts with them rather than taking them after.
+        self.serve_sound_requests();
+        for n in 0..self.instruments.len() {
+            self.follow_instrument(n);
+            self.follow_instrument_params(n);
+        }
         self.follow_editors();
         self.publish_displays();
         self.keep_open_sounds();
-        self.serve_sound_requests();
     }
 
-    /// Hands over or loads the instrument's sound, as the app asked.
+    /// Hands over or loads the instruments' sounds, as the app asked.
     fn serve_sound_requests(&mut self) {
         let requests = std::mem::take(&mut self.list.lock().unwrap().requests);
         for r in requests {
-            let ins = &self.instrument;
             match r {
-                SoundRequest::Save(tx) => {
-                    let result = match &ins.running {
+                SoundRequest::Save(n, tx) => {
+                    let result = match self.instruments.get(n).and_then(|i| i.running.as_ref()) {
                         Some((_, helper)) if !helper.is_gone() => helper
                             .save_state()
-                            .map(|data| (ins.running_key.clone(), data)),
+                            .map(|data| (self.instruments[n].running_key.clone(), data)),
                         _ => Err("no instrument is playing".into()),
                     };
                     let _ = tx.send(result);
                 }
-                SoundRequest::Pick(knob, id, tx) => {
-                    let result = if ins.running.is_some() {
-                        let key = ins.running_key.clone();
-                        let picks = with_pick(kept_picks(&self.list, &key), knob, id);
-                        self.repick(&key, picks);
-                        Ok(())
-                    } else {
-                        Err("no instrument is playing".into())
+                SoundRequest::Pick(n, knob, id, tx) => {
+                    let result = match self.instruments.get(n) {
+                        Some(ins) if ins.running.is_some() => {
+                            let key = ins.running_key.clone();
+                            let picks = with_pick(kept_picks(&self.list, &key), knob, id);
+                            self.repick(n, &key, picks);
+                            Ok(())
+                        }
+                        _ => Err("no instrument is playing".into()),
                     };
                     let _ = tx.send(result);
                 }
-                SoundRequest::Picks(key, mut picks, tx) => {
+                SoundRequest::Repick(n, mut picks, tx) => {
+                    let result = match self.instruments.get(n) {
+                        Some(ins) if ins.running.is_some() => {
+                            let key = ins.running_key.clone();
+                            picks.sort_unstable();
+                            if kept_picks(&self.list, &key) != picks {
+                                self.repick(n, &key, picks);
+                            }
+                            Ok(())
+                        }
+                        _ => Err("no instrument is playing".into()),
+                    };
+                    let _ = tx.send(result);
+                }
+                SoundRequest::Picks(n, key, mut picks, tx) => {
                     picks.sort_unstable();
-                    if kept_picks(&self.list, &key) != picks {
-                        self.repick(&key, picks);
+                    if n < self.instruments.len() && kept_picks(&self.list, &key) != picks {
+                        self.repick(n, &key, picks);
                     }
                     let _ = tx.send(Ok(()));
                 }
-                SoundRequest::Preset(key, reference, tx) => {
+                SoundRequest::Preset(n, key, reference, tx) => {
+                    let Some(ins) = self.instruments.get_mut(n) else {
+                        let _ = tx.send(Err("there is no such instrument".into()));
+                        continue;
+                    };
                     let result = match &ins.running {
                         Some((_, helper)) if ins.running_key == key && !helper.is_gone() => {
                             let r = helper.load_preset(&reference);
@@ -794,23 +961,22 @@ impl Supervisor {
                             r
                         }
                         _ => {
-                            self.instrument.pending_preset = Some((key, reference));
+                            ins.pending_sound = None;
+                            ins.pending_preset = Some((key, reference));
                             Ok(())
                         }
                     };
                     let _ = tx.send(result);
                 }
-                SoundRequest::Load(key, data, tx) => {
+                SoundRequest::Load(n, key, data, tx) => {
+                    let Some(ins) = self.instruments.get_mut(n) else {
+                        let _ = tx.send(Err("there is no such instrument".into()));
+                        continue;
+                    };
                     // A sound given now replaces a preset still to load.
-                    if self
-                        .instrument
-                        .pending_preset
-                        .as_ref()
-                        .is_some_and(|(k, _)| *k == key)
-                    {
-                        self.instrument.pending_preset = None;
+                    if ins.pending_preset.as_ref().is_some_and(|(k, _)| *k == key) {
+                        ins.pending_preset = None;
                     }
-                    let ins = &self.instrument;
                     // Kept as its last sound, so it starts from it too.
                     let folder = self.list.lock().unwrap().sounds.clone();
                     if let Some(folder) = folder {
@@ -822,7 +988,14 @@ impl Supervisor {
                         Some((_, helper)) if ins.running_key == key && !helper.is_gone() => {
                             helper.load_state(&data)
                         }
-                        _ => Ok(()),
+                        _ => {
+                            // A plugin still starting read its sound before
+                            // this came: it takes it once it is up.
+                            if ins.starting.as_ref().is_some_and(|s| s.key == key) {
+                                ins.pending_sound = Some((key, data));
+                            }
+                            Ok(())
+                        }
                     };
                     let _ = tx.send(result);
                 }
@@ -830,17 +1003,21 @@ impl Supervisor {
         }
     }
 
-    /// Keeps `picks` as plugin `key`'s and, if it plays, restarts it with
-    /// its sound so its knobs take them.
-    fn repick(&mut self, key: &str, picks: Vec<(usize, u32)>) {
+    /// Keeps `picks` as plugin `key`'s and, if it plays on instrument `n`,
+    /// restarts it with its sound so its knobs take them.
+    fn repick(&mut self, n: usize, key: &str, picks: Vec<(usize, u32)>) {
         keep_picks(&self.list, key, &picks);
-        let ins = &mut self.instrument;
+        let ins = &mut self.instruments[n];
+        if ins.starting.as_ref().is_some_and(|s| s.key == key) {
+            // Started with the old picks: start it again.
+            ins.starting = None;
+        }
         if ins.running.is_some() && ins.running_key == key {
             if let Some((_, helper)) = &ins.running {
                 keep_sound(&self.list, key, helper);
             }
             ins.running = None;
-            let _ = self.link.to_engine.push(PluginMsg::Instrument(None));
+            let _ = self.link.to_engine.push(PluginMsg::Instrument(n, None));
             // `follow_instrument` starts it again on its next round.
         }
     }
@@ -862,14 +1039,11 @@ impl Supervisor {
                     });
             }
         }
-        let instrument = self
-            .instrument
-            .running
-            .as_ref()
-            .map(|(_, h)| h.display_path());
         let mut list = self.list.lock().unwrap();
         list.slot_displays = slots;
-        list.instrument_display = instrument;
+        for (info, ins) in list.instrument_info.iter_mut().zip(&self.instruments) {
+            info.display = ins.running.as_ref().map(|(_, h)| h.display_path());
+        }
     }
 
     /// Opens and closes plugin windows as the `show_editor` controls ask.
@@ -919,24 +1093,26 @@ impl Supervisor {
                 }
             }
         }
-        let ins = &mut self.instrument;
-        match ins.running.as_ref() {
-            Some((plugin, helper)) => {
-                let want = ins.show_editor.get_bool();
-                let was_open = ins.editor;
-                if let Some(reason) = follow_editor(helper, &mut ins.editor, &ins.show_editor, want)
-                {
-                    let name = ins.entries[*plugin as usize].name.clone();
-                    let _ = self.events.send(PluginEvent::NoWindow { name, reason });
+        for ins in &mut self.instruments {
+            match ins.running.as_ref() {
+                Some((plugin, helper)) => {
+                    let want = ins.show_editor.get_bool();
+                    let was_open = ins.editor;
+                    if let Some(reason) =
+                        follow_editor(helper, &mut ins.editor, &ins.show_editor, want)
+                    {
+                        let name = ins.entries[*plugin as usize].name.clone();
+                        let _ = self.events.send(PluginEvent::NoWindow { name, reason });
+                    }
+                    // Its window just closed: keep what the DJ did there.
+                    if was_open && !ins.editor {
+                        keep_sound(&self.list, &ins.running_key, helper);
+                    }
                 }
-                // Its window just closed: keep what the DJ did there.
-                if was_open && !ins.editor {
-                    keep_sound(&self.list, &ins.running_key, helper);
+                None => {
+                    ins.editor = false;
+                    ins.show_editor.set_bool(false);
                 }
-            }
-            None => {
-                ins.editor = false;
-                ins.show_editor.set_bool(false);
             }
         }
     }
@@ -948,28 +1124,30 @@ impl Supervisor {
         }
         self.version = list.version;
         let old = std::mem::replace(&mut self.entries, list.entries.clone());
-        let old_instruments =
-            std::mem::replace(&mut self.instrument.entries, list.instruments.clone());
+        let instruments = list.instruments.clone();
         drop(list);
-        let ins = &mut self.instrument;
-        ins.policies.clear();
-        ins.disabled.clear();
-        if let Some((_, helper)) = &ins.running {
-            keep_sound(&self.list, &ins.running_key, helper);
-        }
-        if ins.running.take().is_some() {
-            let _ = self.link.to_engine.push(PluginMsg::Instrument(None));
-        }
-        let chosen = ins.choice.get().round() as usize;
-        if chosen > 0 {
-            let moved = if old_instruments.is_empty() {
-                (chosen <= ins.entries.len()).then_some(chosen - 1)
-            } else {
-                old_instruments
-                    .get(chosen - 1)
-                    .and_then(|e| ins.entries.iter().position(|n| n.key == e.key))
-            };
-            ins.choice.set(moved.map_or(0.0, |n| (n + 1) as f64));
+        for (n, ins) in self.instruments.iter_mut().enumerate() {
+            let old_instruments = std::mem::replace(&mut ins.entries, instruments.clone());
+            ins.policies.clear();
+            ins.disabled.clear();
+            ins.starting = None;
+            if let Some((_, helper)) = &ins.running {
+                keep_sound(&self.list, &ins.running_key, helper);
+            }
+            if ins.running.take().is_some() {
+                let _ = self.link.to_engine.push(PluginMsg::Instrument(n, None));
+            }
+            let chosen = ins.choice.get().round() as usize;
+            if chosen > 0 {
+                let moved = if old_instruments.is_empty() {
+                    (chosen <= ins.entries.len()).then_some(chosen - 1)
+                } else {
+                    old_instruments
+                        .get(chosen - 1)
+                        .and_then(|e| ins.entries.iter().position(|k| k.key == e.key))
+                };
+                ins.choice.set(moved.map_or(0.0, |k| (k + 1) as f64));
+            }
         }
         self.policies.clear();
         self.disabled.clear();
@@ -1190,32 +1368,50 @@ impl Supervisor {
 
     /// Keeps the instrument's knobs on the plugin's own values, and empties
     /// them once it stops.
-    fn follow_instrument_params(&mut self) {
-        let ins = &mut self.instrument;
+    fn follow_instrument_params(&mut self, n: usize) {
+        let ins = &mut self.instruments[n];
         match &ins.running {
             Some((_, helper)) => {
                 let (seq, values) = helper.param_values();
-                let n = ins.follow.seen.len();
-                ins.follow.step(&ins.params[..n], seq, &values);
+                let k = ins.follow.seen.len();
+                ins.follow.step(&ins.params[..k], seq, &values);
+                let shown = helper.readout();
+                for (i, c) in ins.readout.iter().enumerate() {
+                    let v = shown.get(i).copied().unwrap_or(0.0) as f64;
+                    if c.get() != v {
+                        c.set(v);
+                    }
+                }
+                // The values of the parameters the app follows.
+                let mut list = self.list.lock().unwrap();
+                let info = &mut list.instrument_info[n];
+                if ins.watching.0 != helper.id() || ins.watching.1 != info.watch {
+                    helper.watch(&info.watch);
+                    ins.watching = (helper.id(), info.watch.clone());
+                }
+                if !info.watch.is_empty() {
+                    info.watched = helper.watched();
+                }
             }
             // A hardware synth's knobs are its own (see `hardware_synth`).
             None if ins.num_parameters.get() != 0.0 && !ins.hardware.get_bool() => {
                 ins.num_parameters.set(0.0);
+                for c in &ins.readout {
+                    c.set(0.0);
+                }
                 ins.follow = ParamFollow::default();
-                let mut list = self.list.lock().unwrap();
-                list.instrument_params.clear();
-                list.instrument_pages.clear();
-                list.instrument_all.clear();
-                list.instrument_picks.clear();
-                list.instrument_ids.clear();
+                self.list.lock().unwrap().instrument_info[n] = InstrumentInfo::default();
             }
             None => {}
         }
     }
 
-    /// Starts, stops and watches the Instrument input's helper.
-    fn follow_instrument(&mut self) {
-        let ins = &mut self.instrument;
+    /// Starts, stops and watches instrument `n`'s helper. A helper starts
+    /// on a thread of its own, so a plugin slow to start (a big sample
+    /// library) holds up neither the other instruments nor this thread's
+    /// watch over every plugin.
+    fn follow_instrument(&mut self, n: usize) {
+        let ins = &mut self.instruments[n];
         if let Some((plugin, helper)) = ins.running.as_mut() {
             let plugin = *plugin;
             let policy = ins
@@ -1238,7 +1434,7 @@ impl Supervisor {
                 Action::Restart => {
                     ins.on.set_bool(false);
                     ins.running = None;
-                    let _ = self.link.to_engine.push(PluginMsg::Instrument(None));
+                    let _ = self.link.to_engine.push(PluginMsg::Instrument(n, None));
                     let _ = self.events.send(PluginEvent::Restarted { name });
                 }
                 Action::Disable => {
@@ -1246,7 +1442,7 @@ impl Supervisor {
                     ins.on.set_bool(false);
                     ins.choice.set(0.0);
                     ins.running = None;
-                    let _ = self.link.to_engine.push(PluginMsg::Instrument(None));
+                    let _ = self.link.to_engine.push(PluginMsg::Instrument(n, None));
                     let reason = if crashed {
                         "it crashed again"
                     } else if missed > 0 {
@@ -1267,6 +1463,8 @@ impl Supervisor {
             .filter(|p| !ins.disabled.contains(p));
         let have = ins.running.as_ref().map(|(p, _)| *p);
         if want == have {
+            // Nothing new is wanted; one still starting is let go.
+            ins.starting = None;
             return;
         }
         if have.is_some() {
@@ -1274,23 +1472,59 @@ impl Supervisor {
                 keep_sound(&self.list, &ins.running_key, helper);
             }
             ins.running = None;
-            let _ = self.link.to_engine.push(PluginMsg::Instrument(None));
+            let _ = self.link.to_engine.push(PluginMsg::Instrument(n, None));
         }
         let Some(plugin) = want else {
+            ins.starting = None;
             return;
         };
-        let entry = &ins.entries[plugin as usize];
-        let picks = kept_picks(&self.list, &entry.key);
-        let opts = Options {
-            picks: picks.clone(),
-            helper: self.opts.helper.clone(),
-            plugin: entry.plugin.clone(),
-            sample_rate: self.opts.sample_rate,
-            max_frames: BLOCK,
-            title: Some(format!("{} · Instrument", entry.name)),
-            state: kept_sound(&self.list, &entry.key),
+        if ins.starting.as_ref().is_some_and(|s| s.plugin != plugin) {
+            // Another plugin was asked for meanwhile: its helper ends when
+            // its start is done and finds no one listening.
+            ins.starting = None;
+        }
+        let entry = ins.entries[plugin as usize].clone();
+        let Some(starting) = &ins.starting else {
+            let picks = kept_picks(&self.list, &entry.key);
+            let opts = Options {
+                picks: picks.clone(),
+                helper: self.opts.helper.clone(),
+                plugin: entry.plugin.clone(),
+                sample_rate: self.opts.sample_rate,
+                max_frames: BLOCK,
+                title: Some(format!("{} · Instrument {}", entry.name, n + 1)),
+                state: kept_sound(&self.list, &entry.key),
+            };
+            let (tx, rx) = mpsc::channel();
+            let spawned = std::thread::Builder::new()
+                .name(format!("instrument {} start", n + 1))
+                .spawn(move || {
+                    let _ = tx.send(spawn(&opts));
+                });
+            match spawned {
+                Ok(_) => {
+                    ins.starting = Some(Starting {
+                        plugin,
+                        key: entry.key.clone(),
+                        picks,
+                        rx,
+                    });
+                }
+                Err(e) => eprintln!("plugin {}: no thread to start it: {e}", entry.key),
+            }
+            return;
         };
-        match spawn(&opts) {
+        let started = match starting.rx.try_recv() {
+            Ok(started) => started,
+            Err(mpsc::TryRecvError::Empty) => return,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                Err(std::io::Error::other("its start thread ended"))
+            }
+        };
+        let Some(Starting { picks, .. }) = ins.starting.take() else {
+            return;
+        };
+        match started {
             Ok((conn, helper)) => {
                 // Its knobs start where the plugin is (its kept sound's
                 // values), so nothing changes until the DJ turns one.
@@ -1309,15 +1543,15 @@ impl Supervisor {
                     &ins.params[..shown],
                     params.iter().take(shown).map(|p| (p.min, p.max)).collect(),
                 );
-                {
-                    let mut list = self.list.lock().unwrap();
-                    list.instrument_params =
-                        params.iter().take(shown).map(|p| p.name.clone()).collect();
-                    list.instrument_all = helper.info().all.clone();
-                    list.instrument_pages = helper.info().pages.clone();
-                    list.instrument_ids = params.iter().take(shown).map(|p| p.id).collect();
-                    list.instrument_picks = picks;
-                }
+                self.list.lock().unwrap().instrument_info[n] = InstrumentInfo {
+                    params: params.iter().take(shown).map(|p| p.name.clone()).collect(),
+                    all: helper.info().all.clone(),
+                    pages: helper.info().pages.clone(),
+                    ids: params.iter().take(shown).map(|p| p.id).collect(),
+                    picks,
+                    display: None,
+                    ..InstrumentInfo::default()
+                };
                 let attached = Box::new(Attached {
                     conn,
                     plugin,
@@ -1327,11 +1561,17 @@ impl Supervisor {
                 if self
                     .link
                     .to_engine
-                    .push(PluginMsg::Instrument(Some(attached)))
+                    .push(PluginMsg::Instrument(n, Some(attached)))
                     .is_ok()
                 {
                     ins.running_key = entry.key.clone();
                     ins.editor = false;
+                    // A sound or a preset that came while it started.
+                    if let Some((_, data)) = ins.pending_sound.take_if(|(k, _)| *k == entry.key) {
+                        if let Err(e) = helper.load_state(&data) {
+                            eprintln!("plugin {}: its sound didn't load: {e}", entry.key);
+                        }
+                    }
                     if let Some((_, reference)) =
                         ins.pending_preset.take_if(|(k, _)| *k == entry.key)
                     {
@@ -1346,11 +1586,10 @@ impl Supervisor {
                 }
             }
             Err(e) => {
-                let name = entry.name.clone();
                 ins.disabled.insert(plugin);
                 ins.choice.set(0.0);
                 let _ = self.events.send(PluginEvent::Failed {
-                    name,
+                    name: entry.name,
                     error: e.to_string(),
                 });
             }
@@ -1361,11 +1600,14 @@ impl Supervisor {
         for i in 0..self.running.len() {
             self.stop(i);
         }
-        if let Some((_, helper)) = &self.instrument.running {
-            keep_sound(&self.list, &self.instrument.running_key, helper);
-        }
-        if self.instrument.running.take().is_some() {
-            let _ = self.link.to_engine.push(PluginMsg::Instrument(None));
+        for (n, ins) in self.instruments.iter_mut().enumerate() {
+            ins.starting = None;
+            if let Some((_, helper)) = &ins.running {
+                keep_sound(&self.list, &ins.running_key, helper);
+            }
+            if ins.running.take().is_some() {
+                let _ = self.link.to_engine.push(PluginMsg::Instrument(n, None));
+            }
         }
         while self.link.from_engine.pop().is_ok() {}
     }
@@ -1373,6 +1615,7 @@ impl Supervisor {
 
 #[cfg(test)]
 mod tests {
+    use crate::inputs::{input_group, INSTRUMENT};
     use std::path::PathBuf;
     use std::sync::OnceLock;
     use std::time::{Duration, Instant};
@@ -1413,6 +1656,8 @@ mod tests {
         rack: EffectRack,
         host: PluginHost,
         instrument: Input,
+        /// The other instrument inputs: instrument `n` is `others[n - 1]`.
+        others: Vec<Input>,
         notes: crate::effects::NoteInput,
         now: f64,
     }
@@ -1422,8 +1667,16 @@ mod tests {
         fn new(effect: &str) -> Self {
             let reg = ControlRegistry::new();
             let mut rack = EffectRack::new(&reg, SR as f64);
-            let instrument = Input::new(&reg, INSTRUMENT, SR as f64);
-            let notes = rack.take_note_input().unwrap();
+            let mut instrument = Input::new(&reg, INSTRUMENT, SR as f64);
+            // As in the engine while no deck plays another instrument: every
+            // deck's KEYBOARD pads play the first.
+            instrument.set_pad_decks([true; crate::NUM_DECKS]);
+            // The other instruments' controls, which the plugin host follows.
+            let others: Vec<Input> = crate::inputs::INSTRUMENTS[1..]
+                .iter()
+                .map(|&i| Input::new(&reg, i, SR as f64))
+                .collect();
+            let notes = rack.take_note_input(0).unwrap();
             let link = rack.take_plugin_link().unwrap();
             let mut opts = HostOptions::new(helper(), SR);
             opts.poll = Duration::from_millis(2);
@@ -1438,6 +1691,7 @@ mod tests {
                 rack,
                 host,
                 instrument,
+                others,
                 notes,
                 now: 0.0,
             };
@@ -1686,7 +1940,7 @@ mod tests {
             assert!(Instant::now() < end, "the instrument starts");
             std::thread::sleep(Duration::from_millis(1));
         }
-        assert_eq!(rig.host.instrument_parameters(), ["Volume"]);
+        assert_eq!(rig.host.instrument_parameters(0), ["Volume"]);
         assert_eq!(volume.get(), 1.0, "the knob starts at the plugin's value");
         assert!(rig.notes.send([0x90, 127, 100]));
         assert!((rig.instrument_buffer() - 1.0).abs() < 1e-3);
@@ -1695,7 +1949,7 @@ mod tests {
         // A sound that sets the volume (the test synth takes 4 bytes as
         // its value) moves the knob to it, once the DJ's hands are off.
         rig.host
-            .load_instrument_sound("test-synth", 0.25f32.to_le_bytes().to_vec())
+            .load_instrument_sound(0, "test-synth", 0.25f32.to_le_bytes().to_vec())
             .unwrap();
         let end = Instant::now() + Duration::from_secs(5);
         while (volume.get() - 0.25).abs() > 1e-6 {
@@ -1712,7 +1966,7 @@ mod tests {
             assert!(Instant::now() < end, "the knobs go");
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(rig.host.instrument_parameters().is_empty());
+        assert!(rig.host.instrument_parameters(0).is_empty());
     }
 
     #[test]
@@ -1734,7 +1988,7 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         assert!(rig.instrument_buffer().abs() < 1e-3, "silent until a note");
-        let view = rig.rack.instrument_view();
+        let view = rig.rack.instrument_view(0);
         assert!(rig.notes.send([0x90, 127, 100]));
         assert!((rig.instrument_buffer() - 1.0).abs() < 1e-3);
         assert!((rig.instrument_buffer() - 1.0).abs() < 1e-3, "held");
@@ -1837,7 +2091,7 @@ mod tests {
         for _ in 0..2 * second {
             rig.instrument_buffer_on(true);
         }
-        assert!(!rig.rack.instrument_asleep());
+        assert!(!rig.rack.instrument_asleep(0));
         // Off it, it sleeps after a second of silence: not within half a
         // second, and soon after the second. A block the helper sends too
         // late isn't counted as silence, so on a busy machine it takes a
@@ -1845,29 +2099,62 @@ mod tests {
         for _ in 0..second / 2 {
             rig.instrument_buffer();
         }
-        assert!(!rig.rack.instrument_asleep());
-        while !rig.rack.instrument_asleep() {
+        assert!(!rig.rack.instrument_asleep(0));
+        while !rig.rack.instrument_asleep(0) {
             rig.instrument_buffer();
             assert!(Instant::now() < end + Duration::from_secs(10), "it sleeps");
         }
         // A note wakes it at once: it plays in the very next buffer.
         assert!(rig.notes.send([0x90, 127, 100]));
         assert!((rig.instrument_buffer() - 1.0).abs() < 1e-3);
-        assert!(!rig.rack.instrument_asleep());
+        assert!(!rig.rack.instrument_asleep(0));
         // Held, it never sleeps, even off its deck.
         for _ in 0..2 * second {
             rig.instrument_buffer();
         }
-        assert!(!rig.rack.instrument_asleep());
+        assert!(!rig.rack.instrument_asleep(0));
         assert!(rig.notes.send([0x80, 127, 0]));
         assert!(rig.instrument_buffer().abs() < 1e-3);
         // Put on a deck, it wakes too.
         for _ in 0..2 * second {
             rig.instrument_buffer();
         }
-        assert!(rig.rack.instrument_asleep());
+        assert!(rig.rack.instrument_asleep(0));
         rig.instrument_buffer_on(true);
-        assert!(!rig.rack.instrument_asleep());
+        assert!(!rig.rack.instrument_asleep(0));
+    }
+
+    #[test]
+    fn an_instrument_kept_awake_never_sleeps() {
+        // Plugins that play by themselves (an AUv3 reading its own
+        // hardware synth) get every block with `stay_awake` on.
+        let mut rig = Rig::new("test-gain");
+        rig.host.set_instruments(vec![PluginEntry {
+            key: "test-synth".into(),
+            name: "Test Synth".into(),
+            plugin: Plugin::Test("test-synth".into()),
+        }]);
+        let group = input_group(INSTRUMENT);
+        let configured = rig.reg.get(group, "input_configured").unwrap();
+        rig.reg.get(group, "stay_awake").unwrap().set(1.0);
+        rig.reg.get(group, "instrument").unwrap().set(1.0);
+        let end = Instant::now() + Duration::from_secs(10);
+        while !configured.get_bool() {
+            rig.instrument_buffer();
+            assert!(Instant::now() < end, "the instrument starts");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let second = SR as usize / FRAMES + 1;
+        for _ in 0..3 * second {
+            rig.instrument_buffer();
+        }
+        assert!(!rig.rack.instrument_asleep(0));
+        // Off again, it sleeps as any other.
+        rig.reg.get(group, "stay_awake").unwrap().set(0.0);
+        while !rig.rack.instrument_asleep(0) {
+            rig.instrument_buffer();
+            assert!(Instant::now() < end + Duration::from_secs(10), "it sleeps");
+        }
     }
 
     #[test]
@@ -1934,7 +2221,7 @@ mod tests {
         let group = input_group(INSTRUMENT);
         let configured = rig.reg.get(group, "input_configured").unwrap();
         assert!(
-            rig.host.pick_instrument_knob(0, Some(0)).is_err(),
+            rig.host.pick_instrument_knob(0, 0, Some(0)).is_err(),
             "nothing playing"
         );
         rig.reg.get(group, "instrument").unwrap().set(1.0);
@@ -1944,25 +2231,28 @@ mod tests {
             assert!(Instant::now() < end, "the instrument starts");
             std::thread::sleep(Duration::from_millis(1));
         }
-        assert_eq!(rig.host.instrument_all_parameters(), [(0, "Volume".into())]);
-        assert!(rig.host.instrument_picks().is_empty());
-        rig.host.pick_instrument_knob(0, Some(0)).unwrap();
+        assert_eq!(
+            rig.host.instrument_all_parameters(0),
+            [(0, "Volume".into())]
+        );
+        assert!(rig.host.instrument_picks(0).is_empty());
+        rig.host.pick_instrument_knob(0, 0, Some(0)).unwrap();
         assert_eq!(
             std::fs::read_to_string(picks_file(&folder, "test-synth")).unwrap(),
             "0 0\n"
         );
         // It comes back with the pick.
-        while rig.host.instrument_picks() != [(0, 0)] {
+        while rig.host.instrument_picks(0) != [(0, 0)] {
             rig.instrument_buffer();
             assert!(Instant::now() < end, "the instrument restarts");
             std::thread::sleep(Duration::from_millis(1));
         }
         // A preset without picks gives the knobs back.
         rig.host
-            .set_instrument_picks("test-synth", Vec::new())
+            .set_instrument_picks(0, "test-synth", Vec::new())
             .unwrap();
         assert!(!picks_file(&folder, "test-synth").exists());
-        while !rig.host.instrument_picks().is_empty() {
+        while !rig.host.instrument_picks(0).is_empty() {
             rig.instrument_buffer();
             assert!(Instant::now() < end, "the instrument restarts");
             std::thread::sleep(Duration::from_millis(1));
@@ -1973,7 +2263,7 @@ mod tests {
     #[test]
     fn a_preset_sound_is_read_and_given_to_the_instrument() {
         let mut rig = Rig::new("test-gain");
-        assert!(rig.host.instrument_sound().is_err(), "nothing playing");
+        assert!(rig.host.instrument_sound(0).is_err(), "nothing playing");
         let folder = std::env::temp_dir().join(format!("opendj-presets-{}", std::process::id()));
         rig.host.set_sound_folder(folder.clone());
         rig.host.set_instruments(vec![PluginEntry {
@@ -1983,7 +2273,7 @@ mod tests {
         }]);
         // Given before it plays, it starts with it.
         rig.host
-            .load_instrument_sound("test-synth", b"bass".to_vec())
+            .load_instrument_sound(0, "test-synth", b"bass".to_vec())
             .unwrap();
         let group = input_group(INSTRUMENT);
         let configured = rig.reg.get(group, "input_configured").unwrap();
@@ -1994,16 +2284,133 @@ mod tests {
             assert!(Instant::now() < end, "the instrument starts");
             std::thread::sleep(Duration::from_millis(1));
         }
-        let (key, data) = rig.host.instrument_sound().unwrap();
+        let (key, data) = rig.host.instrument_sound(0).unwrap();
         assert_eq!(
             (key.as_str(), data.as_slice()),
             ("test-synth", &b"bass"[..])
         );
         // Given while it plays, it takes it now.
         rig.host
-            .load_instrument_sound("test-synth", b"pad".to_vec())
+            .load_instrument_sound(0, "test-synth", b"pad".to_vec())
             .unwrap();
-        assert_eq!(rig.host.instrument_sound().unwrap().1, b"pad");
+        assert_eq!(rig.host.instrument_sound(0).unwrap().1, b"pad");
         let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn a_sound_told_without_waiting_reaches_the_instrument_it_switches_to() {
+        let mut rig = Rig::new("test-gain");
+        let folder = std::env::temp_dir().join(format!("opendj-tell-{}", std::process::id()));
+        rig.host.set_sound_folder(folder.clone());
+        rig.host.set_instruments(vec![PluginEntry {
+            key: "test-synth".into(),
+            name: "Test Synth".into(),
+            plugin: Plugin::Test("test-synth".into()),
+        }]);
+        // As a preset does it: the sound first, then the switch, and the
+        // caller doesn't wait for the plugin host.
+        let (tx, rx) = mpsc::channel();
+        let asked = Instant::now();
+        rig.host.tell(
+            0,
+            vec![SoundChange::Load("test-synth".into(), b"lead".to_vec())],
+            move |r| {
+                let _ = tx.send(r);
+            },
+        );
+        assert!(
+            asked.elapsed() < Duration::from_millis(50),
+            "returns at once"
+        );
+        let group = input_group(INSTRUMENT);
+        let configured = rig.reg.get(group, "input_configured").unwrap();
+        rig.reg.get(group, "instrument").unwrap().set(1.0);
+        let end = Instant::now() + Duration::from_secs(10);
+        while !configured.get_bool() {
+            rig.instrument_buffer();
+            assert!(Instant::now() < end, "the instrument starts");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), Ok(()));
+        assert_eq!(rig.host.instrument_sound(0).unwrap().1, b"lead");
+        let _ = std::fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn two_instruments_play_at_once_each_its_own_notes() {
+        let mut rig = Rig::new("test-gain");
+        rig.host.set_instruments(vec![PluginEntry {
+            key: "test-synth".into(),
+            name: "Test Synth".into(),
+            plugin: Plugin::Test("test-synth".into()),
+        }]);
+        let mut notes2 = rig.rack.take_note_input(1).unwrap();
+        let (g1, g2) = (input_group(INSTRUMENT), crate::inputs::instrument_group(1));
+        let ready = |rig: &Rig, g: &str| rig.reg.get(g, "input_configured").unwrap().get_bool();
+        // The same plugin on both: two helpers, one each.
+        rig.reg.get(g1, "instrument").unwrap().set(1.0);
+        rig.reg.get(g2, "instrument").unwrap().set(1.0);
+        let end = Instant::now() + Duration::from_secs(10);
+        while !ready(&rig, g1) || !ready(&rig, g2) {
+            rig.both_buffer();
+            assert!(Instant::now() < end, "both instruments start");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        // The test synth plays a held note's number / 127.
+        assert!(rig.notes.send([0x90, 60, 100]));
+        assert!(notes2.send([0x90, 72, 100]));
+        let [a, b] = rig.both_buffer();
+        assert!(
+            (a - 60.0 / 127.0).abs() < 1e-3,
+            "the first plays its note: {a}"
+        );
+        assert!(
+            (b - 72.0 / 127.0).abs() < 1e-3,
+            "the second plays its own: {b}"
+        );
+        // Each holds only its own notes.
+        assert_eq!(rig.rack.instrument_view(0).held(), 1 << 60);
+        assert_eq!(rig.rack.instrument_view(1).held(), 1 << 72);
+        assert!(notes2.send([0x80, 72, 0]));
+        let [a, b] = rig.both_buffer();
+        assert!((a - 60.0 / 127.0).abs() < 1e-3, "the first plays on");
+        assert!(b.abs() < 1e-3, "the second stopped");
+        // Taking the second off leaves the first playing.
+        rig.reg.get(g2, "instrument").unwrap().set(0.0);
+        let end = Instant::now() + Duration::from_secs(10);
+        while ready(&rig, g2) {
+            rig.both_buffer();
+            assert!(Instant::now() < end, "the second stops");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let [a, _] = rig.both_buffer();
+        assert!((a - 60.0 / 127.0).abs() < 1e-3, "the first still plays");
+        assert_eq!(rig.host.instrument_parameters(0), ["Volume"]);
+        assert!(rig.host.instrument_parameters(1).is_empty());
+    }
+
+    impl Rig {
+        /// One buffer of the first two instruments, side by side as the
+        /// engine runs them: each one's last frame's level.
+        fn both_buffer(&mut self) -> [f32; 2] {
+            self.rack.prepare([0.5; TARGETS], self.now);
+            let targets = [
+                input_target(INSTRUMENT),
+                input_target(crate::inputs::INSTRUMENTS[1]),
+            ];
+            let routing = crate::inputs::Routing::Main;
+            self.instrument
+                .start(FRAMES, &mut self.rack, targets[0], false);
+            self.others[0].start(FRAMES, &mut self.rack, targets[1], false);
+            self.instrument
+                .render(FRAMES, &mut self.rack, targets[0], 0.01, routing);
+            self.others[0].render(FRAMES, &mut self.rack, targets[1], 0.01, routing);
+            self.rack.finish(FRAMES);
+            self.now += FRAMES as f64 / SR as f64;
+            [
+                self.instrument.buf[FRAMES - 1][0],
+                self.others[0].buf[FRAMES - 1][0],
+            ]
+        }
     }
 }

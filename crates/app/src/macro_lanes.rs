@@ -27,24 +27,44 @@ const MOVED: f32 = 0.005;
 /// The lit colour, Electric Lilac.
 const LILAC: [f32; 4] = [0.714, 0.612, 1.0, 1.0];
 
-/// The instrument's knobs, `[Instrument1],parameterN`, all of them.
+/// Each instrument's knobs, `[InstrumentN],parameterK`, all of them, and
+/// the page of them its deck shows (`[InstrumentN],knob_page`).
 pub struct KnobHandles {
-    instrument: Vec<ControlHandle>,
+    instruments: Vec<(Vec<ControlHandle>, Option<ControlHandle>)>,
 }
 
 impl KnobHandles {
     pub fn new(reg: &ControlRegistry) -> Self {
-        let instrument = (1..)
-            .map_while(|k| reg.get("[Instrument1]", &format!("parameter{k}")))
+        let instruments = (1..=NUM_DECKS)
+            .map(|n| {
+                let g = format!("[Instrument{n}]");
+                let knobs = (1..)
+                    .map_while(|k| reg.get(&g, &format!("parameter{k}")))
+                    .collect();
+                (knobs, reg.get(&g, "knob_page"))
+            })
             .collect();
-        Self { instrument }
+        Self { instruments }
     }
 
-    /// The values now, from 0 to 1, of the knobs on `page` (eight to a
-    /// page). Past the instrument's last parameter, 0.
-    pub fn values(&self, page: usize) -> [f32; KNOBS] {
+    /// The page of eight knobs instrument `n`'s deck shows, from 0.
+    pub fn page(&self, n: usize) -> usize {
+        self.instruments
+            .get(n)
+            .and_then(|(_, p)| p.as_ref())
+            .map_or(0, |p| p.get().round().max(0.0) as usize)
+    }
+
+    /// The values now, from 0 to 1, of instrument `n`'s knobs on `page`
+    /// (eight to a page). Past the instrument's last parameter, 0.
+    pub fn values(&self, n: usize, page: usize) -> [f32; KNOBS] {
+        let knobs = self
+            .instruments
+            .get(n)
+            .map(|(k, _)| k.as_slice())
+            .unwrap_or(&[]);
         std::array::from_fn(|i| {
-            self.instrument
+            knobs
                 .get(page * KNOBS + i)
                 .map_or(0.0, |c| c.get().clamp(0.0, 1.0) as f32)
         })

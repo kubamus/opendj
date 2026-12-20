@@ -1,0 +1,251 @@
+{
+  "format": "opendj-mapping",
+  "version": 2,
+  "name": "Pioneer DDJ-SB",
+  "author": "openDJ",
+  "description": "openDJ's standard mapping, made from the controller's device file: play, cue, sync, tempo, jog, hot cues, loops, mixer and browsing. Not yet checked on the hardware.",
+  "licence": "GPL-2.0-or-later",
+  "device": "Pioneer DDJ-SB.opendj-device",
+  "generated": true,
+  "scripts": [
+    {
+      "file": "Lite-standard-scripts.js",
+      "prefix": "LiteStandard"
+    }
+  ],
+  "rows": [
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.top"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.top_vinyl_off"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.search"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.side_search"
+    },
+    {
+      "bind": "[Channel1],hotcue_1_activate",
+      "control": "deck1.pad1"
+    },
+    {
+      "bind": "[Channel1],hotcue_1_clear",
+      "control": "deck1.pad1.hot_cue_shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_2_activate",
+      "control": "deck1.pad2"
+    },
+    {
+      "bind": "[Channel1],hotcue_2_clear",
+      "control": "deck1.pad2.hot_cue_shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_3_activate",
+      "control": "deck1.pad3"
+    },
+    {
+      "bind": "[Channel1],hotcue_3_clear",
+      "control": "deck1.pad3.hot_cue_shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_4_activate",
+      "control": "deck1.pad4"
+    },
+    {
+      "bind": "[Channel1],hotcue_4_clear",
+      "control": "deck1.pad4.hot_cue_shift"
+    },
+    {
+      "script": "deck 1 play_pause",
+      "control": "deck1.play"
+    },
+    {
+      "script": "deck 1 goto_start",
+      "control": "deck1.play.shift"
+    },
+    {
+      "bind": "[Channel1],cue_default",
+      "control": "deck1.cue"
+    },
+    {
+      "script": "deck 1 sync",
+      "control": "deck1.sync"
+    },
+    {
+      "script": "deck 1 master_deck",
+      "control": "deck1.sync.shift"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.top"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.top_vinyl_off"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.search"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.side_search"
+    },
+    {
+      "bind": "[Channel2],hotcue_1_activate",
+      "control": "deck2.pad1"
+    },
+    {
+      "bind": "[Channel2],hotcue_1_clear",
+      "control": "deck2.pad1.hot_cue_shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_2_activate",
+      "control": "deck2.pad2"
+    },
+    {
+      "bind": "[Channel2],hotcue_2_clear",
+      "control": "deck2.pad2.hot_cue_shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_3_activate",
+      "control": "deck2.pad3"
+    },
+    {
+      "bind": "[Channel2],hotcue_3_clear",
+      "control": "deck2.pad3.hot_cue_shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_4_activate",
+      "control": "deck2.pad4"
+    },
+    {
+      "bind": "[Channel2],hotcue_4_clear",
+      "control": "deck2.pad4.hot_cue_shift"
+    },
+    {
+      "script": "deck 2 play_pause",
+      "control": "deck2.play"
+    },
+    {
+      "script": "deck 2 goto_start",
+      "control": "deck2.play.shift"
+    },
+    {
+      "bind": "[Channel2],cue_default",
+      "control": "deck2.cue"
+    },
+    {
+      "script": "deck 2 sync",
+      "control": "deck2.sync"
+    },
+    {
+      "script": "deck 2 master_deck",
+      "control": "deck2.sync.shift"
+    },
+    {
+      "bind": "[Channel1],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck1.tempo"
+    },
+    {
+      "bind": "[Channel2],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck2.tempo"
+    },
+    {
+      "script": "deck 1 key_lock",
+      "control": "deck1.keylock"
+    },
+    {
+      "script": "deck 2 key_lock",
+      "control": "deck2.keylock"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter3",
+      "control": "mixer.ch1.eq.high"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter3",
+      "control": "mixer.ch2.eq.high"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter2",
+      "control": "mixer.ch1.eq.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter2",
+      "control": "mixer.ch2.eq.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter1",
+      "control": "mixer.ch1.eq.low"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter1",
+      "control": "mixer.ch2.eq.low"
+    },
+    {
+      "bind": "[Channel1],volume",
+      "control": "mixer.ch1.volume"
+    },
+    {
+      "bind": "[Channel2],volume",
+      "control": "mixer.ch2.volume"
+    },
+    {
+      "script": "deck 1 load",
+      "control": "deck1.load"
+    },
+    {
+      "script": "deck 2 load",
+      "control": "deck2.load"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel1]],super1",
+      "control": "mixer.ch1.filter"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel2]],super1",
+      "control": "mixer.ch2.filter"
+    },
+    {
+      "bind": "[Master],headMix",
+      "control": "mixer.phones.mix"
+    },
+    {
+      "bind": "[Master],crossfader",
+      "control": "mixer.xfader"
+    }
+  ],
+  "lights": []
+}

@@ -1,0 +1,21 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Circuit"
+
+# The rest of the look follows these.
+[base-colors]
+background = "#0c0e0d"
+panel = "#151917"
+raised = "#1e2421"
+line = "#2f3833"
+text = "#eef3ee"
+muted-text = "#9eaaa2"
+accent = "#b8f24a"
+selection = "#4d6b1c"
+deck-1 = "#4adcf2"
+deck-2 = "#f24ab8"
+deck-3 = "#f2c94a"
+deck-4 = "#8f7cff"
+waveform-bg = "#090b0a"
+
+[style]
+roundness = 0.3

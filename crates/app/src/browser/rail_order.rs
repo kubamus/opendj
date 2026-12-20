@@ -1,5 +1,5 @@
 //! The order of the sources in the library rail, which the DJ drags in the
-//! rail's "•••" menu (library.slint, `RailOrder`).
+//! rail's "•••" menu (library_state.slint, `RailOrder`).
 //!
 //! Collection stays first. The others move within their section, Collection
 //! Health among the built-in ones: openDJ's own (Built-in), then the services,

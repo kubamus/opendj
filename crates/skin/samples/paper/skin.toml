@@ -1,0 +1,12 @@
+#:schema https://opendj.app/schema/skin/1/skin.json
+# A sample skin that comes with openDJ. Copy it (Settings › Appearance ›
+# Skins › Show) and change anything: a copy in your Skins folder wins.
+id = "opendj.paper"
+name = "Paper"
+version = "1.0.0"
+author = "openDJ"
+description = "Warm off-white with ink-blue, rounder corners. For daylight."
+license = "CC0-1.0"
+skin_api = 1
+base = "light"
+schemes = ["schemes/paper.toml", "schemes/paper-night.toml"]

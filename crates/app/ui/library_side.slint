@@ -1,0 +1,919 @@
+// The browser's side panel: Queue, Lists, Info, Tags and the tabs the DJ
+// switches on (Match, Tonight, Notes, Requests, Lyrics).
+import { ListView } from "scroll.slint";
+import { Theme, EdgeLine } from "theme.slint";
+import { InfoPanel } from "info.slint";
+import { CueList } from "cues.slint";
+import { LyricsPanel } from "lyrics.slint";
+import { MixChips, NotesPanel, RequestsPanel, SmallButton } from "library_side_tabs.slint";
+import { TourMark } from "tourmark.slint";
+import { ListRow, PillCaret, PowerButton, StepperPill, SwitchPill, TitledList, ValuePill } from "pills.slint";
+import { MenuBackground, MenuLine, MenuSeparator } from "library_menus.slint";
+import { DragGrip, SourceMenuTitle, Switch } from "library_rail.slint";
+import { Choice, KeepGoingUi, ListText, MatchUi, SideRow, SideTabs, SidelistUi, TrackDrag, UpNextUi } from "library_state.slint";
+
+export component SidePanel inherits Rectangle {
+    in property <[SideRow]> rows;
+    in property <string> total;
+    // 0 Queue (Automix's list), 1 Lists showing Picks, 2 Match (tracks
+    // that mix, linked versions, played with), 3 Info (the selected
+    // track's details, see info.slint), 4 and 5 (were Cues and Checklist,
+    // no longer shown), 6 Lyrics (see lyrics.slint), 7 Lists showing one
+    // of the DJ's playlists, to change it, 8 Tags (Info's tag fields),
+    // 9 Notes, 10 Requests (see library_side_tabs.slint), 11 Tonight
+    // (played this session).
+    in-out property <int> tab: 0;
+    callback activate(row: int);
+    // Takes out the rows `first` to `last`.
+    callback remove(first: int, last: int);
+    in property <bool> automix-on;
+    in property <string> automix-status;
+    // After an Order pick: what the list was put in order by, with Undo.
+    in-out property <string> automix-order-note;
+    // The mix lengths for the Length list.
+    property <[Choice]> length-choices: [
+        { text: "Time", header: true, value: -1 },
+        // No mix: each track plays to its end and the next starts at once.
+        { text: "0 seconds (gapless)", value: 0 },
+        { text: "12 seconds", value: 1 },
+        { text: "15 seconds", value: 2 },
+        { text: "30 seconds", value: 3 },
+        { text: "Bars", header: true, value: -1 },
+        { text: "16 bars", value: 4 },
+        { text: "32 bars", value: 5 },
+        { text: "Phrases", header: true, value: -1 },
+        // Intro over outro: from the outgoing outro, as long as the incoming intro.
+        { text: "Intro over outro", value: 6 },
+    ];
+    // The mix styles, in the Style menu.
+    property <[string]> style-names: ["Smooth", "Bass swap", "Filter", "Cut"];
+    in property <int> automix-length;
+    in property <int> automix-style;
+    // Played tracks go back to the end of the list instead of leaving it.
+    in property <bool> automix-repeat;
+    callback automix-set-repeat(bool);
+    callback automix-toggle();
+    callback automix-mix-now();
+    callback automix-skip();
+    callback automix-order(int);
+    callback automix-order-undo();
+    callback automix-set-length(index: int);
+    callback automix-set-style(index: int);
+    // The row picked with a click, for Delete and the right-click menu;
+    // shift-click picks every row from `anchor` to it, as in the track list.
+    property <int> selected: -1;
+    property <int> anchor: -1;
+    property <int> range-end: -1;
+    property <bool> ranged: anchor >= 0 && range-end == selected && anchor != selected;
+    property <int> first-picked: ranged ? min(anchor, selected) : selected;
+    property <int> last-picked: ranged ? max(anchor, selected) : selected;
+    property <bool> shift-held;
+    function pick(i: int) {
+        anchor = i;
+        range-end = i;
+        selected = i;
+    }
+    function extend(i: int) {
+        if anchor < 0 || !(range-end == selected) {
+            anchor = selected;
+        }
+        range-end = i;
+        selected = i;
+    }
+    function select-all() {
+        if rows.length > 0 {
+            anchor = rows.length - 1;
+            range-end = 0;
+            selected = 0;
+        }
+    }
+    // Where a row was just removed, so the one taking its place gets selected.
+    property <int> removed-at: -1;
+    property <length> row-height: round(56 * ListText.scale) * 1px;
+    // Where a dragged track would go in, while one is over the list.
+    property <int> drop-at: drop.has-drag ? max(0, min(rows.length, round((drag-y - lv.content-y) / row-height))) : -1;
+    property <length> drag-y;
+    property <length> menu-y;
+    changed rows => {
+        selected = removed-at >= 0 && rows.length > 0 ? min(removed-at, rows.length - 1) : -1;
+        removed-at = -1;
+    }
+    changed tab => {
+        selected = -1;
+        if tab == 1 || tab == 7 {
+            SidelistUi.last = tab;
+        }
+    }
+    // Many tabs on: smaller words, so they fit.
+    property <int> shown-count: CueList.prep ? SideTabs.on-count : SideTabs.on-count-plain;
+    // Takes out the picked rows.
+    function remove-picked() {
+        removed-at = first-picked;
+        remove(first-picked, last-picked);
+    }
+    // Takes out the picked rows, asking first when that would empty a
+    // saved playlist.
+    function ask-remove() {
+        if tab == 7 && rows.length > 1 && first-picked == 0 && last-picked == rows.length - 1 {
+            empty-popup.show();
+        } else {
+            remove-picked();
+        }
+    }
+    background: Theme.browser;
+    in property <length> panel-width: 340px;
+    width: panel-width;
+    // The tabs, as words along the top, the one shown underlined.
+    tab-bar := Rectangle {
+        y: 0px;
+        height: 40px;
+        HorizontalLayout {
+            // Each tab as wide as its word, with the room left shared out,
+            // in the DJ's order. A tab switched off folds to nothing, unless
+            // it is the one open (Show Info opens Info even when it's off).
+            for t in SideTabs.tabs: Rectangle {
+                // Lists is lit for Picks and for a playlist alike.
+                property <bool> open: t.i == tab || (t.i == 1 && tab == 7);
+                property <bool> shown: (t.on || open) && (CueList.prep ? t.pos : t.pos-plain) >= 0;
+                horizontal-stretch: shown ? 1 : 0;
+                preferred-width: shown ? tab-word.preferred-width + 8px : 0px;
+                min-width: shown ? tab-word.preferred-width + 4px : 0px;
+                max-width: shown ? 1000px : 0px;
+                visible: shown;
+                property <string> name: t.name;
+                property <int> i: t.i;
+                property <bool> on: open;
+                background: tta.has-hover && !on ? Theme.n-ffffff08 : transparent;
+                tab-word := Text {
+                    text: name;
+                    color: on ? Theme.lilac-text : tta.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: shown-count > 6 ? 11px : 12px;
+                    font-weight: on ? 600 : 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    y: parent.height - self.height;
+                    height: 2px;
+                    background: on ? Theme.accent : transparent;
+                }
+                // Right-click a title to pick the tabs and their order.
+                tta := TouchArea {
+                    clicked => { tab = i == 1 ? SidelistUi.last : i; }
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                            tabs-menu-x = parent.x + self.mouse-x;
+                            tabs-menu.show();
+                        }
+                    }
+                }
+                TourMark { id: i == 0 ? "ui,side_automix" : ""; }
+                // Tracks dropped on Queue or Lists go to the end of its
+                // list (Picks or the playlist shown); held there a moment,
+                // the tab opens so they can go in at a spot. A playlist
+                // dropped on Lists shows there.
+                if i == 0 || i == 1: Rectangle {
+                    property <int> into: i == 1 ? SidelistUi.last : i;
+                    tab-drop := DropArea {
+                        can-drop(e) => {
+                            if i == 1 && SidelistUi.accepts-list(e.data) {
+                                return DragAction.copy;
+                            }
+                            (into != 7 || SidelistUi.shows-list) && TrackDrag.accepts(e.data) ? DragAction.copy : DragAction.none
+                        }
+                        dropped(e) => {
+                            if i == 1 && SidelistUi.accepts-list(e.data) {
+                                SidelistUi.show-list(e.data);
+                                tab = 7;
+                                return DragAction.copy;
+                            }
+                            SidelistUi.drop-on-tab(into, e.data, TrackDrag.alt-held);
+                            TrackDrag.active = false;
+                            DragAction.copy
+                        }
+                    }
+                    Timer {
+                        interval: 700ms;
+                        running: tab-drop.has-drag && tab != into;
+                        triggered => { tab = into; }
+                    }
+                }
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.separator;
+        }
+    }
+    // The tabs' chooser: a switch for each, and a grip to drag it up or down.
+    property <length> tabs-menu-x;
+    tabs-menu := PopupWindow {
+        property <int> n: CueList.prep ? SideTabs.listed : SideTabs.listed-plain;
+        property <int> on-count: CueList.prep ? SideTabs.on-count : SideTabs.on-count-plain;
+        property <length> row-h: 40px;
+        // The row being dragged, how far, and where it would land.
+        property <int> drag-from: -1;
+        property <length> drag-dy;
+        property <length> drag-start;
+        property <int> drag-to: drag-from < 0 ? -1 : max(0, min(n - 1, drag-from + round(drag-dy / row-h)));
+        property <string> drag-name;
+        property <bool> drag-on;
+        x: max(4px, min(root.width - self.width - 4px, tabs-menu-x - 30px));
+        y: tab-bar.height + 2px;
+        width: 240px;
+        height: menu-list.preferred-height;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.n-2a2a2d;
+            border-radius: Theme.corner(12px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.s-00000080;
+        }
+        menu-list := VerticalLayout {
+            padding: 8px;
+            spacing: 2px;
+            SourceMenuTitle { text: "SIDE PANEL TABS"; }
+            rows-box := Rectangle {
+                height: n * row-h;
+                for t in SideTabs.tabs: Rectangle {
+                    property <int> pos: CueList.prep ? t.pos : t.pos-plain;
+                    property <bool> locked: t.on && on-count <= 1;
+                    // Rows between where the dragged one was and where it
+                    // would go step aside for it.
+                    property <length> shift: drag-from < 0 || pos == drag-from ? 0px
+                        : drag-from < drag-to && pos > drag-from && pos <= drag-to ? -row-h
+                        : drag-from > drag-to && pos < drag-from && pos >= drag-to ? row-h : 0px;
+                    // The dragged row stays put, unseen, so its grip keeps the mouse.
+                    visible: pos >= 0;
+                    opacity: pos == drag-from ? 0 : 1;
+                    x: 0;
+                    y: max(0, pos) * row-h + shift;
+                    width: parent.width;
+                    height: row-h;
+                    animate y { duration: 100ms; }
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 6px;
+                        spacing: 8px;
+                        Rectangle {
+                            width: 16px;
+                            DragGrip { dot-color: grip.has-hover ? Theme.text : Theme.text-dim; }
+                            grip := TouchArea {
+                                mouse-cursor: drag-from >= 0 ? MouseCursor.grabbing : MouseCursor.grab;
+                                pointer-event(e) => {
+                                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                                        drag-from = pos;
+                                        drag-name = t.name;
+                                        drag-on = t.on;
+                                        drag-start = self.absolute-position.y + self.mouse-y;
+                                        drag-dy = 0px;
+                                    }
+                                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.up && drag-from >= 0 {
+                                        if drag-to != drag-from {
+                                            SideTabs.moved(t.i, drag-to - drag-from);
+                                        }
+                                        drag-from = -1;
+                                        drag-dy = 0px;
+                                    }
+                                }
+                                moved => {
+                                    if drag-from >= 0 {
+                                        drag-dy = self.absolute-position.y + self.mouse-y - drag-start;
+                                    }
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text { text: t.name; color: Theme.text; font-size: 14px; }
+                            if t.about != "": Text { text: t.about; color: Theme.text-dim; font-size: 11px; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Switch {
+                                on: t.on;
+                                opacity: locked ? 0.45 : 1;
+                                toggled => {
+                                    if !locked {
+                                        SideTabs.toggled(t.i);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                // The row being dragged, over the others.
+                if drag-from >= 0: Rectangle {
+                    y: max(0px, min(parent.height - row-h, drag-from * row-h + drag-dy));
+                    width: parent.width;
+                    height: row-h;
+                    border-radius: Theme.corner(8px);
+                    background: Theme.n-36363b;
+                    drop-shadow-blur: 10px;
+                    drop-shadow-color: Theme.s-00000080;
+                    HorizontalLayout {
+                        padding-left: 4px;
+                        padding-right: 6px;
+                        spacing: 8px;
+                        Rectangle {
+                            width: 16px;
+                            DragGrip { dot-color: Theme.text; }
+                        }
+                        Text { text: drag-name; color: Theme.text; font-size: 15px; vertical-alignment: center; horizontal-stretch: 1; }
+                        VerticalLayout { alignment: center; Switch { on: drag-on; } }
+                    }
+                }
+            }
+            Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
+            reset-row-h := Rectangle {
+                height: 32px;
+                border-radius: Theme.corner(8px);
+                background: rta.has-hover ? Theme.n-ffffff0d : transparent;
+                Text { x: 6px; text: "Reset to default"; color: rta.has-hover ? Theme.text : Theme.text-dim; font-size: 13px; vertical-alignment: center; }
+                rta := TouchArea { mouse-cursor: pointer; clicked => { SideTabs.reset(); } }
+            }
+        }
+    }
+    if tab == 3 || tab == 8: InfoPanel {
+        y: tab-bar.height;
+        height: parent.height - tab-bar.height;
+        tags-only: tab == 8;
+    }
+    if tab == 9: NotesPanel {
+        y: tab-bar.height;
+        height: parent.height - tab-bar.height;
+    }
+    if tab == 10: RequestsPanel {
+        y: tab-bar.height;
+        height: parent.height - tab-bar.height;
+    }
+    if tab == 6: LyricsPanel {
+        y: tab-bar.height;
+        height: parent.height - tab-bar.height;
+    }
+    keys := FocusScope {
+        y: tab-bar.height;
+        width: parent.width;
+        height: parent.height - tab-bar.height;
+        visible: tab < 3 || tab == 7 || tab == 11;
+        key-pressed(e) => {
+            // ⌘A (Ctrl+A on Linux and Windows) picks every row, to drag or remove them all.
+            if (e.text == "a" || e.text == "A") && e.modifiers.control && !e.modifiers.alt && !e.modifiers.shift {
+                select-all();
+                return accept;
+            }
+            if selected >= 0 && selected < rows.length && (e.text == Key.Delete || e.text == Key.Backspace) {
+                ask-remove();
+                return accept;
+            }
+            if e.text == Key.UpArrow && selected > 0 {
+                selected -= 1;
+                return accept;
+            }
+            if e.text == Key.DownArrow && selected < rows.length - 1 {
+                selected += 1;
+                return accept;
+            }
+            if e.text == Key.Return && selected >= 0 {
+                activate(selected);
+                return accept;
+            }
+            reject
+        }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 4px;
+            HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+                // Automix on and off: the power button before its totals.
+                if tab == 0: VerticalLayout {
+                    alignment: center;
+                    PowerButton {
+                        on: automix-on;
+                        filled: true;
+                        lit: Theme.automix;
+                        clicked => { automix-toggle(); }
+                        TourMark { id: "ui,automix_button"; }
+                    }
+                }
+                // No title: the tab above already names the list.
+                // Lists: Picks or which playlist, as a picker.
+                if tab == 1 || tab == 7: VerticalLayout {
+                    alignment: center;
+                    SmallButton {
+                        text: (tab == 1 ? "Picks" : SidelistUi.name) + " ▾";
+                        clicked => { sidelist-menu.show(); }
+                    }
+                }
+                // Match: about the track playing now, or the one selected.
+                if tab == 2: VerticalLayout {
+                    alignment: center;
+                    MixChips {
+                        width: 150px;
+                        names: ["Playing", "Selected"];
+                        current: MatchUi.selection ? 1 : 0;
+                        picked(v) => { MatchUi.set-selection(v == 1); }
+                    }
+                }
+                Text { text: total; color: Theme.label; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                if tab == 1 && rows.length > 0: VerticalLayout {
+                    alignment: center;
+                    SmallButton {
+                        text: "Save";
+                        clicked => { SidelistUi.save(); }
+                    }
+                }
+                if tab == 1 && rows.length > 0: VerticalLayout {
+                    alignment: center;
+                    SmallButton {
+                        text: "Clear";
+                        clicked => { SidelistUi.clear(); }
+                    }
+                }
+            }
+            if tab == 0: VerticalLayout {
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    Text { text: "Length"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                    Rectangle {
+                      width: 150px;
+                      StepperPill {
+                        width: 150px;
+                        prev-enabled: automix-length > 0;
+                        next-enabled: automix-length < 6;
+                        prev => { automix-set-length(automix-length - 1); }
+                        next => { automix-set-length(automix-length + 1); }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: ["0 s", "12 s", "15 s", "30 s", "16 bars", "32 bars", "Intro over outro"][automix-length];
+                            color: len-ta.has-hover ? Theme.n-ffffff : Theme.text;
+                            font-size: 12px;
+                            font-weight: 500;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                            len-ta := TouchArea { mouse-cursor: pointer; clicked => { length-menu.show(); } }
+                        }
+                      }
+                      TourMark { id: "ui,automix_length"; }
+                    }
+                    Rectangle { width: 4px; }
+                    Text { text: "Style"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                    // Opens the list of styles.
+                    ValuePill {
+                        open: false;
+                        clicked => { style-menu.show(); }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 9px;
+                            spacing: 6px;
+                            Text { text: root.style-names[automix-style]; color: Theme.lilac-text; font-size: 12px; font-weight: 500; vertical-alignment: center; }
+                            VerticalLayout { alignment: center; PillCaret { } }
+                        }
+                        TourMark { id: "ui,automix_style"; }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                // Always there, so the list below doesn't move when the status comes and goes.
+                HorizontalLayout {
+                    height: 24px;
+                    spacing: 6px;
+                    Text {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                        text: automix-order-note != "" ? automix-order-note : automix-status;
+                        color: automix-on || automix-order-note != "" ? Theme.text : Theme.text-dim;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if automix-order-note != "": SmallButton { text: "Undo"; clicked => { automix-order-undo(); automix-order-note = ""; } }
+                    // The note and its Undo go after a few seconds.
+                    Timer {
+                        interval: 8s;
+                        running: automix-order-note != "";
+                        triggered => { automix-order-note = ""; }
+                    }
+                    if rows.length > 2: SmallButton {
+                        text: "Order ▾";
+                        clicked => { order-menu.show(); }
+                    }
+                    // The list keeps going round: played tracks go back to its end.
+                    SwitchPill {
+                        text: "Repeat";
+                        on: automix-repeat;
+                        clicked => { automix-set-repeat(!automix-repeat); }
+                    }
+                    if automix-on: SmallButton { text: "Mix now"; tour-id: "ui,automix_mix_now"; clicked => { automix-mix-now(); } }
+                    if automix-on: SmallButton { text: "Skip"; clicked => { automix-skip(); } }
+                }
+                // Player mode's cruise control: when the list runs out, tracks
+                // that mix follow, from the pool picked here.
+                if KeepGoingUi.player: HorizontalLayout {
+                    spacing: 6px;
+                    SwitchPill {
+                        text: "Keep Going";
+                        on: KeepGoingUi.on;
+                        clicked => { KeepGoingUi.set-on(!KeepGoingUi.on); }
+                    }
+                    Rectangle { width: 4px; }
+                    Text { text: "From"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                    // Where its tracks come from: everything, or the open list.
+                    ValuePill {
+                        open: false;
+                        clicked => { pool-menu.show(); }
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 9px;
+                            spacing: 6px;
+                            Text { text: KeepGoingUi.pool; color: Theme.lilac-text; font-size: 12px; font-weight: 500; vertical-alignment: center; overflow: elide; }
+                            VerticalLayout { alignment: center; PillCaret { } }
+                        }
+                        pool-menu := PopupWindow {
+                            y: parent.height + 4px;
+                            width: 180px;
+                            close-policy: close-on-click-outside;
+                            TitledList {
+                                title: "From";
+                                for name[i] in (KeepGoingUi.list-name != "" ? ["Everything", KeepGoingUi.list-name] : ["Everything"]): ListRow {
+                                    selected: name == KeepGoingUi.pool;
+                                    clicked => {
+                                        KeepGoingUi.pick-pool(i);
+                                        pool-menu.close();
+                                    }
+                                    Text { x: 10px; text: name; color: parent.ink; font-size: 12px; vertical-alignment: center; overflow: elide; }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+            }
+            if tab == 0 && KeepGoingUi.player && UpNextUi.now-loaded: HorizontalLayout {
+                height: 64px;
+                padding: 4px;
+                spacing: 10px;
+                Rectangle {
+                    width: 56px;
+                    border-radius: Theme.corner(4px);
+                    clip: true;
+                    background: @linear-gradient(135deg, UpNextUi.now-tint 0%, UpNextUi.now-tint.darker(0.6) 100%);
+                    if !UpNextUi.now-has-cover: Text { text: UpNextUi.now-initials; color: Theme.f-ffffffd8; font-size: 18px; font-weight: 700; }
+                    if UpNextUi.now-has-cover: Image { width: parent.width; height: parent.height; source: UpNextUi.now-cover; image-fit: cover; }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text { text: "NOW PLAYING"; color: Theme.lilac-text; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+                    Text { text: UpNextUi.now-title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
+                    Text { text: UpNextUi.now-artist; color: Theme.text-dim; font-size: 13px; overflow: elide; }
+                }
+            }
+            if tab == 0 && KeepGoingUi.player && UpNextUi.now-loaded: Text { x: 8px; height: 20px; text: "UP NEXT"; color: Theme.label; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; vertical-alignment: center; }
+            EdgeLine { left: 6px; right: 6px; }
+            // Which playlist the Playlist tab shows.
+            sidelist-menu := PopupWindow {
+                x: 6px;
+                y: 40px;
+                width: 240px;
+                height: min(420px, SidelistUi.choices.length * 26px + 12px);
+                close-policy: close-on-click-outside;
+                MenuBackground {}
+                ListView {
+                    for c in SidelistUi.choices: HorizontalLayout {
+                        padding-left: 6px;
+                        padding-right: 6px;
+                        if c.header: Text {
+                            height: 26px;
+                            text: c.text;
+                            color: Theme.text-dim;
+                            font-size: 10px;
+                            font-weight: 600;
+                            letter-spacing: 0.5px;
+                            vertical-alignment: center;
+                        }
+                        if !c.header: MenuLine {
+                            text: (c.value == (tab == 1 ? 0 : SidelistUi.current) ? "✓ " : "") + c.text;
+                            clicked => {
+                                SidelistUi.pick(c.value);
+                                sidelist-menu.close();
+                            }
+                        }
+                    }
+                }
+            }
+            order-menu := PopupWindow {
+                x: root.width - self.width - 6px;
+                // Just under the Order button.
+                y: 98px;
+                width: 230px;
+                close-policy: close-on-click-outside;
+                TitledList {
+                    title: "Put the list in order";
+                    // In automix_order::ORDERS order.
+                    for name[i] in ["Shuffle", "BPM low to high", "BPM high to low", "Harmonic path", "Smooth flow (key and BPM)", "Reverse"]: ListRow {
+                        clicked => {
+                            automix-order(i);
+                            order-menu.close();
+                        }
+                        Text { x: 10px; text: name; color: parent.ink; font-size: 12px; vertical-alignment: center; }
+                    }
+                    Rectangle { height: 4px; }
+                    Text {
+                        x: 8px;
+                        width: parent.width - 16px;
+                        text: "The first track, and the ones Automix is playing or has waiting, stay where they are.";
+                        color: Theme.text-dim;
+                        font-size: 11px;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+            // The mix styles.
+            style-menu := PopupWindow {
+                x: 214px;
+                y: 64px;
+                width: 160px;
+                close-policy: close-on-click-outside;
+                TitledList {
+                    title: "Style";
+                    for name[i] in root.style-names: ListRow {
+                        selected: i == automix-style;
+                        clicked => {
+                            automix-set-style(i);
+                            style-menu.close();
+                        }
+                        Text { x: 10px; text: name; color: parent.ink; font-size: 12px; vertical-alignment: center; }
+                    }
+                }
+            }
+            // The mix lengths, by time, bars and phrases.
+            length-menu := PopupWindow {
+                x: 6px;
+                y: 64px;
+                width: 200px;
+                close-policy: close-on-click-outside;
+                TitledList {
+                    title: "Length";
+                    for c in root.length-choices: Rectangle {
+                        height: c.header ? 22px : 28px;
+                        if c.header: Text { x: 10px; text: c.text; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: bottom; }
+                        if !c.header: ListRow {
+                            selected: c.value == automix-length;
+                            clicked => {
+                                automix-set-length(c.value);
+                                length-menu.close();
+                            }
+                            Text { x: 10px; text: c.text; color: parent.ink; font-size: 12px; vertical-alignment: center; }
+                        }
+                    }
+                }
+            }
+            Rectangle {
+                vertical-stretch: 1;
+                border-radius: Theme.corner(4px);
+                border-width: drop.has-drag ? 2px : TrackDrag.active ? 1px : 0px;
+                // Automix's drop box in its cyan; the other panels in lilac.
+                border-color: (tab == 0 ? Theme.automix : Theme.accent).with-alpha(drop.has-drag ? 1 : 0.5);
+                lv := ListView {
+                    gutter: true;
+                    for r[i] in rows: Rectangle {
+                        height: r.heading != "" ? 30px : row-height;
+                        opacity: r.suggested ? 0.45 : 1;
+                        // A section heading in the Linked tab.
+                        if r.heading != "": Text {
+                            x: 8px;
+                            text: r.heading;
+                            color: Theme.label;
+                            font-size: 12px * ListText.scale;
+                            font-weight: 700;
+                            letter-spacing: 0.4px;
+                            vertical-alignment: center;
+                        }
+                        border-radius: Theme.corner(4px);
+                        // Lilac while focused, a darker lilac otherwise.
+                        property <bool> picked: i >= first-picked && i <= last-picked;
+                        background: picked ? (keys.has-focus ? Theme.selection : Theme.f-5a4d80) : sta.has-hover ? Theme.n-1f1f22 : transparent;
+                        // Picked rows go together, onto a deck, a list in
+                        // the tree, or elsewhere in this list to reorder it.
+                        DragArea {
+                            data: picked ? TrackDrag.side-payload(tab, first-picked, last-picked) : TrackDrag.side-payload(tab, i, i);
+                            allow-copy: true;
+                            changed dragging => {
+                                TrackDrag.active = self.dragging;
+                                if self.dragging && !picked { pick(i); }
+                            }
+                            sta := TouchArea {
+                                enabled: r.heading == "" && !r.suggested;
+                                clicked => {
+                                    if shift-held {
+                                        extend(i);
+                                    } else {
+                                        pick(i);
+                                    }
+                                    keys.focus();
+                                }
+                                double-clicked => { pick(i); activate(i); }
+                                pointer-event(e) => {
+                                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                                        shift-held = e.modifiers.shift;
+                                    }
+                                    if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                                        if !picked { pick(i); }
+                                        keys.focus();
+                                        menu-y = self.absolute-position.y - root.absolute-position.y + self.mouse-y;
+                                        row-menu.show();
+                                    }
+                                }
+                            }
+                        }
+                        // Cover, then two lines: title and tempo; artist, key and length.
+                        if r.heading == "": HorizontalLayout {
+                            padding: 4px;
+                            spacing: 10px;
+                            Rectangle {
+                                width: row-height - 8px;
+                                border-radius: Theme.corner(3px);
+                                clip: true;
+                                background: Theme.n-2a2a2e;
+                                if !r.has-cover: Text { text: "♪"; color: Theme.text-dim; font-size: 18px * ListText.scale; }
+                                if r.has-cover: Image { width: parent.width; height: parent.height; source: r.cover; image-fit: cover; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    Text { horizontal-stretch: 1; text: r.title; color: (i >= first-picked && i <= last-picked) && keys.has-focus ? Theme.on-row-selection : Theme.text; font-size: 14px * ListText.scale; font-weight: 500; overflow: elide; }
+                                    Text { text: r.bpm == "" ? "" : r.bpm + " BPM"; color: (i >= first-picked && i <= last-picked) && keys.has-focus ? Theme.on-row-selection : Theme.text; font-size: 14px * ListText.scale; font-weight: 500; }
+                                }
+                                HorizontalLayout {
+                                    spacing: 8px;
+                                    property <color> dim: (i >= first-picked && i <= last-picked) ? (keys.has-focus ? Theme.on-row-selection-dim : Theme.n-ffffffc0) : Theme.text-dim;
+                                    Text { horizontal-stretch: 1; text: r.artist; color: dim; font-size: 13px * ListText.scale; overflow: elide; }
+                                    HorizontalLayout {
+                                        spacing: 2px;
+                                        Text { text: r.key; color: (i >= first-picked && i <= last-picked) ? (keys.has-focus ? Theme.on-row-selection : Theme.f-ffffff) : Theme.list-key-color(r.key-wheel, r.key-match); font-size: 13px * ListText.scale; font-weight: 500; }
+                                        if r.key-shift != 0: Text {
+                                            text: r.key-shift > 0 ? "+" + r.key-shift : "−" + (-r.key-shift);
+                                            color: (i >= first-picked && i <= last-picked) ? Theme.on-row-selection-dim : r.key-shift == 1 || r.key-shift == -1 ? Theme.lilac-dim : Theme.key-far;
+                                            font-size: 9px * ListText.scale;
+                                            font-weight: 600;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    if r.mix != "": Text { text: "⤵ " + r.mix; color: (i >= first-picked && i <= last-picked) ? dim : Theme.lilac-text; font-size: 11px * ListText.scale; font-weight: 600; vertical-alignment: center; }
+                                    Text { text: r.length; color: dim; font-size: 13px * ListText.scale; }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Where a dropped track goes in.
+                if drop-at >= 0 && tab != 2 && tab != 11: Rectangle {
+                    x: 4px;
+                    y: max(0px, min(parent.height - 2px, drop-at * row-height + lv.content-y - 1px));
+                    width: parent.width - 8px;
+                    height: 2px;
+                    background: tab == 0 ? Theme.automix : Theme.accent;
+                }
+                if rows.length == 0: Text {
+                    x: 8px;
+                    width: parent.width - 16px;
+                    text: tab == 0 ? "Empty. Drag tracks here, or right-click a track and choose Add to Queue."
+                        : tab == 1 ? "Empty. Drag tracks here or onto the Lists tab, or pick tracks and press S. Save keeps them as a playlist."
+                        : tab == 7 ? (SidelistUi.shows-list ? "Empty. Drag tracks here or onto the Lists tab to add them to this playlist." : "Pick a playlist with the button above, or drag one here from the sidebar, to change it here.")
+                        : tab == 11 ? "Nothing played yet in this session."
+                        : total == "" ? (MatchUi.selection ? "Select a track in the browser to see what mixes with it." : "Load a track, or select one, to see what mixes with it.")
+                        : "Nothing found. Drag tracks here to link them to this one as versions.";
+                    color: Theme.text-dim;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+                drop := DropArea {
+                    can-drop(e) => {
+                        drag-y = e.position.y;
+                        if (tab == 1 || tab == 7) && SidelistUi.accepts-list(e.data) {
+                            return DragAction.copy;
+                        }
+                        tab != 11 && (tab != 7 || SidelistUi.shows-list) && TrackDrag.accepts(e.data) ? DragAction.copy : DragAction.none
+                    }
+                    dropped(e) => {
+                        if (tab == 1 || tab == 7) && SidelistUi.accepts-list(e.data) {
+                            SidelistUi.show-list(e.data);
+                            return DragAction.copy;
+                        }
+                        TrackDrag.drop-side(max(0, min(rows.length, round((e.position.y - lv.content-y) / row-height))), e.data, TrackDrag.alt-held);
+                        TrackDrag.active = false;
+                        DragAction.copy
+                    }
+                }
+            }
+        }
+    }
+    row-menu := PopupWindow {
+        x: tab == 0 ? max(4px, root.width - self.width - 8px) : 20px;
+        y: min(menu-y, root.height - (tab == 0 ? 200px : 70px));
+        width: tab == 0 ? 300px : 180px;
+        close-policy: close-on-click-outside;
+        MenuBackground {}
+        VerticalLayout {
+            padding: 6px;
+            spacing: 2px;
+            // The mix into this track, over the panel's LENGTH and STYLE.
+            if tab == 0 && selected >= 0 && selected < rows.length && rows[selected].heading == "" && !rows[selected].suggested: VerticalLayout {
+                spacing: 4px;
+                padding-bottom: 4px;
+                Text { x: 6px; height: 20px; text: "MIX INTO IT"; color: Theme.text-dim; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; vertical-alignment: center; }
+                MixChips {
+                    names: ["Panel", "0 s", "12 s", "15 s", "30 s", "16 b", "32 b", "Phr"];
+                    current: rows[selected].mix-length;
+                    picked(v) => { UpNextUi.set-mix(selected, v, rows[selected].mix-style); row-menu.close(); }
+                }
+                MixChips {
+                    names: ["Panel", "Smooth", "Bass", "Filter", "Cut"];
+                    current: rows[selected].mix-style;
+                    picked(v) => { UpNextUi.set-mix(selected, rows[selected].mix-length, v); row-menu.close(); }
+                }
+                MenuSeparator {}
+            }
+            MenuLine {
+                text: "Load on a free deck";
+                clicked => {
+                    activate(selected);
+                    row-menu.close();
+                }
+            }
+            if tab != 11: MenuLine {
+                text: tab == 2 ? "Unlink" : "Remove";
+                text-color: Theme.c-ff6961;
+                clicked => {
+                    ask-remove();
+                    row-menu.close();
+                }
+            }
+        }
+    }
+    // Before taking every track out of a saved playlist.
+    empty-popup := PopupWindow {
+        x: 8px;
+        y: 60px;
+        width: root.width - 16px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.n-2a2a2d;
+            border-radius: Theme.corner(14px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: Theme.f-00000099;
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Text {
+                text: "Remove all " + rows.length + " tracks from \"" + SidelistUi.name + "\"?";
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            Text {
+                text: "The playlist stays, empty. The tracks stay in your library.";
+                color: Theme.text-dim;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                height: 34px;
+                border-radius: Theme.corner(8px);
+                background: era.has-hover ? Theme.c-ff6b5e.darker(0.15) : Theme.c-ff6b5e;
+                Text { text: "Remove All"; color: white; font-size: 14px; font-weight: 600; }
+                era := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        empty-popup.close();
+                        remove-picked();
+                    }
+                }
+            }
+            Rectangle {
+                height: 34px;
+                border-radius: Theme.corner(8px);
+                background: eca.has-hover ? Theme.n-3a3a3d : Theme.control;
+                Text { text: "Cancel"; color: Theme.text; font-size: 14px; }
+                eca := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { empty-popup.close(); }
+                }
+            }
+        }
+    }
+}

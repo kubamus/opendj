@@ -21,7 +21,7 @@ use opendj_engine::import::{ImportedEntry, ImportedList, ImportedListKind, Strea
 use opendj_engine::{LibraryInfo, Source, Track};
 use plist::{Dictionary, Value};
 
-use crate::{ImportedLibrary, LibraryImport, ListGroup};
+use crate::{ImportPart, ImportedLibrary, LibraryImport, ListGroup};
 
 pub const PLAYLISTS: &str = "playlists";
 pub const SMART: &str = "smart";
@@ -81,6 +81,10 @@ impl LibraryImport for ItunesLibrary {
 
     fn missing_hint(&self) -> &str {
         "In the Music app choose File › Library › Export Library…, then choose that Library.xml here."
+    }
+
+    fn parts(&self) -> Vec<ImportPart> {
+        vec![ImportPart::NewTracks, ImportPart::Ratings]
     }
 
     fn list_groups(&self) -> Vec<ListGroup> {

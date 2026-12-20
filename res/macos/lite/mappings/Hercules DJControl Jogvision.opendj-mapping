@@ -1,0 +1,270 @@
+{
+  "format": "opendj-mapping",
+  "version": 2,
+  "name": "Hercules DJControl Jogvision",
+  "author": "openDJ",
+  "description": "openDJ's standard mapping, made from the controller's device file: play, cue, sync, tempo, jog, hot cues, loops, mixer and browsing. Not yet checked on the hardware.",
+  "licence": "GPL-2.0-or-later",
+  "device": "Hercules DJControl Jogvision.opendj-device",
+  "generated": true,
+  "scripts": [
+    {
+      "file": "Lite-standard-scripts.js",
+      "prefix": "LiteStandard"
+    }
+  ],
+  "rows": [
+    {
+      "bind": "[Channel1],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck1.tempo"
+    },
+    {
+      "script": "deck 1 key_lock",
+      "control": "deck1.keylock"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.turn"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.scratch"
+    },
+    {
+      "script": "deck 1 sync",
+      "control": "deck1.sync"
+    },
+    {
+      "script": "deck 1 master_deck",
+      "control": "deck1.sync.shift"
+    },
+    {
+      "bind": "[Channel1],cue_default",
+      "control": "deck1.cue"
+    },
+    {
+      "script": "deck 1 play_pause",
+      "control": "deck1.play"
+    },
+    {
+      "script": "deck 1 goto_start",
+      "control": "deck1.play.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_1_activate",
+      "control": "deck1.pad1"
+    },
+    {
+      "bind": "[Channel1],hotcue_2_activate",
+      "control": "deck1.pad2"
+    },
+    {
+      "bind": "[Channel1],hotcue_3_activate",
+      "control": "deck1.pad3"
+    },
+    {
+      "bind": "[Channel1],hotcue_4_activate",
+      "control": "deck1.pad4"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter3",
+      "control": "deck1.hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter2",
+      "control": "deck1.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter1",
+      "control": "deck1.low"
+    },
+    {
+      "script": "deck 1 pfl",
+      "control": "deck1.pfl"
+    },
+    {
+      "script": "deck 1 load",
+      "control": "deck1.load"
+    },
+    {
+      "bind": "[Channel1],volume",
+      "control": "mixer.ch1.volume"
+    },
+    {
+      "bind": "[Channel2],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck2.tempo"
+    },
+    {
+      "script": "deck 2 key_lock",
+      "control": "deck2.keylock"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.turn"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.scratch"
+    },
+    {
+      "script": "deck 2 sync",
+      "control": "deck2.sync"
+    },
+    {
+      "script": "deck 2 master_deck",
+      "control": "deck2.sync.shift"
+    },
+    {
+      "bind": "[Channel2],cue_default",
+      "control": "deck2.cue"
+    },
+    {
+      "script": "deck 2 play_pause",
+      "control": "deck2.play"
+    },
+    {
+      "script": "deck 2 goto_start",
+      "control": "deck2.play.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_1_activate",
+      "control": "deck2.pad1"
+    },
+    {
+      "bind": "[Channel2],hotcue_2_activate",
+      "control": "deck2.pad2"
+    },
+    {
+      "bind": "[Channel2],hotcue_3_activate",
+      "control": "deck2.pad3"
+    },
+    {
+      "bind": "[Channel2],hotcue_4_activate",
+      "control": "deck2.pad4"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter3",
+      "control": "deck2.hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter2",
+      "control": "deck2.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter1",
+      "control": "deck2.low"
+    },
+    {
+      "script": "deck 2 pfl",
+      "control": "deck2.pfl"
+    },
+    {
+      "script": "deck 2 load",
+      "control": "deck2.load"
+    },
+    {
+      "bind": "[Channel2],volume",
+      "control": "mixer.ch2.volume"
+    },
+    {
+      "js": "LiteStandard.browse",
+      "group": "[Library]",
+      "control": "browse"
+    },
+    {
+      "bind": "[Library],MoveFocusForward",
+      "options": [
+        "button"
+      ],
+      "control": "browse.press"
+    },
+    {
+      "bind": "[Master],crossfader",
+      "control": "mixer.xfader"
+    }
+  ],
+  "lights": [
+    {
+      "control": "deck1.keylock",
+      "bind": "[Channel1],keylock"
+    },
+    {
+      "control": "deck1.sync",
+      "bind": "[Channel1],sync_enabled"
+    },
+    {
+      "control": "deck1.cue",
+      "bind": "[Channel1],cue_indicator"
+    },
+    {
+      "control": "deck1.play",
+      "bind": "[Channel1],play_indicator"
+    },
+    {
+      "control": "deck1.pad1",
+      "bind": "[Channel1],hotcue_1_enabled"
+    },
+    {
+      "control": "deck1.pad2",
+      "bind": "[Channel1],hotcue_2_enabled"
+    },
+    {
+      "control": "deck1.pad3",
+      "bind": "[Channel1],hotcue_3_enabled"
+    },
+    {
+      "control": "deck1.pad4",
+      "bind": "[Channel1],hotcue_4_enabled"
+    },
+    {
+      "control": "deck1.pfl",
+      "bind": "[Channel1],pfl"
+    },
+    {
+      "control": "deck2.keylock",
+      "bind": "[Channel2],keylock"
+    },
+    {
+      "control": "deck2.sync",
+      "bind": "[Channel2],sync_enabled"
+    },
+    {
+      "control": "deck2.cue",
+      "bind": "[Channel2],cue_indicator"
+    },
+    {
+      "control": "deck2.play",
+      "bind": "[Channel2],play_indicator"
+    },
+    {
+      "control": "deck2.pad1",
+      "bind": "[Channel2],hotcue_1_enabled"
+    },
+    {
+      "control": "deck2.pad2",
+      "bind": "[Channel2],hotcue_2_enabled"
+    },
+    {
+      "control": "deck2.pad3",
+      "bind": "[Channel2],hotcue_3_enabled"
+    },
+    {
+      "control": "deck2.pad4",
+      "bind": "[Channel2],hotcue_4_enabled"
+    },
+    {
+      "control": "deck2.pfl",
+      "bind": "[Channel2],pfl"
+    }
+  ]
+}

@@ -1,0 +1,475 @@
+{
+  "pages": [
+    {
+      "id": "decks",
+      "title": "Decks and mixing",
+      "summary": "Two or four decks with sync, key lock, 16 hot cues, loops, slip and slicer, on clean GPU waveforms.",
+      "lede": "Two or four decks laid out the way DJs expect, with GPU waveforms that stay smooth, a mixer with real EQ curves, and pads for everything.",
+      "image": {
+        "src": "/assets/home/four-deck.webp",
+        "w": 2400,
+        "h": 1321,
+        "alt": "openDJ in 4-Deck: four waveforms on top, deck strips and the mixer in the middle, the browser below"
+      },
+      "points": [
+        {
+          "h": "2-Deck, 4-Deck, Player and Prep",
+          "p": "Pick a layout for the job: a big two-deck view with jogs, four deck strips, a simple player for parties, or Prep for getting tracks ready. Each remembers its own waveform size."
+        },
+        {
+          "h": "Waveforms that stay smooth",
+          "p": "Drawn on the GPU, with RGB, three-band or mono looks, twenty zoom steps, ten heights, a beat counter and an optional phase meter."
+        },
+        {
+          "h": "Sync, key lock and tempo",
+          "p": "SYNC follows the master deck at half or double tempo when that's closer. Key lock is on from the start, and the tempo panel has fine steps, ranges and Edit BPM."
+        },
+        {
+          "h": "16 hot cues and Smart Cues",
+          "p": "Two banks of eight. Smart Cues place cues from the track's phrases, so pad 5 is the first drop on every track."
+        },
+        {
+          "h": "Loops, rolls, slicer and freeze",
+          "p": "Beat loops from 1/4 to 32 beats, loop rolls that keep the mix in phrase, a slicer over eight beats, and freeze for stutters."
+        },
+        {
+          "h": "Slip, bend and censor",
+          "p": "Scratch, loop or jump and the track carries on where it would have been. Censor plays the deck backwards while you hold it, to bleep a word, then carries on in time."
+        },
+        {
+          "h": "A mixer that sounds right",
+          "p": "Gain, three-band EQ with kills, a Color FX filter knob, channel faders, headphone cue, booth and mic, and a crossfader with Smooth, Linear and Scratch curves."
+        },
+        {
+          "h": "Fits a laptop",
+          "p": "Works from 1280×720 up. Panels fold into the rail on a small screen and the track list keeps its columns."
+        }
+      ],
+      "extra": {
+        "src": "/assets/home/two-deck-pro.webp",
+        "w": 2400,
+        "h": 1318,
+        "alt": "openDJ in 2-Deck with jogs, pads and the mixer between the decks"
+      },
+      "docs": [
+        [
+          "Decks and mixer",
+          "/docs/guide/decks.html"
+        ],
+        [
+          "Pads",
+          "/docs/guide/pads.html"
+        ],
+        [
+          "Looping",
+          "/docs/guide/looping.html"
+        ],
+        [
+          "Layouts",
+          "/docs/guide/layouts.html"
+        ]
+      ]
+    },
+    {
+      "id": "library",
+      "title": "Library and Health",
+      "summary": "Crates, playlists and smart lists, music servers and streaming browse, and Health to fix tags and duplicates.",
+      "lede": "One library for everything you play: your folders, your music server, and what you saved on streaming services. Library Health keeps it tidy, and every fix can be undone.",
+      "image": {
+        "src": "/assets/home/collection-health.webp",
+        "w": 2400,
+        "h": 1328,
+        "alt": "Library Health: cards for duplicates, missing files, junk in names, tags and lists"
+      },
+      "points": [
+        {
+          "h": "Crates, playlists and smart lists",
+          "p": "Sort music into crates, build playlists for gigs, and save searches as smart lists with rules on the filter bar."
+        },
+        {
+          "h": "Search that understands DJs",
+          "p": "Type bpm:120-124, key:8A or crate:Warm-up, or narrow the list with filter chips for genre, rating, tags and more."
+        },
+        {
+          "h": "Stages from Inbox to Play Ready",
+          "p": "New music lands in Inbox, gets analysed in In Prep, and moves to Play Ready once its grid and cues are checked."
+        },
+        {
+          "h": "Library Health",
+          "p": "Finds duplicates by sound, missing files, junk in names, poor tags, low bitrates and messy lists. Look tracks up on MusicBrainz, review every change, and undo any of it."
+        },
+        {
+          "h": "Your own music server",
+          "p": "Search Plex, Jellyfin, Emby or Navidrome (and other Subsonic servers) and bring tracks into your library."
+        },
+        {
+          "h": "Streaming, browse only",
+          "p": "See what you saved on Spotify, TIDAL, Apple Music, SoundCloud and Mixcloud. Tracks you own play; the rest go on the Wanted list, with links to buy them."
+        },
+        {
+          "h": "Your tags, your columns",
+          "p": "Tag groups such as Mood or Vibe, ratings, colors, played-tonight marks, and history by night."
+        },
+        {
+          "h": "Backups every day",
+          "p": "Cues, tags, crates, playlists, history and settings, backed up daily with the newest ten kept."
+        }
+      ],
+      "extra": {
+        "src": "/assets/releases/0.8/played-marks.webp",
+        "w": 1340,
+        "h": 300,
+        "alt": "A track list where the tracks already played tonight are dimmed with a lilac check"
+      },
+      "docs": [
+        [
+          "Your library",
+          "/docs/guide/music.html"
+        ],
+        [
+          "Filtering tracks",
+          "/docs/guide/filtering.html"
+        ],
+        [
+          "Library Health",
+          "/docs/guide/library-health.html"
+        ]
+      ]
+    },
+    {
+      "id": "analysis",
+      "title": "Grids, keys and phrases",
+      "summary": "Neural beat and key detection, phrases for intros, builds, drops and outros, and a quick grid editor.",
+      "lede": "Every track gets a beat grid, a key and its phrases the first time it loads, analysed on your computer while it plays.",
+      "image": {
+        "src": "/assets/releases/0.9/new-look.webp",
+        "w": 1600,
+        "h": 1000,
+        "alt": "openDJ in 2-Deck with beat grids and the phrase bar on each overview"
+      },
+      "points": [
+        {
+          "h": "Neural beat detection",
+          "p": "Beats and downbeats from a neural network, so the grid lands on the one. Tracks that really drift get a grid that follows them."
+        },
+        {
+          "h": "Grid modes and Edit Grid",
+          "p": "Auto, Fixed or Flexible per track. Press G to nudge, halve, double or tap the grid right on the waveform."
+        },
+        {
+          "h": "Key detection",
+          "p": "A neural key detector, shown as Camelot numbers or notes. Key changes inside a track get a chip on the waveform, and KEY match follows the part playing."
+        },
+        {
+          "h": "Phrases",
+          "p": "Intro, build, drop, chorus, verse, break and outro, in color under each overview, from 8 to 32 bars long."
+        },
+        {
+          "h": "Uses for phrases",
+          "p": "Smart Cues, Automix's intro-over-outro mixes and the phrase counter in the deck header all use them."
+        },
+        {
+          "h": "In the background",
+          "p": "Analyze All works through the library, with a ring in the footer that shows what's happening. Heavy work waits while you play."
+        }
+      ],
+      "docs": [
+        [
+          "When tracks are analysed",
+          "/docs/guide/music.html#when-tracks-are-analysed"
+        ],
+        [
+          "Phrases",
+          "/docs/guide/music.html#phrases"
+        ]
+      ]
+    },
+    {
+      "id": "stems",
+      "title": "Stems and karaoke",
+      "summary": "Vocals, drums, bass and melody on load, high-quality stems in the background, and lyrics on screen.",
+      "lede": "Every track you load splits into vocals, melody, bass and drums within a second or two. Cleaner stems follow in the background, all on your computer.",
+      "image": {
+        "src": "/assets/features/karaoke.webp",
+        "w": 1280,
+        "h": 720,
+        "alt": "The karaoke screen: the current line of lyrics lit word by word"
+      },
+      "points": [
+        {
+          "h": "Stems on load",
+          "p": "Quick stems start around the cue point, so the stems pads work almost at once."
+        },
+        {
+          "h": "High-quality stems",
+          "p": "A larger model prepares cleaner stems in the background, on the GPU where it can, and the deck switches over when they're ready."
+        },
+        {
+          "h": "Stems pads and bar",
+          "p": "Mute vocals, melody, bass or drums, play an acapella or an instrumental, or echo out a stem so it rings on while the rest plays dry."
+        },
+        {
+          "h": "Stem files",
+          "p": "Export NI stem files to take stems to another computer or another app, and play stem files you already have."
+        },
+        {
+          "h": "Lyrics",
+          "p": "From .lrc files, tags or LRCLIB, shown in the Lyrics tab and along the bottom of the waveform."
+        },
+        {
+          "h": "Karaoke screen",
+          "p": "Words light as they're sung, in a window or on a TV's browser, with a slider to turn the singer down."
+        }
+      ],
+      "extra": {
+        "src": "/assets/features/player-lyrics.webp",
+        "w": 1200,
+        "h": 750,
+        "alt": "Player mode with lyrics beside the album art"
+      },
+      "docs": [
+        [
+          "Stems",
+          "/docs/guide/stems.html"
+        ],
+        [
+          "Lyrics",
+          "/docs/guide/lyrics.html"
+        ]
+      ]
+    },
+    {
+      "id": "effects",
+      "title": "Effects and plugins",
+      "summary": "23 beat-locked effects, Beat FX, Color FX and Pad FX, plus your own CLAP, VST3 and Audio Unit plugins.",
+      "lede": "Three effects per deck, a Beat FX under the mixer, a filter knob per channel and effects on the pads, all locked to the beat. Bring your own plugins too.",
+      "image": {
+        "src": "/assets/releases/0.8/beat-fx.webp",
+        "w": 2000,
+        "h": 220,
+        "alt": "The Beat FX strip: the selected effect glows, with the effects either side"
+      },
+      "points": [
+        {
+          "h": "23 effects on the beat",
+          "p": "Echo, Reverb, Filter, Flanger, Phaser, Gate, Roll, Echo Out, Brake, Spiral, Tape Echo, Ladder, Resonator and more, timed in beats."
+        },
+        {
+          "h": "Beat FX and Release",
+          "p": "One effect under the mixer, played from a Pioneer controller's Beat FX section. Hold Release to stop every effect, with echoes left to ring out."
+        },
+        {
+          "h": "Color FX",
+          "p": "Each channel's knob plays a Filter, Space, Dub Echo, Noise, Crush or Pitch, more the further you turn it."
+        },
+        {
+          "h": "Pad FX",
+          "p": "Hold a pad to throw an echo, a reverb, a roll or a gate, and let go to stop it."
+        },
+        {
+          "h": "Your plugins",
+          "p": "CLAP, VST3 and Audio Units on a Mac, each in a separate helper, so a plugin that crashes doesn't stop the music."
+        },
+        {
+          "h": "Pure Data",
+          "p": "Load a Pd patch as an effect, with cyclone, ELSE and pd-lua built in."
+        },
+        {
+          "h": "Room EQ",
+          "p": "A six-band EQ over the live spectrum to tame a room or a speaker."
+        }
+      ],
+      "extra": {
+        "src": "/assets/releases/0.8/room-eq.webp",
+        "w": 1400,
+        "h": 900,
+        "alt": "Settings, Audio, Room EQ: a six-band curve over the live spectrum"
+      },
+      "docs": [
+        [
+          "Effects",
+          "/docs/guide/fx.html"
+        ]
+      ],
+      "tile": {
+        "src": "/assets/releases/0.8/room-eq.webp",
+        "w": 1400,
+        "h": 900,
+        "alt": ""
+      }
+    },
+    {
+      "id": "jam",
+      "title": "Jam and instruments",
+      "summary": "A tempo-synced Groove Box, plugin and hardware synths, a step sequencer and a looper, next to your decks.",
+      "lede": "Drag a drum machine, a synth or a looper onto a deck and play it in time with the mix, through that deck's EQ, effects and fader.",
+      "image": {
+        "src": "/assets/home/jam.webp",
+        "w": 2400,
+        "h": 1323,
+        "alt": "Jam: an instrument on a deck next to a playing track"
+      },
+      "points": [
+        {
+          "h": "Groove Box",
+          "p": "A 16-step drum machine with six synthesised kits, genre grooves, fills, chains A to D and dice for new ideas. It starts on the next downbeat."
+        },
+        {
+          "h": "Plugin synths",
+          "p": "Play your CLAP, VST3 or Audio Unit instruments from a deck, with presets you can browse by type, genre and character."
+        },
+        {
+          "h": "Hardware synths",
+          "p": "Play a MicroFreak or Moog Messenger from a deck, with named knobs, Note FX, its sequencer, clock sync and presets by bank or category."
+        },
+        {
+          "h": "Scale, chord and arpeggiator",
+          "p": "Play in key with the track, hold chords, and arpeggiate on the beat."
+        },
+        {
+          "h": "Step sequencer",
+          "p": "A riff of up to 16 steps that plays by itself, in key, while your hands are on the mixer."
+        },
+        {
+          "h": "Looper and sampler",
+          "p": "Record four layers from the mix, the mic, an aux input or an instrument, and fire drops, horns and your own sounds from the sampler pads."
+        }
+      ],
+      "extra": {
+        "src": "/assets/releases/0.8/step-sequencer.webp",
+        "w": 712,
+        "h": 300,
+        "alt": "The instrument deck with the step sequencer: pattern slots A to D and velocity, gate and chance lanes"
+      },
+      "docs": [
+        [
+          "Groove Box",
+          "/docs/guide/groove-box.html"
+        ],
+        [
+          "Sampler",
+          "/docs/guide/sampler.html"
+        ],
+        [
+          "Instruments",
+          "/docs/guide/fx.html#instruments"
+        ]
+      ]
+    },
+    {
+      "id": "automix",
+      "title": "Automix and phone remote",
+      "summary": "Beatmatched Automix that blends on phrases, and a phone remote over Wi-Fi.",
+      "lede": "Queue tracks and let openDJ mix them, beatmatched and on the phrase. Change what comes next from your phone while you're away from the laptop.",
+      "image": {
+        "src": "/assets/remote-queue.webp",
+        "w": 585,
+        "h": 1266,
+        "alt": "The phone remote's queue: the playing track on top and what comes next"
+      },
+      "portrait": true,
+      "points": [
+        {
+          "h": "Mixes that sound mixed",
+          "p": "Beatmatched blends that start on a bar, from gapless to 32 bars, or intro over outro on the phrase."
+        },
+        {
+          "h": "Four styles",
+          "p": "Smooth, Bass swap, Filter or Cut, and Pair mixes that replay how you mixed two tracks yourself."
+        },
+        {
+          "h": "Take over any time",
+          "p": "Move the crossfader during a mix and it's yours. Mix now and Skip do what they say."
+        },
+        {
+          "h": "Phone remote",
+          "p": "Pair a phone over Wi-Fi to see what's playing, reorder the queue, search the library and add tracks."
+        },
+        {
+          "h": "Levels and sleep timer",
+          "p": "Turn the master or booth down from the phone, fade out, or set a sleep timer."
+        },
+        {
+          "h": "An iPad as a deck",
+          "p": "The Deck tab turns a tablet into deck 3 beside a two-channel controller, with nothing to map."
+        }
+      ],
+      "extra": {
+        "src": "/assets/remote-now-playing.webp",
+        "w": 585,
+        "h": 1266,
+        "alt": "The phone remote's now playing screen"
+      },
+      "docs": [
+        [
+          "Automix",
+          "/docs/guide/automix.html"
+        ],
+        [
+          "Phone remote",
+          "/docs/guide/remote.html"
+        ]
+      ]
+    },
+    {
+      "id": "sets",
+      "title": "Imports, recording and sync",
+      "summary": "Imports from rekordbox, VirtualDJ, Traktor, djay and Mixxx, USB export, recording, radio and sync.",
+      "lede": "Bring your library from the app you use now, take it to club players on a USB stick, record and stream your sets, and play in time with everything else.",
+      "image": {
+        "src": "/assets/screenshot.webp",
+        "w": 2000,
+        "h": 1251,
+        "alt": "openDJ playing two decks"
+      },
+      "points": [
+        {
+          "h": "Imports",
+          "p": "rekordbox, VirtualDJ, Traktor, djay, Mixxx and the Music app, with cues, loops and grids where the app has them. The other app's library is only read."
+        },
+        {
+          "h": "USB export",
+          "p": "Sticks for Pioneer players and for Engine DJ players from Denon, Numark and Rane, with grids, cues, loops and waveforms."
+        },
+        {
+          "h": "Record your sets",
+          "p": "Every set is recorded into Mixed Sets, ready to open in Studio and keep the transitions you liked."
+        },
+        {
+          "h": "Stream to radio",
+          "p": "Icecast and Shoutcast with a loudness meter and targets, now-playing for OBS, and scrobbles to ListenBrainz and Last.fm."
+        },
+        {
+          "h": "Ableton Link and MIDI clock",
+          "p": "Play in time with Ableton Live, drum machines, grooveboxes and other DJs on your network."
+        },
+        {
+          "h": "OSC and outputs",
+          "p": "Drive openDJ from TouchOSC, Resolume or QLab, and send each deck to a DAW on its own outputs."
+        }
+      ],
+      "docs": [
+        [
+          "Your library",
+          "/docs/guide/music.html"
+        ],
+        [
+          "Export to USB",
+          "/docs/guide/usb-export.html"
+        ],
+        [
+          "Loudness and broadcasting",
+          "/docs/guide/broadcasting.html"
+        ],
+        [
+          "Ableton Link",
+          "/docs/guide/link.html"
+        ],
+        [
+          "OSC",
+          "/docs/guide/osc.html"
+        ]
+      ]
+    }
+  ]
+}

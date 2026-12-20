@@ -1,0 +1,13 @@
+#:schema https://opendj.app/schema/skin/1/skin.json
+# A sample skin that comes with openDJ Studio. Copy it into your Skins folder
+# and change anything: a copy there wins.
+id = "opendj.studio-ink"
+name = "Ink"
+version = "1.0.0"
+author = "openDJ"
+description = "Blue-black ink with a coral accent, for long sessions."
+license = "CC0-1.0"
+skin_api = 1
+app = "studio"
+base = "dark"
+schemes = ["schemes/ink.toml"]

@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: OpenwaveStudio.openDJ
+PackageVersion: 0.9.7
+PackageLocale: en-US
+Publisher: openDJ
+PublisherUrl: https://opendj.app/
+PublisherSupportUrl: https://github.com/openwave-studio/opendj/issues
+PackageName: openDJ
+PackageUrl: https://opendj.app/
+License: GPL-3.0
+LicenseUrl: https://github.com/openwave-studio/opendj/blob/main/LICENSE
+ShortDescription: Free, open-source DJ software.
+Description: openDJ is free, open-source DJ software with stems, automix, live instruments and support for over 200 DJ controllers.
+Moniker: opendj
+Tags:
+- dj
+- music
+- mixing
+- audio
+- stems
+ReleaseNotesUrl: https://github.com/openwave-studio/opendj/releases/tag/v0.9.7
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

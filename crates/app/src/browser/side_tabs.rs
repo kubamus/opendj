@@ -1,9 +1,12 @@
 //! Which side panel tabs show and in what order: the chooser that a
-//! right-click on the tab titles opens (library.slint, `SideTabs`).
+//! right-click on the tab titles opens (library_state.slint, `SideTabs`).
 //!
 //! The order and the switches are kept in settings.json under `side_tabs`,
-//! by name. Lyrics starts switched off. The Cues and Checklist tabs (once
-//! Prep's) are gone: saved ones are dropped.
+//! by name. Queue, Lists, Info and Tags start switched on; Match, Tonight,
+//! Notes, Requests and Lyrics are there to switch on. The Cues and
+//! Checklist tabs (once Prep's) are gone, and the Playlist tab is part of
+//! Lists: saved ones are dropped. Tabs saved under their old names
+//! (Automix, Shortlist, Related) keep their places.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -13,38 +16,77 @@ use slint::{ComponentHandle, VecModel};
 use crate::{AppWindow, CueList, SideTab, SideTabs};
 
 /// Each tab's name, by its number as SidePanel's `tab` has it.
-const NAMES: [&str; 8] = [
-    "Automix",
-    "Shortlist",
-    "Related",
+const NAMES: [&str; 12] = [
+    "Queue",
+    "Lists",
+    "Match",
     "Info",
     "Cues",
     "Checklist",
     "Lyrics",
+    // Lists showing one of the DJ's playlists: its own number, no title.
     "Playlist",
+    "Tags",
+    "Notes",
+    "Requests",
+    "Tonight",
 ];
+
+/// What each tab is for, under its name in the chooser.
+const ABOUT: [&str; 12] = [
+    "What plays next · Automix",
+    "Picks, or a playlist to change",
+    "Tracks that mix with the deck",
+    "The track's fields and file",
+    "",
+    "",
+    "The playing track's lyrics",
+    "",
+    "Tag tracks quickly",
+    "A text pad for the gig",
+    "Requests, must-plays, singers",
+    "Played this session",
+];
+
+/// The Lists tab showing a playlist (see `sidelist.rs`): the title bar
+/// lists it as Lists.
+const PLAYLIST: usize = 7;
 
 /// A tab's number by name, including names it had before.
 fn number(name: &str) -> Option<usize> {
     match name {
-        "Sidelist" => Some(1),
+        "Automix" => Some(0),
+        "Sidelist" | "Shortlist" => Some(1),
+        "Related" => Some(2),
         _ => NAMES.iter().position(|n| *n == name),
     }
 }
 
 /// The tabs on a fresh install, in order, and whether each shows.
-const DEFAULT: [(usize, bool); 6] = [
+const DEFAULT: [(usize, bool); 9] = [
     (0, true),
     (1, true),
-    (7, true),
-    (2, true),
     (3, true),
+    (8, true),
+    (2, false),
+    (11, false),
+    (9, false),
+    (10, false),
     (6, false),
 ];
 
-/// Cues and Checklist: no longer shown.
+/// Cues and Checklist: no longer shown. Playlist: part of Lists.
 fn retired(tab: usize) -> bool {
-    tab == 4 || tab == 5
+    tab == 4 || tab == 5 || tab == PLAYLIST
+}
+
+/// The tab the title bar and the chooser list for tab `tab`.
+fn listed_as(tab: usize) -> usize {
+    if tab == PLAYLIST {
+        1
+    } else {
+        tab
+    }
 }
 
 /// Cues and Checklist were only in the Prep layout.
@@ -140,6 +182,7 @@ fn publish(app: &AppWindow) {
         .map(|&(i, on)| {
             let row = SideTab {
                 name: NAMES[i].into(),
+                about: ABOUT[i].into(),
                 i: i as i32,
                 on,
                 pos,
@@ -170,7 +213,7 @@ fn save() {
 /// Opens the first tab that shows if the open one was switched off, or is
 /// Prep's outside Prep.
 pub(super) fn keep_open_tab(app: &AppWindow, prep: bool) {
-    let tab = app.get_side_tab().max(0) as usize;
+    let tab = listed_as(app.get_side_tab().max(0) as usize);
     let gone = TABS.with(|t| {
         let t = t.borrow();
         let known = t.iter().any(|&(i, _)| i == tab);
@@ -192,7 +235,8 @@ pub(super) fn install(app: &AppWindow) {
     let prep = app.global::<CueList>().get_prep();
     let first = TABS.with(|t| {
         let t = t.borrow();
-        (!shows(&t, prep, app.get_side_tab().max(0) as usize)).then(|| first_shown(&t, prep))
+        let open = listed_as(app.get_side_tab().max(0) as usize);
+        (!shows(&t, prep, open)).then(|| first_shown(&t, prep))
     });
     if let Some(first) = first {
         app.set_side_tab(first as i32);
@@ -207,7 +251,7 @@ pub(super) fn install(app: &AppWindow) {
             let mut t = t.borrow_mut();
             toggled(&mut t, prep, tab);
             // Switching off the open tab opens the first one left.
-            let open = app.get_side_tab().max(0) as usize;
+            let open = listed_as(app.get_side_tab().max(0) as usize);
             (open == tab && !shows(&t, prep, tab)).then(|| first_shown(&t, prep))
         });
         if let Some(next) = next {
@@ -229,7 +273,7 @@ pub(super) fn install(app: &AppWindow) {
         let Some(app) = weak.upgrade() else { return };
         let prep = app.global::<CueList>().get_prep();
         TABS.with(|t| *t.borrow_mut() = DEFAULT.to_vec());
-        let open = app.get_side_tab().max(0) as usize;
+        let open = listed_as(app.get_side_tab().max(0) as usize);
         if !TABS.with(|t| shows(&t.borrow(), prep, open)) {
             app.set_side_tab(TABS.with(|t| first_shown(&t.borrow(), prep)) as i32);
         }
@@ -247,21 +291,45 @@ mod tests {
     }
 
     #[test]
-    fn fresh_install_hides_lyrics() {
+    fn fresh_install_shows_four_tabs() {
         let tabs = from_saved(None);
         assert_eq!(
             names(&tabs),
-            [
-                "Automix",
-                "Shortlist",
-                "Playlist",
-                "Related",
-                "Info",
-                "Lyrics"
-            ]
+            ["Queue", "Lists", "Info", "Tags", "Match", "Tonight", "Notes", "Requests", "Lyrics"]
         );
+        let on: Vec<&str> = tabs
+            .iter()
+            .filter(|t| t.1)
+            .map(|&(i, _)| NAMES[i])
+            .collect();
+        assert_eq!(on, ["Queue", "Lists", "Info", "Tags"]);
         assert!(!shows(&tabs, false, 6));
         assert!(shows(&tabs, false, 3));
+    }
+
+    #[test]
+    fn old_names_keep_their_places() {
+        let saved = vec![
+            ("Related".to_string(), true),
+            ("Automix".to_string(), true),
+            ("Playlist".to_string(), true),
+            ("Shortlist".to_string(), false),
+        ];
+        let tabs = from_saved(Some(saved));
+        assert_eq!(&names(&tabs)[..3], ["Match", "Queue", "Lists"]);
+        assert_eq!(tabs[0], (2, true));
+        assert_eq!(tabs[2], (1, false));
+        // Playlist is part of Lists now.
+        assert!(!names(&tabs).contains(&"Playlist"));
+        // New tabs come after, Tags on.
+        assert!(shows(&tabs, false, 8));
+        assert!(!shows(&tabs, false, 9));
+    }
+
+    #[test]
+    fn a_playlist_shown_counts_as_lists() {
+        assert_eq!(listed_as(PLAYLIST), 1);
+        assert_eq!(listed_as(3), 3);
     }
 
     #[test]
@@ -288,7 +356,7 @@ mod tests {
         let tabs = from_saved(Some(saved));
         assert_eq!(tabs[0], (3, true));
         assert_eq!(tabs[1], (0, false));
-        assert_eq!(tabs.len(), 6);
+        assert_eq!(tabs.len(), DEFAULT.len());
         assert!(names(&tabs).contains(&"Lyrics"));
     }
 
@@ -309,7 +377,7 @@ mod tests {
     #[test]
     fn moving_outside_prep_skips_prep_tabs() {
         let mut tabs = vec![(0, true), (4, true), (1, true), (5, true), (2, true)];
-        // Automix down two of the listed rows: past Shortlist and Related.
+        // Queue down two of the listed rows: past Lists and Match.
         moved(&mut tabs, false, 0, 2);
         assert_eq!(
             tabs,
@@ -327,7 +395,7 @@ mod tests {
         let mut tabs = vec![(0, true), (1, false), (4, true)];
         toggled(&mut tabs, false, 0);
         assert!(tabs[0].1);
-        // In Prep, Cues counts, so Automix can go.
+        // In Prep, Cues counts, so Queue can go.
         toggled(&mut tabs, true, 0);
         assert!(!tabs[0].1);
         assert_eq!(first_shown(&tabs, true), 4);

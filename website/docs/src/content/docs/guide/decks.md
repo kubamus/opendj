@@ -24,9 +24,9 @@ In 2-Deck each deck runs, from the outer edge in:
   Drag round its rim to bend the tempo, and scroll over it to nudge. It
   shows the tempo %, the BPM, and the time played and left.
   Right-click it for **Vinyl**, **Slip** (see
-  [Slip, bend and censor](#slip-bend-and-censor)) and the Matching helpers
-  (see [Sync and quantize](#sync-and-quantize)); while Slip is on, its
-  word shows in the jog's top right corner.
+  [Slip, bend and censor](#slip-bend-and-censor)) and a quick **Edit BPM**
+  (/2, the BPM, ×2, Tap and the grid type, kept with **Apply**); while Slip
+  is on, its word shows in the jog's top right corner.
 
 Above them, the deck's header shows the cover, title and artist, the time
 left and the key, with the overview waveform of the whole
@@ -70,8 +70,9 @@ Under them, each row's choices sit side by side, one click each:
     bass at the middle, vocals and hi-hats on the outside) or **Split**
     (three small waveforms on the large ones: drums, music and vocals; the
     overviews stay stacked). A track shows RGB until its stems are ready.
-  - **Mono**: one color, dim where the bass leads and near white where the
-    highs do, so you read the sound by brightness alone. A **Color** row
+  - **Mono**: one color, dimmer where the track is quiet and lighter
+    where the highs are loud (hi-hats, a snare's crack), so you read the
+    sound by brightness alone. A **Color** row
     under it picks **Accent** (the default: your accent color, from
     Settings › Appearance), **White** (grey to white) or **Custom** (one of
     the accent swatches, picked in a row of dots under it).
@@ -84,6 +85,13 @@ Under them, each row's choices sit side by side, one click each:
   is the same switch as **Settings › Appearance › Phrases**.
 - **Lyrics**: a switch for the track's timed lyrics in cyan along the
   bottom of the large waveforms (on at first).
+- **EQ**: a switch (off at first) that makes each deck's large waveform
+  follow its EQ knobs and kill buttons. Turning a knob down shrinks its
+  band in the waveform, and turning it up makes the band grow; a kill
+  takes the band out. A faint grey outline keeps the waveform's full
+  shape behind, so you can see where the bass comes back. The overview
+  keeps the whole track. With an outside mixer, the waveforms stay as
+  they are.
 
 On a grid whose tempo moves (Flexible, or with tempo sections), the large
 waveforms show the BPM where it changes.
@@ -98,6 +106,22 @@ picked in the menu.
 **Settings › Appearance › Waveform › Size follows gain**, on at first, makes a deck's
 large waveform taller or shorter as you turn its gain knob.
 The overview keeps its height.
+
+**Settings › Appearance › Waveform › Quality** is **Auto** at first. **Low**
+draws less, for computers whose waveforms stutter (most often ones drawing
+without a working graphics card):
+
+- no close-up wave from the audio when zoomed right in,
+- no white flashes on hits in RGB,
+- the large waveforms at standard resolution on high-resolution screens,
+- at most 60 frames a second on faster displays.
+
+**Auto** starts at **High** and times the window's frames for the first ten
+seconds a deck plays. If more than one frame in twenty takes longer than a
+60 Hz frame (16.7 ms), it switches to **Low** and starts at **Low** on that
+computer from then on. On a computer with no graphics card it starts at
+**Low**. The row's **i** says what Auto chose. Pick **Auto** again to make
+it time the frames again, or **High** to always draw everything.
 
 ### Waveform zoom
 
@@ -404,17 +428,17 @@ for it:
 - **The master stops:** the master moves to a deck that is still playing,
   or to a deck that starts or loads a track.
 
-**Right-click the jog** for **Vinyl** and **Slip**, and under them the
-**Matching** helpers, which switch for every deck:
+The **☰** in the corner over the pads' side column holds **Quantize** (see
+below) and the **Matching** helpers, which switch for every deck:
 
 - **Match BPM** matches a new track's tempo to the playing deck when it loads.
 - **Match Key** matches its key on load.
 - **Sync on Play** syncs a deck once when you press play, if it isn't synced already.
-- **Key Lock** turns key lock on for each track you load.
 
-The same switches live under **Settings › Decks**.
+The same switches live under **Settings › Decks**, with **Key lock on at
+start**, which turns key lock on for each track you load.
 
-**Right-click SYNC** for **quantize**. While it's on, cues and loops are set
+**Right-click SYNC**, or open the pads' **☰**, for **quantize**. While it's on, cues and loops are set
 on the beat, and play, CUE, hot cues and jumps land in step with the other
 playing deck. The same menu sets the step: **1/16**, **1/8**, **1/4**,
 **1/2** or **1** beat, or **4** to land on the same beat of the bar. Cues and

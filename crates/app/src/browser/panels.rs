@@ -1,5 +1,5 @@
 //! The browser's lists panel and side panel: their widths and whether the
-//! DJ hid the lists panel, per layout (library.slint, `BrowserPanels`).
+//! DJ hid the lists panel, per layout (library_state.slint, `BrowserPanels`).
 //!
 //! Kept in settings.json under `browser_panels`, one entry per layout:
 //! `{"lists": 270, "side": 340, "hidden": false}`. (An older "folded"

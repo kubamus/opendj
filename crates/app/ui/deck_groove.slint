@@ -1,0 +1,1092 @@
+// The Groove Box deck: tracks, voices, pads, fills and tempo.
+import { Theme } from "theme.slint";
+import { ControlFader, ControlKnob, Controls, TipWatch } from "controls.slint";
+import { ArcKnob, MenuTitle, SegmentBar, StepperPill } from "pills.slint";
+import { ListView, ScrollView } from "scroll.slint";
+import { GroovePreset } from "deck_presets.slint";
+import { GrooveColors, GrooveName, GrooveUi } from "deck_state.slint";
+import { GrooveButton, GrooveMenuBackground, GrooveMenuItem, PlayButton, SectionRule } from "deck_widgets.slint";
+import { Icons } from "icons.slint";
+
+// A drum sound's icon, picked by its name in the kit (Kick, Snare, Closed hat,
+// Open hat, Clap, Tom, Rim, Cowbell, Crash, Ride, Shaker, Chord), drawn in
+// lines.
+component DrumIcon inherits Rectangle {
+    in property <string> sound;
+    in property <color> tint;
+    in property <length> size: 20px;
+    width: size;
+    height: size;
+    if sound == "Kick": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-kick;
+        colorize: tint;
+    }
+    if sound == "Snare": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-snare;
+        colorize: tint;
+    }
+    if sound == "Closed hat": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-closed-hat;
+        colorize: tint;
+    }
+    if sound == "Open hat": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-open-hat;
+        colorize: tint;
+    }
+    if sound == "Clap": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-clap;
+        colorize: tint;
+    }
+    if sound == "Tom" || sound == "Low tom" || sound == "High tom": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-tom;
+        colorize: tint;
+    }
+    if sound == "Rim": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-rim;
+        colorize: tint;
+    }
+    if sound == "Cowbell": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-cowbell;
+        colorize: tint;
+    }
+    if sound == "Crash": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-crash;
+        colorize: tint;
+    }
+    if sound == "Ride": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-ride;
+        colorize: tint;
+    }
+    if sound == "Shaker": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-shaker;
+        colorize: tint;
+    }
+    if sound == "Chord": Image {
+        width: parent.width;
+        height: parent.height;
+        source: Icons.drum-chord;
+        colorize: tint;
+    }
+}
+
+// A small square button for M and S, lit in the track's color.
+component GrooveToggle inherits Rectangle {
+    in property <string> group;
+    in property <string> key;
+    in property <string> text;
+    in property <color> tint;
+    property <int> index: Controls.resolve(group, key);
+    property <bool> on: Controls.value(index, Controls.tick) > 0;
+    border-radius: Theme.corner(3px);
+    background: on ? tint : gtta.has-hover ? Theme.n-ffffff1c : Theme.s-00000040;
+    Text { text: root.text; color: on ? Theme.f-000000 : Theme.text-dim; font-size: 9px; font-weight: 700; }
+    gtta := TouchArea { mouse-cursor: pointer; clicked => { Controls.toggle(index); } }
+}
+
+// Variations: what the Dice menu offers, for every unlocked track or for
+// one (`row` 1-8). Each waits for the next bar while the groove plays.
+component GrooveDiceItems inherits VerticalLayout {
+    in property <string> g;
+    in property <int> track;
+    callback picked();
+    property <int> dice-index: Controls.resolve(g, "dice");
+    property <int> row-index: Controls.resolve(g, "dice_row");
+    for item[i] in [
+        { name: "New groove", detail: "Fresh hits in the genre's style" },
+        { name: "Mutate", detail: "Move a hit or two, keep the feel" },
+        { name: "Busier", detail: "One more hit, on the strongest free step" },
+        { name: "Calmer", detail: "One hit fewer, the weakest goes" },
+        { name: "Even out", detail: "Same hits, spread evenly (Euclid)" },
+        { name: "Shift later", detail: "Every hit a step later" },
+        { name: "Shift earlier", detail: "Every hit a step earlier" },
+    ]: GrooveMenuItem {
+        text: track > 0 && i == 0 ? "New track" : item.name;
+        detail: item.detail;
+        clicked => {
+            Controls.set-value(row-index, track);
+            Controls.set-value(dice-index, i + 1);
+            root.picked();
+        }
+    }
+}
+
+// The top bar's Dice: varies every unlocked track on the next bar, with
+// Undo. It blinks while a variation waits for the bar.
+component GrooveDice inherits GrooveButton {
+    in property <string> g;
+    property <bool> pending: Controls.value(Controls.resolve(g, "dice_pending"), Controls.tick) > 0;
+    property <bool> can-undo: Controls.value(Controls.resolve(g, "can_undo"), Controls.tick) > 0;
+    property <bool> varying: Controls.value(Controls.resolve(g, "vary"), Controls.tick) > 0.01;
+    icon: 4;
+    lit: varying;
+    blink: pending && Controls.blink;
+    clicked => { dice-menu.show(); }
+    dice-menu := PopupWindow {
+        y: root.height + 2px;
+        width: 250px;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 4px;
+            HorizontalLayout {
+                padding: 4px;
+                spacing: 8px;
+                ControlKnob { group: g; key: "vary"; label: "Vary"; size: 26px; look: 4; arc-color: Theme.accent; }
+                Text { text: "Lets the groove change by itself:\nweak hits drop out, ghost notes\ncome in, hits waver in loudness."; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            Text { x: 8px; height: 22px; text: "Every unlocked track, on the next bar"; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+            GrooveDiceItems { g: g; track: 0; }
+            Rectangle { height: 1px; background: Theme.border; }
+            GrooveMenuItem {
+                text: can-undo ? "Undo" : "Nothing to undo";
+                clicked => { Controls.set-value(Controls.resolve(g, "dice_undo"), 1); }
+            }
+        }
+    }
+}
+
+// One track in the Sequencer: its sound's icon (click to hear it) with M
+// and S, then 16 steps in the track's color. A track with no steps sits
+// dimmed; one with steps is brighter, its hits lit and the icon glowing as
+// it plays. A soft hit is paler and an accented one brighter; right-click a
+// hit to change it (normal, accent, soft).
+component GrooveTrack inherits HorizontalLayout {
+    in property <string> groove-group;
+    in property <string> group;
+    in property <int> slot;
+    in property <int> row-index;
+    in property <int> kit;
+    in property <int> position;
+    in property <color> tint;
+    property <string> rk: "row" + (row-index + 1);
+    property <int> index: Controls.resolve(groove-group, "pattern" + (slot + 1) + "_" + rk);
+    property <float> bits: Controls.value(index, Controls.tick);
+    property <int> soft-index: Controls.resolve(groove-group, "pattern" + (slot + 1) + "_" + rk + "_soft");
+    property <float> soft: Controls.value(soft-index, Controls.tick);
+    property <int> accent-index: Controls.resolve(groove-group, "pattern" + (slot + 1) + "_" + rk + "_accent");
+    property <float> accent: Controls.value(accent-index, Controls.tick);
+    property <int> maybe-index: Controls.resolve(groove-group, "pattern" + (slot + 1) + "_" + rk + "_maybe");
+    property <float> maybe: Controls.value(maybe-index, Controls.tick);
+    property <bool> empty: bits < 1;
+    property <int> sound: Controls.value(Controls.resolve(groove-group, rk + "_sound"), Controls.tick);
+    property <string> sound-name: GrooveUi.kits[kit].sounds[sound];
+    property <float> meter: Controls.value(Controls.resolve(groove-group, rk + "_meter"), Controls.tick);
+    property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
+    property <int> preview-index: Controls.resolve(groove-group, rk + "_preview");
+    property <int> lock-index: Controls.resolve(groove-group, rk + "_lock");
+    property <bool> locked: Controls.value(lock-index, Controls.tick) > 0;
+    spacing: 2px;
+    Rectangle {
+        width: 74px;
+        // Right-click the track for its own variations and its lock.
+        TouchArea {
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                    track-menu.show();
+                }
+            }
+        }
+        track-menu := PopupWindow {
+            x: parent.width;
+            width: 250px;
+            GrooveMenuBackground { }
+            VerticalLayout {
+                padding: 4px;
+                Text { x: 8px; height: 22px; text: "This track, on the next bar"; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+                GrooveDiceItems { g: groove-group; track: row-index + 1; }
+                Rectangle { height: 1px; background: Theme.border; }
+                GrooveMenuItem {
+                    text: "Lock";
+                    detail: "Keep this track when the Dice varies the others";
+                    checked: locked;
+                    clicked => { Controls.set-value(lock-index, locked ? 0 : 1); }
+                }
+            }
+        }
+        border-radius: Theme.corner(3px);
+        background: tint.with-alpha(empty ? 0.08 : 0.16 + 0.5 * min(1, meter * 2));
+        HorizontalLayout {
+            padding-left: 6px;
+            padding-right: 3px;
+            spacing: 3px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 24px;
+                    height: 18px;
+                    DrumIcon { sound: sound-name; tint: empty ? tint.with-alpha(0.55) : meter > 0.05 ? tint.brighter(0.6) : tint; size: 18px; }
+                    // A small padlock while locked.
+                    if locked: Rectangle {
+                        x: 17px;
+                        y: 9px;
+                        width: 8px;
+                        height: 10px;
+                        Rectangle { x: 1px; y: 0px; width: 6px; height: 6px; border-radius: Theme.corner(3px); border-width: 1.5px; border-color: Theme.text; }
+                        Rectangle { y: 4px; width: 8px; height: 6px; border-radius: Theme.corner(1px); background: Theme.text; }
+                    }
+                    ita := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Controls.set-value(preview-index, 1); }
+                        pointer-event(e) => {
+                            if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                                track-menu.show();
+                            }
+                        }
+                    }
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: 3px;
+                    height: 15px;
+                    GrooveToggle { group: groove-group; key: rk + "_mute"; text: "M"; tint: Theme.f-ff9f0a; width: 15px; }
+                    GrooveToggle { group: groove-group; key: rk + "_solo"; text: "S"; tint: Theme.accent; width: 15px; }
+                }
+            }
+        }
+        TipWatch { hovered: ita.has-hover; pressed: ita.pressed; title: sound-name + (locked ? " (locked)" : ""); }
+    }
+    for s in 16: Rectangle {
+        property <bool> on: mod(floor(bits / pow(2, s)), 2) >= 1;
+        property <bool> is-soft: mod(floor(soft / pow(2, s)), 2) >= 1;
+        property <bool> is-accent: mod(floor(accent / pow(2, s)), 2) >= 1;
+        property <bool> is-maybe: mod(floor(maybe / pow(2, s)), 2) >= 1;
+        property <color> lit: is-accent ? tint.brighter(0.45) : is-soft ? tint.with-alpha(0.5) : is-maybe ? tint.with-alpha(0.35) : tint;
+        property <bool> here: position == s;
+        border-radius: Theme.corner(2px);
+        background: on ? (here ? lit.brighter(0.7) : lit)
+            : tint.with-alpha((empty ? 0.07 : 0.15) + (here ? 0.12 : 0) + (mod(s, 4) == 0 ? 0.04 : 0) + (cta.has-hover ? 0.12 : 0));
+        border-width: on && (is-accent || is-maybe) ? 1px : 0px;
+        border-color: is-maybe ? tint : Theme.n-ffffffa0;
+        // A step that plays half the time.
+        if on && is-maybe: Text { text: "50%"; color: Theme.text; font-size: 8px; font-weight: 700; }
+        cta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                // A step taken away forgets its level.
+                if on && is-soft {
+                    Controls.set-value(soft-index, soft - pow(2, s));
+                }
+                if on && is-accent {
+                    Controls.set-value(accent-index, accent - pow(2, s));
+                }
+                if on && is-maybe {
+                    Controls.set-value(maybe-index, maybe - pow(2, s));
+                }
+                Controls.set-value(index, on ? bits - pow(2, s) : bits + pow(2, s));
+                // Stopped, a step added plays its sound so you hear what you add.
+                if !playing && !on {
+                    Controls.set-value(preview-index, 1);
+                }
+            }
+            // Right-click a hit: normal, then accented, then soft, then
+            // half the time, then normal.
+            pointer-event(e) => {
+                if e.button == PointerEventButton.right && e.kind == PointerEventKind.down && on {
+                    if is-accent {
+                        Controls.set-value(accent-index, accent - pow(2, s));
+                        Controls.set-value(soft-index, soft + pow(2, s));
+                    } else if is-soft {
+                        Controls.set-value(soft-index, soft - pow(2, s));
+                        Controls.set-value(maybe-index, maybe + pow(2, s));
+                    } else if is-maybe {
+                        Controls.set-value(maybe-index, maybe - pow(2, s));
+                    } else {
+                        Controls.set-value(accent-index, accent + pow(2, s));
+                    }
+                }
+            }
+        }
+    }
+}
+
+// The kick's KEY button: click for Off, Root (the leading track's key)
+// or 5th; it shows the note the kick plays.
+component GrooveKickKey inherits Rectangle {
+    in property <string> groove-group;
+    in property <color> tint;
+    property <int> index: Controls.resolve(groove-group, "kick_key");
+    property <int> choice: Controls.value(index, Controls.tick);
+    property <int> note: Controls.value(Controls.resolve(groove-group, "kick_note"), Controls.tick);
+    property <[string]> names: ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+    height: 22px;
+    border-radius: Theme.corner(4px);
+    border-width: 1px;
+    border-color: choice > 0 ? tint : Theme.border;
+    background: kkta.has-hover ? Theme.n-ffffff1c : Theme.s-00000040;
+    Text {
+        text: "KEY " + (choice == 1 ? "ROOT" : choice == 2 ? "5TH" : "OFF") + (choice > 0 && note > 0 ? " · " + names[note - 1] : "");
+        color: choice > 0 ? tint : Theme.text-dim;
+        font-size: 9px;
+        font-weight: 700;
+        overflow: elide;
+        width: parent.width - 6px;
+        horizontal-alignment: center;
+    }
+    kkta := TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(index, mod(choice + 1, 3)); } }
+    TipWatch { hovered: kkta.has-hover; pressed: kkta.pressed; title: "Kick follows the key"; }
+}
+
+// The Groove Box's tempo in the top bar: lit while it follows the mix.
+// Its menu turns following off and on, changes the BPM (which stops
+// following), plays at half or double the mix's tempo, and has SWING.
+// The Groove Box tempo as an arc knob with the BPM beside it, lit while it
+// follows the mix: drag up or down to change it, press
+// for the tempo menu.
+component GrooveTempo inherits Rectangle {
+    in property <string> g;
+    in property <color> tint;
+    property <int> bpm-index: Controls.resolve(g, "bpm");
+    property <float> bpm: Controls.value(bpm-index, Controls.tick);
+    property <int> follow-index: Controls.resolve(g, "follow");
+    property <bool> follow: Controls.value(follow-index, Controls.tick) > 0;
+    property <bool> following: Controls.value(Controls.resolve(g, "following"), Controls.tick) > 0;
+    property <int> scale-index: Controls.resolve(g, "tempo_scale");
+    property <float> scale: Controls.value(scale-index, Controls.tick);
+    property <float> drag-start;
+    property <bool> dragged;
+    function nudge(by: float) {
+        Controls.set-value(follow-index, 0);
+        Controls.set-value(bpm-index, max(40, min(220, round((bpm + by) * 10) / 10)));
+    }
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: center;
+        ArcKnob {
+            size: 26px;
+            y: (parent.height - self.height) / 2;
+            // 60 to 180 BPM round the sweep.
+            value: clamp((bpm - 60) / 120, 0, 1);
+            tint: following ? Theme.accent : Theme.n-a8a8ad;
+            hover: ta.has-hover;
+        }
+        VerticalLayout {
+            alignment: center;
+            Text {
+                text: round(bpm * 10) / 10;
+                color: following ? Theme.lilac-text : Theme.text;
+                font-size: 12px;
+                font-weight: 600;
+                font-family: Theme.number-font;
+            }
+            Text {
+                text: scale < 0.75 && follow ? "½× BPM" : scale > 1.5 && follow ? "2× BPM" : "BPM";
+                color: Theme.text-dim;
+                font-size: 8px;
+            }
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: MouseCursor.ns-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                drag-start = bpm;
+                dragged = false;
+            }
+        }
+        moved => {
+            if self.pressed {
+                apply-drag();
+            }
+        }
+        clicked => {
+            if !dragged {
+                tempo-menu.show();
+            }
+        }
+    }
+    function apply-drag() {
+        // Up raises the tempo, a BPM every 4 px.
+        dragged = dragged || abs(ta.mouse-y - ta.pressed-y) > 3px;
+        if dragged {
+            Controls.set-value(follow-index, 0);
+            Controls.set-value(bpm-index, max(40, min(220, round((drag-start + (ta.pressed-y - ta.mouse-y) / 4px) * 10) / 10)));
+        }
+    }
+    tempo-menu := PopupWindow {
+        y: root.height + 2px;
+        x: root.width - 220px;
+        width: 220px;
+        close-policy: close-on-click-outside;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 6px;
+            spacing: 6px;
+            MenuTitle { text: "Tempo"; }
+            GrooveMenuItem {
+                text: "Follow the mix";
+                detail: "The playing track's tempo, else Link's";
+                checked: follow;
+                clicked => { Controls.set-value(follow-index, follow ? 0 : 1); }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                height: 26px;
+                for step in [-1, -0.1]: GrooveButton { width: 36px; height: 26px; text: step < -0.5 ? "−1" : "−.1"; clicked => { nudge(step); } }
+                Text { horizontal-stretch: 1; text: round(bpm * 10) / 10 + " BPM"; color: Theme.text; font-size: 13px; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
+                for step in [0.1, 1]: GrooveButton { width: 36px; height: 26px; text: step > 0.5 ? "+1" : "+.1"; clicked => { nudge(step); } }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                height: 26px;
+                for s[i] in [0.5, 1, 2]: GrooveButton {
+                    horizontal-stretch: 1;
+                    height: 26px;
+                    text: i == 0 ? "Half time" : i == 1 ? "Normal" : "Double";
+                    lit: follow && abs(scale - s) < 0.01;
+                    clicked => {
+                        Controls.set-value(scale-index, s);
+                        Controls.set-value(follow-index, 1);
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                ControlKnob { group: g; key: "swing"; label: "Swing"; size: 24px; look: 4; arc-color: Theme.accent; }
+                Text { text: "Every second 16th plays late,\nfor a shuffle."; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+            }
+        }
+    }
+}
+
+// A track's sound in the Synth tab: its icon and sound (click for the
+// kit's other sounds), and PITCH, DECAY and TONE.
+component GrooveVoice inherits VerticalLayout {
+    in property <string> groove-group;
+    in property <int> row-index;
+    in property <int> kit;
+    in property <color> tint;
+    // Every track the same width, whatever its sound's name.
+    preferred-width: 0px;
+    min-width: 0px;
+    property <string> rk: "row" + (row-index + 1);
+    property <int> sound-index: Controls.resolve(groove-group, rk + "_sound");
+    property <int> sound: Controls.value(sound-index, Controls.tick);
+    property <float> meter: Controls.value(Controls.resolve(groove-group, rk + "_meter"), Controls.tick);
+    property <int> preview-index: Controls.resolve(groove-group, rk + "_preview");
+    alignment: start;
+    spacing: 2px;
+    Rectangle {
+        height: 26px;
+        border-radius: Theme.corner(4px);
+        background: tint.with-alpha(0.16 + 0.5 * min(1, meter * 2) + (sta.has-hover ? 0.1 : 0));
+        HorizontalLayout {
+            padding-left: 5px;
+            padding-right: 4px;
+            spacing: 4px;
+            DrumIcon { sound: GrooveUi.kits[kit].sounds[sound]; tint: tint; size: 18px; y: 4px; }
+            Text { text: GrooveUi.kits[kit].sounds[sound] + " ▾"; color: Theme.text; font-size: 10px; font-weight: 600; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        sta := TouchArea { mouse-cursor: pointer; clicked => { sound-menu.show(); Controls.set-value(preview-index, 1); } }
+        sound-menu := PopupWindow {
+            y: parent.height;
+            width: 150px;
+            GrooveMenuBackground { }
+            VerticalLayout {
+                padding: 4px;
+                MenuTitle { text: "Sound"; }
+                for name[i] in GrooveUi.kits[kit].sounds: GrooveMenuItem {
+                    text: name;
+                    checked: i == sound;
+                    clicked => {
+                        Controls.set-value(sound-index, i);
+                        Controls.set-value(preview-index, 1);
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        ControlKnob { group: groove-group; key: rk + "_pitch"; label: "Pitch"; size: 26px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
+    }
+    HorizontalLayout {
+        alignment: center;
+        ControlKnob { group: groove-group; key: rk + "_decay"; label: "Decay"; size: 26px; tint: tint; look: 4; arc-color: tint; }
+    }
+    HorizontalLayout {
+        alignment: center;
+        ControlKnob { group: groove-group; key: rk + "_tone"; label: "Tone"; size: 26px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
+    }
+    // The kick only: KEY tunes it to the playing track's root or fifth.
+    if row-index == 0: GrooveKickKey { groove-group: groove-group; tint: tint; }
+}
+
+// A track's strip in the Mixer tab: icon and sound, PAN, a level fader
+// with the track's meter beside it, M and S.
+component GrooveStrip inherits VerticalLayout {
+    in property <string> groove-group;
+    in property <int> row-index;
+    in property <int> kit;
+    in property <color> tint;
+    // Every track the same width, whatever its sound's name.
+    preferred-width: 0px;
+    min-width: 0px;
+    property <string> rk: "row" + (row-index + 1);
+    property <int> sound: Controls.value(Controls.resolve(groove-group, rk + "_sound"), Controls.tick);
+    property <float> meter: Controls.value(Controls.resolve(groove-group, rk + "_meter"), Controls.tick);
+    property <int> preview-index: Controls.resolve(groove-group, rk + "_preview");
+    spacing: 3px;
+    Rectangle {
+        height: 26px;
+        border-radius: Theme.corner(4px);
+        background: tint.with-alpha(0.16 + 0.5 * min(1, meter * 2) + (mta.has-hover ? 0.1 : 0));
+        HorizontalLayout {
+            padding-left: 5px;
+            padding-right: 4px;
+            spacing: 4px;
+            DrumIcon { sound: GrooveUi.kits[kit].sounds[sound]; tint: tint; size: 18px; y: 4px; }
+            Text { text: GrooveUi.kits[kit].sounds[sound]; color: Theme.text; font-size: 10px; font-weight: 600; overflow: elide; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        mta := TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(preview-index, 1); } }
+    }
+    HorizontalLayout {
+        alignment: center;
+        ControlKnob { group: groove-group; key: rk + "_pan"; label: "Pan"; size: 22px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
+    }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        alignment: center;
+        spacing: 4px;
+        ControlFader { group: groove-group; key: rk + "_level"; tint: tint; width: 24px; ticks: 7; look: 1; }
+        // The track's meter.
+        Rectangle {
+            width: 5px;
+            border-radius: Theme.corner(2px);
+            background: Theme.n-050506;
+            Rectangle {
+                y: parent.height * (1 - min(1, meter));
+                height: parent.height * min(1, meter);
+                border-radius: Theme.corner(2px);
+                background: tint;
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 3px;
+        height: 16px;
+        GrooveToggle { group: groove-group; key: rk + "_mute"; text: "M"; tint: Theme.f-ff9f0a; width: 20px; }
+        GrooveToggle { group: groove-group; key: rk + "_solo"; text: "S"; tint: Theme.accent; width: 20px; }
+    }
+}
+
+// A tab in the Groove Box's top bar.
+component GrooveTab inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <color> tint;
+    callback clicked();
+    height: 24px;
+    min-width: tab-text.preferred-width + 18px;
+    // A lit button: filled lilac while on, grey while off.
+    border-radius: Theme.corner(6px);
+    background: on ? (gtba.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : gtba.has-hover ? Theme.segment-pick : Theme.segment-on;
+    tab-text := Text { text: root.text; color: on ? Theme.on-selection : gtba.has-hover ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: on ? 600 : 500; }
+    gtba := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// The Sequencer as 4x4 pads, laid out like a 16-pad controller: step 1
+// bottom left, step 16 top right. The tracks down the left pick which
+// track the pads show (the same track a pad controller edits). Click a pad
+// to add or remove a hit; right-click to change its level.
+component GroovePads inherits HorizontalLayout {
+    in property <string> g;
+    in property <string> group;
+    in property <int> slot;
+    in property <int> kit;
+    in property <int> position;
+    property <int> row-index: Controls.resolve(g, "row_selected");
+    property <int> track: max(1, min(8, Controls.value(row-index, Controls.tick))) - 1;
+    property <string> rk: "row" + (track + 1);
+    property <color> tint: GrooveColors.track[track];
+    property <int> index: Controls.resolve(g, "pattern" + (slot + 1) + "_" + rk);
+    property <float> bits: Controls.value(index, Controls.tick);
+    property <int> soft-index: Controls.resolve(g, "pattern" + (slot + 1) + "_" + rk + "_soft");
+    property <float> soft: Controls.value(soft-index, Controls.tick);
+    property <int> accent-index: Controls.resolve(g, "pattern" + (slot + 1) + "_" + rk + "_accent");
+    property <float> accent: Controls.value(accent-index, Controls.tick);
+    property <int> maybe-index: Controls.resolve(g, "pattern" + (slot + 1) + "_" + rk + "_maybe");
+    property <float> maybe: Controls.value(maybe-index, Controls.tick);
+    property <int> preview-index: Controls.resolve(g, rk + "_preview");
+    property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
+    spacing: 8px;
+    VerticalLayout {
+        width: 132px;
+        spacing: 2px;
+        for r in 8: Rectangle {
+            property <int> sound: Controls.value(Controls.resolve(g, "row" + (r + 1) + "_sound"), Controls.tick);
+            property <float> meter: Controls.value(Controls.resolve(g, "row" + (r + 1) + "_meter"), Controls.tick);
+            vertical-stretch: 1;
+            border-radius: Theme.corner(4px);
+            border-width: r == track ? 2px : 0px;
+            border-color: GrooveColors.track[r];
+            background: GrooveColors.track[r].with-alpha((r == track ? 0.3 : 0.1) + 0.4 * min(1, meter * 2) + (pta.has-hover ? 0.08 : 0));
+            HorizontalLayout {
+                padding-left: 6px;
+                spacing: 6px;
+                DrumIcon { sound: GrooveUi.kits[kit].sounds[sound]; tint: GrooveColors.track[r]; size: 16px; y: (parent.height - 16px) / 2; }
+                Text { text: GrooveUi.kits[kit].sounds[sound]; color: r == track ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 600; vertical-alignment: center; overflow: elide; }
+            }
+            pta := TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(row-index, r + 1); } }
+        }
+    }
+    // Square pads, as big as the room allows.
+    Rectangle {
+        horizontal-stretch: 1;
+        property <length> side: min(self.width, self.height);
+        Rectangle {
+            x: 0;
+            width: parent.side;
+            height: parent.side;
+            for s in 16: Rectangle {
+                // Step 1 bottom left, rows of four going up.
+                property <int> column: mod(s, 4);
+                property <int> line: 3 - floor(s / 4);
+                property <bool> on: mod(floor(bits / pow(2, s)), 2) >= 1;
+                property <bool> is-soft: mod(floor(soft / pow(2, s)), 2) >= 1;
+                property <bool> is-accent: mod(floor(accent / pow(2, s)), 2) >= 1;
+                property <bool> is-maybe: mod(floor(maybe / pow(2, s)), 2) >= 1;
+                property <bool> here: position == s;
+                x: column * parent.width / 4 + 3px;
+                y: line * parent.height / 4 + 3px;
+                width: parent.width / 4 - 6px;
+                height: parent.height / 4 - 6px;
+                border-radius: Theme.corner(6px);
+                background: on ? (here ? tint.brighter(0.7) : is-accent ? tint.brighter(0.45) : is-soft ? tint.with-alpha(0.5) : is-maybe ? tint.with-alpha(0.35) : tint)
+                    : tint.with-alpha(0.1 + (here ? 0.2 : 0) + (mod(s, 4) == 0 ? 0.05 : 0) + (sta.has-hover ? 0.1 : 0));
+                border-width: here ? 2px : on && (is-accent || is-maybe) ? 1px : 0px;
+                border-color: here ? Theme.text : is-maybe ? tint : Theme.n-ffffffa0;
+                Text { x: 6px; y: 4px; text: s + 1; color: on ? Theme.s-000000a0 : Theme.text-dim; font-size: 9px; font-weight: 700; }
+                if on && is-maybe: Text { text: "50%"; color: Theme.text; font-size: 10px; font-weight: 700; }
+                sta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if on && is-soft { Controls.set-value(soft-index, soft - pow(2, s)); }
+                        if on && is-accent { Controls.set-value(accent-index, accent - pow(2, s)); }
+                        if on && is-maybe { Controls.set-value(maybe-index, maybe - pow(2, s)); }
+                        Controls.set-value(index, on ? bits - pow(2, s) : bits + pow(2, s));
+                        if !playing && !on { Controls.set-value(preview-index, 1); }
+                    }
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.right && e.kind == PointerEventKind.down && on {
+                            if is-accent {
+                                Controls.set-value(accent-index, accent - pow(2, s));
+                                Controls.set-value(soft-index, soft + pow(2, s));
+                            } else if is-soft {
+                                Controls.set-value(soft-index, soft - pow(2, s));
+                                Controls.set-value(maybe-index, maybe + pow(2, s));
+                            } else if is-maybe {
+                                Controls.set-value(maybe-index, maybe - pow(2, s));
+                            } else {
+                                Controls.set-value(accent-index, accent + pow(2, s));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// The Groove Box's generation section: Auto fill (Off, Auto 1, Auto 2), FILL
+// (hold for a fill now), the dice, then the REMIX strip (hold and slide: hats, then
+// rolls, then swapped tracks, then everything; let go to go back).
+component GrooveFillBar inherits HorizontalLayout {
+    in property <string> g;
+    in property <color> tint;
+    property <int> auto-index: Controls.resolve(g, "auto_fill");
+    property <int> auto: Controls.value(auto-index, Controls.tick);
+    property <int> fill-index: Controls.resolve(g, "fill");
+    property <int> remix-index: Controls.resolve(g, "remix");
+    property <float> remix: Controls.value(remix-index, Controls.tick);
+    property <bool> filling: Controls.value(Controls.resolve(g, "fill_playing"), Controls.tick) > 0;
+    property <int> level: remix <= 0 ? 0 : floor(min(1, remix) * 15.999) + 1;
+    height: 26px;
+    spacing: 4px;
+    // No fills → Auto 1 → Auto 2, a press stepping on.
+    GrooveTab {
+        width: 72px;
+        height: 26px;
+        text: ["No fills", "Auto 1", "Auto 2"][auto];
+        on: auto > 0;
+        tint: tint;
+        clicked => { Controls.set-value(auto-index, mod(auto + 1, 3)); }
+    }
+    Rectangle {
+        width: 48px;
+        border-radius: Theme.corner(7px);
+        border-width: 1px;
+        border-color: filling ? Theme.n-6e58a8 : fta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
+        background: fta.pressed ? Theme.accent.with-alpha(0.3) : filling ? Theme.accent.with-alpha(0.12) : Theme.pill;
+        Text { text: "Fill"; color: filling ? Theme.lilac-text : Theme.text; font-size: 11.5px; font-weight: 500; }
+        fta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    Controls.set-value(fill-index, 1);
+                } else if e.kind == PointerEventKind.up {
+                    Controls.set-value(fill-index, 0);
+                }
+            }
+        }
+    }
+    GrooveDice { g: g; width: 30px; height: 26px; tint: tint; }
+    SectionRule { }
+    Rectangle {
+        horizontal-stretch: 1;
+        border-radius: Theme.corner(7px);
+        border-width: 1px;
+        border-color: level > 0 ? Theme.n-6e58a8 : Theme.n-2c2c31;
+        background: Theme.s-00000040;
+        HorizontalLayout {
+            padding: 3px;
+            spacing: 2px;
+            for i in 16: Rectangle {
+                border-radius: Theme.corner(2px);
+                background: i < level ? tint.with-alpha(0.35 + 0.6 * (i + 1) / 16) : Theme.n-ffffff10;
+            }
+        }
+        Text {
+            text: level > 0 ? "Remix " + level : "Remix   hold and slide: hats · rolls · swap · all";
+            color: level > 0 ? Theme.text : Theme.text-dim;
+            font-size: 10.5px;
+            font-weight: 500;
+        }
+        rta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.up {
+                    Controls.set-value(remix-index, 0);
+                }
+            }
+            moved => {
+                if self.pressed {
+                    Controls.set-value(remix-index, max(0.001, min(1, self.mouse-x / self.width)));
+                }
+            }
+            changed pressed => {
+                if self.pressed {
+                    Controls.set-value(remix-index, max(0.001, min(1, self.mouse-x / self.width)));
+                } else {
+                    Controls.set-value(remix-index, 0);
+                }
+            }
+        }
+    }
+}
+
+// The Groove Box, over the whole deck: a top bar with Play, the kit and
+// the genre and groove in stepper pills, chain and preset, then the scene
+// (A to D) and the tempo (with swing); then the view: Sequencer (eight
+// tracks of 16 steps), Synth (each track's sound, pitch, decay and tone) or
+// Mixer (each track's pan, level, meter, M and S); and at the bottom the
+// three views as switch pills, then generation: fills, Fill, the dice and
+// Remix.
+export component GrooveBox inherits Rectangle {
+    in property <int> deck;
+    in property <string> group;
+    in property <color> tint;
+    property <string> g: "[Groove" + (deck + 1) + "]";
+    property <int> tab: 0;
+    property <bool> four: false;
+    property <int> slot: Controls.value(Controls.resolve(g, "groove"), Controls.tick);
+    property <int> queued: Controls.value(Controls.resolve(g, "groove_queued"), Controls.tick);
+    property <int> position: Controls.value(Controls.resolve(g, "position"), Controls.tick);
+    property <int> kit-index: Controls.resolve(g, "kit");
+    property <int> kit: Controls.value(kit-index, Controls.tick);
+    property <int> sounding: Controls.value(Controls.resolve(g, "groove_playing"), Controls.tick);
+    property <int> genre-index: Controls.resolve(g, "genre");
+    property <int> genre: Controls.value(genre-index, Controls.tick);
+    property <int> pattern-index: Controls.resolve(g, "pattern");
+    property <int> pattern: Controls.value(pattern-index, Controls.tick);
+    property <int> chain-index: Controls.resolve(g, "chain");
+    property <int> chain: Controls.value(chain-index, Controls.tick);
+    property <[GrooveName]> grooves: GrooveUi.genres[genre].grooves;
+    property <bool> blink: Controls.blink;
+    background: Theme.panel;
+    VerticalLayout {
+        padding: 6px;
+        spacing: 6px;
+        HorizontalLayout {
+            height: 30px;
+            spacing: 4px;
+            PlayButton { group: group; tint: tint; width: 42px; }
+            // ‹ Analog ›: the kit, stepped either way; a press on the name
+            // lists them all.
+            VerticalLayout {
+                alignment: center;
+                StepperPill {
+                    width: 104px;
+                    height: 26px;
+                    prev => { Controls.set-value(kit-index, mod(kit - 1 + GrooveUi.kits.length, GrooveUi.kits.length)); }
+                    next => { Controls.set-value(kit-index, mod(kit + 1, GrooveUi.kits.length)); }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: GrooveUi.kits[kit].name;
+                        color: kit-ta.has-hover ? Theme.n-ffffff : Theme.text;
+                        font-size: 11.5px;
+                        font-weight: 500;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        kit-ta := TouchArea { mouse-cursor: pointer; clicked => { kit-menu.show(); } }
+                    }
+                }
+                kit-menu := PopupWindow {
+                    y: 30px;
+                    width: 260px;
+                    GrooveMenuBackground { }
+                    VerticalLayout {
+                        padding: 4px;
+                        MenuTitle { text: "Kit"; }
+                        for k[i] in GrooveUi.kits: GrooveMenuItem {
+                            text: k.name;
+                            detail: k.about;
+                            checked: i == kit;
+                            clicked => { Controls.set-value(kit-index, i); }
+                        }
+                    }
+                }
+            }
+            // ‹ Basics · Four on the floor ›: the genre and its groove, the
+            // arrows stepping through the genre's grooves. A press on the
+            // genre lists the genres, on the groove the genre's grooves.
+            VerticalLayout {
+                alignment: center;
+                min-width: 90px;
+                horizontal-stretch: 2;
+                StepperPill {
+                    height: 26px;
+                    prev-enabled: pattern > 1;
+                    next-enabled: pattern < grooves.length;
+                    prev => {
+                        Controls.set-value(pattern-index, pattern - 1);
+                        Controls.set-value(Controls.resolve(g, "load"), 1);
+                    }
+                    next => {
+                        Controls.set-value(pattern-index, pattern + 1);
+                        Controls.set-value(Controls.resolve(g, "load"), 1);
+                    }
+                    HorizontalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: GrooveUi.genres[genre].name;
+                            color: genre-ta.has-hover ? Theme.n-ffffff : Theme.text-dim;
+                            font-size: 11.5px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            genre-ta := TouchArea { mouse-cursor: pointer; clicked => { genre-menu.show(); } }
+                        }
+                        Text { text: "·"; color: Theme.text-dim; font-size: 11.5px; vertical-alignment: center; }
+                        Text {
+                            min-width: 20px;
+                            text: pattern > 0 && pattern <= grooves.length ? grooves[pattern - 1].name : "Groove";
+                            color: groove-ta.has-hover ? Theme.n-ffffff : Theme.text;
+                            font-size: 11.5px;
+                            font-weight: 500;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            groove-ta := TouchArea { mouse-cursor: pointer; clicked => { pattern-menu.show(); } }
+                        }
+                    }
+                }
+                genre-menu := PopupWindow {
+                    y: 30px;
+                    width: 190px;
+                    height: min(GrooveUi.genres.length * 24px + 34px, 340px);
+                    GrooveMenuBackground { }
+                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: "Genre"; }
+                    ListView {
+                        x: 4px;
+                        y: 30px;
+                        width: parent.width - 8px;
+                        height: parent.height - 34px;
+                        for item[i] in GrooveUi.genres: GrooveMenuItem {
+                            text: item.name;
+                            checked: i == genre;
+                            // A new genre starts on its first groove, unchained.
+                            clicked => {
+                                Controls.set-value(genre-index, i);
+                                Controls.set-value(pattern-index, 1);
+                                Controls.set-value(chain-index, 0);
+                                Controls.set-value(Controls.resolve(g, "load"), 1);
+                            }
+                        }
+                    }
+                }
+                pattern-menu := PopupWindow {
+                    y: 30px;
+                    width: 300px;
+                    height: min(grooves.length * 36px + 34px, 380px);
+                    GrooveMenuBackground { }
+                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: "Pattern"; }
+                    ListView {
+                        x: 4px;
+                        y: 30px;
+                        width: parent.width - 8px;
+                        height: parent.height - 34px;
+                        for item[i] in grooves: GrooveMenuItem {
+                            text: item.name;
+                            detail: item.about;
+                            checked: i + 1 == pattern;
+                            clicked => {
+                                Controls.set-value(pattern-index, i + 1);
+                                Controls.set-value(Controls.resolve(g, "load"), 1);
+                            }
+                        }
+                    }
+                }
+            }
+            GrooveButton {
+                width: chain > 0 ? 96px : 52px;
+                height: 30px;
+                // The groove it takes turns with, while chained.
+                text: chain > 0 && chain <= grooves.length ? "↔ " + grooves[chain - 1].name : "Chain";
+                lit: chain > 0;
+                tint: tint;
+                clicked => { chain-menu.show(); }
+                chain-menu := PopupWindow {
+                    y: parent.height + 2px;
+                    width: 220px;
+                    height: min((grooves.length + 1) * 24px + 34px, 340px);
+                    GrooveMenuBackground { }
+                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: "Chain with"; }
+                    ScrollView {
+                        x: 4px;
+                        y: 30px;
+                        width: parent.width - 8px;
+                        height: parent.height - 34px;
+                        VerticalLayout {
+                            GrooveMenuItem {
+                                text: "Off";
+                                checked: chain == 0;
+                                clicked => { Controls.set-value(chain-index, 0); }
+                            }
+                            // The groove picked and this one take turns, a bar each.
+                            for item[i] in grooves: GrooveMenuItem {
+                                text: item.name;
+                                checked: i + 1 == chain;
+                                clicked => {
+                                    Controls.set-value(chain-index, i + 1);
+                                    Controls.set-value(Controls.resolve(g, "load_chain"), 1);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // The preset shares the room left over with the groove's name.
+            GroovePreset { deck: deck; min-width: 34px; horizontal-stretch: 1; height: 30px; tint: tint; }
+            // Scene: the groove's four variations.
+            SectionRule { }
+            for letter[i] in ["A", "B", "C", "D"]: GrooveButton {
+                width: 24px;
+                height: 30px;
+                text: letter;
+                tint: tint;
+                // The one sounding is lit; one picked blinks until the bar line.
+                lit: i == sounding;
+                blink: i == queued && queued != sounding && blink;
+                clicked => { Controls.set-value(Controls.resolve(g, "groove"), i); }
+            }
+            SectionRule { }
+            GrooveTempo { g: g; width: 60px; height: 30px; tint: tint; }
+            Rectangle { width: 2px; }
+
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            if tab == 0 && four: GroovePads {
+                g: g;
+                group: group;
+                slot: slot;
+                kit: kit;
+                position: position;
+            }
+            if tab == 0 && !four: VerticalLayout {
+                spacing: 2px;
+                for r in 8: GrooveTrack {
+                    vertical-stretch: 1;
+                    groove-group: g;
+                    group: group;
+                    slot: slot;
+                    row-index: r;
+                    kit: kit;
+                    position: position;
+                    tint: GrooveColors.track[r];
+                }
+            }
+            if tab == 1: HorizontalLayout {
+                spacing: 6px;
+                for r in 8: GrooveVoice {
+                    horizontal-stretch: 1;
+                    groove-group: g;
+                    row-index: r;
+                    kit: kit;
+                    tint: GrooveColors.track[r];
+                }
+            }
+            if tab == 2: HorizontalLayout {
+                spacing: 6px;
+                for r in 8: GrooveStrip {
+                    horizontal-stretch: 1;
+                    groove-group: g;
+                    row-index: r;
+                    kit: kit;
+                    tint: GrooveColors.track[r];
+                }
+            }
+        }
+        // The views (and the Sequencer as 4x4 pads), then the generation
+        // section.
+        HorizontalLayout {
+            spacing: 4px;
+            SegmentBar {
+                height: 26px;
+                font-size: 11px;
+                choices: ["Sequencer", "Synth", "Mixer"];
+                chosen: tab;
+                picked(i) => { tab = i; }
+            }
+            GrooveTab {
+                width: 40px;
+                height: 26px;
+                text: "4×4";
+                on: four;
+                tint: tint;
+                clicked => { four = !four; tab = 0; }
+            }
+            SectionRule { }
+            GrooveFillBar { g: g; tint: tint; horizontal-stretch: 1; }
+        }
+    }
+}

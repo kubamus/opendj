@@ -327,7 +327,10 @@
   "shift": {
    "kind": "button",
    "label": "SHIFT",
-   "midi": "96 3F"
+   "midi": "96 3F",
+   "light": {
+    "midi": "96 3F"
+   }
   },
   "mixer.xfader": {
    "kind": "fader",

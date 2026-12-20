@@ -16,11 +16,11 @@ Settings SHALL have an Instruments page listing the hardware synths and other MI
 - **THEN** it loads on the instrument deck and plays notes and clock on that port and channel
 
 ### Requirement: Jam list shows added instruments only
-The Jam list's Hardware synths section SHALL list only added instruments. With none added it SHALL say where to add one. Synths set up before this requirement SHALL count as added.
+The Jam list's Hardware synths section SHALL list only added instruments. Synths set up before this requirement SHALL count as added.
 
 #### Scenario: Nothing added
 - **WHEN** no instrument is added
-- **THEN** the Jam list lists no hardware synth, and "+ Add a hardware synth" under it opens Settings › Instruments
+- **THEN** the Jam list lists no hardware synth; they are added in Settings › Instruments
 
 ### Requirement: Jam list favorites
 The Jam list SHALL have Favorites and All tabs. Favorites SHALL list the starred items, opening first when any is starred. It SHALL start with Groove Box, Looper and every added instrument, and a reset SHALL put those back.

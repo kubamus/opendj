@@ -32,6 +32,10 @@ pub struct SetFile {
     /// The Arrangement's tempo lane, locators and loop brace.
     #[serde(default, skip_serializing_if = "Timeline::is_empty")]
     pub timeline: Timeline,
+    /// openDJ's decks 1 to 4 and the track each plays on its own: 1 + the
+    /// track's number, 0 for none. Empty in the Studio's own sets.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decks: Vec<u32>,
 }
 
 impl SetFile {
@@ -44,6 +48,7 @@ impl SetFile {
             returns: Vec::new(),
             tracks,
             timeline: Timeline::default(),
+            decks: Vec::new(),
         }
     }
 }

@@ -64,7 +64,7 @@ component Choice inherits Rectangle {
     in property <bool> enabled: true;
     callback clicked();
     height: cl.preferred-height;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: ta.has-hover && enabled ? Theme.n-2c2c30 : transparent;
     opacity: enabled ? 1 : 0.5;
     cl := HorizontalLayout {
@@ -74,13 +74,13 @@ component Choice inherits Rectangle {
             width: 14px;
             height: 14px;
             y: 2px;
-            border-radius: 7px;
+            border-radius: Theme.corner(7px);
             border-width: 1.5px;
             border-color: picked ? Theme.accent : Theme.text-dim;
             Rectangle {
                 width: 6px;
                 height: 6px;
-                border-radius: 3px;
+                border-radius: Theme.corner(3px);
                 background: picked ? Theme.accent : transparent;
             }
         }
@@ -111,7 +111,7 @@ export component UsbExportDialog inherits Rectangle {
     Rectangle {
         width: 440px;
         height: dl.preferred-height;
-        border-radius: 12px;
+        border-radius: Theme.corner(12px);
         background: Theme.panel-raised;
         border-width: 1px;
         border-color: Theme.border;
@@ -135,7 +135,7 @@ export component UsbExportDialog inherits Rectangle {
                     width: el.preferred-width + 12px;
                     height: 18px;
                     y: 2px;
-                    border-radius: 9px;
+                    border-radius: Theme.corner(9px);
                     background: Theme.accent.with-alpha(0.18);
                     el := Text {
                         text: "EXPERIMENTAL";
@@ -233,12 +233,12 @@ export component UsbExportDialog inherits Rectangle {
                 spacing: 8px;
                 Rectangle {
                     height: 6px;
-                    border-radius: 3px;
+                    border-radius: Theme.corner(3px);
                     background: Theme.well;
                     Rectangle {
                         x: 0;
                         width: parent.width * clamp(UsbExport.progress, 0, 1);
-                        border-radius: 3px;
+                        border-radius: Theme.corner(3px);
                         background: Theme.accent;
                     }
                 }

@@ -12,7 +12,7 @@ As an additional permission, the copyright holders of openDJ allow builds
 of openDJ to be distributed through app stores, such as the Mac App Store,
 under those stores' terms, as long as the corresponding source code stays
 available under GPL-2.0-or-later. Every outside contributor whose code is
-in such a build agreed to this (issue #1227).
+in such a build agreed to this (issues #1227 and #1755).
 
 openDJ Lite, the Mac App Store build (`--features lite`), leaves out the
 controller mappings copied from Mixxx and Ableton Link, whose authors gave
@@ -23,6 +23,12 @@ Its control names, controller mapping format and behaviour follow Mixxx, which i
 Copyright (C) 2001-2026 Mixxx Development Team and licensed under the
 GNU General Public License, version 2 or later. Files that port Mixxx
 code or maths say so in their header and keep that licence.
+
+The timecode decoder for DVS (crates/timecode) is a port of the timecoder
+from xwax, Copyright (C) Mark Hills, as Mixxx ships and extends it in
+lib/xwax (Copyright (C) the Mixxx Development Team). xwax is licensed under
+the GNU General Public License, version 3 only, so that crate is too. The app
+store permission above does not cover it, and openDJ Lite leaves it out.
 
 The controller mappings and scripts in res/controllers are copied from
 Mixxx unchanged and keep their authors' copyright notices; see

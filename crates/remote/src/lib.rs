@@ -344,7 +344,11 @@ pub fn base_url(ip: IpAddr, port: u16) -> String {
 fn accept_loop(listener: TcpListener, shared: Arc<Mutex<Shared>>, stop: Arc<AtomicBool>) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok((stream, peer)) => {
+                if !http::peer_is_local(peer.ip()) {
+                    let _ = stream.shutdown(Shutdown::Both);
+                    continue;
+                }
                 let shared = shared.clone();
                 let stop = stop.clone();
                 let _ = std::thread::Builder::new()

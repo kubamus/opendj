@@ -129,7 +129,9 @@ impl Index {
             Some(&l) if length > 0.0 => Some((l - length).abs() <= SAME_LENGTH),
             _ => None,
         };
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+        // By the last part on any system: a library from Windows names
+        // `D:\Music\Song.mp3`, which other systems take as one name.
+        let name = crate::portable::file_name(&path.to_string_lossy()).map(str::to_string);
         let tiers = [
             (Tier::Name, name.as_ref().and_then(|n| self.by_name.get(n))),
             (
@@ -204,7 +206,9 @@ fn words(s: &str) -> Vec<String> {
 /// converted left out: case, punctuation, the extension, a leading track
 /// number and a trailing `(1)` or `copy`.
 pub fn clean_name(path: &Path) -> Option<String> {
-    let mut stem = path.file_stem()?.to_string_lossy().trim().to_string();
+    let whole = path.to_string_lossy();
+    let name = Path::new(crate::portable::file_name(&whole)?);
+    let mut stem = name.file_stem()?.to_string_lossy().trim().to_string();
     loop {
         let copy = stem.len() >= 4
             && stem.is_char_boundary(stem.len() - 4)
@@ -270,6 +274,23 @@ mod tests {
         assert_eq!(c("/m/2 Unlimited - No Limit.mp3"), "unlimited no limit");
         assert_eq!(c("/m/(1).mp3"), "1");
         assert_eq!(c("/m/808.wav"), "808");
+    }
+
+    #[test]
+    fn finds_a_file_named_with_another_systems_separators() {
+        // A Windows library restored on Linux or a Mac (#1761).
+        let index = Index::new([
+            p("/home/dj/Music/prep/Song (1).flac"),
+            p("/home/dj/Music/prep/Song.flac"),
+        ]);
+        assert_eq!(
+            index.find(Path::new(r"D:\Music\prep\Song.flac"), "", "", 0.0),
+            found("/home/dj/Music/prep/Song.flac", Tier::Name, true)
+        );
+        assert_eq!(
+            clean_name(Path::new(r"D:\Music\Artist - Title (1).mp3")).unwrap(),
+            "artist title"
+        );
     }
 
     #[test]

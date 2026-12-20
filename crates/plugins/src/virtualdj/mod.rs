@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 
-use crate::{ImportedLibrary, ImportedList, LibraryImport, ListGroup};
+use crate::{ImportPart, ImportedLibrary, ImportedList, LibraryImport, ListGroup};
 use opendj_engine::import::ImportedListKind;
 
 pub mod database;
@@ -100,6 +100,17 @@ impl LibraryImport for VirtualDj {
 
     fn database(&self) -> Option<PathBuf> {
         database::default_database()
+    }
+
+    fn parts(&self) -> Vec<ImportPart> {
+        vec![
+            ImportPart::NewTracks,
+            ImportPart::HotCues,
+            ImportPart::Loops,
+            ImportPart::Grids,
+            ImportPart::Colors,
+            ImportPart::Ratings,
+        ]
     }
 
     fn list_groups(&self) -> Vec<ListGroup> {

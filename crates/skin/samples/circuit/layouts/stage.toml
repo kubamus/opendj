@@ -1,0 +1,44 @@
+#:schema https://opendj.app/schema/skin/1/layout.json
+# Circuit Stage: a sample layout. Waveforms on top and tall, the FX bar
+# under the decks, round transport by the jog and a mic strip for talking
+# over the mix.
+name = "Circuit Stage"
+base = "2-deck"
+bands = ["top-bar", "waveforms", "decks", "fx-bar", "mic", "tools", "library"]
+
+[band.waveforms]
+height = "xl"
+
+[band.fx-bar]
+show = false
+
+[deck]
+header = ["master"]
+transport = "rings"
+jog-bpm = true
+
+[mixer]
+knobs = ["trim", "high", "mid", "low", "filter"]
+
+[[option]]
+id = "mic"
+label = "Mic strip"
+kind = "switch"
+default = true
+controls = "band.mic.show"
+
+[[option]]
+id = "waves"
+label = "Waveforms"
+kind = "choice"
+choices = ["medium", "large", "xl"]
+default = "xl"
+controls = "band.waveforms.height"
+
+[[option]]
+id = "transport"
+label = "Play and cue"
+kind = "choice"
+choices = ["rings", "buttons"]
+default = "rings"
+controls = "deck.transport"

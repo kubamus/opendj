@@ -6,6 +6,8 @@
 import { Theme } from "theme.slint";
 import { TourMark } from "tourmark.slint";
 import { MapMark } from "mapmark.slint";
+import { Icons } from "icons.slint";
+import { Faces } from "faces.slint";
 
 export global Controls {
     in property <int> tick;
@@ -74,26 +76,22 @@ export component PickupGhost inherits Rectangle {
     in property <color> tint: Theme.accent;
     in property <int> towards;
     in property <bool> arrow: true;
-    border-radius: 4px;
+    border-radius: Theme.corner(4px);
     border-width: 1.5px;
     border-color: tint;
     background: tint.with-alpha(0.12);
     property <length> a: min(self.width, self.height) - 6px;
-    if arrow && towards == 0: Path {
-        width: a; height: a; viewbox-width: 10; viewbox-height: 10; fill: tint;
-        commands: "M 5 1.5 L 9 8.5 L 1 8.5 Z";
+    if arrow && towards == 0: Image {
+        width: a; height: a; source: Icons.arrow-up; colorize: tint;
     }
-    if arrow && towards == 1: Path {
-        width: a; height: a; viewbox-width: 10; viewbox-height: 10; fill: tint;
-        commands: "M 1 1.5 L 9 1.5 L 5 8.5 Z";
+    if arrow && towards == 1: Image {
+        width: a; height: a; source: Icons.arrow-down; colorize: tint;
     }
-    if arrow && towards == 2: Path {
-        width: a; height: a; viewbox-width: 10; viewbox-height: 10; fill: tint;
-        commands: "M 1.5 5 L 8.5 1 L 8.5 9 Z";
+    if arrow && towards == 2: Image {
+        width: a; height: a; source: Icons.arrow-left; colorize: tint;
     }
-    if arrow && towards == 3: Path {
-        width: a; height: a; viewbox-width: 10; viewbox-height: 10; fill: tint;
-        commands: "M 1.5 1 L 8.5 5 L 1.5 9 Z";
+    if arrow && towards == 3: Image {
+        width: a; height: a; source: Icons.arrow-right; colorize: tint;
     }
 }
 
@@ -183,8 +181,10 @@ export component ControlKnob inherits Rectangle {
         : look == 4 ? round(size * 0.2 / 1px) * 1px
         : 0px;
     property <angle> origin-angle: -135deg + origin * 270deg;
+    // A skin's knob face, drawn instead of the cap and pointer.
+    property <bool> face: Faces.knob.width > 0;
     // Soft shadow, then the cap.
-    if !thin: Rectangle {
+    if !thin && !face: Rectangle {
         x: 4px;
         y: 4px;
         width: size;
@@ -201,7 +201,7 @@ export component ControlKnob inherits Rectangle {
         from: -135deg;
         to: 135deg;
         stroke: Theme.n-26262a;
-        stroke-width: max(3px, size / 10);
+        stroke-width: max(3px, size / 10) * Theme.arc-width;
     }
     // The thin knobs' track: the whole sweep, under the arc.
     if thin: KnobArc {
@@ -213,9 +213,10 @@ export component ControlKnob inherits Rectangle {
         from: -135deg;
         to: 135deg;
         stroke: Theme.n-3a3a3f;
-        stroke-width: lit ? max(3px, size / 10.5) : max(2px, size / 16);
+        stroke-width: (lit ? max(3px, size / 10.5) : max(2px, size / 16)) * Theme.arc-width;
     }
     cap := Rectangle {
+        visible: !face;
         x: 4px + inset;
         y: 3px + inset;
         width: size - 2 * inset;
@@ -247,7 +248,7 @@ export component ControlKnob inherits Rectangle {
         from: origin-angle;
         to: value-angle;
         stroke: root.arc-color.with-alpha(0.28);
-        stroke-width: max(7px, size / 4.5);
+        stroke-width: max(7px, size / 4.5) * Theme.arc-width;
     }
     if thin && abs(param - origin) > 0.004: KnobArc {
         x: 4px;
@@ -258,7 +259,7 @@ export component ControlKnob inherits Rectangle {
         from: origin-angle;
         to: value-angle;
         stroke: root.arc-color;
-        stroke-width: lit ? max(3px, size / 10.5) : max(2px, size / 16);
+        stroke-width: (lit ? max(3px, size / 10.5) : max(2px, size / 16)) * Theme.arc-width;
     }
     if !thin && abs(param - origin) > 0.004: KnobArc {
         x: 4px + 1px;
@@ -268,10 +269,21 @@ export component ControlKnob inherits Rectangle {
         from: origin-angle;
         to: value-angle;
         stroke: look == 3 ? root.arc-color : Theme.knob-arc;
-        stroke-width: look == 3 ? max(3px, size / 10) : max(2px, size / 11);
+        stroke-width: (look == 3 ? max(3px, size / 10) : max(2px, size / 11)) * Theme.arc-width;
+    }
+    // The skin's face, turned to the value: drawn pointing straight up,
+    // the knob's middle.
+    if face: Image {
+        x: cap.x;
+        y: cap.y;
+        width: cap.width;
+        height: cap.height;
+        source: Faces.knob;
+        image-fit: contain;
+        transform-rotation: value-angle;
     }
     // Pointer line from near the centre to the rim.
-    Path {
+    if !face: Path {
         x: cap.x;
         y: cap.y;
         width: cap.width;
@@ -298,7 +310,7 @@ export component ControlKnob inherits Rectangle {
         from: -135deg + hardware * 270deg - 7deg;
         to: -135deg + hardware * 270deg + 7deg;
         stroke: root.tint == Theme.text ? Theme.accent : root.tint;
-        stroke-width: max(3px, size / 9);
+        stroke-width: max(3px, size / 9) * Theme.arc-width;
         stroke-line-cap: butt;
     }
     if !thin && hardware >= 0: PickupDot {
@@ -316,7 +328,7 @@ export component ControlKnob inherits Rectangle {
         y: 0px;
         width: 2px;
         height: 2px;
-        border-radius: 1px;
+        border-radius: Theme.corner(1px);
         background: Theme.text-dim;
     }
 
@@ -375,36 +387,106 @@ export component ControlKnob inherits Rectangle {
 }
 
 // The headphone icon, openDJ's own: a round headband with two cups
-// tilted outward. Drawn on a 24-unit grid; strokes scale with `size`.
+// tilted outward (Icons.headphones); it scales with `size`.
 export component HeadphoneIcon inherits Rectangle {
     in property <length> size: 16px;
     in property <color> tint: Theme.text;
-    property <float> k: size / 24px;
     width: size;
     height: size;
-    Path {
+    Image {
         width: root.size;
         height: root.size;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        stroke: root.tint;
-        stroke-width: 1.6px * k;
-        stroke-line-cap: round;
-        fill: transparent;
-        commands: "M 4.2 19 A 10 10 0 1 1 19.8 19";
+        source: Icons.headphones;
+        colorize: root.tint;
     }
-    // Each cup a rounded bar 3.55 wide and 10 tall, tilted 14°.
-    Path {
-        width: root.size;
-        height: root.size;
-        viewbox-width: 24;
-        viewbox-height: 24;
-        stroke: root.tint;
-        stroke-width: 3.55px * k;
-        stroke-line-cap: round;
-        fill: transparent;
-        commands: "M 5.87 14.37 L 7.43 20.63 M 18.13 14.37 L 16.57 20.63";
+}
+
+// The app's one tooltip, shown above everything else (see HoverTipView in
+// the main window): a short name in one line, with the key that does the
+// same in grey, centred under the control (above it near the window's
+// bottom). Controls show it through TipWatch.
+export global HoverTip {
+    in-out property <bool> shown;
+    in-out property <string> title;
+    // The keyboard shortcut, e.g. "D"; empty for none.
+    in-out property <string> key;
+    // The control's middle and its top and bottom edges, in window
+    // coordinates.
+    in-out property <length> x;
+    in-out property <length> top;
+    in-out property <length> bottom;
+    // A tip was shown a moment ago: the next one comes at once, as the
+    // pointer moves along a row of controls.
+    in-out property <bool> warm;
+    out property <duration> delay: warm ? 60ms : 600ms;
+    public function show(title: string, key: string, x: length, top: length, bottom: length) {
+        self.title = title;
+        self.key = key;
+        self.x = x;
+        self.top = top;
+        self.bottom = bottom;
+        self.warm = true;
+        self.shown = true;
     }
+    public function hide() {
+        self.shown = false;
+    }
+}
+
+// Shows the tooltip for the control it covers after a moment's hover. It
+// fills its parent, which must not be a layout.
+export component TipWatch inherits Rectangle {
+    in property <bool> hovered;
+    // A press hides the tip until the pointer leaves and comes back.
+    in property <bool> pressed;
+    in property <string> title;
+    in property <string> key;
+    property <bool> mine;
+    property <bool> done;
+    changed hovered => {
+        if !self.hovered {
+            self.done = false;
+            if self.mine {
+                self.mine = false;
+                HoverTip.hide();
+            }
+        }
+    }
+    changed pressed => {
+        if self.pressed {
+            self.done = true;
+            if self.mine {
+                self.mine = false;
+                HoverTip.hide();
+            }
+        }
+    }
+    changed title => {
+        if self.mine && HoverTip.shown {
+            HoverTip.title = self.title;
+        }
+    }
+    Timer {
+        interval: HoverTip.delay;
+        running: root.title != "" && root.hovered && !root.pressed && !root.done && !root.mine;
+        triggered => {
+            root.mine = true;
+            HoverTip.show(root.title, root.key, root.absolute-position.x + root.width / 2,
+                root.absolute-position.y, root.absolute-position.y + root.height);
+        }
+    }
+}
+
+// The tooltip's chip, for the few places that draw their own (a popup
+// menu, which sits above HoverTipView, or another window): the same grey
+// as the knob callout, no outline.
+export component TipChip inherits Rectangle {
+    background: Theme.n-2a2b2e;
+    border-radius: Theme.corner(6px);
+    drop-shadow-blur: 10px;
+    drop-shadow-offset-y: 3px;
+    drop-shadow-color: Theme.s-000000a0;
+    @children
 }
 
 // Flat dark button with a thin border. When its light is on, the label and
@@ -431,24 +513,21 @@ export component ControlButton inherits Rectangle {
     // The lit button: filled lilac while on, plain grey while off. Takes
     // over from the looks above.
     in property <bool> pill: false;
-    in property <length> radius: pill ? 6px : Theme.radius;
+    in property <length> radius: pill ? Theme.corner(6px) : Theme.radius;
     // Draw a headphone icon instead of the text, for headphone cue (PFL).
     in property <bool> headphones: false;
-    // Or a filled icon: SVG path commands in a 20 x 20 box. Glyphs like ❚❚
-    // are missing from some system fonts, so icons are drawn.
-    in property <string> icon;
-    // The icon while lit, e.g. pause on a playing deck's play button. (A
-    // Path doesn't redraw when its commands change, so each icon is its own.)
-    in property <string> lit-icon: icon;
+    // Or a filled icon from Icons. Glyphs like ❚❚ are missing from some
+    // system fonts, so icons are drawn.
+    in property <image> icon;
+    // The icon while lit, e.g. pause on a playing deck's play button.
+    in property <image> lit-icon: icon;
     // Pressed instead while Shift is held, as a momentary push (Shift+SYNC
     // syncs once).
     in property <string> shift-key;
-    // A tip shown after hovering a moment, as on key lock; none when the
-    // title is empty.
-    in property <string> tip-title;
-    in property <string> tip-body;
-    in property <bool> tip-right-aligned: false;
-    property <bool> tip-mine;
+    // Its tooltip (see TipWatch), and the key that does the same; none
+    // when empty.
+    in property <string> tip;
+    in property <string> tip-key;
     // A right-click, for a button with a menu (SYNC's quantize).
     callback right-clicked();
     property <int> shift-index: shift-key == "" ? -1 : Controls.resolve(group, shift-key);
@@ -471,7 +550,7 @@ export component ControlButton inherits Rectangle {
     border-color: pill ? transparent
         : lit || outline ? root.tint : Theme.border;
 
-    if !headphones && icon == "": Text {
+    if !headphones && icon.width == 0: Text {
         text: root.text;
         font-size: root.font-size;
         font-weight: pill ? (lit ? 600 : 500) : 700;
@@ -479,21 +558,11 @@ export component ControlButton inherits Rectangle {
         horizontal-alignment: center;
         vertical-alignment: center;
     }
-    if icon != "" && !lit: Path {
+    if icon.width > 0: Image {
         width: 18px;
         height: 18px;
-        viewbox-width: 20;
-        viewbox-height: 20;
-        fill: label-color;
-        commands: icon;
-    }
-    if icon != "" && lit: Path {
-        width: 18px;
-        height: 18px;
-        viewbox-width: 20;
-        viewbox-height: 20;
-        fill: label-color;
-        commands: lit-icon;
+        source: lit ? lit-icon : icon;
+        colorize: label-color;
     }
     if headphones: HeadphoneIcon { size: min(16px, root.height - 4px); tint: label-color; }
 
@@ -526,26 +595,8 @@ export component ControlButton inherits Rectangle {
                 Controls.toggle(index);
             }
         }
-        changed has-hover => {
-            if !self.has-hover && tip-mine {
-                tip-mine = false;
-                HoverTip.shown = false;
-            }
-        }
     }
-    Timer {
-        interval: 600ms;
-        running: tip-title != "" && touch.has-hover && !tip-mine;
-        triggered => {
-            tip-mine = true;
-            HoverTip.title = tip-title;
-            HoverTip.body = tip-body;
-            HoverTip.right-aligned = tip-right-aligned;
-            HoverTip.x = root.absolute-position.x + (tip-right-aligned ? root.width : 0px);
-            HoverTip.y = root.absolute-position.y + root.height + 6px;
-            HoverTip.shown = true;
-        }
-    }
+    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: root.tip; key: root.tip-key; }
     TourMark { id: root.tour-id; }
     MapMark { key: root.group + "," + root.key; }
 }
@@ -629,7 +680,7 @@ export component ControlFader inherits Rectangle {
         y: vertical ? handle / 2 : (parent.height - 3px) / 2;
         width: vertical ? 3px : travel;
         height: vertical ? travel : 3px;
-        border-radius: 1.5px;
+        border-radius: Theme.corner(1.5px);
         background: glowing && !locked ? glow : Theme.n-050506;
         border-width: 1px;
         border-color: locked ? Theme.automix.with-alpha(0.6) : glowing ? glow : Theme.n-2a2a2d;
@@ -644,7 +695,7 @@ export component ControlFader inherits Rectangle {
         y: vertical ? handle / 2 + (1 - hi) * travel : (parent.height - 4px) / 2;
         width: vertical ? 4px : (hi - lo) * travel;
         height: vertical ? (hi - lo) * travel : 4px;
-        border-radius: 2px;
+        border-radius: Theme.corner(2px);
         background: Theme.automix;
     }
     // Modern: the thin track, lit from the centre (or the bottom) to the cap.
@@ -653,7 +704,7 @@ export component ControlFader inherits Rectangle {
         y: vertical ? handle / 2 : (parent.height - 3px) / 2;
         width: vertical ? 3px : travel;
         height: vertical ? travel : 3px;
-        border-radius: 1.5px;
+        border-radius: Theme.corner(1.5px);
         background: glowing && !locked ? glow.with-alpha(0.45) : Theme.n-3a3a3f;
     }
     // Lit from the centre (or the bottom) to the cap; held, only while it
@@ -666,7 +717,7 @@ export component ControlFader inherits Rectangle {
         y: vertical ? handle / 2 + (1 - hi) * travel : (parent.height - 4px) / 2;
         width: vertical ? 4px : (hi - lo) * travel;
         height: vertical ? (hi - lo) * travel : 4px;
-        border-radius: 2px;
+        border-radius: Theme.corner(2px);
         background: Theme.accent;
     }
     // The controller's fader on the thin track: a short notch across it
@@ -676,7 +727,7 @@ export component ControlFader inherits Rectangle {
         y: vertical ? handle / 2 + (1 - hardware-pos) * travel - 2px : (parent.height - self.height) / 2;
         width: vertical ? min(parent.width - 8px, 22px) : 4px;
         height: vertical ? 4px : min(parent.height - 8px, 22px);
-        border-radius: 2px;
+        border-radius: Theme.corner(2px);
         background: root.tint;
     }
     // The controller's fader, under the handle.
@@ -688,14 +739,26 @@ export component ControlFader inherits Rectangle {
         tint: root.tint;
         towards: vertical ? (hardware-pos < pos ? 0 : 1) : (hardware-pos < pos ? 3 : 2);
     }
+    // A skin's cap picture, drawn instead of the built-in cap.
+    property <image> face: vertical ? Faces.fader-cap : Faces.crossfader-cap;
+    property <bool> has-face: face.width > 0;
     // Handle
-    if look == 0: Rectangle {
+    if has-face: Image {
+        x: vertical ? 0px : pos * travel;
+        y: vertical ? (1 - pos) * travel : 0px;
+        width: vertical ? parent.width : handle;
+        height: vertical ? handle : parent.height;
+        source: face;
+        image-fit: contain;
+        opacity: locked ? 0.6 : 1;
+    }
+    if look == 0 && !has-face: Rectangle {
         x: vertical ? 2px : pos * travel;
         y: vertical ? (1 - pos) * travel : 2px;
         width: vertical ? parent.width - 4px : handle;
         height: vertical ? handle : parent.height - 4px;
         // The Tron look's refined cap: graphite, a lilac line across it.
-        border-radius: 4px;
+        border-radius: Theme.corner(4px);
         background: vertical
             ? @linear-gradient(180deg, Theme.fader-cap-top 0%, Theme.fader-cap-bottom 100%)
             : @linear-gradient(90deg, Theme.fader-cap-top 0%, Theme.fader-cap-bottom 100%);
@@ -706,11 +769,11 @@ export component ControlFader inherits Rectangle {
         Rectangle {
             width: vertical ? parent.width - 8px : 2px;
             height: vertical ? 2px : parent.height - 8px;
-            border-radius: 1px;
+            border-radius: Theme.corner(1px);
             background: Theme.lilac-text;
         }
     }
-    if look == 1: Rectangle {
+    if look == 1 && !has-face: Rectangle {
         x: vertical ? (parent.width - self.width) / 2 : pos * travel;
         y: vertical ? (1 - pos) * travel : (parent.height - self.height) / 2;
         width: vertical ? min(parent.width - 4px, 40px) : handle;
@@ -724,7 +787,7 @@ export component ControlFader inherits Rectangle {
         Rectangle {
             width: vertical ? parent.width - 14px : 2px;
             height: vertical ? 2px : parent.height - 14px;
-            border-radius: 1px;
+            border-radius: Theme.corner(1px);
             background: locked ? Theme.n-6e6e73 : touch.has-hover || touch.pressed ? Theme.lilac-text : Theme.n-e4e4e8;
         }
     }
@@ -734,6 +797,16 @@ export component ControlFader inherits Rectangle {
             if e.kind == PointerEventKind.down {
                 dragging = e.button == PointerEventButton.left && !disabled && !locked;
                 drag-start = pos;
+                // A click on the track away from the cap jumps the cap
+                // there; a drag then carries on from that spot. A press
+                // on the cap drags it from where it is, as before.
+                if dragging {
+                    let at = vertical ? 1 - (self.mouse-y - handle / 2) / travel : (self.mouse-x - handle / 2) / travel;
+                    if abs(at - pos) * travel > handle / 2 {
+                        drag-start = max(0, min(1, at));
+                        Controls.set-parameter(index, to-param(inverted, drag-start));
+                    }
+                }
                 if e.button == PointerEventButton.right {
                     root.context-menu(self.mouse-x, self.mouse-y);
                 }
@@ -825,7 +898,7 @@ export component Crossfader inherits Rectangle {
             Rectangle {
                 height: 24px;
                 background: ta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
-                border-radius: 4px;
+                border-radius: Theme.corner(4px);
                 Text {
                     x: 10px;
                     text: on ? "Disable crossfader" : "Enable crossfader";
@@ -892,7 +965,7 @@ export component VuMeter inherits Rectangle {
         y: vertical ? root.height - (i + 1) * seg - i * gap : 0px;
         width: vertical ? root.width : seg;
         height: vertical ? seg : root.height;
-        border-radius: 1px;
+        border-radius: Theme.corner(1px);
         background: level < at ? Theme.n-2c2c2f : (at > 0.9 ? Theme.f-ff453a : (at > 0.72 ? Theme.f-ffd60a : Theme.f-30d158));
     }
 }
@@ -958,47 +1031,6 @@ export component StereoMeter inherits HorizontalLayout {
     VuMeter { group: group; key: "VuMeterR"; width: 4px; }
 }
 
-// A tooltip shown above everything else (see HoverTipView in the main
-// window): a title and a line or two, next to the point it was asked for.
-export global HoverTip {
-    in-out property <bool> shown;
-    in-out property <string> title;
-    in-out property <string> body;
-    // Where it goes, in window coordinates: its top left corner, or its
-    // top right one when right-aligned.
-    in-out property <bool> right-aligned;
-    in-out property <length> x;
-    in-out property <length> y;
-}
-
-// Names the control it covers in a tooltip after a moment's hover, as the
-// labels it replaces did. It fills its parent, which must not be a layout.
-export component TipWatch inherits Rectangle {
-    in property <bool> hovered;
-    in property <string> title;
-    in property <string> body;
-    property <bool> mine;
-    changed hovered => {
-        if !self.hovered && self.mine {
-            self.mine = false;
-            HoverTip.shown = false;
-        }
-    }
-    Timer {
-        interval: 600ms;
-        running: root.title != "" && root.hovered && !root.mine;
-        triggered => {
-            root.mine = true;
-            HoverTip.title = root.title;
-            HoverTip.body = root.body;
-            HoverTip.right-aligned = false;
-            HoverTip.x = root.absolute-position.x;
-            HoverTip.y = root.absolute-position.y + root.height + 6px;
-            HoverTip.shown = true;
-        }
-    }
-}
-
 // One part of a grouped top bar pill (the view pill, the status pill): an
 // icon or a short word, grey while off and white on a lighter fill while
 // on. Click and right-click are its own; `tip` names it after a moment.
@@ -1036,7 +1068,7 @@ export component ViewSegment inherits Rectangle {
         alignment: center;
         @children
     }
-    TipWatch { hovered: seg-ta.has-hover && !seg-ta.pressed; title: root.tip; }
+    TipWatch { hovered: seg-ta.has-hover; pressed: seg-ta.pressed; title: root.tip; }
 }
 
 // The thin line between two segments of a grouped pill.
@@ -1048,7 +1080,7 @@ export component SegmentLine inherits Rectangle {
 // A grouped top bar pill: segments side by side in one outline.
 export component SegmentPill inherits Rectangle {
     background: Theme.pill;
-    border-radius: 10px;
+    border-radius: Theme.corner(10px);
     border-width: 1px;
     border-color: Theme.n-2c2c31;
     height: 32px;
@@ -1062,23 +1094,27 @@ export component SegmentPill inherits Rectangle {
 }
 
 export component HoverTipView inherits Rectangle {
+    // The last tip went a moment ago: the next one waits again.
+    Timer {
+        interval: 500ms;
+        running: HoverTip.warm && !HoverTip.shown;
+        triggered => { HoverTip.warm = false; }
+    }
     if HoverTip.shown: Rectangle {
-        x: HoverTip.x - root.absolute-position.x - (HoverTip.right-aligned ? self.width : 0px);
-        y: HoverTip.y - root.absolute-position.y;
-        width: tip.preferred-width;
-        height: tip.preferred-height;
-        background: Theme.n-0b0b0c;
-        border-radius: 4px;
-        border-width: 1px;
-        border-color: Theme.n-6a6a70;
-        drop-shadow-blur: 8px;
-        drop-shadow-color: Theme.s-000000a0;
-        tip := VerticalLayout {
-            padding: 8px;
-            spacing: 2px;
-            if HoverTip.title != "": Text { text: HoverTip.title; color: Theme.text; font-size: 12px; font-weight: 700; }
-            if HoverTip.body != "": Text { text: HoverTip.body; color: HoverTip.title != "" ? Theme.text-dim : Theme.text; font-size: 12px; }
-        }
+        property <bool> above: HoverTip.bottom + 6px + self.height > root.absolute-position.y + root.height - 4px;
+        x: clamp(HoverTip.x - self.width / 2 - root.absolute-position.x, 4px, max(4px, root.width - self.width - 4px));
+        y: (above ? HoverTip.top - 6px - self.height : HoverTip.bottom + 6px) - root.absolute-position.y;
+        width: tip-row.preferred-width;
+        height: max(24px, tip-row.preferred-height);
+        TipChip { tip-row := HorizontalLayout {
+            padding-left: 9px;
+            padding-right: 9px;
+            padding-top: 4px;
+            padding-bottom: 4px;
+            spacing: 10px;
+            Text { text: HoverTip.title; color: Theme.text; font-size: 12px; vertical-alignment: center; }
+            if HoverTip.key != "": Text { text: HoverTip.key; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+        } }
     }
 }
 
@@ -1103,18 +1139,16 @@ export component KnobTipView inherits Rectangle {
         width: tip.preferred-width + 16px;
         height: 22px;
         // The little arrow, pointing at the knob.
-        Path {
-            x: flip ? parent.width - 1px : -5px;
-            y: (parent.height - 12px) / 2;
+        Image {
             width: 6px;
             height: 12px;
-            viewbox-width: 6;
-            viewbox-height: 12;
-            fill: Theme.n-2a2b2e;
-            commands: flip ? "M 0 0 L 6 6 L 0 12 Z" : "M 6 0 L 0 6 L 6 12 Z";
+            x: flip ? parent.width - 1px : -5px;
+            y: (parent.height - 12px) / 2;
+            source: flip ? Icons.tip-arrow-right : Icons.tip-arrow-left;
+            colorize: Theme.n-2a2b2e;
         }
         Rectangle {
-            border-radius: 5px;
+            border-radius: Theme.corner(5px);
             background: Theme.n-2a2b2e;
             drop-shadow-blur: 8px;
             drop-shadow-color: Theme.s-000000a0;
@@ -1144,7 +1178,6 @@ export component PitchReset inherits Rectangle {
     property <int> index: Controls.resolve(group, "rate_reset");
     property <int> rate-index: Controls.resolve(group, "rate");
     property <bool> lit: Controls.value(index, Controls.tick) > 0;
-    property <bool> tip-mine;
     // A click just now: another one soon is a double-click.
     property <bool> armed;
     width: 12px;
@@ -1153,16 +1186,14 @@ export component PitchReset inherits Rectangle {
         x: points-left ? parent.width - self.width - 1px : 1px;
         width: 8px;
         height: 2px;
-        border-radius: 1px;
+        border-radius: Theme.corner(1px);
         background: lit ? Theme.lilac-text : touch.has-hover ? Theme.text : Theme.n-6e6e73;
     }
-    if !notch: Path {
+    if !notch: Image {
         width: 8px;
         height: 10px;
-        viewbox-width: 8;
-        viewbox-height: 10;
-        fill: lit ? root.tint : touch.has-hover ? Theme.text : Theme.text-dim;
-        commands: points-left ? "M 8 0 L 0 5 L 8 10 Z" : "M 0 0 L 8 5 L 0 10 Z";
+        source: points-left ? Icons.triangle-left : Icons.triangle-right;
+        colorize: lit ? root.tint : touch.has-hover ? Theme.text : Theme.text-dim;
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -1178,31 +1209,13 @@ export component PitchReset inherits Rectangle {
                 Controls.toggle(index);
             }
         }
-        changed has-hover => {
-            if !self.has-hover && tip-mine {
-                tip-mine = false;
-                HoverTip.shown = false;
-            }
-        }
     }
     Timer {
         interval: 400ms;
         running: armed;
         triggered => { armed = false; }
     }
-    Timer {
-        interval: 600ms;
-        running: touch.has-hover && !tip-mine;
-        triggered => {
-            tip-mine = true;
-            HoverTip.title = "PITCH RESET";
-            HoverTip.body = "Slowly bring the pitch back to 0%. Click again to stop.\nDouble-click to bring it back immediately";
-            HoverTip.right-aligned = points-left;
-            HoverTip.x = root.absolute-position.x + (points-left ? root.width : 0px);
-            HoverTip.y = root.absolute-position.y + root.height + 6px;
-            HoverTip.shown = true;
-        }
-    }
+    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: "Pitch to 0%"; }
 }
 
 // SYNC (Shift-click syncs once). A right-click opens the deck's quantize:
@@ -1215,7 +1228,7 @@ export component SyncButton inherits Rectangle {
     in property <length> font-size: Theme.font-normal;
     // Open the menu leftwards, for a button on the window's right edge.
     in property <bool> menu-right-aligned;
-    in property <length> radius: 7px;
+    in property <length> radius: Theme.corner(7px);
     property <int> index: Controls.resolve(group, "quantize");
     property <int> beats-index: Controls.resolve(group, "quantize_beats");
     property <bool> lit: Controls.value(index, Controls.tick) > 0;
@@ -1242,7 +1255,7 @@ export component SyncButton inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.pill-list;
-            border-radius: 9px;
+            border-radius: Theme.corner(9px);
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 14px;
@@ -1256,14 +1269,14 @@ export component SyncButton inherits Rectangle {
                 Rectangle {
                     width: 32px;
                     height: 18px;
-                    border-radius: 9px;
+                    border-radius: Theme.corner(9px);
                     background: lit ? Theme.accent : Theme.n-48484c;
                     Rectangle {
                         x: lit ? parent.width - self.width - 2px : 2px;
                         y: 2px;
                         width: 14px;
                         height: 14px;
-                        border-radius: 7px;
+                        border-radius: Theme.corner(7px);
                         background: Theme.n-ffffff;
                     }
                     TouchArea { mouse-cursor: pointer; clicked => { Controls.toggle(index); } }
@@ -1271,7 +1284,7 @@ export component SyncButton inherits Rectangle {
             }
             Rectangle {
                 height: 26px;
-                border-radius: 4px;
+                border-radius: Theme.corner(4px);
                 background: Theme.control;
                 HorizontalLayout {
                     padding: 2px;
@@ -1286,7 +1299,7 @@ export component SyncButton inherits Rectangle {
                     ]: Rectangle {
                         property <bool> on: abs(beats - size.beats) < 0.001;
                         horizontal-stretch: 1;
-                        border-radius: 3px;
+                        border-radius: Theme.corner(3px);
                         background: on ? Theme.accent : sta.has-hover ? Theme.n-38373d : transparent;
                         Text { text: size.label; color: on ? Theme.f-000000 : Theme.text; font-size: 12px; font-weight: on ? 700 : 400; }
                         sta := TouchArea {
@@ -1311,7 +1324,7 @@ export component Switch inherits Rectangle {
     callback toggled(on: bool);
     width: 38px;
     height: 22px;
-    border-radius: 11px;
+    border-radius: Theme.corner(11px);
     background: on ? Theme.accent : Theme.n-3a3a3e;
     animate background { duration: 120ms; }
     Rectangle {
@@ -1319,7 +1332,7 @@ export component Switch inherits Rectangle {
         y: 2px;
         width: 18px;
         height: 18px;
-        border-radius: 9px;
+        border-radius: Theme.corner(9px);
         background: Theme.n-f2f2f7;
         drop-shadow-blur: 2px;
         drop-shadow-color: Theme.s-00000060;

@@ -398,6 +398,14 @@ pub struct Track {
     /// Its automation lanes on the Arrangement.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub automation: Vec<crate::arrangement::Lane>,
+    /// Frozen: the track as it was, while this one plays a render of it
+    /// (see [`crate::freeze`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frozen: Option<Box<Track>>,
+    /// Take lanes under its Arrangement: other versions to comp from (see
+    /// [`crate::takes`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub takes: Vec<crate::takes::Take>,
 }
 
 impl Track {
@@ -418,6 +426,8 @@ impl Track {
             kit: None,
             arrangement: Vec::new(),
             automation: Vec::new(),
+            frozen: None,
+            takes: Vec::new(),
         }
     }
 }

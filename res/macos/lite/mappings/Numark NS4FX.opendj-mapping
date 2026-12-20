@@ -1,0 +1,383 @@
+{
+  "format": "opendj-mapping",
+  "version": 2,
+  "name": "Numark NS4FX",
+  "author": "openDJ",
+  "description": "openDJ's standard mapping, made from the controller's device file: play, cue, sync, tempo, jog, hot cues, loops, mixer and browsing. Not yet checked on the hardware.",
+  "licence": "GPL-2.0-or-later",
+  "device": "Numark NS4FX.opendj-device",
+  "generated": true,
+  "scripts": [
+    {
+      "file": "Lite-standard-scripts.js",
+      "prefix": "LiteStandard"
+    }
+  ],
+  "rows": [
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel1]",
+      "control": "deck1.jog.turn"
+    },
+    {
+      "js": "LiteStandard.search",
+      "group": "[Channel1]",
+      "control": "deck1.jog.shift_turn"
+    },
+    {
+      "bind": "[Channel1],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck1.tempo"
+    },
+    {
+      "script": "deck 1 sync",
+      "control": "deck1.sync"
+    },
+    {
+      "script": "deck 1 master_deck",
+      "control": "deck1.sync.shift"
+    },
+    {
+      "bind": "[Channel1],cue_default",
+      "control": "deck1.cue"
+    },
+    {
+      "script": "deck 1 play_pause",
+      "control": "deck1.play"
+    },
+    {
+      "script": "deck 1 goto_start",
+      "control": "deck1.play.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_1_activate",
+      "control": "deck1.pad1"
+    },
+    {
+      "bind": "[Channel1],hotcue_1_clear",
+      "control": "deck1.pad1.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_2_activate",
+      "control": "deck1.pad2"
+    },
+    {
+      "bind": "[Channel1],hotcue_2_clear",
+      "control": "deck1.pad2.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_3_activate",
+      "control": "deck1.pad3"
+    },
+    {
+      "bind": "[Channel1],hotcue_3_clear",
+      "control": "deck1.pad3.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_4_activate",
+      "control": "deck1.pad4"
+    },
+    {
+      "bind": "[Channel1],hotcue_4_clear",
+      "control": "deck1.pad4.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_5_activate",
+      "control": "deck1.pad5"
+    },
+    {
+      "bind": "[Channel1],hotcue_5_clear",
+      "control": "deck1.pad5.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_6_activate",
+      "control": "deck1.pad6"
+    },
+    {
+      "bind": "[Channel1],hotcue_6_clear",
+      "control": "deck1.pad6.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_7_activate",
+      "control": "deck1.pad7"
+    },
+    {
+      "bind": "[Channel1],hotcue_7_clear",
+      "control": "deck1.pad7.shift"
+    },
+    {
+      "bind": "[Channel1],hotcue_8_activate",
+      "control": "deck1.pad8"
+    },
+    {
+      "bind": "[Channel1],hotcue_8_clear",
+      "control": "deck1.pad8.shift"
+    },
+    {
+      "script": "deck 1 loop 4",
+      "control": "deck1.loop.auto"
+    },
+    {
+      "script": "deck 1 loop_half",
+      "control": "deck1.half"
+    },
+    {
+      "script": "deck 1 loop_double",
+      "control": "deck1.double"
+    },
+    {
+      "js": "LiteStandard.jog",
+      "group": "[Channel2]",
+      "control": "deck2.jog.turn"
+    },
+    {
+      "js": "LiteStandard.search",
+      "group": "[Channel2]",
+      "control": "deck2.jog.shift_turn"
+    },
+    {
+      "bind": "[Channel2],rate",
+      "options": [
+        "invert"
+      ],
+      "control": "deck2.tempo"
+    },
+    {
+      "script": "deck 2 sync",
+      "control": "deck2.sync"
+    },
+    {
+      "script": "deck 2 master_deck",
+      "control": "deck2.sync.shift"
+    },
+    {
+      "bind": "[Channel2],cue_default",
+      "control": "deck2.cue"
+    },
+    {
+      "script": "deck 2 play_pause",
+      "control": "deck2.play"
+    },
+    {
+      "script": "deck 2 goto_start",
+      "control": "deck2.play.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_1_activate",
+      "control": "deck2.pad1"
+    },
+    {
+      "bind": "[Channel2],hotcue_1_clear",
+      "control": "deck2.pad1.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_2_activate",
+      "control": "deck2.pad2"
+    },
+    {
+      "bind": "[Channel2],hotcue_2_clear",
+      "control": "deck2.pad2.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_3_activate",
+      "control": "deck2.pad3"
+    },
+    {
+      "bind": "[Channel2],hotcue_3_clear",
+      "control": "deck2.pad3.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_4_activate",
+      "control": "deck2.pad4"
+    },
+    {
+      "bind": "[Channel2],hotcue_4_clear",
+      "control": "deck2.pad4.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_5_activate",
+      "control": "deck2.pad5"
+    },
+    {
+      "bind": "[Channel2],hotcue_5_clear",
+      "control": "deck2.pad5.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_6_activate",
+      "control": "deck2.pad6"
+    },
+    {
+      "bind": "[Channel2],hotcue_6_clear",
+      "control": "deck2.pad6.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_7_activate",
+      "control": "deck2.pad7"
+    },
+    {
+      "bind": "[Channel2],hotcue_7_clear",
+      "control": "deck2.pad7.shift"
+    },
+    {
+      "bind": "[Channel2],hotcue_8_activate",
+      "control": "deck2.pad8"
+    },
+    {
+      "bind": "[Channel2],hotcue_8_clear",
+      "control": "deck2.pad8.shift"
+    },
+    {
+      "script": "deck 2 loop 4",
+      "control": "deck2.loop.auto"
+    },
+    {
+      "script": "deck 2 loop_half",
+      "control": "deck2.half"
+    },
+    {
+      "script": "deck 2 loop_double",
+      "control": "deck2.double"
+    },
+    {
+      "bind": "[Channel3],pregain",
+      "control": "mixer.ch3.gain"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel3]_Effect1],parameter3",
+      "control": "mixer.ch3.hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel3]_Effect1],parameter2",
+      "control": "mixer.ch3.eq.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel3]_Effect1],parameter1",
+      "control": "mixer.ch3.low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel3]],super1",
+      "control": "mixer.ch3.filter"
+    },
+    {
+      "script": "deck 3 pfl",
+      "control": "mixer.ch3.cue"
+    },
+    {
+      "bind": "[Channel3],volume",
+      "control": "mixer.ch3.fader"
+    },
+    {
+      "bind": "[Channel1],pregain",
+      "control": "mixer.ch1.gain"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter3",
+      "control": "mixer.ch1.hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter2",
+      "control": "mixer.ch1.eq.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel1]_Effect1],parameter1",
+      "control": "mixer.ch1.low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel1]],super1",
+      "control": "mixer.ch1.filter"
+    },
+    {
+      "script": "deck 1 pfl",
+      "control": "mixer.ch1.cue"
+    },
+    {
+      "bind": "[Channel1],volume",
+      "control": "mixer.ch1.fader"
+    },
+    {
+      "bind": "[Channel2],pregain",
+      "control": "mixer.ch2.gain"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter3",
+      "control": "mixer.ch2.hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter2",
+      "control": "mixer.ch2.eq.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel2]_Effect1],parameter1",
+      "control": "mixer.ch2.low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel2]],super1",
+      "control": "mixer.ch2.filter"
+    },
+    {
+      "script": "deck 2 pfl",
+      "control": "mixer.ch2.cue"
+    },
+    {
+      "bind": "[Channel2],volume",
+      "control": "mixer.ch2.fader"
+    },
+    {
+      "bind": "[Channel4],pregain",
+      "control": "mixer.ch4.gain"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel4]_Effect1],parameter3",
+      "control": "mixer.ch4.hi"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel4]_Effect1],parameter2",
+      "control": "mixer.ch4.eq.mid"
+    },
+    {
+      "bind": "[EqualizerRack1_[Channel4]_Effect1],parameter1",
+      "control": "mixer.ch4.low"
+    },
+    {
+      "bind": "[QuickEffectRack1_[Channel4]],super1",
+      "control": "mixer.ch4.filter"
+    },
+    {
+      "script": "deck 4 pfl",
+      "control": "mixer.ch4.cue"
+    },
+    {
+      "bind": "[Channel4],volume",
+      "control": "mixer.ch4.fader"
+    },
+    {
+      "script": "deck 1 load",
+      "control": "deck1.load"
+    },
+    {
+      "script": "deck 2 load",
+      "control": "deck2.load"
+    },
+    {
+      "js": "LiteStandard.browse",
+      "group": "[Library]",
+      "control": "browse.knob"
+    },
+    {
+      "bind": "[Master],crossfader",
+      "control": "mixer.xfader"
+    }
+  ],
+  "lights": [
+    {
+      "control": "deck1.pad5",
+      "bind": "[Channel1],hotcue_5_enabled"
+    },
+    {
+      "control": "deck2.pad5",
+      "bind": "[Channel2],hotcue_5_enabled"
+    }
+  ]
+}

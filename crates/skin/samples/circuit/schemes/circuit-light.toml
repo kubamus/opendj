@@ -1,0 +1,21 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Circuit Light"
+base = "light"
+
+[base-colors]
+background = "#e8ece9"
+panel = "#f4f7f5"
+raised = "#ffffff"
+line = "#cdd5d0"
+text = "#121614"
+muted-text = "#4f5a54"
+accent = "#4f7700"
+selection = "#4f7700"
+deck-1 = "#0d7f92"
+deck-2 = "#b0246f"
+deck-3 = "#96720a"
+deck-4 = "#5541d6"
+waveform-bg = "#eef2ef"
+
+[style]
+roundness = 0.3

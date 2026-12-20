@@ -168,7 +168,11 @@ impl Drop for Overlay {
 fn accept_loop(listener: TcpListener, shown: Arc<Mutex<Shown>>, stop: Arc<AtomicBool>) {
     while !stop.load(Ordering::Relaxed) {
         match listener.accept() {
-            Ok((stream, _)) => {
+            Ok((stream, peer)) => {
+                if !http::peer_is_local(peer.ip()) {
+                    let _ = stream.shutdown(Shutdown::Both);
+                    continue;
+                }
                 let shown = shown.clone();
                 let _ = std::thread::Builder::new()
                     .name("overlay request".into())

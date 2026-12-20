@@ -2,6 +2,7 @@
 // color when there is one, and + opening a picker under the row. Every
 // lilac shade in the app follows the accent (Theme.tint).
 import { Theme } from "theme.slint";
+import { FieldInput } from "line_edit.slint";
 
 export global AccentUi {
     // The swatches, lilac first; set by appearance.rs (SWATCHES).
@@ -20,10 +21,16 @@ export global AccentUi {
     callback chose(c: color, custom: bool, save: bool);
     // A color typed into the picker's field.
     callback hex-typed(text: string);
+    // No accent picked: the skin's own shows (else lilac). The first dot.
+    in property <bool> follows-skin: true;
+    in property <color> skin-accent;
+    callback follow-skin();
 }
 
 component Dot inherits Rectangle {
     in property <color> fill;
+    // The skin's accent: a dark middle tells it from the swatches.
+    in property <bool> hollow;
     in property <bool> picked;
     in property <string> name;
     callback clicked();
@@ -36,15 +43,21 @@ component Dot inherits Rectangle {
     Rectangle {
         width: 26px;
         height: 26px;
-        border-radius: 13px;
+        border-radius: Theme.corner(13px);
         border-width: 2px;
         border-color: root.picked ? Theme.text : ta.has-hover ? Theme.n-48484c : transparent;
     }
     Rectangle {
         width: 18px;
         height: 18px;
-        border-radius: 9px;
+        border-radius: Theme.corner(9px);
         background: root.fill;
+        if root.hollow: Rectangle {
+            width: 8px;
+            height: 8px;
+            border-radius: Theme.corner(4px);
+            background: Theme.panel;
+        }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
@@ -56,16 +69,23 @@ component Dot inherits Rectangle {
 export component AccentSwatches inherits HorizontalLayout {
     spacing: 4px;
     alignment: end;
+    Dot {
+        fill: AccentUi.skin-accent;
+        hollow: true;
+        name: "Skin's accent";
+        picked: AccentUi.follows-skin;
+        clicked => { AccentUi.follow-skin(); }
+    }
     for c[i] in AccentUi.swatches: Dot {
         fill: c;
         name: AccentUi.names[i];
-        picked: Theme.accent == c;
+        picked: !AccentUi.follows-skin && Theme.accent == c;
         clicked => { AccentUi.chose(c, false, true); }
     }
     if AccentUi.has-custom: Dot {
         fill: AccentUi.custom;
         name: "Your color";
-        picked: Theme.accent == AccentUi.custom;
+        picked: !AccentUi.follows-skin && Theme.accent == AccentUi.custom;
         clicked => { AccentUi.chose(AccentUi.custom, true, true); }
     }
     Rectangle {
@@ -77,7 +97,7 @@ export component AccentSwatches inherits HorizontalLayout {
         Rectangle {
             width: 18px;
             height: 18px;
-            border-radius: 9px;
+            border-radius: Theme.corner(9px);
             border-width: 1px;
             border-color: AccentUi.picker-open || pta.has-hover ? Theme.text-dim : Theme.n-48484c;
             background: AccentUi.picker-open ? Theme.pill-hover : transparent;
@@ -110,7 +130,7 @@ export component AccentPicker inherits Rectangle {
         alignment: end;
         Rectangle {
             width: 264px;
-            border-radius: 10px;
+            border-radius: Theme.corner(10px);
             background: Theme.panel-raised;
             border-width: 1px;
             border-color: Theme.border;
@@ -119,9 +139,11 @@ export component AccentPicker inherits Rectangle {
                 spacing: 10px;
                 square := Rectangle {
                     height: 100px;
-                    border-radius: 6px;
+                    border-radius: Theme.corner(6px);
                     clip: true;
                     background: hsv(root.hue, 1, 1);
+                    // The picker's own colours (white to hue, black, the hue bar and its white
+                    // rings) are what is being picked from, so they stay fixed in every skin.
                     Rectangle { background: @linear-gradient(90deg, #ffffff 0%, #ffffff00 100%); }
                     Rectangle { background: @linear-gradient(0deg, #000000 0%, #00000000 100%); }
                     Rectangle {
@@ -129,7 +151,7 @@ export component AccentPicker inherits Rectangle {
                         y: (1 - root.val) * parent.height - 6px;
                         width: 12px;
                         height: 12px;
-                        border-radius: 6px;
+                        border-radius: Theme.corner(6px);
                         border-width: 2px;
                         border-color: #ffffff;
                     }
@@ -157,14 +179,14 @@ export component AccentPicker inherits Rectangle {
                 }
                 Rectangle {
                     height: 12px;
-                    border-radius: 6px;
+                    border-radius: Theme.corner(6px);
                     background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.7%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.7%, #ff00ff 83.3%, #ff0000 100%);
                     Rectangle {
                         x: root.hue / 360 * parent.width - 3px;
                         y: -3px;
                         width: 6px;
                         height: 18px;
-                        border-radius: 3px;
+                        border-radius: Theme.corner(3px);
                         border-width: 2px;
                         border-color: #ffffff;
                     }
@@ -192,20 +214,20 @@ export component AccentPicker inherits Rectangle {
                 HorizontalLayout {
                     spacing: 8px;
                     Rectangle {
+                        clip: true;
                         height: 26px;
                         horizontal-stretch: 1;
                         border-radius: Theme.radius;
                         background: Theme.well;
                         border-width: 1px;
                         border-color: field.has-focus ? Theme.lilac-text : Theme.separator;
-                        field := TextInput {
-                            x: 8px;
-                            width: parent.width - 16px;
+                        field := FieldInput {
+                            inset: 8px;
+                            room: parent.width - 16px;
                             text: AccentUi.hex;
                             color: Theme.text;
                             font-size: 12px;
                             vertical-alignment: center;
-                            single-line: true;
                             accepted => {
                                 AccentUi.hex-typed(self.text);
                                 root.load();
@@ -215,7 +237,7 @@ export component AccentPicker inherits Rectangle {
                     Rectangle {
                         width: 60px;
                         height: 26px;
-                        border-radius: 7px;
+                        border-radius: Theme.corner(7px);
                         background: rta.has-hover ? Theme.pill-hover : Theme.pill;
                         border-width: 1px;
                         border-color: rta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;

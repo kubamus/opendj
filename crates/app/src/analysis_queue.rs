@@ -223,6 +223,16 @@ impl AnalysisQueue {
             .count()
     }
 
+    /// Queues tracks for a quiet pass from their cached analysis (no
+    /// cover or lyrics lookup), such as finding their keys again with
+    /// another detector. Returns how many were queued.
+    pub fn add_quietly<'a>(&mut self, tracks: impl IntoIterator<Item = &'a Arc<Track>>) -> usize {
+        tracks
+            .into_iter()
+            .filter(|t| !t.info.missing && self.send(t, false, false))
+            .count()
+    }
+
     /// Queues a track whose grid is to be fitted again (from the cached
     /// beats when it can be) in a new grid mode.
     pub fn add_refit(&mut self, t: &Arc<Track>) {

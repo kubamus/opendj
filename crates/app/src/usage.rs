@@ -384,7 +384,8 @@ pub fn payload() -> String {
 
 /// Sends the week's totals if a week has passed and no deck plays. The
 /// request runs on its own thread; the counters start again once it is
-/// answered, and a failed send tries again at the next check.
+/// answered (or refused), and a network or server error tries again at
+/// the next check.
 pub fn send_if_due(playing: bool) {
     if !enabled() || playing {
         return;
@@ -420,9 +421,16 @@ fn post(body: &Value) -> bool {
         Ok(_) => true,
         Err(e) => {
             eprintln!("usage stats: {e}");
-            false
+            finished(&e)
         }
     }
+}
+
+/// Whether a failed send still ends the week. A refusal (4xx) won't change
+/// on a retry, so the week is dropped rather than sent again every minute;
+/// a network error or a server error (5xx) tries again at the next check.
+fn finished(e: &ureq::Error) -> bool {
+    matches!(e, ureq::Error::StatusCode(code) if (400..500).contains(code))
 }
 
 #[cfg(test)]
@@ -543,6 +551,14 @@ mod tests {
         assert_eq!(v["install_age"], "2-4");
         assert_eq!(v["crashes"], "1");
         assert_eq!(v["features"], json!(["sync"]));
+    }
+
+    #[test]
+    fn a_refusal_ends_the_week_but_a_network_error_does_not() {
+        assert!(finished(&ureq::Error::StatusCode(400)));
+        assert!(finished(&ureq::Error::StatusCode(413)));
+        assert!(!finished(&ureq::Error::StatusCode(503)));
+        assert!(!finished(&ureq::Error::ConnectionFailed));
     }
 
     #[test]

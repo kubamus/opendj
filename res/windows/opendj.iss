@@ -45,6 +45,13 @@ Source: "{#Source}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs cre
 ; Mappings removed from a newer version shouldn't linger.
 Type: filesandordirs; Name: "{app}\controllers"
 
+[Registry]
+; opendj:// links (opendj.app's Get in openDJ) open openDJ; see links.rs.
+Root: HKCU; Subkey: "Software\Classes\opendj"; ValueType: string; ValueData: "URL:openDJ link"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\opendj"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKCU; Subkey: "Software\Classes\opendj\DefaultIcon"; ValueType: string; ValueData: "{app}\openDJ.exe,0"
+Root: HKCU; Subkey: "Software\Classes\opendj\shell\open\command"; ValueType: string; ValueData: """{app}\openDJ.exe"" ""%1"""
+
 [Icons]
 Name: "{autoprograms}\openDJ"; Filename: "{app}\openDJ.exe"
 Name: "{autodesktop}\openDJ"; Filename: "{app}\openDJ.exe"; Tasks: desktopicon

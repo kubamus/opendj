@@ -1,0 +1,26 @@
+---
+// The phone menu's footer: the site's links and Join Discord above
+// Starlight's GitHub link and theme switch, since the top bar has no room
+// for them on a phone.
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import nav from '../site-nav.json';
+---
+
+<div class="site-menu">
+  {nav.links.map((l) => <a href={l.href}>{l.label}</a>)}
+  <a href={nav.download}>Download</a>
+  <a class="discord" href={nav.discord}>Join Discord</a>
+</div>
+<div class="mobile-preferences sl-flex">
+  <div class="social-icons"><SocialIcons /></div>
+  <ThemeSelect />
+</div>
+
+<style>
+  .site-menu { display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; padding: 1rem 0 0.75rem; border-top: 1px solid var(--sl-color-gray-6); }
+  .site-menu a { color: var(--sl-color-white); text-decoration: none; font-weight: 600; }
+  .site-menu .discord { color: #8c95ff; }
+  .social-icons { display: flex; margin-inline-end: auto; gap: 1rem; align-items: center; padding-block: 1rem; }
+  .mobile-preferences { justify-content: space-between; flex-wrap: wrap; border-top: 1px solid var(--sl-color-gray-6); column-gap: 1rem; padding: 0.5rem 0; }
+</style>

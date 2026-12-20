@@ -12,7 +12,10 @@ use sha2::{Digest, Sha256};
 pub const CODE_LIFETIME: Duration = Duration::from_secs(120);
 /// Wrong codes or PINs in a row before pairing stops for a while.
 pub const MAX_FAILURES: u32 = 5;
+/// The first pause; each further one in a row is twice as long, up to
+/// [`MAX_LOCKOUT`], until a phone pairs.
 pub const LOCKOUT: Duration = Duration::from_secs(60);
+pub const MAX_LOCKOUT: Duration = Duration::from_secs(15 * 60);
 
 /// A paired phone.
 #[derive(Clone, Debug, PartialEq)]
@@ -62,6 +65,10 @@ impl PairError {
             PairError::Wrong => {
                 "That code didn't work. Scan the QR code again, or check the PIN.".into()
             }
+            PairError::Locked(d) if d.as_secs() >= 120 => format!(
+                "Too many wrong tries. Try again in {} min.",
+                d.as_secs().div_ceil(60)
+            ),
             PairError::Locked(d) => format!(
                 "Too many wrong tries. Try again in {} s.",
                 d.as_secs().max(1)
@@ -77,6 +84,8 @@ pub struct Pairing {
     code_generation: u64,
     pin: String,
     failures: u32,
+    /// Pauses since a phone last paired; sets the next pause's length.
+    lockouts: u32,
     locked_until: Option<Instant>,
     devices: Vec<Device>,
     /// Devices changed since [`Pairing::take_changed`] last said so.
@@ -111,6 +120,11 @@ pub fn same(a: &str, b: &str) -> bool {
             == 0
 }
 
+/// How long pause number `n` (from 0) lasts: 1, 2, 4, 8 minutes, then 15.
+fn lockout(n: u32) -> Duration {
+    LOCKOUT.saturating_mul(1u32 << n.min(16)).min(MAX_LOCKOUT)
+}
+
 fn unix_now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -125,6 +139,7 @@ impl Pairing {
             code_generation: 1,
             pin: random_pin(),
             failures: 0,
+            lockouts: 0,
             locked_until: None,
             devices,
             changed: false,
@@ -179,11 +194,13 @@ impl Pairing {
     fn fail(&mut self, now: Instant) -> PairError {
         self.failures += 1;
         if self.failures >= MAX_FAILURES {
-            self.locked_until = Some(now + LOCKOUT);
+            let pause = lockout(self.lockouts);
+            self.lockouts += 1;
+            self.locked_until = Some(now + pause);
             // Whatever was being guessed is no use afterwards.
             self.pin = random_pin();
             self.renew_code(now);
-            return PairError::Locked(LOCKOUT);
+            return PairError::Locked(pause);
         }
         PairError::Wrong
     }
@@ -223,6 +240,7 @@ impl Pairing {
 
     fn add(&mut self, name: &str) -> (Device, String) {
         self.failures = 0;
+        self.lockouts = 0;
         let token = random_hex(32);
         let name: String = name.trim().chars().take(40).collect();
         let now = unix_now();
@@ -335,6 +353,38 @@ mod tests {
         ));
         let later = now + LOCKOUT + Duration::from_secs(1);
         assert!(p.pair_with_pin(&right, "x", later).is_ok());
+    }
+
+    #[test]
+    fn lockouts_grow_until_a_phone_pairs() {
+        assert_eq!(lockout(0), LOCKOUT);
+        assert_eq!(lockout(1), LOCKOUT * 2);
+        assert_eq!(lockout(3), LOCKOUT * 8);
+        assert_eq!(lockout(4), MAX_LOCKOUT);
+        assert_eq!(lockout(40), MAX_LOCKOUT);
+
+        let mut now = Instant::now();
+        let mut p = Pairing::new(Vec::new());
+        let guess_out = |p: &mut Pairing, now: Instant| {
+            let wrong = if p.pin() == "000000" {
+                "111111"
+            } else {
+                "000000"
+            };
+            let mut last = Err(PairError::Wrong);
+            for _ in 0..MAX_FAILURES {
+                last = p.pair_with_pin(wrong, "x", now);
+            }
+            last
+        };
+        for n in 0..3 {
+            assert_eq!(guess_out(&mut p, now), Err(PairError::Locked(lockout(n))));
+            now += lockout(n) + Duration::from_secs(1);
+        }
+        // Pairing resets it.
+        let pin = p.pin().to_string();
+        assert!(p.pair_with_pin(&pin, "x", now).is_ok());
+        assert_eq!(guess_out(&mut p, now), Err(PairError::Locked(LOCKOUT)));
     }
 
     #[test]

@@ -11,12 +11,13 @@ import { LibraryEdit, ListPanel, TrackDrag } from "library.slint";
 import { Theme } from "theme.slint";
 import { NowPlayingUi } from "nowplaying.slint";
 import { PageUi } from "pages.slint";
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit } from "line_edit.slint";
 import { ScrollView } from "scroll.slint";
-import { ControlButton, ControlFader, Controls, StereoMeter, SyncButton } from "controls.slint";
-import { Cover, DeckInfo, Header, Jog, PlayButton } from "deck.slint";
+import { ControlButton, ControlFader, Controls, StereoMeter, SyncButton, TipChip, TipWatch } from "controls.slint";
+import { Cover, DeckClocks, DeckInfo, Header, Jog, PlayButton } from "deck.slint";
 import { LevelSlider } from "toppanels.slint";
 import { Knob, ModeMenu, SideKnob } from "mixer.slint";
+import { Icons } from "icons.slint";
 
 export component PlayerDeck inherits Rectangle {
     in property <int> deck;
@@ -59,7 +60,7 @@ export component PlayerDeck inherits Rectangle {
         }
     }
     if TrackDrag.active || TrackDrag.files-over || drop.has-drag: Rectangle {
-        border-radius: Theme.radius + 2px;
+        border-radius: Theme.radius + Theme.corner(2px);
         border-width: drop.has-drag || files-here ? 3px : 2px;
         border-color: drop.has-drag || files-here ? tint : tint.transparentize(0.55);
         background: drop.has-drag || files-here ? tint.transparentize(0.9) : transparent;
@@ -161,7 +162,7 @@ component SleepChoice inherits Rectangle {
     in property <string> text;
     callback clicked();
     height: 28px;
-    border-radius: 5px;
+    border-radius: Theme.corner(5px);
     background: sta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
     Text {
         x: 12px;
@@ -182,29 +183,18 @@ component BarButton inherits Rectangle {
     in property <bool> enabled: true;
     // Switched on (Repeat): drawn in the accent.
     in property <bool> lit: false;
-    // Shown under the button on hover, e.g. "Turn on repeat".
+    // Its tooltip (above it: the bar sits at the window's bottom) and key.
     in property <string> tip;
+    in property <string> tip-key;
     callback clicked();
     // The right button, for a menu (the heart's lists).
     callback right-clicked();
     width: 36px;
     height: 36px;
-    border-radius: 18px;
+    border-radius: Theme.corner(18px);
     background: enabled && ta.has-hover ? Theme.n-ffffff14 : transparent;
     out property <color> ink: !enabled ? Theme.text-dim.with-alpha(0.5) : lit ? Theme.accent : ta.has-hover ? Theme.text : Theme.text.with-alpha(0.85);
     @children
-    if tip != "" && ta.has-hover: Rectangle {
-        // Above: the bar sits at the bottom of the window.
-        x: (parent.width - self.width) / 2;
-        y: -self.height - 4px;
-        width: tip-text.preferred-width + 16px;
-        height: 22px;
-        border-radius: 5px;
-        background: Theme.panel-raised;
-        border-width: 1px;
-        border-color: Theme.border;
-        tip-text := Text { text: tip; color: Theme.text; font-size: 11px; }
-    }
     ta := TouchArea {
         mouse-cursor: enabled ? pointer : default;
         clicked => {
@@ -218,6 +208,7 @@ component BarButton inherits Rectangle {
             }
         }
     }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.tip; key: root.tip-key; }
 }
 
 // The Player layout's one bar (104 px), along the bottom of the window as
@@ -263,7 +254,7 @@ export component PlayerBar inherits Rectangle {
     // While dragging, where the pointer is (0 to 1), drawn at once rather
     // than when the deck catches up.
     property <float> drag-at;
-    property <float> shown-progress: scrubbing ? drag-at : clamp(info.progress, 0, 1);
+    property <float> shown-progress: scrubbing ? drag-at : clamp(DeckClocks.decks[d].progress, 0, 1);
     // Time played and the track's length, "1:23" and "4:12".
     property <int> elapsed-s: info.loaded ? floor(shown-progress * info.duration) : 0;
     property <int> total-s: info.loaded ? floor(info.duration) : 0;
@@ -307,7 +298,7 @@ export component PlayerBar inherits Rectangle {
                     tint: Theme.deck-color(d);
                     info: info;
                     size: 76px;
-                    radius: 6px;
+                    radius: Theme.corner(6px);
                     TouchArea {
                         mouse-cursor: pointer;
                         clicked => { NowPlayingUi.toggle(); }
@@ -361,7 +352,7 @@ export component PlayerBar inherits Rectangle {
                 property <bool> loved: LibraryEdit.deck-favorites[d];
                 add := BarButton {
                     lit: loved;
-                    tip: loved ? "In Favorites · right-click for crates" : "Add to Favorites · right-click for crates";
+                    tip: loved ? "In Favorites" : "Add to Favorites";
                     clicked => { LibraryEdit.favorite-deck(d); }
                     right-clicked => {
                         if LibraryEdit.has-lists {
@@ -370,15 +361,17 @@ export component PlayerBar inherits Rectangle {
                             list-popup.show();
                         }
                     }
-                    Path {
+                    if loved: Image {
                         width: 22px;
                         height: 22px;
-                        viewbox-width: 20;
-                        viewbox-height: 20;
-                        stroke: add.ink;
-                        stroke-width: 1.6px;
-                        fill: loved ? Theme.accent : transparent;
-                        commands: "M 10 17 L 3.2 10.4 C 1.2 8.4 1.4 5.2 3.6 3.8 C 5.6 2.5 8.2 3 10 5.2 C 11.8 3 14.4 2.5 16.4 3.8 C 18.6 5.2 18.8 8.4 16.8 10.4 Z";
+                        source: Icons.love-fill;
+                        colorize: Theme.accent;
+                    }
+                    Image {
+                        width: 22px;
+                        height: 22px;
+                        source: Icons.love;
+                        colorize: add.ink;
                     }
                 }
             }
@@ -399,13 +392,11 @@ export component PlayerBar inherits Rectangle {
                     prev := BarButton {
                         enabled: info.loaded;
                         clicked => { Controls.set-value(Controls.resolve(group, "start"), 1); }
-                        Path {
+                        Image {
                             width: 18px;
                             height: 18px;
-                            viewbox-width: 18;
-                            viewbox-height: 18;
-                            fill: prev.ink;
-                            commands: "M 2 3 L 4 3 L 4 15 L 2 15 Z M 15 3 L 6 9 L 15 15 Z";
+                            source: Icons.previous;
+                            colorize: prev.ink;
                         }
                     }
                 }
@@ -414,24 +405,20 @@ export component PlayerBar inherits Rectangle {
                 Rectangle {
                     width: 44px;
                     height: 44px;
-                    border-radius: 22px;
+                    border-radius: Theme.corner(22px);
                     background: pta.pressed ? Theme.text.darker(0.2) : Theme.text;
-                    if playing: Path {
+                    if playing: Image {
                         width: 18px;
                         height: 18px;
-                        viewbox-width: 16;
-                        viewbox-height: 16;
-                        fill: Theme.background;
-                        commands: "M 3 2 L 6.5 2 L 6.5 14 L 3 14 Z M 9.5 2 L 13 2 L 13 14 L 9.5 14 Z";
+                        source: Icons.pause;
+                        colorize: Theme.background;
                     }
-                    if !playing: Path {
-                        x: 15px;
+                    if !playing: Image {
                         width: 18px;
                         height: 18px;
-                        viewbox-width: 16;
-                        viewbox-height: 16;
-                        fill: Theme.background;
-                        commands: "M 2 1 L 15 8 L 2 15 Z";
+                        x: 15px;
+                        source: Icons.play;
+                        colorize: Theme.background;
                     }
                     pta := TouchArea {
                         mouse-cursor: pointer;
@@ -456,13 +443,11 @@ export component PlayerBar inherits Rectangle {
                     next := BarButton {
                         enabled: automix-on && queue-has-tracks;
                         clicked => { automix-cut-now(); }
-                        Path {
+                        Image {
                             width: 18px;
                             height: 18px;
-                            viewbox-width: 18;
-                            viewbox-height: 18;
-                            fill: next.ink;
-                            commands: "M 14 3 L 16 3 L 16 15 L 14 15 Z M 3 3 L 12 9 L 3 15 Z";
+                            source: Icons.next;
+                            colorize: next.ink;
                         }
                     }
                 }
@@ -500,18 +485,16 @@ export component PlayerBar inherits Rectangle {
                         y: (parent.height - 12px) / 2;
                         width: 12px;
                         height: 12px;
-                        border-radius: 6px;
+                        border-radius: Theme.corner(6px);
                         background: Theme.n-ffffff;
                     }
                     if line-ta.has-hover && info.loaded: Rectangle {
                         x: clamp(line-ta.mouse-x, 0, parent.width) - self.width / 2;
                         y: -self.height - 8px;
-                        width: hover-text.preferred-width + 14px;
-                        height: 22px;
-                        border-radius: 5px;
-                        background: Theme.panel-raised;
-                        border-width: 1px;
-                        border-color: Theme.border;
+                        width: hover-text.preferred-width + 18px;
+                        height: 24px;
+                        // The tooltip's chip.
+                        TipChip {}
                         hover-text := Text { text: scrubbing ? elapsed : hover-time; color: Theme.text; font-size: 12px; }
                     }
                     line-ta := TouchArea {
@@ -566,14 +549,12 @@ export component PlayerBar inherits Rectangle {
                     alignment: center;
                     HorizontalLayout {
                         spacing: 6px;
-                        Path {
+                        Image {
                             width: 20px;
                             height: 18px;
                             y: 4px;
-                            viewbox-width: 16;
-                            viewbox-height: 14;
-                            fill: Theme.text-dim;
-                            commands: "M 1 5 L 4 5 L 8 2 L 8 12 L 4 9 L 1 9 Z";
+                            source: Icons.speaker;
+                            colorize: Theme.text-dim;
                         }
                         LevelSlider { group: "[Master]"; key: "gain"; width: 110px; horizontal-stretch: 0; tint: Theme.text; }
                     }
@@ -586,15 +567,17 @@ export component PlayerBar inherits Rectangle {
                         lit: SleepUi.on;
                         tip: SleepUi.on ? SleepUi.left : "Sleep timer";
                         clicked => { sleep-menu.show(); }
-                        Path {
+                        if SleepUi.on: Image {
                             width: 18px;
                             height: 18px;
-                            viewbox-width: 18;
-                            viewbox-height: 18;
-                            stroke: moon.ink;
-                            stroke-width: 1.6px;
-                            fill: SleepUi.on ? Theme.accent.with-alpha(0.25) : transparent;
-                            commands: "M 14.5 11.5 A 6.5 6.5 0 1 1 7 2.5 A 5.2 5.2 0 0 0 14.5 11.5 Z";
+                            source: Icons.sleep-fill;
+                            colorize: Theme.accent.with-alpha(0.25);
+                        }
+                        Image {
+                            width: 18px;
+                            height: 18px;
+                            source: Icons.sleep;
+                            colorize: moon.ink;
                         }
                         sleep-menu := PopupWindow {
                             x: (moon.width - 190px) / 2;
@@ -602,7 +585,7 @@ export component PlayerBar inherits Rectangle {
                             width: 190px;
                             Rectangle {
                                 background: Theme.panel-raised;
-                                border-radius: 8px;
+                                border-radius: Theme.corner(8px);
                                 border-width: 1px;
                                 border-color: Theme.border;
                                 drop-shadow-blur: 10px;
@@ -635,16 +618,14 @@ export component PlayerBar inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     mini := BarButton {
-                        tip: "Mini player  (⇧⌘M)";
+                        tip: "Mini player";
+                        tip-key: "⇧⌘M";
                         clicked => { mini-player(); }
-                        Path {
+                        Image {
                             width: 20px;
                             height: 20px;
-                            viewbox-width: 20;
-                            viewbox-height: 20;
-                            stroke: mini.ink;
-                            stroke-width: 1.6px;
-                            commands: "M 2 4 L 18 4 L 18 16 L 2 16 Z M 10 10 L 16 10 L 16 14 L 10 14 Z";
+                            source: Icons.mini-player;
+                            colorize: mini.ink;
                         }
                     }
                 }
@@ -655,20 +636,17 @@ export component PlayerBar inherits Rectangle {
                     Rectangle {
                         width: 40px;
                         height: 36px;
-                        border-radius: 9px;
+                        border-radius: Theme.corner(9px);
                         property <bool> lit: NowPlayingUi.open;
                         background: lit ? Theme.accent.with-alpha(0.18) : lyta.has-hover ? Theme.n-38373d : transparent;
                         border-width: lit ? 1px : 0px;
                         border-color: Theme.accent;
                         // A small hand-held microphone.
-                        Path {
+                        Image {
                             width: 20px;
                             height: 20px;
-                            viewbox-width: 18;
-                            viewbox-height: 18;
-                            stroke: lit ? Theme.accent : Theme.text;
-                            stroke-width: 1.6px;
-                            commands: "M 11.2 2.4 A 3.2 3.2 0 1 1 15.6 6.8 A 3.2 3.2 0 1 1 11.2 2.4 Z M 10.6 5.2 L 3 13.4 L 4.6 15 L 12.8 7.4";
+                            source: Icons.karaoke-mic;
+                            colorize: lit ? Theme.accent : Theme.text;
                         }
                         lyta := TouchArea {
                             mouse-cursor: pointer;
@@ -684,26 +662,15 @@ export component PlayerBar inherits Rectangle {
                     Rectangle {
                         width: 40px;
                         height: 36px;
-                        border-radius: 9px;
+                        border-radius: Theme.corner(9px);
                         background: queue-shown ? Theme.accent.with-alpha(0.18) : qta.has-hover ? Theme.n-38373d : transparent;
                         border-width: queue-shown ? 1px : 0px;
                         border-color: Theme.accent;
-                        Path {
+                        Image {
                             width: 22px;
                             height: 19px;
-                            viewbox-width: 18;
-                            viewbox-height: 16;
-                            stroke: queue-shown ? Theme.accent : Theme.text;
-                            stroke-width: 1.7px;
-                            commands: "M 1 2 L 13 2 M 1 7 L 13 7 M 1 12 L 8 12";
-                        }
-                        Path {
-                            width: 22px;
-                            height: 19px;
-                            viewbox-width: 18;
-                            viewbox-height: 16;
-                            fill: queue-shown ? Theme.accent : Theme.text;
-                            commands: "M 11 10 L 16 12.5 L 11 15 Z";
+                            source: Icons.queue;
+                            colorize: queue-shown ? Theme.accent : Theme.text;
                         }
                         qta := TouchArea {
                             mouse-cursor: pointer;
@@ -719,7 +686,7 @@ export component PlayerBar inherits Rectangle {
                 Rectangle {
                     height: 20px;
                     width: q-text.preferred-width + 14px;
-                    border-radius: 4px;
+                    border-radius: Theme.corner(4px);
                     background: info.lossless ? Theme.accent.with-alpha(0.16) : Theme.n-ffffff12;
                     q-text := Text {
                         text: info.quality;
@@ -764,7 +731,7 @@ export component PlayerBar inherits Rectangle {
         }
     }
     if TrackDrag.active || bar-drop.has-drag: Rectangle {
-        border-radius: Theme.radius + 2px;
+        border-radius: Theme.radius + Theme.corner(2px);
         border-width: bar-drop.has-drag ? 3px : 2px;
         border-color: bar-drop.has-drag ? Theme.accent : Theme.accent.transparentize(0.55);
         background: bar-drop.has-drag ? Theme.accent.transparentize(0.9) : transparent;
@@ -774,7 +741,7 @@ export component PlayerBar inherits Rectangle {
             y: 8px;
             height: 22px;
             width: drop-text.preferred-width + 20px;
-            border-radius: 11px;
+            border-radius: Theme.corner(11px);
             background: Theme.accent;
             drop-text := Text { text: "Play now"; color: Theme.f-ffffff; font-size: 13px; font-weight: 700; }
         }
@@ -888,7 +855,7 @@ component QuickChoice inherits Rectangle {
     in property <string> text;
     callback clicked();
     height: 28px;
-    border-radius: 5px;
+    border-radius: Theme.corner(5px);
     background: ta.has-hover ? Theme.n-ffffff14 : transparent;
     HorizontalLayout {
         padding-left: 12px;
@@ -914,7 +881,7 @@ export component QuickResults inherits Rectangle {
     width: 560px;
     height: frame.preferred-height;
     background: Theme.panel-raised;
-    border-radius: 12px;
+    border-radius: Theme.corner(12px);
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 24px;
@@ -947,7 +914,7 @@ export component QuickResults inherits Rectangle {
                     }
                     line := Rectangle {
                         height: 46px;
-                        border-radius: 8px;
+                        border-radius: Theme.corner(8px);
                         property <bool> lit: i == QuickSearch.current;
                         background: lit ? Theme.n-ffffff12 : transparent;
                         // The arrow keys keep the row they are on in view.
@@ -989,7 +956,7 @@ export component QuickResults inherits Rectangle {
                                     width: 34px;
                                     height: 34px;
                                     // Artists round, as other players show them.
-                                    border-radius: r.kind == 1 ? 17px : 5px;
+                                    border-radius: r.kind == 1 ? Theme.corner(17px) : Theme.corner(5px);
                                     clip: true;
                                     background: @linear-gradient(135deg, Theme.accent 0%, Theme.accent.darker(0.6) 60%, Theme.f-101012 100%);
                                     if !r.has-cover: Text { text: r.initials; color: Theme.f-ffffffe0; font-size: 12px; font-weight: 700; }
@@ -1036,7 +1003,7 @@ export component QuickResults inherits Rectangle {
         width: 160px;
         Rectangle {
             background: Theme.panel-raised;
-            border-radius: 8px;
+            border-radius: Theme.corner(8px);
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 10px;

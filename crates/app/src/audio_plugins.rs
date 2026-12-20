@@ -330,10 +330,14 @@ impl AudioPlugins {
 
     /// Scans in the background at start-up when the DJ turned that on.
     pub fn scan_on_start(&mut self) {
-        let on = settings::load()[SCAN_ON_START].as_bool().unwrap_or(false);
-        if on && self.available() {
+        if self.scans_on_start() {
             self.start_scan();
         }
+    }
+
+    /// Whether [`Self::scan_on_start`] starts a scan.
+    pub fn scans_on_start(&self) -> bool {
+        settings::load()[SCAN_ON_START].as_bool().unwrap_or(false) && self.available()
     }
 
     /// Whether the plugin helper came with this copy of openDJ.
@@ -344,6 +348,9 @@ impl AudioPlugins {
     /// The folders looked through: the system's usual ones until the DJ
     /// changes the list.
     pub fn folders(&self) -> Vec<PathBuf> {
+        if crate::edition::LITE {
+            return Vec::new();
+        }
         if settings::load()[FOLDERS].is_array() {
             settings::paths(FOLDERS)
         } else {
@@ -371,7 +378,13 @@ impl AudioPlugins {
 
     fn found(&self, keep: fn(&Descriptor) -> bool) -> Vec<Found> {
         let mut out = Vec::new();
-        for f in &self.catalog.files {
+        // openDJ Lite: Audio Units only (see `default_folders`).
+        let files = if crate::edition::LITE {
+            &[][..]
+        } else {
+            &self.catalog.files[..]
+        };
+        for f in files {
             let format = if is_vst3(&f.path) { "VST3" } else { "CLAP" };
             for d in f.found.iter().filter(|d| keep(d)) {
                 let file = f.path.clone();
@@ -530,13 +543,17 @@ impl AudioPlugins {
             .collect()
     }
 
-    /// The ticked instruments, in the instrument picker's order.
+    /// The ticked instruments, in the instrument picker's order, after
+    /// openDJ's own (always there, so not in Settings' list).
     pub fn chosen_instruments(&self) -> Vec<Found> {
         let shown = self.shown();
-        self.instruments()
-            .into_iter()
-            .filter(|f| shown.contains(&f.key))
-            .collect()
+        let mut out = builtins(Descriptor::is_instrument);
+        out.extend(
+            self.instruments()
+                .into_iter()
+                .filter(|f| shown.contains(&f.key)),
+        );
+        out
     }
 
     /// Hands the ticked effects to the engine and the FX lists, after the
@@ -602,6 +619,18 @@ impl AudioPlugins {
             app.global::<EffectList>()
                 .set_instruments(ModelRc::new(VecModel::from(names)));
             crate::instruments::show_plugins(&app, &instruments, &list_names(&instruments));
+            crate::instruments::show_effects(
+                &app,
+                chosen
+                    .iter()
+                    .map(|f| crate::instruments::Effect {
+                        key: f.key.clone(),
+                        name: f.name.clone(),
+                        maker: f.vendor.clone(),
+                        format: f.format.to_string(),
+                    })
+                    .collect(),
+            );
             refresh_picker(&app);
         }
     }
@@ -637,13 +666,14 @@ const OTHER: usize = KINDS.len() - 1;
 /// The built-in effects' kinds, by name.
 fn builtin_kind(name: &str) -> usize {
     match name {
-        "Echo" | "Echo Out" | "Spiral" | "Filter Echo" | "Tape Echo" => 0,
-        "Reverb" | "Hall" | "Rev Roll" | "Resonator" => 1,
-        "Filter" | "Ladder" | "Solo" => 2,
-        "Flanger" | "Phaser" | "Chorus" => 3,
+        "Echo" | "Echo Out" | "Spiral" | "Filter Echo" | "Tape Echo" | "Reverse Echo"
+        | "Multi Tap" | "Echo Up" | "Echo Down" | "Spiral Up" | "Spiral Down" | "Pitch Echo" => 0,
+        "Reverb" | "Hall" | "Rev Roll" | "Resonator" | "Reverb Up" | "Reverb Down" => 1,
+        "Filter" | "Ladder" | "Solo" | "Shepard" => 2,
+        "Flanger" | "Phaser" | "Chorus" | "Pan" | "Robot" => 3,
         "Bitcrusher" | "Drive" | "Noise" => 4,
         "Ducker" => 5,
-        "Gate" | "Roll" | "Brake" | "Rhythm" => 6,
+        "Gate" | "Roll" | "Brake" | "Rhythm" | "Stretch" | "Helix" | "Slip Roll" => 6,
         _ => OTHER,
     }
 }
@@ -954,6 +984,29 @@ fn pd_patches(folder: &Path, keep: fn(&Descriptor) -> bool) -> Vec<Found> {
     out
 }
 
+/// openDJ's own instruments that `keep` accepts: openDJ FM.
+fn builtins(keep: fn(&Descriptor) -> bool) -> Vec<Found> {
+    use opendj_engine::plugins::fm;
+    let d = Descriptor {
+        id: fm::ID.into(),
+        name: fm::NAME.into(),
+        vendor: "openDJ".into(),
+        version: String::new(),
+        features: vec!["instrument".into(), "synthesizer".into()],
+    };
+    if !keep(&d) {
+        return Vec::new();
+    }
+    vec![Found {
+        key: format!("builtin:{}", fm::ID),
+        name: d.name,
+        vendor: d.vendor,
+        format: "openDJ",
+        plugin: Plugin::Builtin { id: fm::ID.into() },
+        features: d.features,
+    }]
+}
+
 /// The names to show in a chooser: a plugin ticked in more than one format
 /// says which, as in "Pro-Q 3 · VST3".
 fn list_names(list: &[Found]) -> Vec<String> {
@@ -1015,10 +1068,15 @@ fn is_plugin(path: &Path) -> bool {
         .is_some_and(|e| e.eq_ignore_ascii_case("vst3") || e.eq_ignore_ascii_case("clap"))
 }
 
-/// The usual plugin folders on this system.
+/// The usual plugin folders on this system. None in openDJ Lite: the App
+/// Sandbox can't load VST3 or CLAP files, so Lite asks only for the Audio
+/// Units the system lists.
 fn default_folders() -> Vec<PathBuf> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let mut out = Vec::new();
+    if crate::edition::LITE {
+        return out;
+    }
     if cfg!(target_os = "macos") {
         for kind in ["CLAP", "VST3"] {
             out.push(PathBuf::from(format!("/Library/Audio/Plug-Ins/{kind}")));
@@ -1281,8 +1339,8 @@ mod tests {
         let (previous, following) = neighbours(2);
         assert_eq!(previous.len(), AVAILABLE_EFFECTS.len() + 2);
         // Echo (1) is first in the list: its neighbour back is the last
-        // plugin, and Echo Out (9) comes next.
-        assert_eq!(following[0], 9);
+        // plugin, and Echo Down (33) comes next.
+        assert_eq!(following[0], 33);
         let last_plugin = AVAILABLE_EFFECTS.len() + 2;
         assert_eq!(previous[0], last_plugin as i32);
         // The last plugin wraps round to Echo.
@@ -1402,12 +1460,28 @@ mod menu_tests {
         );
         assert_eq!(rows[0].label, "Delay & Echo");
         assert!(rows.iter().all(|r| r.label != "Other"));
-        // Two columns: Delay, Reverb and Filter first, the rest beside them.
+        // Two columns: Delay and Reverb first, the rest beside them.
         let second = rows.iter().position(|r| r.column == 1).unwrap();
-        assert_eq!(rows[second].label, "Modulation");
+        assert_eq!(rows[second].label, "Filter & EQ");
         assert!(rows[second..].iter().all(|r| r.column == 1));
-        // A to Z within a kind: Echo, Echo Out, Filter Echo, Spiral.
-        let first: Vec<&str> = rows[1..5].iter().map(|r| r.label.as_str()).collect();
-        assert_eq!(first, ["Echo", "Echo Out", "Filter Echo", "Spiral"]);
+        // A to Z within a kind.
+        let first: Vec<&str> = rows[1..13].iter().map(|r| r.label.as_str()).collect();
+        assert_eq!(
+            first,
+            [
+                "Echo",
+                "Echo Down",
+                "Echo Out",
+                "Echo Up",
+                "Filter Echo",
+                "Multi Tap",
+                "Pitch Echo",
+                "Reverse Echo",
+                "Spiral",
+                "Spiral Down",
+                "Spiral Up",
+                "Tape Echo"
+            ]
+        );
     }
 }

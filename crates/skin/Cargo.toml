@@ -1,0 +1,13 @@
+[package]
+name = "opendj-skin"
+description = "openDJ skins: the Theme colour token table, and the colours a skin resolves to"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+slint = { version = "~1.18", default-features = false, features = ["std", "compat-1-2"] }
+toml = "0.9"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }

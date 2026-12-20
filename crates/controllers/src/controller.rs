@@ -33,6 +33,10 @@ pub struct Controller {
     fourteen_bit: Vec<(Input, u8)>,
     /// Each smoothed knob or fader's last value sent on, by its message.
     smoothed: std::collections::HashMap<(u8, u8), f64>,
+    /// When each accelerated encoder last turned, by its message.
+    turned: std::collections::HashMap<(u8, u8), Instant>,
+    /// 2.1 `repeat` rows held down: they act again when due.
+    repeating: Vec<Repeating>,
     outputs: Vec<OutputState>,
     /// When to send every LED again. Some controllers (the DDJ-FLX4) ignore
     /// what arrives while they are still starting up, so the states sent
@@ -43,14 +47,43 @@ pub struct Controller {
     /// The deck 3 and 4 switches and deck shift as the outputs last
     /// resolved them.
     layers: crate::host::RouteState,
+    /// The instruments' macro pages as the outputs last resolved them.
+    pages: Vec<usize>,
     /// openDJ mappings: openDJscript rows and lights.
     rows: ScriptRows,
     /// HID: the last input report, to skip repeats.
     repeats: Repeats,
+    /// Its kind (see [`crate::browse::Category`]) and the mapping's own.
+    kind: crate::browse::Category,
+    own_kind: crate::browse::Category,
+    /// The mapping file a kind picked in the Controller Editor is kept
+    /// under, once [`Self::kind_from`] names it.
+    kind_file: Option<String>,
+    /// [`crate::browse::chosen_generation`] when the kind was last looked at.
+    kind_seen: u64,
+    /// The browse target at the last poll, to say when it changes.
+    browsing: Option<crate::browse::Target>,
+    /// The knob, fader or encoder moved last (its row's group and key),
+    /// and when: what a screen with `text: "touched"` shows.
+    touched: Option<(String, String, Instant)>,
+    /// 2.1 pixel screens.
+    displays: Vec<crate::display::Screen>,
 }
 
 /// The device an HID mapping talks to when there is none (a test, or the
 /// Controller Editor reading the mapping): writes go nowhere.
+/// A held press on a 2.1 `repeat` row.
+struct Repeating {
+    /// The message's status (Note On for notes) and number, as `receive`
+    /// keys it.
+    key: (u8, u8),
+    status: u8,
+    control: u8,
+    value: u8,
+    input: Input,
+    next: Instant,
+}
+
 struct NoDevice;
 
 impl Io for NoDevice {
@@ -72,6 +105,9 @@ impl Io for NoDevice {
 const RESEND_AFTER: Duration = Duration::from_millis(1500);
 
 /// Mixxx's `computeValue`: applies a binding's options to a 7-bit value.
+/// How far an encoder moves while a row's `fine` holds.
+const FINE: f64 = 0.1;
+
 fn compute_value(options: Options, prev: f64, value: f64) -> f64 {
     if options.is_empty() {
         return value;
@@ -100,6 +136,8 @@ fn compute_value(options: Options, prev: f64, value: f64) -> f64 {
             v -= 128.0;
         }
         prev + v
+    } else if options.has(Options::REL64) || options.has(Options::SIGNBIT) {
+        (prev + clicks(options, v)).clamp(0.0, 127.0)
     } else if options.has(Options::SELECT_KNOB) {
         if v >= 64.0 {
             v - 128.0
@@ -142,8 +180,40 @@ fn is_absolute(options: Options) -> bool {
         | Options::HERC_JOG
         | Options::HERC_JOG_FAST
         | Options::SPREAD64
-        | Options::SELECT_KNOB;
+        | Options::SELECT_KNOB
+        | Options::REL64
+        | Options::SIGNBIT;
     !options.has(RELATIVE)
+}
+
+/// A relative encoder's clicks in a message's value, by its encoding:
+/// 64 + clicks (`rel64`), bit 6 for left (`signbit`), else two's
+/// complement (127 a click left).
+fn clicks(options: Options, value: f64) -> f64 {
+    if options.has(Options::REL64) {
+        value - 64.0
+    } else if options.has(Options::SIGNBIT) {
+        if value >= 64.0 {
+            -(value - 64.0)
+        } else {
+            value
+        }
+    } else if value >= 64.0 {
+        value - 128.0
+    } else {
+        value
+    }
+}
+
+/// How much an accelerated encoder's clicks count: 1 at a click every
+/// 150 ms or slower, up to `1 + 7 * accel` at a click every 19 ms or faster.
+fn accel_factor(accel: f64, since_last: Option<Duration>) -> f64 {
+    let Some(dt) = since_last else {
+        return 1.0;
+    };
+    let ms = (dt.as_secs_f64() * 1000.0).max(1.0);
+    let rate = (150.0 / ms).clamp(1.0, 8.0);
+    1.0 + accel.clamp(0.0, 1.0) * (rate - 1.0)
 }
 
 /// `getParameterForMidi` of a potmeter, for soft takeover.
@@ -173,6 +243,10 @@ impl Controller {
             return v;
         }
         if is_absolute(o) {
+            let v = match feel.curve {
+                Some(p) => (v / 127.0).clamp(0.0, 1.0).powf(p) * 127.0,
+                None => v,
+            };
             let v = in_range(feel.range, v);
             if feel.smooth <= 0.0 {
                 return v;
@@ -190,18 +264,30 @@ impl Controller {
             self.smoothed.insert(key, s);
             return s;
         }
-        if feel.speed <= 0.0 {
+        let speed = if feel.speed > 0.0 { feel.speed } else { 1.0 } * self.accel(input, key);
+        if speed == 1.0 {
             return v;
         }
         if o.has(Options::SELECT_KNOB) || o.has(Options::SPREAD64) {
-            return v * feel.speed;
+            return v * speed;
         }
-        let out = prev + (v - prev) * feel.speed;
+        let out = prev + (v - prev) * speed;
         if o.has(Options::ROT64) || o.has(Options::ROT64_INV) || o.has(Options::ROT64_FAST) {
             out.clamp(0.0, 127.0)
         } else {
             out
         }
+    }
+
+    /// 2.1 `accel`: how much this turn's clicks count, from how soon it
+    /// came after the last one on the same message (1 when slow).
+    fn accel(&mut self, input: &Input, key: (u8, u8)) -> f64 {
+        if input.feel.accel <= 0.0 {
+            return 1.0;
+        }
+        let now = Instant::now();
+        let last = self.turned.insert(key, now);
+        accel_factor(input.feel.accel, last.map(|t| now.duration_since(t)))
     }
 
     /// Loads the mapping's scripts and calls their `init` functions.
@@ -232,8 +318,8 @@ impl Controller {
         device: Option<Rc<dyn Io>>,
     ) -> Result<Self, String> {
         let host = Rc::new(RefCell::new(Host::new(registry, name.to_string())));
-        host.borrow()
-            .start_browsing(crate::browse::Category::of(&mapping, name));
+        let own_kind = crate::browse::Category::of(&mapping, name);
+        host.borrow().start_browsing(own_kind);
         if mapping.is_hid() {
             host.borrow_mut().hid = Some(HidLink {
                 io: device.unwrap_or_else(|| Rc::new(NoDevice)),
@@ -303,19 +389,40 @@ impl Controller {
             prefixes,
             fourteen_bit: Vec::new(),
             smoothed: std::collections::HashMap::new(),
+            turned: std::collections::HashMap::new(),
+            repeating: Vec::new(),
             outputs,
             resend_at: Some(Instant::now() + RESEND_AFTER),
             debug: std::env::var_os("OPENDJ_MIDI_DEBUG").is_some(),
-            layers: ([false; 2], 0),
+            layers: ([false; 2], 0, 0),
+            pages: Vec::new(),
             rows,
             repeats: Repeats::default(),
+            kind: own_kind,
+            own_kind,
+            kind_file: None,
+            kind_seen: crate::browse::chosen_generation(),
+            touched: None,
+            browsing: None,
+            displays: Vec::new(),
         };
+        c.displays = c
+            .mapping
+            .displays
+            .iter()
+            .cloned()
+            .map(crate::display::Screen::new)
+            .collect();
         let id = serde_str(&c.name);
         for p in c.prefixes.clone() {
             if c.script.has_function(&format!("{p}.init")) {
                 c.script.eval(&format!("{p}.init({id}, false)"));
             }
         }
+        // The device's set-up messages (DAW mode, a layout) after `init`,
+        // so a scripted mapping's own start-up comes first.
+        let hello = c.mapping.on_connect.clone();
+        c.host.borrow_mut().sent.extend(hello);
         c.poll(Instant::now());
         Ok(c)
     }
@@ -333,6 +440,47 @@ impl Controller {
             Some(t) => std::mem::take(t),
             None => Vec::new(),
         }
+    }
+
+    /// The note an incoming note on `status` acts as, after the script's
+    /// `midi.routeNote` routes (`control` itself when not routed).
+    pub fn routed_note(&self, status: u8, control: u8) -> u8 {
+        self.host.borrow().routed_input(status, control)
+    }
+
+    /// The scripts' own objects as JSON, functions left out, for telling
+    /// whether a message changed what a script keeps (see [`crate::lift`]).
+    pub fn script_state(&self) -> String {
+        let mut out = String::new();
+        for p in &self.prefixes {
+            let code = format!(
+                "(function () {{ var seen = new WeakSet(); try {{ return JSON.stringify({p}, function (k, v) {{ \
+                 if (typeof v === 'function') return undefined; \
+                 if (v && typeof v === 'object') {{ if (seen.has(v)) return '~'; seen.add(v); }} \
+                 return v; }}) || ''; }} catch (e) {{ return 'error ' + e; }} }})()"
+            );
+            out.push_str(&self.script.eval_string(&code).unwrap_or_default());
+            out.push('\n');
+        }
+        out
+    }
+
+    /// Starts noting the controls scripts read, for [`Self::take_reads`].
+    pub fn start_reads(&mut self) {
+        self.host.borrow_mut().reads = Some(Vec::new());
+    }
+
+    /// The controls scripts read since the last call (as they named them).
+    pub fn take_reads(&mut self) -> Vec<opendj_control::ConfigKey> {
+        match &mut self.host.borrow_mut().reads {
+            Some(r) => std::mem::take(r),
+            None => Vec::new(),
+        }
+    }
+
+    /// The mapping the controller runs.
+    pub fn mapping(&self) -> &Mapping {
+        &self.mapping
     }
 
     pub fn mapping_name(&self) -> &str {
@@ -357,17 +505,59 @@ impl Controller {
             }
             return;
         }
-        let control = self
-            .host
-            .borrow()
-            .routed_input(status, msg.get(1).copied().unwrap_or(0));
-        let value = msg.get(2).copied().unwrap_or(0);
+        // Channel pressure's one data byte is its value.
+        let (control, value) = if status & 0xF0 == 0xD0 {
+            (0, msg.get(1).copied().unwrap_or(0))
+        } else {
+            (
+                self.host
+                    .borrow()
+                    .routed_input(status, msg.get(1).copied().unwrap_or(0)),
+                msg.get(2).copied().unwrap_or(0),
+            )
+        };
         self.host.borrow_mut().input = Some((status, control));
         // Pitch bend's second byte is the low half of its value.
         let key = if status & 0xF0 == 0xE0 { 0 } else { control };
+        let registry = self.host.borrow().registry.clone();
+        let taken = self
+            .rows
+            .modifier_message(&registry, status, key, value, Instant::now());
+        // A release (or Note Off) ends the repeats of its press.
+        let note_key = if status & 0xF0 == 0x80 {
+            (0x90 | (status & 0x0F), key)
+        } else {
+            (status, key)
+        };
+        let pressed = status & 0xF0 != 0x80 && value > 0;
+        if !pressed {
+            self.repeating.retain(|r| r.key != note_key);
+        }
         if let Some(inputs) = self.mapping.inputs.get(&(status, key)).cloned() {
-            for input in self.rows.shown_through(&inputs) {
-                self.process(input, status, control, value);
+            if !taken {
+                let now = Instant::now();
+                let bpm = crate::modifiers::leading_bpm(&registry);
+                for input in self.rows.shown_through(&registry, &inputs) {
+                    if let (true, Some((delay, _))) = (pressed, input.repeat) {
+                        if self.rows.input_holds(&registry, input) {
+                            self.repeating.retain(|r| {
+                                !(r.key == note_key
+                                    && r.input.action == input.action
+                                    && r.input.key == input.key
+                                    && r.input.group == input.group)
+                            });
+                            self.repeating.push(Repeating {
+                                key: note_key,
+                                status,
+                                control,
+                                value,
+                                input: input.clone(),
+                                next: now + delay.duration(bpm),
+                            });
+                        }
+                    }
+                    self.process(input, status, control, value);
+                }
             }
             self.rows.finish(status, key, value, Instant::now());
         }
@@ -435,9 +625,30 @@ impl Controller {
 
     fn process(&mut self, input: &Input, status: u8, control: u8, value: u8) {
         let opcode = status & 0xF0;
-        if !input.layer.is_empty() && !self.rows.layer_holds(&input.layer) {
+        let registry = self.host.borrow().registry.clone();
+        if !self.rows.input_holds(&registry, input) {
             return;
         }
+        // `fine` holds: an encoder moves a tenth as far.
+        let fine_now = input
+            .fine
+            .as_ref()
+            .is_some_and(|c| !is_absolute(input.options) && self.rows.holds(&registry, c));
+        let fine_input;
+        let input = match &input.fine {
+            Some(_) if fine_now => {
+                let mut i = input.clone();
+                let speed = if i.feel.speed > 0.0 {
+                    i.feel.speed
+                } else {
+                    1.0
+                };
+                i.feel.speed = speed * FINE;
+                fine_input = i;
+                &fine_input
+            }
+            _ => input,
+        };
         if input.action.is_some() {
             // The LSB of a 14-bit pair only refines the MSB's value.
             if input.options.has(Options::FOURTEEN_BIT_LSB) {
@@ -446,16 +657,17 @@ impl Controller {
             let v = if opcode == 0xE0 {
                 (((value as u32) << 7) | control as u32) as f64 / 16383.0
             } else if input.options.has(Options::SELECT_KNOB) {
-                // A relative encoder's clicks, 127 being one to the left.
-                if value >= 64 {
-                    value as f64 - 128.0
+                // A relative encoder's clicks.
+                let clicks =
+                    clicks(input.options, value as f64) * self.accel(input, (status, control));
+                if fine_now {
+                    clicks * FINE
                 } else {
-                    value as f64
+                    clicks
                 }
             } else {
                 value as f64 / 127.0
             };
-            let registry = self.host.borrow().registry.clone();
             self.rows
                 .handle(&registry, input, status, control, v, Instant::now());
             return;
@@ -475,6 +687,17 @@ impl Controller {
             return;
         }
         let target = self.host.borrow().resolve(&input.group, &input.key);
+        // 2.1 `velocity`: a press sets the control to how hard it was hit;
+        // letting go leaves it there.
+        if input.velocity && (opcode == 0x90 || opcode == 0x80) {
+            if opcode == 0x90 && value > 0 {
+                target.set_from_midi(false, value as f64);
+            }
+            return;
+        }
+        if target.is_potmeter() && !self.mapping.screens.is_empty() {
+            self.touched = Some((input.group.clone(), input.key.clone(), Instant::now()));
+        }
         let fourteen = input.options.has(Options::FOURTEEN_BIT_MSB)
             || input.options.has(Options::FOURTEEN_BIT_LSB);
         if !fourteen {
@@ -499,7 +722,14 @@ impl Controller {
             } else {
                 ((other as u32) << 7) | value as u32
             };
-            (joint as f64 / 128.0).min(127.0)
+            let v = (joint as f64 / 128.0).min(127.0);
+            // `invert` turns a 14-bit fader round too (a tempo fader whose
+            // top is its lowest value).
+            if input.options.has(Options::INVERT) {
+                127.0 - v
+            } else {
+                v
+            }
         } else if opcode == 0xE0 {
             ((((value as u32) << 7) | control as u32) as f64 / 128.0).min(127.0)
         } else {
@@ -550,8 +780,57 @@ impl Controller {
     }
 
     /// Runs timers, scratching, connection callbacks and LED outputs.
+    /// Takes the kind picked for the mapping in `file` (its Mixxx mapping's
+    /// file name), if the DJ picked one, and keeps following it.
+    pub fn kind_from(&mut self, file: &str) {
+        self.kind_file = Some(file.to_string());
+        let want = crate::browse::chosen_category(file).unwrap_or(self.own_kind);
+        if want != self.kind {
+            self.kind = want;
+            // A device plugged in again keeps its target; a new one starts
+            // where its kind starts.
+            if self.host.borrow().fresh_browsing() {
+                self.host.borrow().set_browse_target(want.browse_target());
+            }
+        }
+        crate::browse::set_running_category(&self.name, Some(self.kind));
+        self.browsing = Some(self.host.borrow().browse_target());
+    }
+
+    /// Its kind.
+    pub fn kind(&self) -> crate::browse::Category {
+        self.kind
+    }
+
+    /// A kind picked in the Controller Editor while it runs: it moves to
+    /// where that kind starts browsing.
+    fn follow_kind(&mut self) {
+        let generation = crate::browse::chosen_generation();
+        if generation == self.kind_seen {
+            return;
+        }
+        self.kind_seen = generation;
+        let Some(file) = &self.kind_file else {
+            return;
+        };
+        let want = crate::browse::chosen_category(file).unwrap_or(self.own_kind);
+        if want != self.kind {
+            self.kind = want;
+            self.host.borrow().set_browse_target(want.browse_target());
+            crate::browse::set_running_category(&self.name, Some(want));
+        }
+    }
+
     pub fn poll(&mut self, now: Instant) {
+        self.follow_kind();
         self.host.borrow().step_browse_target();
+        // Switched by a button, a script or a new kind: say so (not at
+        // start, nor while it's only being read in the editor).
+        let browsing = self.host.borrow().browse_target();
+        if self.browsing.is_some_and(|t| t != browsing) && self.kind_file.is_some() {
+            crate::browse::note_switch(&self.name, browsing);
+        }
+        self.browsing = Some(browsing);
         self.host.borrow_mut().refresh_shift();
         self.rows.shift = self.host.borrow().shift;
         self.host.borrow_mut().process_scratch(now);
@@ -559,6 +838,7 @@ impl Controller {
         for id in due {
             self.script.fire_timer(id);
         }
+        self.repeat_due(now);
         // Callbacks can change more controls; a few rounds settle chains of
         // connections without letting a feedback loop spin forever.
         for _ in 0..4 {
@@ -570,6 +850,8 @@ impl Controller {
                 self.script.fire_connection(id, value);
             }
         }
+        self.write_screens(now);
+        self.draw_displays(now);
         if self.resend_at.is_some_and(|t| now >= t) {
             self.resend_at = None;
             for o in &mut self.outputs {
@@ -581,15 +863,23 @@ impl Controller {
         {
             let registry = self.host.borrow().registry.clone();
             let mut sent = Vec::new();
-            self.rows.poll(&registry, now, &mut sent);
+            {
+                let h = self.host.borrow();
+                let resolve = |g: &str, k: &str| match h.resolve(g, k) {
+                    Target::Control(c) | Target::Sub(c, _) => c,
+                };
+                self.rows.poll(&registry, &resolve, now, &mut sent);
+            }
             self.host.borrow_mut().sent.extend(sent);
         }
         let mut h = self.host.borrow_mut();
-        // A side switched decks, or the instrument the device follows
-        // moved: the LEDs follow the other deck.
+        // A side switched decks, the instrument the device follows moved,
+        // or an instrument turned to another macro page: the LEDs follow.
         let layers = h.route_state();
-        if layers != self.layers {
+        let pages = crate::macros::pages(&h.registry);
+        if layers != self.layers || pages != self.pages {
             self.layers = layers;
+            self.pages = pages;
             h.layers_moved();
             for o in &mut self.outputs {
                 o.control = match h.resolve(&o.output.group, &o.output.key) {
@@ -624,15 +914,103 @@ impl Controller {
         out
     }
 
+    /// Held `repeat` rows that are due act again.
+    fn repeat_due(&mut self, now: Instant) {
+        if self.repeating.is_empty() {
+            return;
+        }
+        let bpm = crate::modifiers::leading_bpm(&self.host.borrow().registry);
+        let mut due = Vec::new();
+        for r in &mut self.repeating {
+            if r.next <= now {
+                let every = r.input.repeat.map(|(_, e)| e.duration(bpm));
+                let every = every
+                    .unwrap_or(Duration::from_millis(80))
+                    .max(Duration::from_millis(10));
+                // Late (a busy thread): carry on from now, don't burst.
+                r.next = (r.next + every).max(now + every / 2);
+                due.push((r.input.clone(), r.status, r.control, r.value));
+            }
+        }
+        for (input, status, control, value) in due {
+            // A bound button lets go first, so a control that acts on
+            // presses sees a new one.
+            if input.action.is_none() && !input.options.has(Options::SCRIPT) {
+                self.process(&input, status, control, 0);
+            }
+            self.process(&input, status, control, value);
+        }
+    }
+
     pub fn next_deadline(&self) -> Option<Instant> {
         [
             self.host.borrow().next_deadline(),
             self.resend_at,
             self.rows.next_deadline(),
+            self.repeating.iter().map(|r| r.next).min(),
+            self.displays.iter().map(|d| d.due()).min(),
         ]
         .into_iter()
         .flatten()
         .min()
+    }
+
+    /// Draws the 2.1 pixel screens that are due and sends what changed.
+    fn draw_displays(&mut self, now: Instant) {
+        if self.displays.is_empty() {
+            return;
+        }
+        let registry = self.host.borrow().registry.clone();
+        let mut reports = Vec::new();
+        for d in &mut self.displays {
+            let shown = d
+                .def
+                .condition
+                .as_ref()
+                .is_none_or(|c| self.rows.holds(&registry, c));
+            d.poll(&registry, shown, now, &mut reports);
+        }
+        if let Some(hid) = &mut self.host.borrow_mut().hid {
+            for (id, data) in reports {
+                hid.out.push(id, &data, true);
+            }
+        }
+    }
+
+    /// Brings the mapping's text screens up to date.
+    fn write_screens(&mut self, now: Instant) {
+        if self.mapping.screens.is_empty() {
+            return;
+        }
+        let touched = self.touched.as_ref().map(|(group, key, at)| {
+            let h = self.host.borrow();
+            let t = h.resolve(group, key);
+            let p = t.parameter();
+            // Named by what it moves now: a macro knob by its parameter.
+            let (g, k) = match &t {
+                Target::Control(c) if crate::macros::split(key).is_some() => {
+                    (c.key().group.as_str(), c.key().item.as_str())
+                }
+                _ => (group.as_str(), key.as_str()),
+            };
+            (
+                crate::screen::name_of(g, k),
+                crate::screen::value_of(g, k, p),
+                *at,
+                h.pickup_hint(group, key),
+            )
+        });
+        let mut out = Vec::new();
+        for s in &mut self.mapping.screens {
+            let t = touched
+                .as_ref()
+                .map(|(n, v, at, _)| (n.as_str(), v.as_str(), *at));
+            let hint = touched.as_ref().and_then(|t| t.3.as_deref());
+            if let Some(shown) = s.shown(t, hint, now) {
+                out.extend(s.update(&shown));
+            }
+        }
+        self.host.borrow_mut().sent.extend(out);
     }
 
     /// MIDI messages to send to the device, oldest first.
@@ -662,11 +1040,14 @@ impl Controller {
     /// and lets go of any deck this controller still holds by its jog.
     pub fn shutdown(&mut self) {
         crate::pickup::forget_port(&self.name);
+        crate::browse::set_running_category(&self.name, None);
         for p in self.prefixes.clone() {
             if self.script.has_function(&format!("{p}.shutdown")) {
                 self.script.eval(&format!("{p}.shutdown()"));
             }
         }
+        let bye = self.mapping.on_disconnect.clone();
+        self.host.borrow_mut().sent.extend(bye);
         self.host.borrow_mut().release_decks();
     }
 }
@@ -688,7 +1069,18 @@ fn serde_str(s: &str) -> String {
 
 #[cfg(test)]
 mod feel_tests {
-    use super::in_range;
+    use super::{accel_factor, in_range};
+    use std::time::Duration;
+
+    #[test]
+    fn faster_turns_count_for_more() {
+        let ms = |n| Some(Duration::from_millis(n));
+        assert_eq!(accel_factor(0.5, None), 1.0);
+        assert_eq!(accel_factor(0.5, ms(300)), 1.0);
+        assert_eq!(accel_factor(0.0, ms(5)), 1.0);
+        assert!((accel_factor(0.5, ms(75)) - 1.5).abs() < 1e-9);
+        assert!((accel_factor(1.0, ms(5)) - 8.0).abs() < 1e-9);
+    }
 
     #[test]
     fn a_range_squeezes_the_hardware_into_part_of_the_control() {

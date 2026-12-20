@@ -27,6 +27,15 @@ pub const LONG_TRACK: f64 = 20.0 * 60.0;
 /// Lossy files under this bitrate (kb/s) can sound dull on a big system.
 pub const LOW_BITRATE: u32 = 192;
 
+/// A lossless file whose sound stops below this (Hz) was lossy once: a CD
+/// master reaches about 20 kHz, an MP3 of 192 kb/s 18-19 kHz.
+pub const LOSSLESS_CUTOFF: f32 = 19_500.0;
+/// Compressed files of at least [`HIGH_BITRATE`] whose sound stops below
+/// this were made from a lower one: 128 kb/s stops near 16 kHz, 320 kb/s
+/// near 20 kHz.
+pub const HIGH_BITRATE_CUTOFF: f32 = 17_000.0;
+pub const HIGH_BITRATE: u32 = 256;
+
 /// Tracks in one folder sharing a title, from which they are taken to be
 /// an audiobook's chapters.
 const CHAPTERS: usize = 4;
@@ -50,7 +59,8 @@ CREATE TABLE IF NOT EXISTS covers (
 CREATE TABLE IF NOT EXISTS sounds (
     track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
     file_mtime INTEGER NOT NULL,
-    print BLOB NOT NULL
+    print BLOB NOT NULL,
+    cutoff REAL
 );
 ";
 
@@ -68,6 +78,17 @@ pub struct Removed {
     pub quarantined: bool,
     /// When it left, in seconds since 1970.
     pub removed: i64,
+}
+
+/// What listening to a track's file found: its fingerprint (empty when it
+/// couldn't be decoded) and where its sound stops, in Hz (0 where it isn't
+/// cut off; `None` from before that was measured), with the file's
+/// modification time then.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Sound {
+    pub mtime: i64,
+    pub print: Vec<u32>,
+    pub cutoff: Option<f32>,
 }
 
 /// What a look at a track's file found: whether it has a cover and its
@@ -90,6 +111,8 @@ pub enum Check {
     /// Tags left empty, or that say nothing ("Unknown Artist", "Track 01").
     MissingInfo,
     LowBitrate,
+    /// Lossless or high-bitrate files made from a low-bitrate copy.
+    Reencoded,
     NoCover,
     NoRating,
     Missing,
@@ -101,7 +124,7 @@ pub enum Check {
 }
 
 impl Check {
-    pub const ALL: [Check; 13] = [
+    pub const ALL: [Check; 14] = [
         Check::NotMusic,
         Check::Stray,
         Check::Outside,
@@ -109,6 +132,7 @@ impl Check {
         Check::NotAnalyzed,
         Check::MissingInfo,
         Check::LowBitrate,
+        Check::Reencoded,
         Check::Junk,
         Check::AlbumTags,
         Check::NoCover,
@@ -126,6 +150,7 @@ impl Check {
             Check::NotAnalyzed => "unanalyzed",
             Check::MissingInfo => "noinfo",
             Check::LowBitrate => "lowbitrate",
+            Check::Reencoded => "reencoded",
             Check::NoCover => "nocover",
             Check::NoRating => "unrated",
             Check::Missing => "missing",
@@ -145,6 +170,7 @@ impl Check {
             "unanalyzed" | "unanalysed" | "notanalyzed" => Check::NotAnalyzed,
             "noinfo" | "untagged" | "incomplete" | "poorinfo" | "metadata" => Check::MissingInfo,
             "lowbitrate" | "bitrate" | "lowquality" => Check::LowBitrate,
+            "reencoded" | "fakelossless" | "transcoded" | "upscaled" => Check::Reencoded,
             "nocover" | "noart" => Check::NoCover,
             "unrated" => Check::NoRating,
             "missing" => Check::Missing,
@@ -165,6 +191,7 @@ impl Check {
             Check::NotAnalyzed => "Not analyzed",
             Check::MissingInfo => "Missing information",
             Check::LowBitrate => "Low bitrate",
+            Check::Reencoded => "Re-encoded",
             Check::NoCover => "No cover",
             Check::NoRating => "Unrated",
             Check::Missing => "Missing files",
@@ -188,6 +215,7 @@ impl Check {
                 "No artist, title, album, year or genre, or one that says nothing, like \"Unknown Artist\" or \"Track 01\"."
             }
             Check::LowBitrate => "Compressed files under 192 kb/s: they can sound dull on a big system.",
+            Check::Reencoded => "Lossless or 256 kb/s and up, but the sound stops where a low-bitrate MP3's does: made from one, so no better.",
             Check::NoCover => "No picture in the file's tags or its folder.",
             Check::NoRating => "No stars yet. Rating is your call, so it never counts against the score.",
             Check::Missing => "The file isn't where your library expects it.",
@@ -210,7 +238,7 @@ impl Check {
     /// The area of the Health page the check belongs to.
     pub fn area(self) -> Area {
         match self {
-            Check::Missing | Check::LowBitrate => Area::Files,
+            Check::Missing | Check::LowBitrate | Check::Reencoded => Area::Files,
             Check::NotMusic | Check::Stray | Check::Outside | Check::Long => Area::Location,
             Check::Duplicate => Area::Duplicates,
             Check::MissingInfo | Check::Junk | Check::AlbumTags | Check::NoCover => Area::Metadata,
@@ -267,6 +295,7 @@ impl Area {
         let order = [
             Check::Missing,
             Check::LowBitrate,
+            Check::Reencoded,
             Check::Outside,
             Check::Long,
             Check::Stray,
@@ -286,6 +315,24 @@ impl Area {
     /// without stars still counts as clean.
     pub fn problem(self) -> bool {
         self != Area::Prep
+    }
+}
+
+/// Whether `t`'s file is lossless: by its type, and for MP4 files (ALAC or
+/// AAC) by a bitrate no AAC file has.
+fn is_lossless(t: &Track, kbps: u32) -> bool {
+    let Source::File(path) = &t.source else {
+        return false;
+    };
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    match ext.as_str() {
+        "flac" | "wav" | "aif" | "aiff" | "wv" | "ape" | "alac" => true,
+        "m4a" | "mp4" => kbps > 500,
+        _ => false,
     }
 }
 
@@ -399,6 +446,9 @@ pub struct Facts {
     covers: HashMap<usize, bool>,
     /// Each file's bitrate in kb/s, for those looked at.
     bitrates: HashMap<usize, u32>,
+    /// Where each file's sound stops, in Hz (0 where it isn't cut off),
+    /// for those listened to.
+    cutoffs: HashMap<usize, f32>,
     /// The DJ has set up the stage folders, so a track outside them is a stray.
     stages: bool,
     /// The music folders and stage folders: a file in none of them is outside.
@@ -448,6 +498,7 @@ impl Facts {
             ignored,
             covers,
             bitrates: HashMap::new(),
+            cutoffs: HashMap::new(),
             stages,
             folders: Vec::new(),
             rules: Rules::default(),
@@ -534,6 +585,7 @@ impl Facts {
                 .bitrates
                 .get(&t.id)
                 .is_some_and(|&b| b > 0 && b < LOW_BITRATE),
+            Check::Reencoded => self.reencoded(t),
             Check::NoCover => self.covers.get(&t.id) == Some(&false),
             Check::NoRating => t.rating == 0,
             Check::Missing => t.info.missing,
@@ -571,6 +623,31 @@ impl Facts {
     /// Notes a track's bitrate in kb/s.
     pub fn set_bitrate(&mut self, id: usize, kbps: u32) {
         self.bitrates.insert(id, kbps);
+    }
+
+    /// Notes where a track's sound stops, in Hz (0 where it isn't cut off).
+    pub fn set_cutoff(&mut self, id: usize, hz: f32) {
+        self.cutoffs.insert(id, hz);
+    }
+
+    /// Where a track's sound stops, in Hz, once listened to and if it is
+    /// cut off.
+    pub fn cutoff(&self, id: usize) -> Option<f32> {
+        self.cutoffs.get(&id).copied().filter(|&hz| hz > 0.0)
+    }
+
+    /// Whether `t`'s file promises more than its sound holds (see
+    /// [`Check::Reencoded`]).
+    fn reencoded(&self, t: &Track) -> bool {
+        let Some(hz) = self.cutoff(t.id) else {
+            return false;
+        };
+        let bitrate = self.bitrates.get(&t.id).copied().unwrap_or(0);
+        if is_lossless(t, bitrate) {
+            hz < LOSSLESS_CUTOFF
+        } else {
+            bitrate >= HIGH_BITRATE && hz < HIGH_BITRATE_CUTOFF
+        }
     }
 
     /// The checks told to leave `id` alone, in [`Check::ALL`] order.
@@ -829,10 +906,10 @@ impl Library {
 
     /// Each track's audio fingerprint (see [`crate::dupes::same_sound`]),
     /// with its file's modification time when it was made.
-    pub fn sounds(&self) -> Result<HashMap<usize, (i64, Vec<u32>)>, Error> {
+    pub fn sounds(&self) -> Result<HashMap<usize, Sound>, Error> {
         let mut q = self
             .db
-            .prepare("SELECT track_id, file_mtime, print FROM sounds")?;
+            .prepare("SELECT track_id, file_mtime, print, cutoff FROM sounds")?;
         let rows = q.query_map([], |r| {
             let blob: Vec<u8> = r.get(2)?;
             let print = blob
@@ -841,23 +918,31 @@ impl Library {
                 .iter()
                 .map(|c| u32::from_le_bytes(*c))
                 .collect();
-            Ok((track_id(r.get(0)?), (r.get(1)?, print)))
+            Ok((
+                track_id(r.get(0)?),
+                Sound {
+                    mtime: r.get(1)?,
+                    print,
+                    cutoff: r.get::<_, Option<f64>>(3)?.map(|v| v as f32),
+                },
+            ))
         })?;
         rows.collect()
     }
 
     /// Keeps tracks' audio fingerprints, by track id, with their files'
     /// modification times.
-    pub fn save_sounds(&mut self, found: &[(usize, i64, Vec<u32>)]) -> Result<(), Error> {
+    pub fn save_sounds(&mut self, found: &[(usize, Sound)]) -> Result<(), Error> {
         let tx = self.db.transaction()?;
         {
             let mut put = tx.prepare(
-                "INSERT OR REPLACE INTO sounds (track_id, file_mtime, print) VALUES (?1, ?2, ?3)",
+                "INSERT OR REPLACE INTO sounds (track_id, file_mtime, print, cutoff)
+                 VALUES (?1, ?2, ?3, ?4)",
             )?;
-            for (id, mtime, print) in found {
+            for (id, sound) in found {
                 let Some(row) = row_id(*id) else { continue };
-                let blob: Vec<u8> = print.iter().flat_map(|v| v.to_le_bytes()).collect();
-                put.execute(params![row, mtime, blob])?;
+                let blob: Vec<u8> = sound.print.iter().flat_map(|v| v.to_le_bytes()).collect();
+                put.execute(params![row, sound.mtime, blob, sound.cutoff.map(f64::from)])?;
             }
         }
         tx.commit()
@@ -1037,6 +1122,46 @@ mod tests {
     }
 
     #[test]
+    fn files_made_from_a_low_bitrate_copy() {
+        let none = HashSet::new();
+        let flac = track(1, "/m/a.flac", "Song");
+        let mp3 = track(2, "/m/b.mp3", "Song");
+        let m4a = track(3, "/m/c.m4a", "Song");
+        let mut facts = Facts::new([&flac, &mp3, &m4a], HashMap::new(), HashMap::new(), false);
+        assert!(
+            !facts.finds(Check::Reencoded, &flac, &none),
+            "not listened to"
+        );
+        // A FLAC cut off at 16 kHz: an MP3 saved as FLAC.
+        facts.set_cutoff(1, 16_000.0);
+        assert!(facts.finds(Check::Reencoded, &flac, &none));
+        // One reaching 20 kHz, or not cut off, is fine.
+        facts.set_cutoff(1, 20_500.0);
+        assert!(!facts.finds(Check::Reencoded, &flac, &none));
+        facts.set_cutoff(1, 0.0);
+        assert!(!facts.finds(Check::Reencoded, &flac, &none));
+        // A 320 kb/s MP3 stopping at 16 kHz was a 128 kb/s one.
+        facts.set_bitrate(2, 320);
+        facts.set_cutoff(2, 16_000.0);
+        assert!(facts.finds(Check::Reencoded, &mp3, &none));
+        // A 192 kb/s one stopping at 16 kHz is just low: Low bitrate's job.
+        facts.set_bitrate(2, 192);
+        assert!(!facts.finds(Check::Reencoded, &mp3, &none));
+        // A 320 kb/s one at 19.5 kHz is what 320 kb/s sounds like.
+        facts.set_bitrate(2, 320);
+        facts.set_cutoff(2, 19_500.0);
+        assert!(!facts.finds(Check::Reencoded, &mp3, &none));
+        // ALAC goes by the lossless rule, AAC by the bitrate one.
+        facts.set_cutoff(3, 18_000.0);
+        facts.set_bitrate(3, 900);
+        assert!(facts.finds(Check::Reencoded, &m4a, &none));
+        facts.set_bitrate(3, 256);
+        assert!(!facts.finds(Check::Reencoded, &m4a, &none));
+        assert_eq!(Check::from_name("fakelossless"), Some(Check::Reencoded));
+        assert_eq!(Check::Reencoded.area(), Area::Files);
+    }
+
+    #[test]
     fn poor_metadata_and_low_bitrates() {
         let mut t = track(1, "/m/DB/Library/x.mp3", "Song");
         t.artist = "Bonobo".into();
@@ -1123,8 +1248,13 @@ mod tests {
         assert_eq!(removed.len(), 1);
         assert_eq!((removed[0].id, removed[0].title.as_str()), (ids[0], "One"));
         assert!(!removed[0].quarantined);
-        lib.save_sounds(&[(ids[1], 7, vec![1, u32::MAX])]).unwrap();
-        assert_eq!(lib.sounds().unwrap()[&ids[1]], (7, vec![1, u32::MAX]));
+        let sound = Sound {
+            mtime: 7,
+            print: vec![1, u32::MAX],
+            cutoff: Some(16_000.0),
+        };
+        lib.save_sounds(&[(ids[1], sound.clone())]).unwrap();
+        assert_eq!(lib.sounds().unwrap()[&ids[1]], sound);
         // A scan finds the file again, but it stays out.
         lib.sync(&[file_track("/m/a.mp3", "One")]).unwrap();
         assert_eq!(lib.all_tracks(|_| true).unwrap().len(), 1);

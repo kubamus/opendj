@@ -3,8 +3,8 @@
 // track's devices along the bottom.
 
 import { Theme, Pill, Picker, SearchBox } from "theme.slint";
-import { ArrangementView, ArrTrack, ArrClip, ArrLane, ArrTick, ArrMark } from "arrangement.slint";
-export { ArrTrack, ArrClip, ArrLane, ArrTick, ArrMark }
+import { ArrangementView, ArrTrack, ArrClip, ArrLane, ArrTake, ArrTakeClip, ArrTick, ArrMark } from "arrangement.slint";
+export { ArrTrack, ArrClip, ArrLane, ArrTake, ArrTakeClip, ArrTick, ArrMark }
 import { TracklistPanel, TlRow, ColRow, SongDrag } from "tracklist.slint";
 export { TlRow, ColRow, SongDrag }
 export { Theme }
@@ -105,7 +105,8 @@ export struct DeviceData {
     zero: float,
     dots: [DotData],
     panel-width: float,
-    // A rack: 1 audio effect, 2 instrument, 3 drum (0 for any other).
+    // A rack: 1 audio effect, 2 instrument, 3 drum, 4 MIDI effect (0 for
+    // any other).
     rack: int,
     chains: [ChainData],
     pads: [PadData],
@@ -166,8 +167,14 @@ export struct TrackData {
     rack-chain: int,
     chain-name: string,
     inner: [DeviceData],
-    // Meter, 0..1 on a dB scale.
+    // Meter, 0..1 on a dB scale: left (and the mono peak) and right.
     level: float,
+    level-r: float,
+    // The loudest since the peak was last reset, in dB; below -120 for
+    // none yet.
+    peak: float,
+    // Heard in the cue (outputs 3 and 4).
+    cue: bool,
     // Fader position 0..1 (0 dB at 60/66) and as text.
     volume: float,
     volume-text: string,
@@ -511,7 +518,7 @@ component Fader inherits Rectangle {
         x: (parent.width - 4px) / 2;
         width: 4px;
         border-radius: 2px;
-        background: #0b0c0d;
+        background: Theme.well;
     }
     // 0 dB mark.
     Rectangle {
@@ -525,8 +532,8 @@ component Fader inherits Rectangle {
         y: (1 - shown) * (parent.height - thumb);
         height: thumb;
         border-radius: 2px;
-        background: ta.pressed ? Theme.text : #c9cacd;
-        Rectangle { height: 1px; width: parent.width - 4px; background: #101112; }
+        background: ta.pressed ? Theme.text : Theme.button-light;
+        Rectangle { height: 1px; width: parent.width - 4px; background: Theme.on-text; }
     }
     ta := TouchArea {
         mouse-cursor: ns-resize;
@@ -547,15 +554,15 @@ component Fader inherits Rectangle {
 component Meter inherits Rectangle {
     in property <float> level;
     width: 4px;
-    background: #0b0c0d;
+    background: Theme.well;
     clip: true;
     Rectangle {
-        background: @linear-gradient(0deg, #4fc36a 0%, #7ee08a 65%, #ffd166 88%, #ff6b6b 100%);
+        background: @linear-gradient(0deg, Theme.meter-low 0%, Theme.playing 65%, Theme.queued 88%, Theme.danger 100%);
     }
     Rectangle {
         y: 0;
         height: parent.height * (1 - max(0, min(1, level)));
-        background: #0b0c0d;
+        background: Theme.well;
     }
 }
 
@@ -570,14 +577,15 @@ component SmallButton inherits Rectangle {
     background: on ? on-color : (ta.has-hover ? Theme.slot-hover : Theme.slot);
     Text {
         text: label;
-        color: on ? #101112 : Theme.text;
+        color: on ? Theme.on-text : Theme.text;
         font-size: 10px;
         font-weight: 600;
     }
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-// The File menu: Open…, Save and Save As….
+// The File menu: Open…, Save, Save As…, New Mixed Set, Export Audio… and
+// Export DAWproject….
 component FileMenu inherits Pill {
     // "⌘" on macOS, "Ctrl+" elsewhere.
     in property <string> mod-key;
@@ -599,6 +607,8 @@ component FileMenu inherits Pill {
                     { name: "Save", keys: root.mod-key + "S" },
                     { name: "Save As…", keys: "⇧" + root.mod-key + "S" },
                     { name: "New Mixed Set", keys: "" },
+                    { name: "Export Audio…", keys: "" },
+                    { name: "Export DAWproject…", keys: "" },
                 ]: Rectangle {
                     height: 24px;
                     background: ia.has-hover ? Theme.select : transparent;
@@ -619,8 +629,83 @@ component FileMenu inherits Pill {
                             vertical-alignment: center;
                         }
                     }
-                    // New Mixed Set is the app's action 4 (3 opens).
-                    ia := TouchArea { clicked => { root.action(i == 3 ? 4 : i); } }
+                    // New Mixed Set is the app's action 4 (3 opens),
+                    // Export Audio… its 6, Export DAWproject… its 9.
+                    ia := TouchArea { clicked => { root.action(i == 3 ? 4 : i == 4 ? 6 : i == 5 ? 9 : i); } }
+                }
+            }
+        }
+    }
+}
+
+// Studio skins (add-studio-skins): skins with app = "studio" in openDJ's
+// Skins folder. skin.rs fills it.
+export global StudioSkins {
+    // "Built-in", then each skin (and scheme).
+    in property <[string]> choices;
+    in property <int> chosen;
+    // Problems with the skins found, one a line ("" for none).
+    in property <string> problems;
+    callback picked(int);
+    callback show-folder();
+}
+
+// The Skin menu: the built-in look, each Studio skin, the Skins folder.
+component SkinMenu inherits Pill {
+    label: "Skin";
+    clicked => { popup.show(); }
+    popup := PopupWindow {
+        x: 0;
+        y: root.height + 2px;
+        width: 230px;
+        Rectangle {
+            background: Theme.panel-2;
+            border-width: 1px;
+            border-color: Theme.line;
+            VerticalLayout {
+                padding: 3px;
+                for name[i] in StudioSkins.choices: Rectangle {
+                    height: 24px;
+                    background: ia.has-hover ? Theme.select : transparent;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        Text {
+                            text: i == StudioSkins.chosen ? "✓" : "";
+                            color: Theme.accent;
+                            font-size: 11px;
+                            width: 14px;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: name;
+                            color: Theme.text;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    ia := TouchArea { clicked => { StudioSkins.picked(i); } }
+                }
+                Rectangle { height: 1px; background: Theme.line; }
+                Rectangle {
+                    height: 24px;
+                    background: fa.has-hover ? Theme.select : transparent;
+                    Text {
+                        x: 30px;
+                        text: "Show Skins Folder";
+                        color: Theme.text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    fa := TouchArea { clicked => { StudioSkins.show-folder(); } }
+                }
+                if StudioSkins.problems != "": Text {
+                    text: StudioSkins.problems;
+                    color: Theme.queued;
+                    font-size: 10px;
+                    wrap: word-wrap;
                 }
             }
         }
@@ -631,7 +716,7 @@ component FileMenu inherits Pill {
 component UnsavedQuestion inherits Rectangle {
     in property <string> name;
     callback answer(int); // 0 save first, 1 don't save, 2 cancel
-    background: #000000a0;
+    background: Theme.shade;
     TouchArea { }
     Rectangle {
         width: 380px;
@@ -725,7 +810,7 @@ component IoSection inherits Rectangle {
                 background: t.monitor == i ? (i == 2 ? Theme.select : Theme.queued) : (ma.has-hover ? Theme.slot-hover : Theme.slot);
                 Text {
                     text: m;
-                    color: t.monitor == i && i != 2 ? #101112 : Theme.text;
+                    color: t.monitor == i && i != 2 ? Theme.on-text : Theme.text;
                     font-size: 10px;
                     font-weight: 600;
                 }
@@ -765,15 +850,276 @@ component IoSection inherits Rectangle {
     }
 }
 
-// A mixer strip: sends, pan, fader with meter, activator, solo and arm.
-// Values come from the model; `free` strips (returns, not connected yet)
-// keep their own.
+// The mixer strip, the same as openDJ's Session (crates/app/ui/session.slint): built to be played
+// by touch, so every control is a finger wide. Top to bottom: the cue
+// (headphones), arm, solo and mute, the input, sends A and B, the pan,
+// the fader's and the peak's dB, and Live's narrow stereo meter beside a
+// level bar twice its width that is the fader, with the dB scale.
+// Rows a strip doesn't have stay blank, so every meter starts level.
+// When the panel runs short, the input folds away first, then the sends.
+
+// The height of a strip's rows.
+global Strips {
+    out property <length> cue: 26px;
+    out property <length> buttons: 28px;
+    out property <length> row: 24px;
+    out property <length> io: 26px;
+    out property <length> gap: 3px;
+    out property <length> pad: 4px;
+    // The input shows from this strip height on, the sends from this.
+    out property <length> io-from: 300px;
+    out property <length> sends-from: 250px;
+    out property <color> cue-on: Theme.queued;
+    out property <color> mute-on: Theme.accent;
+    out property <color> clip: Theme.danger;
+}
+
+// A touch button that fills its row's share.
+component StripButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <color> on-color: Theme.accent;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <string> tip;
+    callback clicked;
+    border-radius: 3px;
+    background: !enabled ? Theme.slot.darker(0.25) : on ? on-color : (ta.has-hover ? Theme.slot-hover : Theme.slot);
+    if !has-icon: Text {
+        text: label;
+        color: !enabled ? Theme.faint : on ? Theme.on-text : Theme.text;
+        font-size: 12px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if has-icon: Image {
+        width: 16px;
+        height: 16px;
+        source: root.icon;
+        colorize: on ? Theme.on-text : Theme.dim;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A send: a bar as wide as the strip, filled to the amount. Dragged
+// sideways from where it is (a touch never jumps it), double-tapped back
+// to none.
+component SendBar inherits Rectangle {
+    in property <string> label;
+    in property <float> value;
+    in property <color> tint;
+    callback changed(float);
+    property <float> start-value;
+    height: Strips.row;
+    border-radius: 3px;
+    background: Theme.well;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.value, 0, 1);
+        background: root.tint.with-alpha(0.55);
+    }
+    Text {
+        x: 6px;
+        text: root.label;
+        color: Theme.text;
+        font-size: 11px;
+        font-weight: 700;
+        vertical-alignment: center;
+    }
+    Text {
+        x: parent.width - self.width - 6px;
+        text: round(root.value * 100) + "%";
+        color: Theme.dim;
+        font-size: 10px;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: ew-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.start-value = root.value;
+            }
+        }
+        moved => {
+            root.changed(clamp(root.start-value + (self.mouse-x - self.pressed-x) / root.width, 0, 1));
+        }
+        double-clicked => { root.changed(0); }
+    }
+}
+
+// The pan, as Bitwig's: a bar with the centre marked and a mark in the
+// track's colour where it sits. Dragged sideways, double-tapped to the
+// centre.
+component PanBar inherits Rectangle {
+    in property <float> value: 0.5;
+    in property <string> text: "C";
+    in property <color> tint;
+    callback changed(float);
+    property <float> start-value;
+    height: Strips.row;
+    border-radius: 3px;
+    background: Theme.well;
+    border-width: 1px;
+    border-color: Theme.line;
+    Rectangle {
+        x: (parent.width - 1px) / 2;
+        y: 3px;
+        width: 1px;
+        height: parent.height - 6px;
+        background: Theme.faint;
+    }
+    Rectangle {
+        x: clamp(root.value, 0, 1) * (parent.width - 8px) + 2px;
+        y: 3px;
+        width: 4px;
+        height: parent.height - 6px;
+        border-radius: 1px;
+        background: root.tint;
+    }
+    Text {
+        x: parent.width - self.width - 5px;
+        text: root.text;
+        color: Theme.dim;
+        font-size: 9px;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: ew-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.start-value = root.value;
+            }
+        }
+        moved => {
+            root.changed(clamp(root.start-value + (self.mouse-x - self.pressed-x) / root.width, 0, 1));
+        }
+        double-clicked => { root.changed(0.5); }
+    }
+}
+
+// One side of the stereo meter, 0..1 over -60..+6 dB.
+component MeterBar inherits Rectangle {
+    in property <float> level;
+    background: Theme.well.brighter(0.4);
+    clip: true;
+    Rectangle {
+        y: parent.height * (1 - clamp(root.level, 0, 1));
+        height: parent.height * clamp(root.level, 0, 1);
+        clip: true;
+        Rectangle {
+            y: -parent.y;
+            height: root.height;
+            background: @linear-gradient(0deg, Theme.meter-low 0%, Theme.playing 65%, Theme.queued 88%, Theme.danger 100%);
+        }
+    }
+}
+
+// Live's meter, the level bar (the fader) twice its width, and the dB
+// scale. The fader runs -inf..+6 dB with 0 dB at 60/66, as the meter's
+// scale does, so the bar's top reads on the same scale. Dragged up and
+// down from where it is, double-tapped to 0 dB.
+component LevelMeter inherits Rectangle {
+    in property <float> left;
+    in property <float> right;
+    in property <float> volume: 60 / 66;
+    in property <color> tint;
+    callback changed(float);
+    property <float> start-value;
+    property <length> well: 16px;
+    property <length> bar: 2 * well;
+    property <length> scale: 18px;
+    property <length> x0: (self.width - well - bar - scale - 6px) / 2;
+    // A dB value's height on the scale.
+    pure function at(db: float) -> length {
+        self.height * (6 - db) / 66
+    }
+    Rectangle {
+        x: root.x0;
+        width: root.well;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: Theme.line;
+        background: Theme.well;
+        MeterBar { x: 2px; y: 2px; width: (parent.width - 6px) / 2; height: parent.height - 4px; level: root.left; }
+        MeterBar { x: parent.width / 2 + 1px; y: 2px; width: (parent.width - 6px) / 2; height: parent.height - 4px; level: root.right; }
+    }
+    Rectangle {
+        x: root.x0 + root.well + 3px;
+        width: root.bar;
+        border-radius: 3px;
+        border-width: 1px;
+        border-color: Theme.line;
+        background: Theme.well;
+        clip: true;
+        Rectangle {
+            y: parent.height * (1 - clamp(root.volume, 0, 1));
+            height: parent.height - self.y;
+            background: root.tint.mix(Theme.well, 0.45);
+            Rectangle { y: 0; height: 2px; background: root.tint; }
+        }
+        bar-ta := TouchArea {
+            mouse-cursor: ns-resize;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down {
+                    root.start-value = root.volume;
+                }
+            }
+            moved => {
+                root.changed(clamp(root.start-value + (self.pressed-y - self.mouse-y) / root.height, 0, 1));
+            }
+            double-clicked => { root.changed(60 / 66); }
+        }
+    }
+    // The scale, a dashed line with the dB marks.
+    Rectangle {
+        x: root.x0 + root.well + root.bar + 6px;
+        width: 1px;
+        background: Theme.faint.with-alpha(0.6);
+    }
+    for db in [0, 12, 24, 36, 48, 60]: Text {
+        x: root.x0 + root.well + root.bar + 8px;
+        y: clamp(root.at(-db) - 6px, 0, root.height - 12px);
+        height: 12px;
+        text: db;
+        color: Theme.dim;
+        font-size: 9px;
+        vertical-alignment: center;
+    }
+}
+
+// A fader position (0..1, 0 dB at 60/66) as dB text.
+global StripText {
+    public pure function fader-db(v: float) -> string {
+        v <= 0.001 ? "-inf" : (round((6 - (1 - v) * 66) * 10) / 10)
+    }
+    // A peak in dB as text: "-inf" for none.
+    public pure function peak-db(db: float) -> string {
+        db < -120 ? "-inf" : (round(db * 10) / 10)
+    }
+}
+
+
+// A mixer strip: cue, arm, solo and mute, sends, pan, the dB readouts and
+// the meter with its level bar. Values come from the model; `free` strips
+// (returns, not connected yet) keep their own.
 component Strip inherits Rectangle {
     in property <color> tint;
-    in property <string> number;
     in property <float> level;
+    in property <float> level-r: level;
+    in property <float> peak: -200;
     in property <bool> sends: true;
     in property <bool> arm: true;
+    in property <bool> solo-button: arm;
+    in property <bool> has-cue: true;
     in property <bool> free;
     in property <float> volume: 60 / 66;
     in property <float> pan: 0.5;
@@ -783,105 +1129,131 @@ component Strip inherits Rectangle {
     in property <bool> armed;
     in property <bool> active: true;
     in property <bool> solo;
+    in property <bool> cue;
     // Which control (0 volume, 1 pan, 2 send A, 3 send B) and its value.
     callback changed(int, float);
     callback arm-toggled();
     callback active-toggled();
     callback solo-toggled();
+    callback cue-toggled();
+    callback peak-reset();
     property <float> fader: free ? local-volume : volume;
     property <float> local-volume: 60 / 66;
+    property <float> local-pan: 0.5;
     // Returns aren't connected yet: their buttons keep their own state.
     property <bool> local-active: true;
-    property <bool> local-solo;
     property <bool> is-active: free ? local-active : active;
-    property <bool> is-solo: free ? local-solo : solo;
+    property <bool> show-sends: sends && root.height >= Strips.sends-from;
     background: tint.with-alpha(0.10);
     VerticalLayout {
-        padding: 4px;
-        spacing: 2px;
-        HorizontalLayout {
-            alignment: center;
-            spacing: -14px;
-            height: 44px;
-            if sends: Knob {
-                label: "A";
-                size: 24px;
-                tint: Theme.return-a;
-                value: root.send-a;
-                changed(v) => { root.changed(2, v); }
-            }
-            if sends: Knob {
-                label: "B";
-                size: 24px;
-                tint: Theme.return-b;
-                value: root.send-b;
-                changed(v) => { root.changed(3, v); }
-            }
+        padding: Strips.pad;
+        spacing: Strips.gap;
+        if !root.has-cue: Rectangle { height: Strips.cue; }
+        if root.has-cue: StripButton {
+            height: Strips.cue;
+            has-icon: true;
+            icon: @image-url("../../app/ui/icons/headphones.svg");
+            on: root.cue;
+            on-color: Strips.cue-on;
+            clicked => { root.cue-toggled(); }
         }
         HorizontalLayout {
-            alignment: center;
-            Knob {
-                size: 24px;
-                bipolar: true;
-                free: root.free;
-                value: root.pan;
-                display: root.free ? "" : root.pan-text;
-                label: "Pan";
-                changed(v) => { root.changed(1, v); }
+            height: Strips.buttons;
+            spacing: 2px;
+            if root.arm: StripButton {
+                label: "●";
+                on: root.armed;
+                on-color: Theme.arm;
+                clicked => { root.arm-toggled(); }
+            }
+            if root.solo-button: StripButton {
+                label: "S";
+                on: root.solo;
+                on-color: Theme.solo;
+                clicked => { root.solo-toggled(); }
+            }
+            StripButton {
+                label: "M";
+                on: !root.is-active;
+                on-color: Strips.mute-on;
+                clicked => {
+                    if root.free { root.local-active = !root.local-active; } else { root.active-toggled(); }
+                }
             }
         }
-        HorizontalLayout {
-            alignment: center;
-            spacing: 6px;
-            vertical-stretch: 1;
+        if root.show-sends: SendBar {
+            label: "A";
+            value: root.send-a;
+            tint: Theme.return-a;
+            changed(v) => { root.changed(2, v); }
+        }
+        if root.show-sends: SendBar {
+            label: "B";
+            value: root.send-b;
+            tint: Theme.return-b;
+            changed(v) => { root.changed(3, v); }
+        }
+        if !root.sends && root.height >= Strips.sends-from: Rectangle { height: 2 * Strips.row + Strips.gap; }
+        PanBar {
+            value: root.free ? root.local-pan : root.pan;
+            text: root.free ? "" : root.pan-text;
+            tint: root.tint;
+            changed(v) => {
+                root.local-pan = v;
+                root.changed(1, v);
+            }
+        }
+        Rectangle {
+            height: 14px;
             Text {
-                width: 30px;
-                text: fader <= 0.001 ? "-inf" : (round((6 - (1 - fader) * 66) * 10) / 10);
+                x: 2px;
+                text: StripText.fader-db(root.fader);
                 color: Theme.dim;
                 font-size: 10px;
-                horizontal-alignment: right;
-                vertical-alignment: top;
+                vertical-alignment: center;
             }
-            Fader {
-                value: root.fader;
-                free: root.free;
-                changed(v) => {
-                    root.local-volume = v;
-                    root.changed(0, v);
-                }
+            Text {
+                x: parent.width - self.width - 2px;
+                text: StripText.peak-db(root.peak);
+                color: root.peak >= 0 ? Strips.clip : root.peak > -1 ? Theme.effect : Theme.dim;
+                font-size: 10px;
+                font-weight: root.peak > -1 ? 700 : 400;
+                vertical-alignment: center;
+                TouchArea { clicked => { root.peak-reset(); } }
             }
-            Meter { level: root.level; }
-            Meter { level: root.level; }
         }
-        HorizontalLayout {
-            alignment: center;
-            spacing: 3px;
-            height: 20px;
-            Rectangle {
-                width: 26px;
-                height: 18px;
-                border-radius: 2px;
-                background: is-active ? Theme.accent : Theme.slot;
-                Text { text: number; color: is-active ? #101112 : Theme.dim; font-size: 10px; font-weight: 700; }
-                TouchArea {
-                    clicked => {
-                        if root.free { root.local-active = !root.local-active; } else { root.active-toggled(); }
-                    }
-                }
+        LevelMeter {
+            vertical-stretch: 1;
+            min-height: 40px;
+            left: root.level;
+            right: root.level-r;
+            volume: root.fader;
+            tint: root.tint;
+            changed(v) => {
+                root.local-volume = v;
+                root.changed(0, v);
             }
-            SmallButton {
-                label: "S";
-                on: is-solo;
-                on-color: Theme.return-b;
-                clicked => {
-                    if root.free { root.local-solo = !root.local-solo; } else { root.solo-toggled(); }
-                }
-            }
-            if arm: SmallButton { label: "●"; on: armed; on-color: #ff6b6b; clicked => { root.arm-toggled(); } }
+        }
+        Rectangle {
+            height: 3px;
+            border-radius: 1px;
+            background: root.tint;
         }
     }
 }
 
+// A filled play triangle.
+component PlayMark inherits Path {
+    width: 9px;
+    height: 10px;
+    viewbox-width: 9;
+    viewbox-height: 10;
+    commands: "M 0 0 L 9 5 L 0 10 Z";
+}
+
+// One clip slot, drawn like Live: a launch cell on the left with a
+// solid triangle (green while the clip plays), the clip in its track
+// colour, and a solid stop square in an empty slot.
 component ClipSlot inherits Rectangle {
     in property <SlotData> data;
     in property <bool> blink;
@@ -892,54 +1264,55 @@ component ClipSlot inherits Rectangle {
     callback launch;
     // Double-click: the clip's notes (an empty slot gets a new clip).
     callback open;
-    background: recording ? #d0453a
-        : data.state == SlotState.empty
-        ? (ta.has-hover ? Theme.slot-hover : Theme.slot)
-        : (data.state == SlotState.playing ? data.color : data.color.with-alpha(ta.has-hover ? 0.5 : 0.34));
-    border-width: data.state == SlotState.queued ? 1px : (selected ? 1px : 0px);
-    border-color: data.state == SlotState.queued
-        ? (blink ? Theme.queued : Theme.queued.with-alpha(0.25))
-        : Theme.text;
+    property <bool> playing: data.state == SlotState.playing;
+    property <bool> queued: data.state == SlotState.queued;
+    property <bool> empty: data.state == SlotState.empty;
+    background: recording ? Theme.recording
+        : empty ? (ta.has-hover ? Theme.slot-hover : Theme.slot)
+        : (ta.has-hover ? data.color.brighter(0.12) : data.color);
     clip: true;
-    if data.state == SlotState.playing && progress >= 0: Rectangle {
-        x: 0;
-        y: parent.height - 2px;
-        height: 2px;
-        width: parent.width * progress;
-        background: #101112aa;
-    }
     if recording: Text {
         x: 6px;
         text: "●";
-        color: #101112;
+        color: Theme.on-text;
         font-size: 10px;
     }
-    if data.state == SlotState.empty && !recording: Rectangle {
-        x: 6px;
-        width: 6px;
-        height: 6px;
-        border-width: 1px;
-        border-color: Theme.faint;
+    if empty && !recording: Rectangle {
+        x: 7px;
+        width: 9px;
+        height: 9px;
+        background: ta.has-hover ? Theme.faint.brighter(0.3) : Theme.faint;
     }
-    if data.state != SlotState.empty && !recording: HorizontalLayout {
-        padding-left: 6px;
-        padding-right: 6px;
-        spacing: 5px;
-        Text {
-            text: data.state == SlotState.playing ? "▶" : "▷";
-            color: data.state == SlotState.playing ? #101112 : Theme.text;
-            font-size: 10px;
-            vertical-alignment: center;
-            width: 10px;
+    if !empty && !recording: Rectangle {
+        x: 0;
+        width: 24px;
+        background: playing ? Theme.on-text : Theme.on-text.with-alpha(0.22);
+        PlayMark {
+            fill: playing ? Theme.playing
+                : queued ? (blink ? Theme.queued : Theme.queued.with-alpha(0.35))
+                : Theme.on-text.with-alpha(0.7);
         }
-        Text {
-            text: data.name;
-            color: data.state == SlotState.playing ? #101112 : Theme.text;
-            font-size: 11px;
-            font-weight: data.state == SlotState.playing ? 700 : 500;
-            vertical-alignment: center;
-            overflow: elide;
-        }
+    }
+    if !empty && !recording: Text {
+        x: 30px;
+        width: parent.width - 34px;
+        text: data.name;
+        color: Theme.on-text;
+        font-size: 11px;
+        font-weight: playing ? 700 : 500;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if playing && progress >= 0: Rectangle {
+        x: 24px;
+        y: parent.height - 2px;
+        height: 2px;
+        width: (parent.width - 24px) * clamp(progress, 0, 1);
+        background: Theme.veil-strong;
+    }
+    if queued || selected: Rectangle {
+        border-width: 1px;
+        border-color: queued ? (blink ? Theme.queued : Theme.queued.with-alpha(0.25)) : Theme.text;
     }
     ta := TouchArea {
         clicked => { root.launch(); }
@@ -982,7 +1355,7 @@ component NavItem inherits Rectangle {
         }
         Text {
             text: label;
-            color: selected ? Theme.text : #c4c5c8;
+            color: selected ? Theme.text : Theme.nav-text;
             font-size: 12px;
             vertical-alignment: center;
             overflow: elide;
@@ -1074,7 +1447,7 @@ component Browser inherits Rectangle {
                 width: 118px;
                 spacing: 0px;
                 NavHeading { text: "Collections"; }
-                NavItem { label: categories[0]; dot: #ff6b6b; selected: category == 0; clicked => { category = 0; } }
+                NavItem { label: categories[0]; dot: Theme.danger; selected: category == 0; clicked => { category = 0; } }
                 NavItem { label: categories[1]; dot: Theme.effect; selected: category == 1; clicked => { category = 1; } }
                 NavItem { label: categories[2]; dot: Theme.accent; selected: category == 2; clicked => { category = 2; } }
                 NavHeading { text: "Library"; }
@@ -1636,7 +2009,7 @@ component RackChains inherits VerticalLayout {
                 height: 14px;
                 y: 3px;
                 border-radius: 2px;
-                background: c.solo ? #5aa9e6 : Theme.slot;
+                background: c.solo ? Theme.solo-bright : Theme.slot;
                 Text { text: "S"; color: c.solo ? Theme.bg : Theme.faint; font-size: 9px; }
                 TouchArea { clicked => { root.param(c.index + 3, c.solo ? 0 : 1); } }
             }
@@ -1916,8 +2289,8 @@ component ClipPanel inherits Rectangle {
         Rectangle {
             height: 22px;
             border-radius: 2px;
-            background: loop ? #d9d9dc : Theme.slot;
-            Text { text: "Loop"; color: loop ? #101112 : Theme.text; font-size: 11px; font-weight: 600; }
+            background: loop ? Theme.loop-on : Theme.slot;
+            Text { text: "Loop"; color: loop ? Theme.on-text : Theme.text; font-size: 11px; font-weight: 600; }
             TouchArea { clicked => { root.loop = !root.loop; } }
         }
         HorizontalLayout {
@@ -1984,7 +2357,7 @@ component SettingsPanel inherits Rectangle {
     // 0 output, 1 input, 2 sample rate, 3 buffer; the option picked.
     callback picked(int, int);
     callback close();
-    background: #000000a0;
+    background: Theme.shade;
     TouchArea { clicked => { root.close(); } }
     Rectangle {
         width: min(760px, root.width - 96px);
@@ -2094,6 +2467,8 @@ export component AppWindow inherits Window {
     in property <string> status;
     in property <bool> blink;
     in property <float> main-level;
+    in property <float> main-level-r;
+    in property <float> main-peak: -200;
     // Set from the shared controls: the window and Push both select.
     in property <int> selected-track: 0;
     in property <int> selected-scene: -1;
@@ -2128,9 +2503,12 @@ export component AppWindow inherits Window {
     in-out property <bool> confirm-open;
     // What the question leads to without saving: 3 Open…, 5 a new mixed set.
     in-out property <int> confirm-then: 3;
-    // File menu: 0 Open…, 1 Save, 2 Save As…, 3 Open… without saving.
+    // File menu: 0 Open…, 1 Save, 2 Save As…, 3 Open… without saving,
+    // 4 New Mixed Set, 5 a new mixed set without saving, 6 Export Audio….
     callback file(int);
     callback save-to(string);
+    // An export finished: what came of it, for the status line.
+    callback export-done(string);
     callback open-path(string);
 
     callback launch-clip(int, int);   // track, scene
@@ -2173,9 +2551,20 @@ export component AppWindow inherits Window {
     callback io-pick(int, int, int);
     // Track, 0 In, 1 Auto, 2 Off.
     callback set-monitor(int, int);
+    // Freeze or unfreeze an Arrangement track; a freeze or unfreeze is
+    // ready to swap in.
+    callback arr-freeze(int);
+    callback arr-freeze-done();
+    callback arr-new-take(int);
+    callback arr-take-pick(int, int, float, float);
+    callback arr-remove-take(int, int);
     callback toggle-arm(int);
     callback toggle-mute(int);
     callback toggle-solo(int);
+    // A track's cue (outputs 3 and 4), and starting a peak over: a
+    // track's, or Main's (-1).
+    callback toggle-cue(int);
+    callback reset-peak(int);
     // Settings opened (the device lists are read again); a setting picked
     // (0 output, 1 input, 2 sample rate, 3 buffer) and its option.
     callback settings-opened();
@@ -2256,6 +2645,8 @@ export component AppWindow inherits Window {
     in property <[ArrTrack]> arr-tracks;
     in property <[ArrClip]> arr-clips;
     in property <[ArrLane]> arr-lanes;
+    in property <[ArrTake]> arr-takes;
+    in property <[ArrTakeClip]> arr-take-clips;
     in property <[ArrTick]> arr-ticks;
     in property <[ArrMark]> arr-marks;
     in property <image> arr-overview;
@@ -2443,6 +2834,7 @@ export component AppWindow inherits Window {
                     max-width: 160px;
                 }
                 VerticalLayout { alignment: center; FileMenu { mod-key: root.mod-key; action(i) => { root.file(i); } } }
+                VerticalLayout { alignment: center; SkinMenu { } }
                 Readout { title: "CPU"; value: root.load; value-width: 34px; }
                 if !root.arrangement-shown: VerticalLayout {
                     alignment: center;
@@ -2545,6 +2937,8 @@ export component AppWindow inherits Window {
                     tracks: root.arr-tracks;
                     clips: root.arr-clips;
                     lanes: root.arr-lanes;
+                    takes: root.arr-takes;
+                    take-clips: root.arr-take-clips;
                     ticks: root.arr-ticks;
                     marks: root.arr-marks;
                     overview: root.arr-overview;
@@ -2566,6 +2960,10 @@ export component AppWindow inherits Window {
                     toggle-mute(t) => { root.toggle-mute(t); }
                     toggle-solo(t) => { root.toggle-solo(t); }
                     toggle-arm(t) => { root.toggle-arm(t); }
+                    freeze(t) => { root.arr-freeze(t); }
+                    new-take(t) => { root.arr-new-take(t); }
+                    take-pick(t, k, a, b) => { root.arr-take-pick(t, k, a, b); }
+                    remove-take(t, k) => { root.arr-remove-take(t, k); }
                     fold(t) => { root.arr-fold(t); }
                     volume(t, v) => { root.mix(t, 0, v); }
                     add-locator => { root.arr-add-locator(); }
@@ -2578,13 +2976,14 @@ export component AppWindow inherits Window {
                 session := Rectangle {
                     visible: !root.arrangement-shown;
                     background: Theme.bg;
-                    property <length> col-w: 128px;
-                    property <length> ret: 104px;
-                    property <length> main: 104px;
+                    // Every column as narrow as Live's.
+                    property <length> col-w: 100px;
+                    property <length> ret: 100px;
+                    property <length> main: 100px;
                     property <length> gap: 2px;
                     property <length> head: 24px;
                     property <length> row-h: 22px;
-                    property <length> mixer: 186px;
+                    property <length> mixer: 270px;
                     property <length> stop-y: head + gap + scenes * (row-h + gap);
                     property <length> ret-x: self.width - main - 2 * (ret + gap) - gap;
                     property <length> main-x: self.width - main;
@@ -2624,14 +3023,14 @@ export component AppWindow inherits Window {
                                 spacing: 5px;
                                 Text {
                                     text: (i + 1) + " " + t.name;
-                                    color: #101112;
+                                    color: Theme.on-text;
                                     font-size: 12px;
                                     font-weight: 700;
                                     vertical-alignment: center;
                                     overflow: elide;
                                     horizontal-stretch: 1;
                                 }
-                                Text { text: t.kind; color: #10111299; font-size: 9px; font-weight: 700; vertical-alignment: center; }
+                                if t.kind != "MIDI": Text { text: t.kind; color: Theme.on-text-dim; font-size: 9px; font-weight: 700; vertical-alignment: center; }
                             }
                             TouchArea { clicked => { root.select(i, selected-scene); } }
                         }
@@ -2689,8 +3088,12 @@ export component AppWindow inherits Window {
                             y: session.mixer-y;
                             height: session.mixer;
                             tint: t.color;
-                            number: i + 1;
                             level: t.level;
+                            level-r: t.level-r;
+                            peak: t.peak;
+                            cue: t.cue;
+                            cue-toggled => { root.toggle-cue(i); }
+                            peak-reset => { root.reset-peak(i); }
                             armed: t.armed;
                             arm-toggled => { root.toggle-arm(i); }
                             active: !t.muted;
@@ -2757,7 +3160,7 @@ export component AppWindow inherits Window {
                             Text {
                                 x: 6px;
                                 text: r.name;
-                                color: #101112;
+                                color: Theme.on-text;
                                 font-size: 12px;
                                 font-weight: 700;
                             }
@@ -2766,9 +3169,9 @@ export component AppWindow inherits Window {
                             y: session.mixer-y;
                             height: session.mixer;
                             tint: r.color;
-                            number: r.letter;
                             sends: false;
                             arm: false;
+                            has-cue: false;
                             free: true;
                             level: 0;
                         }
@@ -2832,10 +3235,13 @@ export component AppWindow inherits Window {
                             y: session.mixer-y;
                             height: session.mixer;
                             tint: Theme.accent;
-                            number: "M";
                             sends: false;
                             arm: false;
+                            has-cue: false;
                             level: root.main-level;
+                            level-r: root.main-level-r;
+                            peak: root.main-peak;
+                            peak-reset => { root.reset-peak(-1); }
                             volume: root.main-volume;
                             changed(which, v) => {
                                 if which == 0 {
@@ -3093,10 +3499,10 @@ export component AppWindow inherits Window {
         border-radius: 3px;
         background: Drag.kind == 0 || Drag.kind == 5 ? Theme.accent : (Drag.kind == 2 ? Theme.midi-fx : Theme.effect);
         drop-shadow-blur: 8px;
-        drop-shadow-color: #00000080;
+        drop-shadow-color: Theme.shadow;
         ghost := Text {
             text: Drag.label;
-            color: #101112;
+            color: Theme.on-text;
             font-size: 12px;
             font-weight: 700;
         }
@@ -3111,17 +3517,17 @@ export component AppWindow inherits Window {
         border-radius: 3px;
         background: Theme.accent;
         drop-shadow-blur: 8px;
-        drop-shadow-color: #00000080;
+        drop-shadow-color: Theme.shadow;
         song-ghost := VerticalLayout {
             padding-left: 10px;
             padding-right: 10px;
             alignment: center;
-            Text { text: SongDrag.label; color: #101112; font-size: 12px; font-weight: 700; }
+            Text { text: SongDrag.label; color: Theme.on-text; font-size: 12px; font-weight: 700; }
             Text {
                 text: SongDrag.mode == 1 ? (SongDrag.from-row >= 0 ? "drop: moves here" : "drop: plays here")
                     : SongDrag.mode >= 2 ? "drop: takes its place"
                     : SongDrag.from-row >= 0 ? "drag between songs to move" : "drop between songs to add, on one to swap";
-                color: #101112cc;
+                color: Theme.on-text-soft;
                 font-size: 10.5px;
             }
         }

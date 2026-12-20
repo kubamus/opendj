@@ -299,7 +299,7 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   old song or the new one if shorter, and pulls the rest in. Every
   change is one undo step. The style each song mixes in with and Check
   my mix's warnings join the rows with Check my mix.
-- **Recordings (built, but for FX).** `opendj-engine`'s `set_timeline`
+- **Recordings (built).** `opendj-engine`'s `set_timeline`
   reads the control log into deck clips, lanes, transitions, loops and
   hard moves; the studio turns those into tracks (File › Open on the
   recording's audio file). The song runs at one tempo, the one the set
@@ -313,7 +313,22 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   device runs openDJ's own EQ, isolator and filter code, one per deck
   track. The crossfader is not a device: its position goes through the
   crossfader curve into each track's volume lane, which keeps each track
-  self-contained and maps straight onto Live.
+  self-contained and maps straight onto Live. Each effect unit that
+  was on, sent to a deck, with a slot on, becomes a DJ FX device on that
+  deck's track: three slots of openDJ's own effects (`SoloEffect`, the
+  rack's effect code outside the rack) with each slot's effect, on/off
+  (the unit on, sent to the deck and the slot on) and four parameters,
+  then the unit's dry/wet, all as the log's values, so its moves become
+  lanes like the mixer's.
+- **Export Audio (built).** File › Export Audio renders the Arrangement
+  offline to a 24-bit 48 kHz WAV, from bar 1 to the end of the last
+  clip that sounds plus a 3 s tail, with the window's mutes, solos,
+  automation, tempo lane and main volume; the loop brace is ignored.
+  Long files stream from disk with their own streams, and the render
+  waits for each stream's chunks before every block, so it never reads
+  a hole. Plug-ins run in helpers the window owns, so their tracks are
+  silent in an export for now. `opendj-studio --export-audio <set>
+  <file.wav>` does the same without the window.
 - **Shipping (built).** openDJ Studio ships inside openDJ's downloads
   (beside `opendj` in the Mac app, the Windows folder and setup, and the
   Linux packages) and the Mixed Set Editor is gone: a recording in Mixed
@@ -328,3 +343,50 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
 - **Export.** The .als writer saves what the arrangement holds, in the
   Live 11.0 schema, with device XML copied from sets Live saved.
   DAWproject can follow from the same model.
+
+### DAWproject, freeze and take lanes (2026-12-08)
+
+From a review of Suhina's DAW (GPL-3, used as a reference only, no code
+taken); the format is Bitwig's DAWproject (MIT).
+
+- **DAWproject export (built).** `studio-engine/src/dawproject.rs` writes
+  `project.xml` and `metadata.xml` by hand (no new XML crate) and packs
+  every audio file the Arrangement plays under `audio/`, stored without
+  compression. Times are in beats; an audio clip is `Warps` (beats to file
+  seconds, our warp markers as they are) around its `Audio`; a looped clip
+  sets `loopStart`/`loopEnd` and `playStart`. Volume is linear gain
+  (`fader_gain`), pan normalized, sends linear. Plug-ins go in by id
+  (`Vst3Plugin` class id, `ClapPlugin` id, `AuPlugin` codes) without their
+  saved sound: our packed VST3 component+controller state is not a
+  `.vstpreset`. Built-in sounds and devices (the DJ Mixer included),
+  their lanes, clip gain and curve shapes are listed as left out. The
+  tests check the XML links up; the output validates against the
+  format's `Project.xsd`.
+- **Freeze (built).** The ❄ button in an Arrangement header renders the
+  track alone (its clips, devices, plug-ins and knob lanes; at unity,
+  centred, no sends) through Export Audio's offline render, to a WAV in
+  a `Frozen` folder beside the set (`~/Music/openDJ/Studio/Frozen` for an
+  unsaved set). Offline renders now start the tracks' plug-ins in helpers
+  of their own, wait for them, and give each block as long as it needs
+  (`Studio::patient`), so Export Audio plays plug-ins too. The frozen
+  track (`freeze.rs`) is an audio track playing one clip of the render,
+  warped a bar at a time to the song's seconds; it keeps the original in
+  `Track::frozen`, which the set file saves. Volume and pan (and their
+  lanes), sends, mute and solo stay live. Its Arrangement can't be edited
+  or recorded on. `Controls::replace_track` / `Plugins::replace_track`
+  swap the track in place while the set plays (undo starts over, as for
+  adding a track); unfreezing puts the original back, its mixer as moved
+  while frozen, and its plug-ins start again with their kept sounds.
+- **Take lanes (built).** `Track::takes` holds up to 8 `takes::Take`s
+  (a name and placed clips) under the track; the track's own clips are
+  the comp, what plays, so playback, export and freeze need nothing new.
+  Picking take k from beat a to b (`takes::pick`) cuts the comp's clips
+  out of a..b and puts the take's clips cut to a..b there, with 1/16-beat
+  fades on audio at both joins, as one undo step (`Controls::pick_take`).
+  Takes come from "+ Take" (the comp as it is now) and from a rebuilt
+  recorded set ("As played", each deck as the log has it). A frozen
+  track's takes stay with the original and come back on unfreeze.
+  `als::decode_audio` shares the comp's decoded audio with take clips of
+  the same file. Next (6.15): Arrangement Record keeps a pass over bars
+  that already hold a recording as a new take.
+

@@ -69,6 +69,8 @@ pub fn effect_group(unit: usize, effect: usize) -> String {
 pub const XFADER_CUT_IN: f64 = 0.02;
 pub(crate) const HOTCUE_CUE: f64 = 1.0;
 pub(crate) const HOTCUE_LOOP: f64 = 4.0;
+/// `hotcue_mode` for "Hold to preview" on paused decks.
+pub(crate) const HOTCUE_MODE_HOLD: f64 = 1.0;
 
 pub(crate) struct Hotcue {
     pub(crate) activate: ControlHandle,
@@ -133,6 +135,10 @@ pub(crate) struct DeckControls {
     /// sets and returns to the cue point; the others also play while CUE is
     /// held at the cue point.
     pub(crate) cue_mode: ControlHandle,
+    /// What a hot cue pad does on a paused deck: 0 plays from the cue and
+    /// keeps playing; 1 (`HOTCUE_MODE_HOLD`) plays only while held, then goes
+    /// back to the cue and stops. A playing deck always jumps.
+    pub(crate) hotcue_mode: ControlHandle,
     pub(crate) sync_enabled: ControlHandle,
     pub(crate) rate: ControlHandle,
     pub(crate) rate_range: ControlHandle,
@@ -166,6 +172,9 @@ pub(crate) struct DeckControls {
     pub(crate) bpm: ControlHandle,
     pub(crate) duration: ControlHandle,
     pub(crate) beat_active: ControlHandle,
+    /// Beats from the grid's first beat at the play position (fractional):
+    /// what controller lights blink in time with.
+    pub(crate) beat_position: ControlHandle,
     pub(crate) loop_enabled: ControlHandle,
     pub(crate) loop_start: ControlHandle,
     pub(crate) loop_end: ControlHandle,
@@ -182,9 +191,9 @@ pub(crate) struct DeckControls {
     /// beatloop_N_enabled lights, by loop size in beats.
     pub(crate) beatloop_lights: Vec<(f64, ControlHandle)>,
     pub(crate) pushes: Vec<Push>,
-    /// `[Instrument1],keyboard_pads`: the KEYBOARD pads play the instrument
-    /// rather than the deck.
-    pub(crate) instrument_pads: ControlHandle,
+    /// Each instrument's `keyboard_pads`: the KEYBOARD pads play that
+    /// instrument rather than the deck.
+    pub(crate) instrument_pads: [ControlHandle; crate::inputs::NUM_INSTRUMENTS],
     pub(crate) eq: [ControlHandle; 3],
     pub(crate) eq_kill: [ControlHandle; 3],
     pub(crate) filter: ControlHandle,
@@ -249,6 +258,17 @@ pub(crate) struct DeckControls {
     /// Not in Mixxx: a saved loop to play next, its start and end in
     /// seconds, for `saved_loop_activate` (Prep's Loops pads).
     pub(crate) saved_loop: [ControlHandle; 2],
+    /// Not in Mixxx: to the memory cue before (`memory_prev`) or after
+    /// (`memory_next`) the playhead, as a CDJ's CALL buttons. The app
+    /// handles them, as memory cues live in the library.
+    #[allow(dead_code)]
+    pub(crate) memory_call: [ControlHandle; 2],
+    /// Not in Mixxx: saves a memory cue at the playhead, or the playing loop
+    /// as a saved loop (`memory_set`), and deletes the memory cue or saved
+    /// loop the playhead is on (`memory_delete`), as a CDJ's MEMORY and
+    /// DELETE buttons. The app handles them too.
+    #[allow(dead_code)]
+    pub(crate) memory_edit: [ControlHandle; 2],
     /// Moves the loop by that many beats (Mixxx's loop_move), or by that many
     /// of its own lengths (openDJ's loop_move_loops, VirtualDJ's loop_move).
     pub(crate) loop_move: [ControlHandle; 2],
@@ -302,6 +322,9 @@ pub(crate) struct DeckControls {
     /// own): 0 none, else 1 + the input (see [`crate::inputs`]), so 1 the
     /// microphone, 2 the auxiliary input, 3 the instrument.
     pub(crate) live_input: ControlHandle,
+    /// The Session track it plays while `live_input` is
+    /// [`crate::inputs::SESSION_TRACK_LIVE`]: 0 none, else 1 + the track.
+    pub(crate) session_track: ControlHandle,
     /// The live input's trim before the channel, in dB (-12 to +24), for
     /// gear that comes in quiet (openDJ's own).
     pub(crate) live_trim: ControlHandle,
@@ -453,6 +476,7 @@ impl DeckControls {
             cue_play: reg.push(g, "cue_play"),
             cue_point: reg.indicator(g, "cue_point", 3600.0),
             cue_mode: reg.create(g, "cue_mode", 1.0, 0.0, 5.0, Behavior::Free),
+            hotcue_mode: reg.create(g, "hotcue_mode", 0.0, 0.0, 1.0, Behavior::Free),
             sync_enabled: reg.toggle(g, "sync_enabled"),
             rate: reg.create(g, "rate", 0.0, -1.0, 1.0, Behavior::Linear),
             rate_range: reg.create(g, "rateRange", 0.08, 0.01, 1.0, Behavior::Linear),
@@ -471,6 +495,14 @@ impl DeckControls {
             bpm: reg.indicator(g, "bpm", 300.0),
             duration: reg.indicator(g, "duration", 3600.0),
             beat_active: reg.indicator(g, "beat_active", 1.0),
+            beat_position: reg.create(
+                g,
+                "beat_position",
+                0.0,
+                f64::MIN,
+                f64::MAX,
+                Behavior::Indicator,
+            ),
             loop_enabled: reg.toggle(g, "loop_enabled"),
             // Mixxx reports these in samples; this engine uses seconds.
             loop_start: reg.indicator(g, "loop_start_position", 3600.0),
@@ -494,7 +526,9 @@ impl DeckControls {
                 })
                 .collect(),
             pushes: deck_pushes(reg, g),
-            instrument_pads: reg.toggle("[Instrument1]", "keyboard_pads"),
+            instrument_pads: std::array::from_fn(|n| {
+                reg.toggle(crate::inputs::instrument_group(n), "keyboard_pads")
+            }),
             eq: [1, 2, 3].map(|n| {
                 reg.create(
                     &eqg,
@@ -564,6 +598,8 @@ impl DeckControls {
             loop_scale: reg.create(g, "loop_scale", 0.0, 0.0, 64.0, Behavior::Free),
             saved_loop: ["saved_loop_start", "saved_loop_end"]
                 .map(|k| reg.create(g, k, -1.0, -1.0, 36000.0, Behavior::Free)),
+            memory_call: ["memory_prev", "memory_next"].map(|k| reg.push(g, k)),
+            memory_edit: ["memory_set", "memory_delete"].map(|k| reg.push(g, k)),
             loop_move: ["loop_move", "loop_move_loops"]
                 .map(|k| reg.create(g, k, 0.0, -512.0, 512.0, Behavior::Free)),
             grid_move: reg.create(g, "beats_translate_by", 0.0, -60.0, 60.0, Behavior::Free),
@@ -600,9 +636,10 @@ impl DeckControls {
                 "live_input",
                 0.0,
                 0.0,
-                crate::inputs::MIXER as f64,
+                crate::inputs::MAX_LIVE_INPUT as f64,
                 Behavior::Free,
             ),
+            session_track: reg.create(g, "session_track", 0.0, 0.0, 64.0, Behavior::Free),
             live_trim: reg.create(g, "live_trim", 0.0, -12.0, 24.0, Behavior::Linear),
             live_pan: reg.create(g, "live_pan", 0.0, -1.0, 1.0, Behavior::Linear),
             pitch: reg.create(g, "pitch", 0.0, -6.0, 6.0, Behavior::Linear),
@@ -715,6 +752,10 @@ pub(crate) fn deck_pushes(reg: &ControlRegistry, g: &str) -> Vec<Push> {
         (
             "beats_translate_later".into(),
             Action::Grid(GridEdit::Shift(0.005)),
+        ),
+        (
+            "beats_translate_half".into(),
+            Action::Grid(GridEdit::HalfBeat),
         ),
         (
             "beats_adjust_faster".into(),
@@ -877,6 +918,10 @@ pub(crate) struct MasterControls {
     /// loudness meter take: 0 the main mix, 1 to 8 Auxiliary input 1 to 8
     /// as it comes in (a hardware mixer's record out).
     pub(crate) record_source: ControlHandle,
+    /// `[Master] protected`: 1 while a deck holds a protected track (see
+    /// [`crate::Protection`]). Recording and going on air get silence then,
+    /// and stop.
+    pub(crate) protected: ControlHandle,
 }
 
 pub(crate) fn create_global_controls(reg: &ControlRegistry) -> MasterControls {
@@ -892,6 +937,10 @@ pub(crate) fn create_global_controls(reg: &ControlRegistry) -> MasterControls {
             ("vu_meter", "VuMeter"),
             ("vu_meter_left", "VuMeterL"),
             ("vu_meter_right", "VuMeterR"),
+            // Mixxx 2.6's names for the headphone knobs.
+            ("head_mix", "headMix"),
+            ("head_gain", "headGain"),
+            ("head_split", "headSplit"),
         ] {
             alias(reg, g, new, "[Master]", old);
         }
@@ -963,6 +1012,7 @@ pub(crate) fn create_global_controls(reg: &ControlRegistry) -> MasterControls {
             crate::inputs::NUM_AUXILIARIES as f64,
             Behavior::Free,
         ),
+        protected: reg.indicator("[Master]", "protected", 1.0),
         vu_l: reg.indicator("[Master]", "VuMeterL", 1.0),
         vu_r: reg.indicator("[Master]", "VuMeterR", 1.0),
         // Mixxx keeps its ReplayGain switch in the [ReplayGain] group too.

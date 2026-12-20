@@ -8,13 +8,16 @@
 use opendj_engine::dsp::Biquad;
 
 use crate::autofilter::{AutoFilter, AutoFilterSettings};
+use crate::dj_fx::{DjFx, DjFxSettings};
 use crate::dj_mixer::{DjMixer, DjMixerSettings};
 use crate::fx;
+use crate::guitar_dev::{AmpDevice, AmpSettings, CabDevice, CabSettings};
 use crate::limiter::{Limiter, LimiterSettings};
 use crate::midifx::{MidiFx, MidiSettings};
 use crate::rack::{Rack, RackSettings};
 use crate::saturator::{Saturator, SaturatorSettings};
 use crate::simpler::{Simpler, SimplerSettings};
+use crate::wavetable::{Wavetable, WavetableSettings};
 use opendj_plugin_host::shm::Midi;
 
 /// How a setting reads and moves.
@@ -199,6 +202,10 @@ pub fn catalog() -> Vec<(&'static str, Settings)> {
         ),
         ("Simpler", Settings::Simpler(SimplerSettings::default())),
         (
+            "Wavetable",
+            Settings::Wavetable(WavetableSettings::default()),
+        ),
+        (
             "Instrument Rack",
             Settings::Rack(RackSettings::new(crate::rack::Kind::Instrument)),
         ),
@@ -256,6 +263,8 @@ pub fn catalog() -> Vec<(&'static str, Settings)> {
             "Saturator",
             Settings::Saturator(SaturatorSettings::default()),
         ),
+        ("Amp", Settings::Amp(AmpSettings::default())),
+        ("Cab", Settings::Cab(CabSettings::default())),
         ("Limiter", Settings::Limiter(LimiterSettings::default())),
         ("Gate", Settings::Gate(fx::GateSettings::default())),
         (
@@ -264,13 +273,23 @@ pub fn catalog() -> Vec<(&'static str, Settings)> {
         ),
         ("Roar", Settings::Roar(fx::RoarSettings::default())),
         ("DJ Mixer", Settings::DjMixer(DjMixerSettings::default())),
+        ("DJ FX", Settings::DjFx(DjFxSettings::default())),
     ];
-    // The MIDI effects, which go before the instrument.
+    // The MIDI effects, which go before the instrument, then the rack
+    // that holds them side by side and its ready-made preset.
     list.extend(
         MidiSettings::catalog()
             .into_iter()
             .map(|(n, m)| (n, Settings::Midi(m))),
     );
+    list.push((
+        "MIDI Effect Rack",
+        Settings::Rack(RackSettings::new(crate::rack::Kind::Midi)),
+    ));
+    list.push((
+        crate::rack::SCALE_CHORD_ARP,
+        Settings::Rack(crate::rack::scale_chord_arp()),
+    ));
     list
 }
 
@@ -283,7 +302,7 @@ impl Settings {
     /// Makes its own sound from the notes, in the chain (not hardware).
     pub fn plays_notes(&self) -> bool {
         match self {
-            Settings::Simpler(_) => true,
+            Settings::Simpler(_) | Settings::Wavetable(_) => true,
             Settings::Rack(r) => r.plays_notes(),
             _ => false,
         }
@@ -291,7 +310,11 @@ impl Settings {
 
     /// Changes the notes on their way to the instrument.
     pub fn is_midi_effect(&self) -> bool {
-        matches!(self, Settings::Midi(_))
+        match self {
+            Settings::Midi(_) => true,
+            Settings::Rack(r) => r.is_midi_effect(),
+            _ => false,
+        }
     }
 }
 
@@ -308,10 +331,15 @@ pub enum Settings {
     Roar(fx::RoarSettings),
     Limiter(LimiterSettings),
     Saturator(SaturatorSettings),
+    /// A guitar amp capture and a cabinet (see [`crate::guitar_dev`]).
+    Amp(AmpSettings),
+    Cab(CabSettings),
     AutoFilter(AutoFilterSettings),
     DjMixer(DjMixerSettings),
+    DjFx(DjFxSettings),
     Midi(MidiSettings),
     Simpler(SimplerSettings),
+    Wavetable(WavetableSettings),
     Rack(RackSettings),
     External(ExternalSettings),
 }
@@ -361,6 +389,48 @@ impl ExternalSettings {
 }
 
 impl Settings {
+    /// For a device that plays a file (Amp: a capture, Cab: an impulse
+    /// response), the file's name, or what to pick when there is none.
+    pub fn file_label(&self) -> Option<String> {
+        match self {
+            Settings::Amp(a) => {
+                Some(crate::guitar_dev::stem(&a.path).unwrap_or_else(|| "Pick capture".into()))
+            }
+            Settings::Cab(c) => {
+                Some(crate::guitar_dev::stem(&c.path).unwrap_or_else(|| "Pick IR".into()))
+            }
+            _ => None,
+        }
+    }
+
+    /// Loads the file a device plays: refused for any other device and for
+    /// a file it can't play.
+    pub fn pick_file(&mut self, path: &std::path::Path, rate: f64) -> Result<(), String> {
+        match self {
+            Settings::Amp(a) => a.pick(path, rate),
+            Settings::Cab(c) => c.pick(path, rate),
+            _ => Err("This device plays no file".into()),
+        }
+    }
+
+    /// Takes the file `from` plays (see [`Self::pick_file`]), keeping this
+    /// device's knobs; false when `from` is another kind of device.
+    pub fn take_file(&mut self, from: Settings) -> bool {
+        match (self, from) {
+            (Settings::Amp(now), Settings::Amp(new)) => {
+                now.path = new.path;
+                now.capture = new.capture;
+                true
+            }
+            (Settings::Cab(now), Settings::Cab(new)) => {
+                now.path = new.path;
+                now.ir = new.ir;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// What the device row says about it.
     pub fn summary(&self) -> String {
         match self {
@@ -395,10 +465,14 @@ impl Settings {
             Settings::Roar(r) => r.summary(),
             Settings::Limiter(l) => l.summary(),
             Settings::Saturator(s) => s.summary(),
+            Settings::Amp(a) => a.summary(),
+            Settings::Cab(c) => c.summary(),
             Settings::AutoFilter(a) => a.summary(),
             Settings::DjMixer(m) => m.summary(),
+            Settings::DjFx(f) => f.summary(),
             Settings::Midi(m) => m.summary(),
             Settings::Simpler(x) => x.summary(),
+            Settings::Wavetable(x) => x.summary(),
             Settings::Rack(r) => r.summary(),
             Settings::External(e) => e.summary(),
         }
@@ -418,10 +492,14 @@ impl Settings {
             Settings::Roar(r) => r.params(),
             Settings::Limiter(l) => l.params(),
             Settings::Saturator(s) => s.params(),
+            Settings::Amp(a) => a.params(),
+            Settings::Cab(c) => c.params(),
             Settings::AutoFilter(a) => a.params(),
             Settings::DjMixer(m) => m.params(),
+            Settings::DjFx(f) => f.params(),
             Settings::Midi(m) => m.params(),
             Settings::Simpler(x) => x.params(),
+            Settings::Wavetable(x) => x.params(),
             Settings::Rack(r) => r.params(),
             Settings::External(e) => e.params(),
         }
@@ -445,6 +523,7 @@ impl Settings {
             Settings::Simpler(_) => {
                 Some((vec![3, 4, 5, 6, 11, 7, 8, 9, 10, 12, 13, 14, 15, 16, 17], 5))
             }
+            Settings::Wavetable(_) => Some(WavetableSettings::knob_layout()),
             // A rack's panel shows its macros; its chains have their list.
             Settings::Rack(_) => Some(((0..crate::rack::MACROS).collect(), 4)),
             _ => None,
@@ -465,10 +544,14 @@ impl Settings {
             Settings::Roar(r) => r.set(i, v),
             Settings::Limiter(l) => l.set(i, v),
             Settings::Saturator(s) => s.set(i, v),
+            Settings::Amp(a) => a.set(i, v),
+            Settings::Cab(c) => c.set(i, v),
             Settings::AutoFilter(a) => a.set(i, v),
             Settings::DjMixer(m) => m.set(i, v),
+            Settings::DjFx(f) => f.set(i, v),
             Settings::Midi(m) => m.set(i, v),
             Settings::Simpler(x) => x.set(i, v),
+            Settings::Wavetable(x) => x.set(i, v),
             Settings::Rack(r) => r.set(i, v),
             Settings::External(e) => e.set(i, v),
         }
@@ -835,12 +918,17 @@ pub enum Device {
     Roar(Box<fx::Roar>),
     Limiter(Box<Limiter>),
     Saturator(Box<Saturator>),
+    Amp(Box<AmpDevice>),
+    Cab(Box<CabDevice>),
     AutoFilter(Box<AutoFilter>),
     DjMixer(Box<DjMixer>),
+    DjFx(Box<DjFx>),
     /// Works on notes, before the instrument; passes the sound through.
     Midi(Box<MidiFx>),
     /// Plays a sample from the track's notes (see [`Device::play`]).
     Simpler(Box<Simpler>),
+    /// Plays the notes on wavetable oscillators (see [`Device::play`]).
+    Wavetable(Box<Wavetable>),
     /// Chains side by side (see [`crate::rack`]).
     Rack(Box<Rack>),
     /// A plug-in inside a rack: its helper joins once it's up (see
@@ -864,10 +952,14 @@ impl Device {
             Settings::Roar(r) => Device::Roar(Box::new(fx::Roar::new(r, rate))),
             Settings::Limiter(l) => Device::Limiter(Box::new(Limiter::new(l, rate))),
             Settings::Saturator(s) => Device::Saturator(Box::new(Saturator::new(s, rate))),
+            Settings::Amp(a) => Device::Amp(Box::new(AmpDevice::new(a, rate))),
+            Settings::Cab(c) => Device::Cab(Box::new(CabDevice::new(c, rate))),
             Settings::AutoFilter(a) => Device::AutoFilter(Box::new(AutoFilter::new(a, rate))),
             Settings::DjMixer(m) => Device::DjMixer(Box::new(DjMixer::new(m, rate))),
+            Settings::DjFx(f) => Device::DjFx(Box::new(DjFx::new(f, rate))),
             Settings::Midi(m) => Device::Midi(Box::new(MidiFx::new(m))),
             Settings::Simpler(x) => Device::Simpler(Box::new(Simpler::new(x, rate))),
+            Settings::Wavetable(x) => Device::Wavetable(Box::new(Wavetable::new(x, rate))),
             Settings::Rack(r) => Device::Rack(Box::new(Rack::new(r, rate))),
             Settings::External(e) => Device::External(e.clone()),
         }
@@ -893,10 +985,14 @@ impl Device {
             Device::Roar(r) => r.set(i, v),
             Device::Limiter(l) => l.set(i, v),
             Device::Saturator(s) => s.set(i, v),
+            Device::Amp(a) => a.set(i, v),
+            Device::Cab(c) => c.set(i, v),
             Device::AutoFilter(a) => a.set(i, v),
             Device::DjMixer(m) => m.set(i, v),
+            Device::DjFx(f) => f.set(i, v),
             Device::Midi(m) => m.set(i, v),
             Device::Simpler(x) => x.set(i, v),
+            Device::Wavetable(x) => x.set(i, v),
             Device::Rack(r) => r.set(i, v),
             Device::External(e) => e.set(i, v),
             Device::Plugin(_) => {}
@@ -914,7 +1010,7 @@ impl Device {
     /// Whether it plays the track's notes itself (see [`Device::play`]).
     pub fn plays_notes(&self) -> bool {
         match self {
-            Device::Simpler(_) => true,
+            Device::Simpler(_) | Device::Wavetable(_) => true,
             Device::Rack(r) => r.plays_notes(),
             Device::Plugin(h) => h.instrument,
             _ => false,
@@ -926,6 +1022,10 @@ impl Device {
     pub fn play(&mut self, midi: &[Midi], buf: &mut [[f32; 2]], tempo: f64) {
         match self {
             Device::Simpler(x) => {
+                buf.fill([0.0; 2]);
+                x.play(midi, buf);
+            }
+            Device::Wavetable(x) => {
                 buf.fill([0.0; 2]);
                 x.play(midi, buf);
             }
@@ -958,12 +1058,50 @@ impl Device {
         }
     }
 
+    /// Whether it changes notes on their way to the instrument (a MIDI
+    /// effect, or a MIDI Effect Rack).
+    pub fn is_midi_effect(&self) -> bool {
+        match self {
+            Device::Midi(_) => true,
+            Device::Rack(r) => r.is_midi_effect(),
+            _ => false,
+        }
+    }
+
+    /// A MIDI effect (or MIDI Effect Rack) turns `input` (notes in order,
+    /// in `lo..hi`) into `out`. Returns false, leaving `out` alone, for a
+    /// device that doesn't work on notes. Never allocates.
+    pub fn run_notes(
+        &mut self,
+        input: &[crate::midifx::NoteEvent],
+        out: &mut Vec<crate::midifx::NoteEvent>,
+        hi: f64,
+        bpm: f64,
+    ) -> bool {
+        match self {
+            Device::Midi(m) => m.run(input, out, hi, bpm),
+            Device::Rack(r) if r.is_midi_effect() => r.run_notes(input, out, hi, bpm),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Ends what a MIDI effect holds (it was bypassed or removed).
+    pub fn reset_notes(&mut self) {
+        match self {
+            Device::Midi(m) => m.reset(),
+            Device::Rack(r) => r.reset_notes(),
+            _ => {}
+        }
+    }
+
     /// Frames the device delays its sound by (a limiter's lookahead,
     /// oversampling).
     pub fn latency(&self) -> usize {
         match self {
             Device::Limiter(l) => l.latency(),
             Device::Saturator(s) => s.latency(),
+            Device::Cab(c) => c.latency(),
             Device::Rack(r) => r.latency(),
             _ => 0,
         }
@@ -982,9 +1120,12 @@ impl Device {
             Device::Roar(r) => r.process(buf),
             Device::Limiter(l) => l.process(buf),
             Device::Saturator(s) => s.process(buf),
+            Device::Amp(a) => a.process(buf),
+            Device::Cab(c) => c.process(buf),
             Device::AutoFilter(a) => a.process(buf, tempo),
             Device::DjMixer(m) => m.process(buf),
-            Device::Midi(_) | Device::Simpler(_) | Device::Plugin(_) => {}
+            Device::DjFx(f) => f.process(buf, tempo),
+            Device::Midi(_) | Device::Simpler(_) | Device::Wavetable(_) | Device::Plugin(_) => {}
             Device::Rack(r) => r.process(buf, tempo),
             Device::External(e) => {
                 let g = from_db(e.gain_db);

@@ -355,6 +355,7 @@ impl Remote {
             self.last_automix = now;
             server.publish("automix", self.automix_state(app, automix, browser, tracks));
             server.publish("mixer", self.mixer_state(app));
+            server.publish("look", crate::appearance::remote_look(app));
         }
         let art = &self.art;
         self.deck

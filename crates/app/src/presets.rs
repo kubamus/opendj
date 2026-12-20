@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use opendj_control::ControlRegistry;
 use opendj_engine::groove::groove_group;
-use opendj_engine::plugins::{own_presets, plugin_presets, Plugin};
+use opendj_engine::plugins::{own_presets, plugin_presets, Plugin, SoundChange};
 use opendj_engine::AudioEngine;
 use serde_json::{json, Map, Value};
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -481,6 +481,7 @@ fn plugins_own(
     plugins: &[Instrument],
     listed: &HashMap<String, Vec<(String, String)>>,
     arturia: &[crate::arturia::Found],
+    nks: &[crate::nks::Found],
 ) -> Vec<Preset> {
     let mut out = Vec::new();
     for p in plugins {
@@ -490,7 +491,11 @@ fn plugins_own(
                 instrument: p.key.clone(),
                 instrument_name: p.name.clone(),
                 path: PathBuf::from(reference),
-                tags: Vec::new(),
+                // openDJ FM's factory presets say what sound they are.
+                tags: opendj_engine::plugins::fm::preset_type(reference)
+                    .filter(|_| p.key.starts_with("builtin:"))
+                    .map(|t| vec![t.to_string()])
+                    .unwrap_or_default(),
                 from_plugin: true,
                 reference: reference.clone(),
                 ..Preset::default()
@@ -528,6 +533,27 @@ fn plugins_own(
                 });
             }
         }
+        let own_name = if p.plugin_name.trim().is_empty() {
+            &p.name
+        } else {
+            &p.plugin_name
+        };
+        for f in nks
+            .iter()
+            .filter(|f| crate::nks::is_for(f, &p.key, own_name) && crate::nks::loads(f, &p.key))
+        {
+            out.push(Preset {
+                name: f.name.clone(),
+                instrument: p.key.clone(),
+                instrument_name: p.name.clone(),
+                path: f.path.clone(),
+                tags: f.types.iter().chain(&f.characters).cloned().collect(),
+                from_plugin: true,
+                styles: f.styles.clone(),
+                arturia_subtype: f.subtype.clone(),
+                ..Preset::default()
+            });
+        }
     }
     out
 }
@@ -537,11 +563,15 @@ fn is_arturia(p: &Instrument) -> bool {
     p.maker.to_lowercase().contains("arturia")
 }
 
-/// Whether Arturia instrument `p` plays library preset `f`: those in its
-/// own folder, and for Analog Lab those made for it too.
+/// Whether Arturia instrument `p` plays library preset `f`: only those in
+/// its own folder. A preset file is one instrument's saved sound, so it
+/// loads as that instrument's state and no other's. Analog Lab lists the
+/// other instruments' sounds too ("made for Analog Lab"), but its own
+/// state wraps each sound with the engine it plays on; handed another
+/// instrument's file as is, it keeps playing its last sound while openDJ
+/// shows the new name. Those sounds show under their own instrument.
 fn arturia_plays(p: &Instrument, f: &crate::arturia::Found) -> bool {
     f.folder.eq_ignore_ascii_case(p.plugin_name.trim())
-        || (f.analog_lab && p.plugin_name.to_lowercase().starts_with("analog lab"))
 }
 
 /// Reads Arturia's library in the background when an Arturia instrument
@@ -584,9 +614,46 @@ fn read_arturia(app: &AppWindow, plugins: &[Instrument]) {
         });
 }
 
+/// Reads the keyboard-standard preset files (`crate::nks`) in the
+/// background when a plugin other than Arturia's is listed and what lists
+/// them changed since they were last read; their presets show once read.
+fn read_nks(app: &AppWindow, plugins: &[Instrument]) {
+    if !plugins
+        .iter()
+        .any(|p| !is_arturia(p) && (p.key.starts_with("vst3:") || p.key.starts_with("au:")))
+    {
+        return;
+    }
+    let changed = crate::nks::changed();
+    let stale = STATE.with_borrow_mut(|s| {
+        let stale = changed.is_none() || s.nks_read != changed;
+        s.nks_read = changed;
+        stale
+    });
+    if !stale || changed.is_none() {
+        return;
+    }
+    let weak = app.as_weak();
+    let _ = std::thread::Builder::new()
+        .name("nks presets".into())
+        .spawn(move || {
+            let found = crate::nks::read();
+            let _ = slint::invoke_from_event_loop(move || {
+                STATE.with_borrow_mut(|s| s.nks = std::rc::Rc::new(found));
+                if let Some(app) = weak.upgrade() {
+                    rescan();
+                    crate::instruments::presets_changed(&app);
+                }
+            });
+        });
+}
+
 /// The plugin a key names, for the formats that list their own presets:
 /// a CLAP plugin (its file and id) or an Audio Unit.
 fn listing_plugin(key: &str) -> Option<Plugin> {
+    if let Some(id) = key.strip_prefix("builtin:") {
+        return Some(Plugin::Builtin { id: id.to_string() });
+    }
     if let Some(id) = key.strip_prefix("au:") {
         return Some(Plugin::Au { id: id.to_string() });
     }
@@ -694,6 +761,9 @@ fn file_state(preset: &Preset) -> Result<Vec<u8>, String> {
     // An Arturia preset is the instrument's own saved sound.
     if crate::arturia::is_preset(&bytes) {
         return crate::arturia::plugin_state(&preset.instrument, &bytes, &preset.name);
+    }
+    if crate::nks::is_preset(&bytes) {
+        return crate::nks::plugin_state(&preset.instrument, &bytes, &preset.name);
     }
     match format_of(&preset.instrument) {
         Some(("vst3", _)) => plugin_presets::vst3_state(&bytes),
@@ -805,6 +875,19 @@ fn body(instrument: &str, instrument_name: &str) -> Map<String, Value> {
     m
 }
 
+/// The plugin sound `preset` holds, as the plugin host loads it, for a
+/// Session track. None for a Groove Box preset or one the plugin lists
+/// itself (loaded by its reference, which a track can't take yet).
+pub(crate) fn sound_of(preset: &Preset) -> Option<Vec<u8>> {
+    if preset.instrument == GROOVE || !preset.reference.is_empty() {
+        return None;
+    }
+    if preset.from_plugin {
+        return file_state(preset).ok();
+    }
+    plugin_state(&read(&preset.path).ok()?).ok()
+}
+
 /// The sound a plugin preset's body holds.
 fn plugin_state(body: &Map<String, Value>) -> Result<Vec<u8>, String> {
     let text = body["state"].as_str().ok_or("the preset holds no sound")?;
@@ -862,10 +945,16 @@ struct State {
     /// Arturia's library, as last read, and when it had last changed then.
     arturia: std::rc::Rc<Vec<crate::arturia::Found>>,
     arturia_read: Option<std::time::SystemTime>,
+    /// The keyboard-standard preset files, as last read, and when what
+    /// lists them had last changed then.
+    nks: std::rc::Rc<Vec<crate::nks::Found>>,
+    nks_read: Option<std::time::SystemTime>,
     /// Each deck's Groove Box preset.
     groove: Vec<Option<PathBuf>>,
-    /// The Instrument input's preset.
-    instrument: Option<PathBuf>,
+    /// Each instrument slot's preset.
+    instrument: Vec<Option<PathBuf>>,
+    /// The preset of the Session track each deck plays on its own.
+    session: Vec<Option<PathBuf>>,
     /// The names shown, by deck, to skip setting them when unchanged, and
     /// their tags (see [`show`]).
     shown: Vec<String>,
@@ -895,8 +984,19 @@ struct Baseline {
     values: Vec<f64>,
 }
 
-/// The Instrument input's control group.
+/// The first instrument slot's control group: the one a hardware synth
+/// plays in.
 const INSTRUMENT: &str = "[Instrument1]";
+
+/// Instrument slot `n`'s control group, `[Instrument1]` to `[Instrument4]`.
+fn slot_group(n: usize) -> String {
+    format!("[Instrument{}]", n + 1)
+}
+
+/// The `[ChannelN],live_input` that plays instrument slot `n`.
+fn slot_live(n: usize) -> f64 {
+    [3.0, 12.0, 13.0, 14.0][n.min(3)]
+}
 
 /// A controller's place in the instrument deck's presets while its knob
 /// turns: in the groups column or the presets column, and the preset it
@@ -936,7 +1036,7 @@ pub fn all() -> Vec<Preset> {
 /// Lists the presets again from the folder.
 fn rescan() {
     let mut presets = root().map(|r| list_in(&r)).unwrap_or_default();
-    presets.extend(STATE.with_borrow(|s| plugins_own(&s.plugins, &s.listed, &s.arturia)));
+    presets.extend(STATE.with_borrow(|s| plugins_own(&s.plugins, &s.listed, &s.arturia, &s.nks)));
     sort(&mut presets);
     STATE.with_borrow_mut(|s| s.presets = presets);
 }
@@ -946,6 +1046,7 @@ fn rescan() {
 pub fn set_plugins(app: &AppWindow, plugins: Vec<Instrument>) {
     ask_plugins(app, &plugins);
     read_arturia(app, &plugins);
+    read_nks(app, &plugins);
     STATE.with_borrow_mut(|s| s.plugins = plugins);
     rescan();
 }
@@ -966,11 +1067,77 @@ impl Ctx {
         }
     }
 
+    /// The instrument slot deck `deck` shows, if any.
+    fn slot(&self, deck: usize) -> Option<usize> {
+        crate::instrument_slot(self.value(&format!("[Channel{}]", deck + 1), "live_input"))
+    }
+
+    /// Deck `deck` plays a Session track on its own.
+    fn is_session(&self, deck: usize) -> bool {
+        self.value(&format!("[Channel{}]", deck + 1), "live_input")
+            .round() as usize
+            == opendj_engine::inputs::SESSION_TRACK_LIVE
+    }
+
+    /// Where in the Instrument input's list the plug-in instrument of the
+    /// Session track deck `deck` plays sits: by its key, else its name.
+    fn session_plugin(&self, deck: usize) -> Option<usize> {
+        if !self.is_session(deck) {
+            return None;
+        }
+        let (_, _, p) = crate::session::deck_plugin(deck)?;
+        use opendj_studio_engine::clip::PluginFormat;
+        let key = match &p.format {
+            PluginFormat::Clap { file, id } => {
+                Some(format!("clap:{}#{id}", file.to_string_lossy()))
+            }
+            PluginFormat::Vst3File { file, id } => {
+                Some(format!("vst3:{}#{id}", file.to_string_lossy()))
+            }
+            PluginFormat::Au(codes) => Some(format!("au:{codes}")),
+            _ => None,
+        };
+        STATE.with_borrow(|s| {
+            key.as_ref()
+                .and_then(|k| s.plugins.iter().position(|x| &x.key == k))
+                .or_else(|| {
+                    s.plugins
+                        .iter()
+                        .position(|x| x.plugin_name == p.name || x.name == p.name)
+                })
+        })
+    }
+
+    /// The first instrument slot holding nothing (no plugin, hardware synth
+    /// or guitar) that no deck shows.
+    fn free_slot(&self) -> Option<usize> {
+        (0..crate::instrument_slots::SLOTS).find(|&n| {
+            let g = slot_group(n);
+            self.value(&g, "instrument") == 0.0
+                && self.value(&g, "hardware") == 0.0
+                && self.value(&g, "guitar") == 0.0
+                && !(0..opendj_engine::NUM_DECKS).any(|d| self.slot(d) == Some(n))
+        })
+    }
+
+    /// The slot an instrument loaded on deck `deck` takes: the deck's own,
+    /// else the first free one.
+    fn slot_for(&self, deck: usize) -> Result<usize, String> {
+        self.slot(deck)
+            .or_else(|| self.free_slot())
+            .ok_or_else(|| "all four instrument slots are busy: eject one first".into())
+    }
+
     fn playing(&self, deck: usize) -> Playing {
+        if self.is_session(deck) {
+            return self
+                .session_plugin(deck)
+                .map_or(Playing::Nothing, Playing::Plugin);
+        }
         if self.value(&groove_group(deck), "enabled") > 0.0 {
             Playing::Groove
-        } else if self.value(&format!("[Channel{}]", deck + 1), "live_input") == 3.0 {
-            match self.value("[Instrument1]", "instrument").round() as usize {
+        } else if let Some(n) = self.slot(deck) {
+            match self.value(&slot_group(n), "instrument").round() as usize {
                 0 => Playing::Nothing,
                 i => Playing::Plugin(i - 1),
             }
@@ -994,10 +1161,12 @@ impl Ctx {
     fn current(&self, deck: usize) -> Option<Preset> {
         let (key, _) = self.instrument(deck)?;
         STATE.with_borrow(|s| {
-            let path = if key == GROOVE {
+            let path = if self.is_session(deck) {
+                s.session.get(deck).cloned().flatten()
+            } else if key == GROOVE {
                 s.groove.get(deck).cloned().flatten()
             } else {
-                s.instrument.clone()
+                s.instrument.get(self.slot(deck)?).cloned().flatten()
             }?;
             s.presets
                 .iter()
@@ -1006,12 +1175,20 @@ impl Ctx {
         })
     }
 
-    /// The instrument's knob values, 0 to 1, as many as it has.
-    fn knob_values(&self) -> Vec<f64> {
-        let count = (self.value(INSTRUMENT, "num_parameters").max(0.0) as usize)
+    /// The knob values, 0 to 1, of the instrument deck `deck` shows, as
+    /// many as it has.
+    fn knob_values(&self, deck: usize) -> Vec<f64> {
+        let g = if self.is_session(deck) {
+            opendj_engine::inputs::session_face_group(deck)
+        } else if let Some(g) = self.slot(deck).map(slot_group) {
+            g
+        } else {
+            return Vec::new();
+        };
+        let count = (self.value(&g, "num_parameters").max(0.0) as usize)
             .min(opendj_engine::inputs::INSTRUMENT_PARAMETERS);
         (1..=count)
-            .map(|k| self.value(INSTRUMENT, &format!("parameter{k}")))
+            .map(|k| self.value(&g, &format!("parameter{k}")))
             .collect()
     }
 
@@ -1021,31 +1198,68 @@ impl Ctx {
             if let Some(b) = s.baselines.get_mut(deck) {
                 *b = None;
             }
-            if key == GROOVE {
+            if self.is_session(deck) {
+                if s.session.len() <= deck {
+                    s.session.resize(deck + 1, None);
+                }
+                s.session[deck] = path;
+            } else if key == GROOVE {
                 if s.groove.len() <= deck {
                     s.groove.resize(deck + 1, None);
                 }
                 s.groove[deck] = path;
-            } else {
-                s.instrument = path;
+            } else if let Some(n) = self.slot(deck) {
+                if s.instrument.len() <= n {
+                    s.instrument.resize(n + 1, None);
+                }
+                s.instrument[n] = path;
             }
         });
     }
 
     /// Plays `preset` on deck `deck`: a Groove Box takes its controls; a
-    /// plugin its sound, on the Instrument input, which the deck then plays.
+    /// plugin its sound, in the deck's instrument slot (else the first free
+    /// one), which the deck then plays.
     fn load(&self, deck: usize, preset: &Preset) -> Result<(), String> {
+        // A Session track's plug-in takes the sound where it runs.
+        if self.is_session(deck) {
+            let index = self.plugin_index(preset)?;
+            if self.session_plugin(deck) != Some(index) {
+                return Err(format!(
+                    "the deck's Session track plays another instrument: drop {} on it first",
+                    preset.instrument_name
+                ));
+            }
+            if preset.from_plugin && !preset.reference.is_empty() {
+                crate::session::load_deck_sound(deck, &[], Some(&preset.reference))?;
+            } else {
+                let sound = if preset.from_plugin {
+                    file_state(preset)?
+                } else {
+                    plugin_state(&read(&preset.path)?)?
+                };
+                crate::session::load_deck_sound(deck, &sound, None)?;
+            }
+            self.set_current(deck, &preset.instrument, Some(preset.path.clone()));
+            return Ok(());
+        }
         if preset.from_plugin {
             let index = self.plugin_index(preset)?;
-            if preset.reference.is_empty() {
-                self.engine
-                    .load_instrument_sound(&preset.instrument, file_state(preset)?)?;
+            let n = self.slot_for(deck)?;
+            // Handed over without waiting: the plugin host may be busy
+            // starting a plugin for seconds, and the UI must not freeze.
+            let change = if preset.reference.is_empty() {
+                SoundChange::Load(preset.instrument.clone(), file_state(preset)?)
             } else {
-                self.engine
-                    .load_instrument_preset(&preset.instrument, &preset.reference)?;
-            }
-            self.set("[Instrument1]", "instrument", (index + 1) as f64);
-            self.set(&format!("[Channel{}]", deck + 1), "live_input", 3.0);
+                SoundChange::Preset(preset.instrument.clone(), preset.reference.clone())
+            };
+            self.engine.tell_instrument(n, vec![change], "Preset");
+            self.set(&slot_group(n), "instrument", (index + 1) as f64);
+            self.set(
+                &format!("[Channel{}]", deck + 1),
+                "live_input",
+                slot_live(n),
+            );
             self.set_current(deck, &preset.instrument, Some(preset.path.clone()));
             return Ok(());
         }
@@ -1068,20 +1282,30 @@ impl Ctx {
             self.set(&g, "enabled", 1.0);
         } else {
             let index = self.plugin_index(preset)?;
+            let n = self.slot_for(deck)?;
+            let g = slot_group(n);
             // Its knob picks first, so a restart to take them starts from
             // the sound below. A preset from before picks leaves them be.
+            // Handed over in this order without waiting (see above).
+            let mut changes = Vec::new();
             if let Some(picks) = knob_picks(&body) {
-                self.engine
-                    .set_instrument_picks(&preset.instrument, picks)?;
+                changes.push(SoundChange::Picks(preset.instrument.clone(), picks));
             }
-            self.engine
-                .load_instrument_sound(&preset.instrument, plugin_state(&body)?)?;
+            changes.push(SoundChange::Load(
+                preset.instrument.clone(),
+                plugin_state(&body)?,
+            ));
+            self.engine.tell_instrument(n, changes, "Preset");
             // Its patterns; a preset saved before the sequencer leaves them be.
             for (k, v) in sequencer_values(&body) {
-                self.set("[Instrument1]", &k, v);
+                self.set(&g, &k, v);
             }
-            self.set("[Instrument1]", "instrument", (index + 1) as f64);
-            self.set(&format!("[Channel{}]", deck + 1), "live_input", 3.0);
+            self.set(&g, "instrument", (index + 1) as f64);
+            self.set(
+                &format!("[Channel{}]", deck + 1),
+                "live_input",
+                slot_live(n),
+            );
         }
         self.set_current(deck, &preset.instrument, Some(preset.path.clone()));
         Ok(())
@@ -1138,8 +1362,15 @@ impl Ctx {
             }
             controls.insert("layout".into(), json!(groove_box::LAYOUT));
             body.insert("controls".into(), Value::Object(controls));
+        } else if self.is_session(deck) {
+            let data = crate::session::save_deck_sound(deck)?;
+            body.insert(
+                "state".into(),
+                json!(base64::engine::general_purpose::STANDARD.encode(data)),
+            );
         } else {
-            let (playing, data) = self.engine.instrument_sound()?;
+            let n = self.slot(deck).ok_or("no instrument on the deck")?;
+            let (playing, data) = self.engine.instrument_sound(n)?;
             if playing != key {
                 return Err("the instrument changed while saving".into());
             }
@@ -1147,12 +1378,12 @@ impl Ctx {
                 "state".into(),
                 json!(base64::engine::general_purpose::STANDARD.encode(data)),
             );
-            body.insert("knobs".into(), json!(self.engine.instrument_picks()));
+            body.insert("knobs".into(), json!(self.engine.instrument_picks(n)));
             // The step sequencer's patterns travel with the sound.
             let pattern: Map<String, Value> = opendj_engine::seq::pattern_keys()
                 .into_iter()
                 .map(|k| {
-                    let v = self.value("[Instrument1]", &k);
+                    let v = self.value(&slot_group(n), &k);
                     (k, json!(v))
                 })
                 .collect();
@@ -1436,6 +1667,26 @@ pub fn install(
             show_picker(&app);
         }
     });
+    // Lighter than `act`: arrowing through a long list loads at each step,
+    // so only the deck's preset bar shows again, not the whole list.
+    let weak = app.as_weak();
+    ui.on_audition(move |index| {
+        let Some(c) = ctx() else {
+            return;
+        };
+        let Some(preset) = STATE.with_borrow(|s| s.presets.get(index as usize).cloned()) else {
+            return;
+        };
+        let Some(deck) = audition_deck(&c, &preset) else {
+            return;
+        };
+        if let Err(e) = c.load(deck, &preset) {
+            c.engine.alert(format!("Preset: {e}."));
+        }
+        if let Some(app) = weak.upgrade() {
+            show(&app);
+        }
+    });
     let a = act;
     ui.on_load(move |deck, index| {
         a(&|c| {
@@ -1447,16 +1698,32 @@ pub fn install(
     show(app);
 }
 
-/// The deck playing the instrument plugin, if one does.
-fn instrument_deck(ctx: &Ctx) -> Option<usize> {
-    (0..opendj_engine::NUM_DECKS)
-        .find(|d| ctx.value(&format!("[Channel{}]", d + 1), "live_input") == 3.0)
+/// The deck a preset selected in the Jam list loads on straight away:
+/// one already playing its instrument and not already on it. Another
+/// instrument takes a double-click or a drag.
+fn audition_deck(ctx: &Ctx, preset: &Preset) -> Option<usize> {
+    (0..opendj_engine::NUM_DECKS).find(|&d| {
+        ctx.instrument(d)
+            .is_some_and(|(key, _)| key == preset.instrument)
+            && ctx.current(d).is_none_or(|p| p.path != preset.path)
+    })
 }
 
-/// Where an instrument picked on a controller plays: the deck already
-/// playing one, else the first deck with nothing loaded and not playing.
-fn deck_for_instrument(ctx: &Ctx) -> Option<usize> {
-    instrument_deck(ctx).or_else(|| {
+/// The first deck playing an instrument, if one does.
+fn instrument_deck(ctx: &Ctx) -> Option<usize> {
+    (0..opendj_engine::NUM_DECKS).find(|&d| ctx.slot(d).is_some())
+}
+
+/// The deck showing instrument slot `n`, if one does.
+fn slot_deck(ctx: &Ctx, n: usize) -> Option<usize> {
+    (0..opendj_engine::NUM_DECKS).find(|&d| ctx.slot(d) == Some(n))
+}
+
+/// Where an instrument picked on a controller for slot `n` plays: the deck
+/// showing that slot, else the first deck with nothing loaded and not
+/// playing.
+fn deck_for_instrument(ctx: &Ctx, n: usize) -> Option<usize> {
+    slot_deck(ctx, n).or_else(|| {
         (0..opendj_engine::NUM_DECKS).find(|d| {
             let g = format!("[Channel{}]", d + 1);
             ctx.value(&g, "track_loaded") == 0.0
@@ -1672,24 +1939,16 @@ fn cursor_text() -> Option<(usize, String)> {
     })
 }
 
-/// The instrument deck's presets, in the order PRESET ▲/▼ step through
-/// them.
-fn instrument_presets(ctx: &Ctx) -> Vec<Preset> {
-    let Some((key, _)) = instrument_deck(ctx).and_then(|d| ctx.instrument(d)) else {
-        return Vec::new();
-    };
-    all().into_iter().filter(|p| p.instrument == key).collect()
-}
-
 /// Lets controllers with a keyboard (see `crates/controllers/src/texts.rs`)
 /// step through and load presets and instruments, and gives their screens
-/// the names: `[Instrument1],preset_next`, `preset_prev`, `preset_load` and
-/// `instrument_load` are acted on and set back to 0.
+/// the names: each instrument slot's `[InstrumentN],preset_next`,
+/// `preset_prev`, `preset_load` and `instrument_load` are acted on and set
+/// back to 0. (A controller's mapping names `[Instrument1]`; it reaches the
+/// instrument it plays.)
 pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
-    use opendj_controllers::texts::set_text;
     let timer = slint::Timer::default();
     let weak = app.as_weak();
-    let mut shown: Vec<(String, String)> = Vec::new();
+    let mut shown: Vec<Vec<(String, String)>> = vec![Vec::new(); crate::instrument_slots::SLOTS];
     let mut tick = 0u32;
     timer.start(
         slint::TimerMode::Repeated,
@@ -1698,16 +1957,10 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             let Some(ctx) = ctx() else {
                 return;
             };
-            let take = |key: &str| {
-                let v = ctx.value(INSTRUMENT, key).round();
-                if v != 0.0 {
-                    ctx.set(INSTRUMENT, key, 0.0);
-                }
-                v as i64
-            };
-            let (next, prev) = (take("preset_next"), take("preset_prev"));
-            let (load, instrument) = (take("preset_load"), take("instrument_load"));
             let mut acted = false;
+            for n in 0..crate::instrument_slots::SLOTS {
+                acted |= act_for_slot(&ctx, &weak, n);
+            }
             // Controllers browsing presets: those set to them, and those
             // following the focus while the preset picker has it.
             {
@@ -1738,44 +1991,6 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
                     acted = true;
                 }
             }
-            // A hardware synth steps its own presets.
-            let hardware = ctx.value(INSTRUMENT, "hardware") > 0.5;
-            let result = if hardware && (next > 0 || prev > 0) {
-                if let Some(app) = weak.upgrade() {
-                    app.global::<crate::HardwareUi>()
-                        .invoke_step_preset(if next > 0 { 1 } else { -1 });
-                }
-                Ok(())
-            } else if next > 0 || prev > 0 {
-                acted = true;
-                instrument_deck(&ctx)
-                    .ok_or_else(|| "no deck plays an instrument".to_string())
-                    .and_then(|d| ctx.step(d, if next > 0 { 1 } else { -1 }))
-            } else if load > 0 {
-                acted = true;
-                let presets = instrument_presets(&ctx);
-                match (instrument_deck(&ctx), presets.get(load as usize - 1)) {
-                    (Some(d), Some(p)) => ctx.load(d, p),
-                    _ => Err("that preset is gone".into()),
-                }
-            } else if instrument > 0 {
-                acted = true;
-                let count = STATE.with_borrow(|s| s.plugins.len()) as i64;
-                match deck_for_instrument(&ctx) {
-                    _ if instrument > count => Err("that instrument is gone".into()),
-                    Some(d) => {
-                        ctx.set(INSTRUMENT, "instrument", instrument as f64);
-                        ctx.set(&format!("[Channel{}]", d + 1), "live_input", 3.0);
-                        Ok(())
-                    }
-                    None => Err("every deck is busy: free one for the instrument".into()),
-                }
-            } else {
-                Ok(())
-            };
-            if let Err(e) = result {
-                ctx.engine.alert(format!("Preset: {e}."));
-            }
             if acted {
                 if let Some(app) = weak.upgrade() {
                     show(&app);
@@ -1789,76 +2004,162 @@ pub fn follow_controllers(app: &AppWindow) -> slint::Timer {
             if !acted && !tick.is_multiple_of(5) {
                 return;
             }
-            let deck = instrument_deck(&ctx);
-            let hw = weak.upgrade().filter(|_| hardware).map(|app| {
-                let ui = app.global::<crate::HardwareUi>();
-                (ui.get_name().to_string(), ui.get_preset_name().to_string())
-            });
-            let name = match &hw {
-                Some((n, _)) => n.clone(),
-                None => deck
-                    .and_then(|d| ctx.instrument(d))
-                    .map(|(_, n)| n)
-                    .unwrap_or_default(),
-            };
-            let preset = match &hw {
-                Some((_, p)) => p.clone(),
-                None => deck
-                    .and_then(|d| ctx.current(d))
-                    .map(|p| p.name)
-                    .unwrap_or_default(),
-            };
-            let mut texts = vec![
-                ("name".to_string(), name),
-                ("preset".to_string(), preset.clone()),
-                (
-                    "instruments".to_string(),
-                    STATE.with_borrow(|s| {
-                        s.plugins
-                            .iter()
-                            .map(|p| p.name.as_str())
-                            .collect::<Vec<_>>()
-                            .join("\n")
-                    }),
-                ),
-                (
-                    "presets".to_string(),
-                    instrument_presets(&ctx)
-                        .iter()
-                        .map(|p| p.name.as_str())
-                        .collect::<Vec<_>>()
-                        .join("\n"),
-                ),
-            ];
-            // The item under the cursor of controllers browsing presets.
-            let item = cursor_text()
-                .map(|(_, t)| t)
-                .unwrap_or_else(|| preset.clone());
-            texts.push(("item".into(), item));
-            let params = ctx.engine.instrument_parameters();
-            for k in 0..opendj_engine::inputs::INSTRUMENT_PARAMETERS {
-                texts.push((
-                    format!("parameter{}_name", k + 1),
-                    params.get(k).cloned().unwrap_or_default(),
-                ));
-            }
-            if texts != shown {
-                use opendj_controllers::browse::Target;
-                for (key, text) in &texts {
-                    if key == "item" {
-                        set_text(Target::Instrument.group(), key, text);
-                        if ctx.value(Target::Focus.group(), FOCUS_ON_PRESETS) > 0.5 {
-                            set_text(Target::Focus.group(), key, text);
-                        }
-                    } else {
-                        set_text(INSTRUMENT, key, text);
-                    }
-                }
-                shown = texts;
+            for (n, shown) in shown.iter_mut().enumerate() {
+                show_slot_texts(&ctx, &weak, n, shown);
             }
         },
     );
     timer
+}
+
+/// Acts on what controllers asked of instrument slot `n`: the next or
+/// previous preset, a preset or an instrument by number. Returns whether
+/// anything changed.
+fn act_for_slot(ctx: &Ctx, weak: &slint::Weak<AppWindow>, n: usize) -> bool {
+    let g = slot_group(n);
+    let take = |key: &str| {
+        let v = ctx.value(&g, key).round();
+        if v != 0.0 {
+            ctx.set(&g, key, 0.0);
+        }
+        v as i64
+    };
+    let (next, prev) = (take("preset_next"), take("preset_prev"));
+    let (load, instrument) = (take("preset_load"), take("instrument_load"));
+    let mut acted = false;
+    // A hardware synth steps its own presets.
+    let hardware = ctx.value(&g, "hardware") > 0.5;
+    let result = if hardware && (next > 0 || prev > 0) {
+        if let Some(app) = weak.upgrade() {
+            app.global::<crate::HardwareUi>()
+                .invoke_step_preset(if next > 0 { 1 } else { -1 });
+        }
+        Ok(())
+    } else if next > 0 || prev > 0 {
+        acted = true;
+        slot_deck(ctx, n)
+            .ok_or_else(|| "no deck plays the instrument".to_string())
+            .and_then(|d| ctx.step(d, if next > 0 { 1 } else { -1 }))
+    } else if load > 0 {
+        acted = true;
+        let presets = slot_presets(ctx, n);
+        match (slot_deck(ctx, n), presets.get(load as usize - 1)) {
+            (Some(d), Some(p)) => ctx.load(d, p),
+            _ => Err("that preset is gone".into()),
+        }
+    } else if instrument > 0 {
+        acted = true;
+        let count = STATE.with_borrow(|s| s.plugins.len()) as i64;
+        match deck_for_instrument(ctx, n) {
+            _ if instrument > count => Err("that instrument is gone".into()),
+            Some(d) => {
+                ctx.set(&g, "instrument", instrument as f64);
+                ctx.set(&format!("[Channel{}]", d + 1), "live_input", slot_live(n));
+                Ok(())
+            }
+            None => Err("every deck is busy: free one for the instrument".into()),
+        }
+    } else {
+        Ok(())
+    };
+    if let Err(e) = result {
+        ctx.engine.alert(format!("Preset: {e}."));
+    }
+    acted
+}
+
+/// Instrument slot `n`'s presets, in the order PRESET ▲/▼ step through
+/// them.
+fn slot_presets(ctx: &Ctx, n: usize) -> Vec<Preset> {
+    let Some((key, _)) = slot_deck(ctx, n).and_then(|d| ctx.instrument(d)) else {
+        return Vec::new();
+    };
+    all().into_iter().filter(|p| p.instrument == key).collect()
+}
+
+/// Gives controllers' screens instrument slot `n`'s names (see
+/// `crates/controllers/src/texts.rs`), when they changed from `shown`.
+fn show_slot_texts(
+    ctx: &Ctx,
+    weak: &slint::Weak<AppWindow>,
+    n: usize,
+    shown: &mut Vec<(String, String)>,
+) {
+    use opendj_controllers::texts::set_text;
+    let g = slot_group(n);
+    let deck = slot_deck(ctx, n);
+    let hardware = ctx.value(&g, "hardware") > 0.5;
+    let hw = weak.upgrade().filter(|_| hardware).map(|app| {
+        let ui = app.global::<crate::HardwareUi>();
+        (ui.get_name().to_string(), ui.get_preset_name().to_string())
+    });
+    let name = match &hw {
+        Some((n, _)) => n.clone(),
+        None => deck
+            .and_then(|d| ctx.instrument(d))
+            .map(|(_, n)| n)
+            .unwrap_or_default(),
+    };
+    let preset = match &hw {
+        Some((_, p)) => p.clone(),
+        None => deck
+            .and_then(|d| ctx.current(d))
+            .map(|p| p.name)
+            .unwrap_or_default(),
+    };
+    let mut texts = vec![
+        ("name".to_string(), name),
+        ("preset".to_string(), preset.clone()),
+        (
+            "instruments".to_string(),
+            STATE.with_borrow(|s| {
+                s.plugins
+                    .iter()
+                    .map(|p| p.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            }),
+        ),
+        (
+            "presets".to_string(),
+            slot_presets(ctx, n)
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        ),
+    ];
+    // The item under the cursor of controllers browsing presets (the
+    // first instrument deck's).
+    let browsed = instrument_deck(ctx).and_then(|d| ctx.slot(d)) == Some(n);
+    let item = cursor_text()
+        .filter(|_| browsed)
+        .map(|(_, t)| t)
+        .unwrap_or_else(|| preset.clone());
+    texts.push(("item".into(), item));
+    let params = ctx.engine.instrument_parameters(n);
+    for k in 0..opendj_engine::inputs::INSTRUMENT_PARAMETERS {
+        texts.push((
+            format!("parameter{}_name", k + 1),
+            params.get(k).cloned().unwrap_or_default(),
+        ));
+    }
+    if texts != *shown {
+        use opendj_controllers::browse::Target;
+        for (key, text) in &texts {
+            if key == "item" {
+                if browsed {
+                    set_text(Target::Instrument.group(), key, text);
+                    if ctx.value(Target::Focus.group(), FOCUS_ON_PRESETS) > 0.5 {
+                        set_text(Target::Focus.group(), key, text);
+                    }
+                }
+            } else {
+                set_text(&g, key, text);
+            }
+        }
+        *shown = texts;
+    }
 }
 
 /// Shows the Groove Box's presets in its menu.
@@ -1900,14 +2201,15 @@ pub fn show(app: &AppWindow) {
         .iter()
         .map(|p| p.as_ref().is_some_and(|p| !p.from_plugin))
         .collect();
-    let values = ctx.knob_values();
+    let values: Vec<Vec<f64>> = (0..current.len()).map(|d| ctx.knob_values(d)).collect();
     let now = Instant::now();
     let edited: Vec<bool> = STATE.with_borrow_mut(|s| {
         s.baselines.resize_with(current.len(), || None);
         current
             .iter()
             .zip(s.baselines.iter_mut())
-            .map(|(p, base)| {
+            .zip(&values)
+            .map(|((p, base), values)| {
                 // The Groove Box keeps no knob values here.
                 let Some(p) = p.as_ref().filter(|p| p.instrument != GROOVE) else {
                     *base = None;
@@ -1915,7 +2217,7 @@ pub fn show(app: &AppWindow) {
                 };
                 match base {
                     Some(b) if b.path == p.path && now.duration_since(b.since) >= SETTLE => {
-                        moved(&b.values, &values)
+                        moved(&b.values, values)
                     }
                     Some(b) if b.path == p.path => {
                         b.values = values.clone();
@@ -2075,12 +2377,52 @@ mod tests {
     }
 
     #[test]
+    fn keyboard_standard_presets_list_under_plugins_that_take_them() {
+        let lady = crate::nks::Found {
+            name: "Lady".into(),
+            path: PathBuf::from("/nks/Lady.nksf"),
+            product: "Lounge Lizard EP-4".into(),
+            types: vec!["Electric Piano".into()],
+            subtype: "Classic EP".into(),
+            styles: vec!["Warm".into()],
+            characters: vec!["Physical Model".into()],
+            magic: u32::from_be_bytes(*b"LLZ4"),
+            ..crate::nks::Found::default()
+        };
+        let massive = crate::nks::Found {
+            name: "Init".into(),
+            magic: u32::from_be_bytes(*b"Ni$H"),
+            ..crate::nks::Found::default()
+        };
+        let plugin = |key: &str, name: &str| Instrument {
+            key: key.into(),
+            name: name.into(),
+            plugin_name: name.into(),
+            maker: String::new(),
+        };
+        let plugins = [
+            plugin("au:aumu:LLZ4:AAS ", "Lounge Lizard EP-4"),
+            plugin("au:aumu:Ni$H:-NI-", "Massive X"),
+        ];
+        let listed = plugins_own(&plugins, &HashMap::new(), &[], &[lady, massive]);
+        assert_eq!(listed.len(), 1, "Massive X can't take its presets yet");
+        let p = &listed[0];
+        assert_eq!(
+            (p.name.as_str(), p.instrument.as_str()),
+            ("Lady", "au:aumu:LLZ4:AAS ")
+        );
+        assert_eq!(p.tags, ["Electric Piano", "Physical Model"]);
+        assert_eq!(p.arturia_subtype, "Classic EP");
+        assert_eq!(p.styles, ["Warm"]);
+        assert!(p.from_plugin);
+    }
+
+    #[test]
     fn arturia_instruments_list_their_library_presets() {
-        let found = |name: &str, folder: &str, analog_lab: bool| crate::arturia::Found {
+        let found = |name: &str, folder: &str| crate::arturia::Found {
             name: name.into(),
             path: PathBuf::from(format!("/lib/{folder}/Factory/{name}")),
             folder: folder.into(),
-            analog_lab,
             types: vec!["Bass".into()],
             genres: vec!["Techno".into()],
             styles: vec!["Warm".into()],
@@ -2090,8 +2432,11 @@ mod tests {
             arturia_subtype: "Bass Line".into(),
         };
         let library = [
-            found("Kick", "Mini V4", false),
-            found("Tines", "Stage-73 V2", true),
+            found("Kick", "Mini V4"),
+            // Made for Analog Lab too, but a Stage-73 V2 sound: Analog
+            // Lab can't take its file as its state.
+            found("Tines", "Stage-73 V2"),
+            found("Harsch Bass", "Analog Lab V"),
         ];
         let plugin = |key: &str, name: &str, maker: &str| Instrument {
             key: key.into(),
@@ -2104,12 +2449,15 @@ mod tests {
             plugin("vst3:/x/Analog Lab V.vst3#A", "Analog Lab V", "Arturia"),
             plugin("vst3:/x/Mini V4.vst3#B", "Mini V4", "Someone else"),
         ];
-        let listed = plugins_own(&plugins, &HashMap::new(), &library);
+        let listed = plugins_own(&plugins, &HashMap::new(), &library, &[]);
         let names: Vec<(&str, &str)> = listed
             .iter()
             .map(|p| (p.instrument_name.as_str(), p.name.as_str()))
             .collect();
-        assert_eq!(names, [("Mini V4", "Kick"), ("Analog Lab V", "Tines")]);
+        assert_eq!(
+            names,
+            [("Mini V4", "Kick"), ("Analog Lab V", "Harsch Bass")]
+        );
         let kick = &listed[0];
         assert!(kick.from_plugin && kick.liked);
         assert_eq!(kick.arturia_subtype, "Bass Line");

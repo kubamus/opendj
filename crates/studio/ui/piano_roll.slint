@@ -195,7 +195,7 @@ component Seg inherits HorizontalLayout {
         background: i == root.current ? Theme.accent : (ta.has-hover ? Theme.slot-hover : Theme.slot);
         t := Text {
             text: o;
-            color: i == root.current ? #101112 : Theme.text;
+            color: i == root.current ? Theme.on-text : Theme.text;
             font-size: 10.5px;
             font-weight: i == root.current ? 600 : 400;
         }
@@ -214,7 +214,7 @@ component Btn inherits Rectangle {
     background: on ? Theme.accent : (ta.has-hover ? Theme.slot-hover : Theme.slot);
     t := Text {
         text: root.label;
-        color: root.on ? #101112 : Theme.text;
+        color: root.on ? Theme.on-text : Theme.text;
         font-size: 10.5px;
         font-weight: root.on ? 600 : 400;
     }
@@ -282,10 +282,10 @@ component SnapMenu inherits Rectangle {
     width: 290px;
     background: Theme.panel-2;
     border-width: 1px;
-    border-color: #3a3d41;
+    border-color: Theme.popup-border;
     border-radius: 4px;
     drop-shadow-blur: 16px;
-    drop-shadow-color: #00000080;
+    drop-shadow-color: Theme.shadow;
     VerticalLayout {
         padding-top: 4px;
         padding-bottom: 4px;
@@ -339,10 +339,10 @@ component ContextMenu inherits Rectangle {
     width: 250px;
     background: Theme.panel-2;
     border-width: 1px;
-    border-color: #3a3d41;
+    border-color: Theme.popup-border;
     border-radius: 4px;
     drop-shadow-blur: 16px;
-    drop-shadow-color: #00000080;
+    drop-shadow-color: Theme.shadow;
     VerticalLayout {
         padding-top: 3px;
         padding-bottom: 3px;
@@ -375,10 +375,10 @@ component QuantizeSettings inherits Rectangle {
     height: q-lay.preferred-height;
     background: Theme.panel-2;
     border-width: 1px;
-    border-color: #3a3d41;
+    border-color: Theme.popup-border;
     border-radius: 4px;
     drop-shadow-blur: 16px;
-    drop-shadow-color: #00000080;
+    drop-shadow-color: Theme.shadow;
     TouchArea { }
     q-lay := VerticalLayout {
         padding: 12px;
@@ -659,8 +659,8 @@ export component PianoRoll inherits Rectangle {
                         for r in Piano.rows: Rectangle {
                             y: r.y;
                             height: r.h;
-                            background: Piano.drums ? Theme.slot : (r.black ? #2a2c2f : #e3e1ea);
-                            Rectangle { y: parent.height - 1px; height: 1px; background: #121314; }
+                            background: Piano.drums ? Theme.slot : (r.black ? Theme.piano-key-black : Theme.piano-key-white);
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.piano-key-line; }
                             if !Piano.drums && Piano.highlight && r.in-scale: Rectangle {
                                 x: parent.width - 4px;
                                 width: 4px;
@@ -670,7 +670,7 @@ export component PianoRoll inherits Rectangle {
                                 x: Piano.drums ? 6px : 2px;
                                 width: parent.width - (Piano.drums ? 10px : 8px);
                                 text: r.label;
-                                color: Piano.drums || r.black ? Theme.text : #101112;
+                                color: Piano.drums || r.black ? Theme.text : Theme.on-text;
                                 font-size: Piano.drums ? 11px : 9px;
                                 horizontal-alignment: Piano.drums ? left : right;
                                 vertical-alignment: center;
@@ -694,7 +694,7 @@ export component PianoRoll inherits Rectangle {
                     }
                     Rectangle { width: 1px; background: Theme.line; }
                     grid := Rectangle {
-                        background: #141516;
+                        background: Theme.grid-bg;
                         clip: true;
                         init => { Piano.resized(self.width, self.height); }
                         changed width => { Piano.resized(self.width, self.height); }
@@ -703,22 +703,22 @@ export component PianoRoll inherits Rectangle {
                             y: r.y;
                             height: r.h;
                             background: Piano.drums
-                                ? #1b1d1f
+                                ? Theme.grid-row
                                 : (Piano.highlight
-                                    ? (r.root ? #221f2b : (r.in-scale ? #1b1d1f : #141516))
-                                    : (r.black ? #161718 : #1b1d1f));
-                            Rectangle { y: parent.height - 1px; height: 1px; background: #121314; }
+                                    ? (r.root ? Theme.grid-root : (r.in-scale ? Theme.grid-row : Theme.grid-bg))
+                                    : (r.black ? Theme.grid-row-black : Theme.grid-row));
+                            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.piano-key-line; }
                         }
                         // Darker outside the loop.
                         if Piano.loop-x > 0: Rectangle {
                             x: 0;
                             width: Piano.loop-x;
-                            background: #00000050;
+                            background: Theme.grid-shade;
                         }
                         Rectangle {
                             x: max(0px, Piano.loop-x + Piano.loop-w);
                             width: max(0px, parent.width - self.x);
-                            background: #00000050;
+                            background: Theme.grid-shade;
                         }
                         if Piano.sub-lines != "": Path {
                             width: parent.width;
@@ -726,7 +726,7 @@ export component PianoRoll inherits Rectangle {
                             viewbox-width: self.width / 1px;
                             viewbox-height: self.height / 1px;
                             commands: Piano.sub-lines;
-                            stroke: #1f2123;
+                            stroke: Theme.grid-line;
                             stroke-width: 1px;
                         }
                         if Piano.beat-lines != "": Path {
@@ -735,7 +735,7 @@ export component PianoRoll inherits Rectangle {
                             viewbox-width: self.width / 1px;
                             viewbox-height: self.height / 1px;
                             commands: Piano.beat-lines;
-                            stroke: #2a2d30;
+                            stroke: Theme.grid-beat;
                             stroke-width: 1px;
                         }
                         if Piano.bar-lines != "": Path {
@@ -744,7 +744,7 @@ export component PianoRoll inherits Rectangle {
                             viewbox-width: self.width / 1px;
                             viewbox-height: self.height / 1px;
                             commands: Piano.bar-lines;
-                            stroke: #3b3e42;
+                            stroke: Theme.grid-bar;
                             stroke-width: 1px;
                         }
                         for g in Piano.ghosts: Rectangle {
@@ -766,12 +766,12 @@ export component PianoRoll inherits Rectangle {
                             background: n.muted ? Theme.faint
                                 : (n.selected ? n.color.brighter(0.35) : n.color.with-alpha(0.45 + 0.55 * n.velocity));
                             border-width: n.selected ? 1.5px : 1px;
-                            border-color: n.selected ? #ffffff : #00000073;
+                            border-color: n.selected ? Theme.note-selected : Theme.note-edge;
                             opacity: n.outside ? 0.45 : (n.dim ? 0.6 : 1);
                             if n.chance != "": Text {
                                 x: 3px;
                                 text: n.chance;
-                                color: #101112;
+                                color: Theme.on-text;
                                 font-size: 9px;
                                 vertical-alignment: center;
                             }
@@ -858,10 +858,10 @@ export component PianoRoll inherits Rectangle {
                     }
                     Rectangle { width: 1px; background: Theme.line; }
                     lane-area := Rectangle {
-                        background: #131415;
+                        background: Theme.velocity-bg;
                         clip: true;
                         for v in Piano.lane: Rectangle {
-                            property <color> c: v.selected ? #ffffff : (Piano.lane-mode == 0 ? Piano.track-color : Theme.accent);
+                            property <color> c: v.selected ? Theme.note-selected : (Piano.lane-mode == 0 ? Piano.track-color : Theme.accent);
                             property <length> hh: max(3px, v.value * (parent.height - 8px));
                             if Piano.lane-mode == 1: Rectangle {
                                 x: v.x + 1px;

@@ -160,7 +160,11 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>) -> slint::Timer {
 
 fn show_instrument(app: &AppWindow, engine: &AudioEngine, viewer: &mut Viewer, scale: f32) {
     let ui = app.global::<InstrumentsUi>();
-    if !viewer.follow(engine.instrument_display().as_deref()) {
+    // The panel shows the instrument whose OPEN was pressed last.
+    let n = ui
+        .get_panel_slot()
+        .clamp(0, crate::instrument_slots::SLOTS as i32 - 1) as usize;
+    if !viewer.follow(engine.instrument_display(n).as_deref()) {
         if ui.get_has_display() {
             ui.set_has_display(false);
             ui.set_display(Image::default());
@@ -171,7 +175,7 @@ fn show_instrument(app: &AppWindow, engine: &AudioEngine, viewer: &mut Viewer, s
         ui.set_has_display(true);
         // An instrument with no knobs of its own opens on its display in
         // the browser's plugin panel.
-        if engine.instrument_parameters().is_empty() {
+        if engine.instrument_parameters(n).is_empty() {
             ui.set_panel_open(true);
         }
     }

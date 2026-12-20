@@ -532,15 +532,15 @@ pub const AUTOMIX: Lesson = Lesson {
         Step {
             target: "ui,side_automix",
             title: "Open Automix",
-            body: "The panel on the right holds the Automix list. Click its Automix tab.",
+            body: "The panel on the right holds the list Automix plays. Click its Queue tab.",
             wait: Wait::App(automix_open),
             action: None,
         },
         Step {
             target: "ui,side_automix",
             title: "Queue three tracks",
-            body: "Drag tracks from the list into Automix, or right-click a track and choose \
-                   Add to Automix.",
+            body: "Drag tracks from the list into the Queue, or right-click a track and choose \
+                   Add to Queue.",
             wait: Wait::App(automix_queued),
             action: None,
         },

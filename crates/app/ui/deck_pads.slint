@@ -1,0 +1,1647 @@
+// The deck's pads: hot cues, stems, key, slicer and the other pad pages,
+// their side column and settings, and the loop controls.
+import { SamplerPanel } from "sampler.slint";
+import { FieldInput } from "line_edit.slint";
+import { Theme } from "theme.slint";
+import { ControlButton, Controls, HoverTip, Switch, TipWatch } from "controls.slint";
+import { TourMark } from "tourmark.slint";
+import { MapMark } from "mapmark.slint";
+import { ListRow, SectionTitle, SegmentBar, StepperPill, SwitchPill, TitledList } from "pills.slint";
+import { CueNames, DeckActions, DeckInfo } from "deck_state.slint";
+import { PadTab } from "deck_widgets.slint";
+import { InstrumentsUi } from "instruments.slint";
+import { Icons } from "icons.slint";
+import { LayoutStyle } from "layout_bands.slint";
+import { DeckAuto } from "deck_auto.slint";
+import { DeckAutoSwitch } from "deck_jog.slint";
+
+struct Pad {
+    key: string,
+    light: string,
+    text: string,
+}
+
+// A Pad FX pad: hold it to put an effect on the deck.
+// It loads the effect into the first slot of the deck's pad FX unit (units
+// 6 to 9 for decks 1 to 4), turns it on and routes the unit to the deck;
+// letting go turns it off again.
+// A STEMS pad: a stem (1 to 5), or one of StemPads.
+export struct StemPadSpec {
+    stem: int,
+    text: string,
+    tint: color,
+}
+
+export struct PadEffect {
+    // loaded_effect: 1 Echo, 2 Reverb, 3 Filter, 4 Flanger, 5 Bitcrusher, 6 Phaser
+    effect: int,
+    // Where the effect's meta knob sits while held.
+    meta: float,
+    text: string,
+}
+
+// The deck pads' look: the pad's name centred, grey until the pad plays
+// (then white and bold), over a long line in its color. An empty pad shows
+// only a dark line. Each kind of pad inherits it and adds its TouchArea.
+component PadFace inherits Rectangle {
+    in property <string> text;
+    in property <color> tint;
+    in property <bool> lit;
+    in property <bool> empty;
+    // A pad that can't play now (a STEMS pad before stems are made).
+    in property <bool> off;
+    in property <bool> hover;
+    in property <bool> pressed;
+    // In the 2-Deck deck's flush block: square, the block's lines between.
+    in property <bool> flush;
+    // Solid in its colour (a layout's pad bars) while set.
+    in property <bool> bar;
+    property <bool> solid: bar && !empty && !off;
+    property <bool> narrow: root.width < 72px;
+    border-radius: flush ? 0px : Theme.pad-radius;
+    property <color> fill: solid ? (pressed ? tint.darker(0.25) : lit || hover ? tint.brighter(0.15) : tint)
+        : pressed && !empty && !off ? Theme.control-pressed
+        : lit ? Theme.pad-fill-lit
+        : empty || off ? Theme.pad-fill-empty
+        : hover ? Theme.pad-fill-hover : Theme.pad-fill;
+    // Flush: lit from above like the knobs (a pressed pad sits flat).
+    background: flush && !solid && !(pressed && !empty && !off) ? @linear-gradient(180deg, fill.brighter(0.2 * Theme.depth) 0%, fill.darker(0.08 * Theme.depth) 100%) : fill;
+    if flush && !solid && !(pressed && !empty && !off): Rectangle { y: 0px; height: 1px; background: Theme.key-hi; }
+    property <length> margin: root.narrow ? 7px : 10px;
+    // The name and the line, 24 px together, centred.
+    Text {
+        x: root.margin;
+        y: root.solid ? (root.height - 15px) / 2 : (root.height - 24px) / 2;
+        width: root.width - 2 * root.margin;
+        height: 15px;
+        text: root.empty ? "" : root.text;
+        // On a bar: white on a dark colour, dark on a light one (as the
+        // Stems bar's buttons).
+        color: root.solid ? (root.tint.to-hsv().value < 0.7 ? Theme.n-ffffff : Theme.f-000000.with-alpha(0.82)) : root.off ? Theme.text-dim.with-alpha(0.5) : root.lit || root.hover ? Theme.text : Theme.pad-text;
+        font-size: root.narrow ? 11px : 12px;
+        font-weight: root.lit ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    if !root.solid: Rectangle {
+        x: root.margin;
+        y: (root.height - 24px) / 2 + 21px;
+        width: root.width - 2 * root.margin;
+        height: 3px;
+        border-radius: Theme.corner(1.5px);
+        background: root.empty ? Theme.pad-line-empty : root.off ? root.tint.with-alpha(0.25) : root.lit ? root.tint : root.tint.with-alpha(0.85);
+        drop-shadow-blur: root.lit ? 8px : 0px;
+        drop-shadow-color: root.tint;
+    }
+}
+
+export component PadFxButton inherits PadFace {
+    in property <int> deck;
+    in property <PadEffect> fx;
+    property <string> unit: "[EffectRack1_EffectUnit" + (deck + 6) + "]";
+    property <string> slot: "[EffectRack1_EffectUnit" + (deck + 6) + "_Effect1]";
+    // HOLD: a press latches the effect on, the next press (this pad's)
+    // lets it go.
+    in property <bool> hold;
+    in property <bool> held;
+    callback hold-changed(on: bool);
+    text: fx.text;
+    lit: touch.pressed || held;
+    hover: touch.has-hover;
+    touch := TouchArea {
+        pointer-event(e) => {
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if e.kind == PointerEventKind.down && hold && held {
+                Controls.set-value(Controls.resolve(slot, "enabled"), 0);
+                root.hold-changed(false);
+            } else if e.kind == PointerEventKind.down {
+                if hold {
+                    root.hold-changed(true);
+                }
+                Controls.set-value(Controls.resolve(slot, "loaded_effect"), fx.effect);
+                Controls.set-value(Controls.resolve(slot, "meta"), fx.meta);
+                Controls.set-value(Controls.resolve(unit, "mix"), 1);
+                Controls.set-value(Controls.resolve(unit, "enabled"), 1);
+                Controls.set-value(Controls.resolve(unit, "group_[Channel" + (deck + 1) + "]_enable"), 1);
+                Controls.set-value(Controls.resolve(slot, "enabled"), 1);
+            } else if (e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel) && !hold {
+                Controls.set-value(Controls.resolve(slot, "enabled"), 0);
+            }
+        }
+    }
+}
+
+// A line in the menu of pad panels.
+export component PanelMenuItem inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    callback picked();
+    height: 24px;
+    background: ta.has-hover ? Theme.n-38373d : current ? Theme.n-313036 : transparent;
+    border-radius: Theme.corner(6px);
+    Text {
+        x: 10px;
+        text: root.text;
+        color: ta.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+    ta := TouchArea { clicked => { root.picked(); } }
+}
+
+// The kinds of STEMS pad that aren't a stem.
+export global StemPads {
+    out property <int> acapella: 0;
+    out property <int> instrumental: -1;
+    out property <int> fx: -2;
+    // Echo the vocals (stem 4) or the drums (stem 1) out: into the deck's
+    // stem effect set to Echo, muted, so the tail rings on.
+    out property <int> vocal-echo: -3;
+    out property <int> drum-echo: -4;
+}
+
+// A STEMS pad (see Pads.stem-pads). A stem's pad mutes it and is lit
+// while it plays; ACAPELLA plays the vocals alone and INSTRUMENTAL
+// everything but, a second press bringing every stem back. VOCAL ECHO and
+// DRUM ECHO echo that stem out (lit while it is out); a second press
+// brings it back dry.
+// STEMS FX switches the pads to echo out instead: a stem's pad sends it
+// into the deck's stem effect (Echo or Reverb, picked on right-click) and
+// mutes it, so its tail rings on; a second press brings it back dry.
+// The levels are on the mixer's knobs in stems mode. Right-click for
+// high-quality stems.
+export component StemPad inherits PadFace {
+    in property <int> deck;
+    in property <DeckInfo> info;
+    // 1 to 5 for a stem ([ChannelN_StemM]), else one of STEM-PAD-*.
+    in property <int> stem;
+    // Shows how the stems were made in the pad's corner: INSTANT (made on
+    // load), HQ… while high-quality ones are prepared, then HQ.
+    in property <bool> show-quality;
+    property <string> base: "[Channel" + (deck + 1) + "_Stem";
+    property <int> count: Controls.value(Controls.resolve("[Channel" + (deck + 1) + "]", "stem_count"), Controls.tick);
+    property <int> m1: Controls.resolve(base + "1]", "mute");
+    property <int> m2: Controls.resolve(base + "2]", "mute");
+    property <int> m3: Controls.resolve(base + "3]", "mute");
+    property <int> m4: Controls.resolve(base + "4]", "mute");
+    property <int> m5: Controls.resolve(base + "5]", "mute");
+    property <bool> on1: Controls.value(m1, Controls.tick) == 0;
+    property <bool> on2: Controls.value(m2, Controls.tick) == 0;
+    property <bool> on3: Controls.value(m3, Controls.tick) == 0;
+    property <bool> on4: Controls.value(m4, Controls.tick) == 0;
+    property <bool> on5: Controls.value(m5, Controls.tick) == 0 || count < 5;
+    property <string> fxbase: "[QuickEffectRack1_[Channel" + (deck + 1) + "_Stem";
+    property <int> f1: Controls.resolve(fxbase + "1]]", "enabled");
+    property <int> f2: Controls.resolve(fxbase + "2]]", "enabled");
+    property <int> f3: Controls.resolve(fxbase + "3]]", "enabled");
+    property <int> f4: Controls.resolve(fxbase + "4]]", "enabled");
+    property <int> f5: Controls.resolve(fxbase + "5]]", "enabled");
+    property <int> mode-index: Controls.resolve("[Channel" + (deck + 1) + "]", "stem_fx_mode");
+    property <bool> fx-mode: Controls.value(mode-index, Controls.tick) > 0;
+    property <int> effect-index: Controls.resolve("[Channel" + (deck + 1) + "]", "stem_fx");
+    property <int> effect: Controls.value(effect-index, Controls.tick);
+    property <string> effect-name: effect == 2 ? "REVERB" : "ECHO";
+    // This pad's stem has its effect on.
+    property <bool> sent: stem == 1 ? Controls.value(f1, Controls.tick) > 0
+        : stem == 2 ? Controls.value(f2, Controls.tick) > 0
+        : stem == 3 ? Controls.value(f3, Controls.tick) > 0
+        : stem == 4 ? Controls.value(f4, Controls.tick) > 0
+        : stem == 5 ? Controls.value(f5, Controls.tick) > 0
+        : stem == StemPads.vocal-echo ? Controls.value(f4, Controls.tick) > 0
+        : stem == StemPads.drum-echo ? Controls.value(f1, Controls.tick) > 0 : false;
+    property <bool> others-on: on1 && on2 && on3 && on5;
+    property <bool> others-off: !on1 && !on2 && !on3 && (!on5 || count < 5);
+    property <bool> available: stem > 0 ? count >= stem : count >= 4;
+    property <bool> playing: !available ? false
+        : stem == StemPads.fx ? fx-mode
+        : stem == 1 ? on1 : stem == 2 ? on2 : stem == 3 ? on3 : stem == 4 ? on4 : stem == 5 ? on5
+        : stem == StemPads.acapella ? on4 && others-off
+        : stem == StemPads.instrumental ? !on4 && others-on
+        : stem == StemPads.vocal-echo || stem == StemPads.drum-echo ? sent : false;
+    function set-all(vocals: bool, rest: bool) {
+        Controls.set-value(m4, vocals ? 0 : 1);
+        Controls.set-value(m1, rest ? 0 : 1);
+        Controls.set-value(m2, rest ? 0 : 1);
+        Controls.set-value(m3, rest ? 0 : 1);
+        Controls.set-value(m5, rest ? 0 : 1);
+        clear-fx();
+    }
+    // Outside the Stems FX layer the pads cut and bring back stems dry
+    // (whatever still rings from an echo out rings on).
+    function clear-fx() {
+        Controls.set-value(f1, 0);
+        Controls.set-value(f2, 0);
+        Controls.set-value(f3, 0);
+        Controls.set-value(f4, 0);
+        Controls.set-value(f5, 0);
+    }
+    // Echoes a stem out (into the stem effect and muted) or brings it back
+    // dry. A stem already silent stays as it is when going out.
+    function echo(mute: int, fx: int, on: bool, out: bool) {
+        if out {
+            if on {
+                Controls.set-value(fx, 1);
+                Controls.set-value(mute, 1);
+            }
+        } else {
+            Controls.set-value(mute, 0);
+            Controls.set-value(fx, 0);
+        }
+    }
+    // As set-all, echoing out what goes instead of cutting it.
+    function echo-all(vocals: bool, rest: bool) {
+        echo(m4, f4, on4, !vocals);
+        echo(m1, f1, on1, !rest);
+        echo(m2, f2, on2, !rest);
+        echo(m3, f3, on3, !rest);
+        echo(m5, f5, on5 && count >= 5, !rest);
+    }
+    lit: playing;
+    off: !available;
+    hover: ta.has-hover;
+    pressed: ta.pressed;
+    // In the Stems FX layer, the effect a stem's pad echoes out into.
+    if fx-mode && stem > 0 && available: Text {
+        x: 4px;
+        y: 2px;
+        text: root.effect-name;
+        font-size: 8px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        color: sent ? Theme.lilac-text : Theme.text-dim.with-alpha(0.7);
+    }
+    if stem == StemPads.fx && available: Text {
+        x: 4px;
+        y: 2px;
+        text: root.effect-name;
+        font-size: 8px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        color: fx-mode ? Theme.lilac-text : Theme.text-dim.with-alpha(0.7);
+    }
+    if show-quality && count > 0: Text {
+        x: parent.width - self.width - 4px;
+        y: 2px;
+        text: info.stem-hq ? "HQ" : info.stem-preparing ? (info.stem-progress >= 0 ? "HQ " + Math.round(info.stem-progress * 100) + "%" : "HQ…") : "INSTANT";
+        font-size: 8px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        color: info.stem-hq ? Theme.lilac-text : Theme.text-dim.with-alpha(0.7);
+    }
+    ta := TouchArea {
+        pointer-event(e) => {
+            if e.kind != PointerEventKind.down {
+                return;
+            }
+            if e.button == PointerEventButton.right {
+                menu.show();
+            } else if e.button == PointerEventButton.left && available && stem == StemPads.fx {
+                Controls.toggle(mode-index);
+            } else if e.button == PointerEventButton.left && available && (stem == StemPads.vocal-echo || stem == StemPads.drum-echo) {
+                if !sent {
+                    Controls.set-value(effect-index, 1);
+                }
+                if stem == StemPads.vocal-echo { echo(m4, f4, on4, !sent); }
+                else { echo(m1, f1, on1, !sent); }
+            } else if e.button == PointerEventButton.left && available && fx-mode {
+                if stem == 1 { echo(m1, f1, on1, on1); }
+                else if stem == 2 { echo(m2, f2, on2, on2); }
+                else if stem == 3 { echo(m3, f3, on3, on3); }
+                else if stem == 4 { echo(m4, f4, on4, on4); }
+                else if stem == 5 { echo(m5, f5, on5, on5); }
+                else if stem == StemPads.acapella { echo-all(true, playing); }
+                else if stem == StemPads.instrumental { echo-all(playing, true); }
+            } else if e.button == PointerEventButton.left && available {
+                if stem == 1 { Controls.toggle(m1); Controls.set-value(f1, 0); }
+                else if stem == 2 { Controls.toggle(m2); Controls.set-value(f2, 0); }
+                else if stem == 3 { Controls.toggle(m3); Controls.set-value(f3, 0); }
+                else if stem == 4 { Controls.toggle(m4); Controls.set-value(f4, 0); }
+                else if stem == 5 { Controls.toggle(m5); Controls.set-value(f5, 0); }
+                else if stem == StemPads.acapella { set-all(true, playing); }
+                else if stem == StemPads.instrumental { set-all(playing, true); }
+            }
+        }
+    }
+    menu := PopupWindow {
+        x: ta.mouse-x;
+        y: ta.mouse-y;
+        width: 230px;
+        Rectangle {
+            background: Theme.panel-raised;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: Theme.s-00000080;
+        }
+        VerticalLayout {
+            padding: 4px;
+            if stem == StemPads.fx: PanelMenuItem {
+                text: "Echo";
+                current: root.effect != 2;
+                picked => { Controls.set-value(root.effect-index, 1); }
+            }
+            if stem == StemPads.fx: PanelMenuItem {
+                text: "Reverb";
+                current: root.effect == 2;
+                picked => { Controls.set-value(root.effect-index, 2); }
+            }
+            PanelMenuItem {
+                text: info.stem-hq ? "High Quality Stems ✓"
+                    : info.stem-preparing ? (info.stem-progress >= 0 ? "Preparing HQ Stems… " + Math.round(info.stem-progress * 100) + "%" : "Waiting to Prepare HQ Stems…")
+                    : "Prepare HQ Stems";
+                current: info.stem-hq;
+                picked => {
+                    if info.can-prepare-hq {
+                        DeckActions.prepare-hq-stems(deck);
+                    }
+                }
+            }
+            if info.stem-status != "": Text {
+                x: 10px;
+                width: parent.width - 20px;
+                height: 22px;
+                text: info.stem-status;
+                color: Theme.text-dim;
+                font-size: 10px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+// One cell of the pad grid: flat, lit in its color while its light is on.
+export component PadCell inherits PadFace {
+    in property <string> group;
+    in property <string> key;
+    in property <string> light-key: key;
+    property <int> index: Controls.resolve(group, key);
+    lit: Controls.value(Controls.resolve(group, light-key), Controls.tick) > 0;
+    hover: touch.has-hover;
+    pressed: touch.pressed;
+    touch := TouchArea {
+        pointer-event(e) => {
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if e.kind == PointerEventKind.down {
+                Controls.set-value(index, 1);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                Controls.set-value(index, 0);
+            }
+        }
+    }
+}
+
+// A KEYBOARD or KEY SHIFT pad, lit while the deck plays at its key shift.
+// KEYBOARD pads play the last hot cue pressed at `semitones`; KEY SHIFT pads
+// set the key shift, and with Shift held move it by `step` instead, as the
+// DDJ-FLX4's KEY SHIFT pads do.
+component KeyPad inherits PadFace {
+    in property <string> group;
+    // The instrument KEYBOARD pads play: the deck's own, else the first.
+    in property <string> instrument-group: "[Instrument1]";
+    in property <bool> keyboard;
+    // The pad's number, 1 to 8, for keyboard_N_activate.
+    in property <int> number;
+    in property <float> semitones;
+    in property <float> step;
+    property <int> pitch-index: Controls.resolve(group, "pitch_adjust");
+    property <int> press-index: Controls.resolve(group, "keyboard_" + number + "_activate");
+    // KEYBOARD pads play the Instrument input instead while it asks for them.
+    property <bool> instrument: keyboard && Controls.value(Controls.resolve(instrument-group, "keyboard_pads"), Controls.tick) > 0;
+    property <int> octave: Controls.value(Controls.resolve(instrument-group, "octave"), Controls.tick);
+    lit: !instrument && abs(Controls.value(pitch-index, Controls.tick) - semitones) < 0.01;
+    hover: touch.has-hover;
+    pressed: touch.pressed;
+    text: instrument ? ["C", "D", "E", "F", "G", "A", "B", "C"][number - 1] + (4 + octave + (number == 8 ? 1 : 0))
+        : semitones == 0 ? "±0" : semitones > 0 ? "+" + semitones : "−" + abs(semitones);
+    touch := TouchArea {
+        pointer-event(e) => {
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if keyboard {
+                if e.kind == PointerEventKind.down {
+                    Controls.set-value(press-index, 1);
+                } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                    Controls.set-value(press-index, 0);
+                }
+            } else if e.kind == PointerEventKind.down {
+                if e.modifiers.shift {
+                    Controls.set-value(pitch-index, clamp(Controls.value(pitch-index, Controls.tick) + step, -6, 6));
+                } else {
+                    Controls.set-value(pitch-index, semitones);
+                }
+            }
+        }
+    }
+}
+
+// A hot cue: its name, else its time (a saved loop says Loop), over a line in its
+// color, or only a dark line while it isn't set (pressing sets it).
+// Shift + press deletes a set cue, as on controllers; right-click names it.
+export component HotcueCell inherits PadFace {
+    in property <string> group;
+    in property <int> number;
+    in property <int> deck;
+    property <string> name: CueNames.names[deck * 16 + number - 1];
+    property <int> index: Controls.resolve(group, "hotcue_" + number + "_activate");
+    property <int> clear-index: Controls.resolve(group, "hotcue_" + number + "_clear");
+    // The press under way is deleting the cue rather than playing it.
+    property <bool> clearing;
+    // A press deletes the cue, as with Shift held (the tablet's delete
+    // key, where there is no Shift); `cleared` follows.
+    in property <bool> deleting: false;
+    callback cleared();
+    // Its name is being typed in (right-click a set pad).
+    property <bool> editing;
+    property <bool> set: Controls.value(Controls.resolve(group, "hotcue_" + number + "_enabled"), Controls.tick) > 0;
+    property <float> seconds: Controls.value(Controls.resolve(group, "hotcue_" + number + "_position"), Controls.tick);
+    // A saved loop (hotcue type 4, as in Mixxx).
+    property <bool> is-loop: Controls.value(Controls.resolve(group, "hotcue_" + number + "_type"), Controls.tick) == 4;
+    property <int> minutes: floor(seconds / 60);
+    property <int> secs: floor(mod(seconds, 60));
+    // Its name when it has one, else its time (unless the layout hides
+    // times).
+    text: name != "" ? name : !LayoutStyle.pad-times ? "" : (is-loop ? "Loop " : "") + minutes + ":" + (secs < 10 ? "0" : "") + secs;
+    bar: LayoutStyle.pads == 1;
+    empty: !set;
+    lit: set && touch.pressed;
+    hover: touch.has-hover;
+    pressed: touch.pressed;
+    touch := TouchArea {
+        pointer-event(e) => {
+            if e.button == PointerEventButton.right && e.kind == PointerEventKind.down && set {
+                editing = true;
+                return;
+            }
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if e.kind == PointerEventKind.down {
+                if e.modifiers.shift || deleting {
+                    // An empty pad does nothing, rather than setting a cue.
+                    clearing = true;
+                    if set {
+                        Controls.set-value(clear-index, 1);
+                    }
+                } else {
+                    Controls.set-value(index, 1);
+                }
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                if clearing {
+                    clearing = false;
+                    Controls.set-value(clear-index, 0);
+                    root.cleared();
+                } else {
+                    Controls.set-value(index, 0);
+                }
+            }
+        }
+    }
+    MapMark { key: root.group + ",hotcue_" + root.number + "_activate"; }
+    if editing: Rectangle {
+        clip: true;
+        background: Theme.pad-fill-empty;
+        border-width: 1px;
+        border-color: Theme.lilac;
+        FieldInput {
+            inset: 6px;
+            room: parent.width - 12px;
+            text: root.name;
+            color: Theme.text;
+            font-size: 12px;
+            vertical-alignment: center;
+            init => {
+                self.focus();
+                self.select-all();
+            }
+            accepted => {
+                CueNames.rename(root.deck, root.number - 1, self.text);
+                root.editing = false;
+            }
+            key-pressed(e) => {
+                if e.text == Key.Escape {
+                    root.editing = false;
+                    return accept;
+                }
+                reject
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.editing = false;
+                }
+            }
+        }
+    }
+}
+
+// One press-and-release part of a LoopStepper.
+export component StepperPart inherits Rectangle {
+    in property <int> index;
+    // Names it for the guided tour (see TourMark).
+    in property <string> tour-id;
+    in property <string> text;
+    in property <length> font-size;
+    in property <color> label-color: Theme.text;
+    // Its fill while not under the pointer (a lit IN or OUT).
+    in property <color> fill: transparent;
+    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.n-1d1d20 : fill;
+    Text { text: root.text; color: root.label-color; font-size: root.font-size; font-weight: 700; horizontal-alignment: center; vertical-alignment: center; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.button != PointerEventButton.left && e.kind != PointerEventKind.cancel {
+                return;
+            }
+            if e.kind == PointerEventKind.down {
+                Controls.set-value(index, 1);
+            } else if e.kind == PointerEventKind.up || e.kind == PointerEventKind.cancel {
+                Controls.set-value(index, 0);
+            }
+        }
+    }
+    TourMark { id: root.tour-id; }
+}
+
+// The loop control: one box with halve on the left, the loop length in
+// the middle (press to loop, again to stop; green while looping) and double
+// on the right.
+export component LoopStepper inherits Rectangle {
+    in property <string> group;
+    in property <DeckInfo> info;
+    property <int> activate-index: Controls.resolve(group, "beatloop_activate");
+    property <int> halve-index: Controls.resolve(group, "loop_halve");
+    property <int> double-index: Controls.resolve(group, "loop_double");
+    property <int> enabled-index: Controls.resolve(group, "loop_enabled");
+    property <bool> looping: Controls.value(enabled-index, Controls.tick) > 0;
+    border-radius: Theme.radius;
+    background: Theme.control;
+    border-width: 1px;
+    border-color: Theme.border;
+    clip: true;
+    HorizontalLayout {
+        StepperPart { width: 26px; index: halve-index; text: "‹"; font-size: 18px; tour-id: group + ",loop_halve"; }
+        Rectangle { width: 1px; background: Theme.border; }
+        StepperPart { horizontal-stretch: 1; index: activate-index; tour-id: group + ",beatloop_activate"; text: info.loop-size; font-size: 15px; label-color: looping ? Theme.loop : Theme.text; }
+        Rectangle { width: 1px; background: Theme.border; }
+        StepperPart { width: 26px; index: double-index; text: "›"; font-size: 18px; tour-id: group + ",loop_double"; }
+    }
+}
+
+// Instrumental | Acapella, beside the loop unit on the deck's inner side:
+// everything but the vocals, or the vocals alone (lilac while on); a
+// second press brings every stem back, as the STEMS pads do. Dim until the
+// track has stems.
+export component StemMixButtons inherits Rectangle {
+    in property <int> deck;
+    property <string> base: "[Channel" + (deck + 1) + "_Stem";
+    property <int> count: Controls.value(Controls.resolve("[Channel" + (deck + 1) + "]", "stem_count"), Controls.tick);
+    property <int> m1: Controls.resolve(base + "1]", "mute");
+    property <int> m2: Controls.resolve(base + "2]", "mute");
+    property <int> m3: Controls.resolve(base + "3]", "mute");
+    property <int> m4: Controls.resolve(base + "4]", "mute");
+    property <int> m5: Controls.resolve(base + "5]", "mute");
+    property <bool> on1: Controls.value(m1, Controls.tick) == 0;
+    property <bool> on2: Controls.value(m2, Controls.tick) == 0;
+    property <bool> on3: Controls.value(m3, Controls.tick) == 0;
+    property <bool> on4: Controls.value(m4, Controls.tick) == 0;
+    property <bool> on5: Controls.value(m5, Controls.tick) == 0 || count < 5;
+    property <bool> available: count >= 4;
+    property <bool> acapella: available && on4 && !on1 && !on2 && !on3 && (!on5 || count < 5);
+    property <bool> instrumental: available && !on4 && on1 && on2 && on3 && on5;
+    property <string> fxbase: "[QuickEffectRack1_[Channel" + (deck + 1) + "_Stem";
+    // Vocals on or off, the rest the other way (or everything back on),
+    // dry, as the STEMS pads' set-all.
+    function set-all(vocals: bool, rest: bool) {
+        Controls.set-value(m4, vocals ? 0 : 1);
+        Controls.set-value(m1, rest ? 0 : 1);
+        Controls.set-value(m2, rest ? 0 : 1);
+        Controls.set-value(m3, rest ? 0 : 1);
+        Controls.set-value(m5, rest ? 0 : 1);
+        Controls.set-value(Controls.resolve(fxbase + "1]]", "enabled"), 0);
+        Controls.set-value(Controls.resolve(fxbase + "2]]", "enabled"), 0);
+        Controls.set-value(Controls.resolve(fxbase + "3]]", "enabled"), 0);
+        Controls.set-value(Controls.resolve(fxbase + "4]]", "enabled"), 0);
+        Controls.set-value(Controls.resolve(fxbase + "5]]", "enabled"), 0);
+    }
+    // In the deck's flush bar: square, no box of its own.
+    in property <bool> flat;
+    width: flat ? 73px : 89px;
+    height: 32px;
+    border-radius: flat ? 0px : Theme.small-radius;
+    background: flat ? transparent : Theme.pill;
+    border-width: flat ? 0px : 1px;
+    border-color: Theme.n-2c2c31;
+    clip: true;
+    HorizontalLayout {
+        padding: flat ? 0px : 1px;
+        // Instrumental: a music note.
+        Rectangle {
+            width: flat ? 36px : 43px;
+            background: root.instrumental ? (ita.has-hover ? Theme.lit-fill-hover : Theme.lit-fill) : ita.has-hover && root.available ? Theme.pill-hover : transparent;
+            property <color> ink: !root.available ? Theme.text-dim.with-alpha(0.4) : root.instrumental ? Theme.lilac-text : ita.has-hover ? Theme.text : Theme.pad-text;
+            Image {
+                width: 20px;
+                height: 16px;
+                source: Icons.instrumental;
+                colorize: parent.ink;
+            }
+            ita := TouchArea {
+                mouse-cursor: root.available ? MouseCursor.pointer : MouseCursor.default;
+                clicked => {
+                    if root.available {
+                        root.set-all(root.instrumental, true);
+                    }
+                }
+            }
+            TipWatch { hovered: ita.has-hover; pressed: ita.pressed; title: "Instrumental"; }
+        }
+        Rectangle { width: 1px; background: root.flat ? Theme.key-bed : Theme.n-2c2c31; }
+        // Acapella: a handheld mic.
+        Rectangle {
+            width: flat ? 36px : 43px;
+            background: root.acapella ? (ata.has-hover ? Theme.lit-fill-hover : Theme.lit-fill) : ata.has-hover && root.available ? Theme.pill-hover : transparent;
+            Image {
+                width: 11.2px;
+                height: 16px;
+                source: Icons.acapella;
+                colorize: !root.available ? Theme.text-dim.with-alpha(0.4) : root.acapella ? Theme.lilac-text : ata.has-hover ? Theme.text : Theme.pad-text;
+            }
+            ata := TouchArea {
+                mouse-cursor: root.available ? MouseCursor.pointer : MouseCursor.default;
+                clicked => {
+                    if root.available {
+                        root.set-all(true, root.acapella);
+                    }
+                }
+            }
+            TipWatch { hovered: ata.has-hover; pressed: ata.pressed; title: "Acapella"; }
+        }
+    }
+}
+
+// The deck's loop in one fixed-width unit: IN and OUT, then the auto
+// loop's length between halve and double (a press loops that many beats,
+// green while looping). The same width for every length, 1/32 to 32.
+export component LoopUnit inherits Rectangle {
+    in property <string> group;
+    in property <DeckInfo> info;
+    property <int> in-index: Controls.resolve(group, "loop_in");
+    property <int> out-index: Controls.resolve(group, "loop_out");
+    property <bool> pending: Controls.value(Controls.resolve(group, "loop_in_pending"), Controls.tick) > 0;
+    property <bool> looping: Controls.value(Controls.resolve(group, "loop_enabled"), Controls.tick) > 0;
+    // In the deck's flush bar: square, no box of its own.
+    in property <bool> flat;
+    width: 136px;
+    border-radius: flat ? 0px : Theme.small-radius;
+    background: flat ? transparent : Theme.pill;
+    border-width: flat ? 0px : 1px;
+    border-color: Theme.n-2c2c31;
+    clip: true;
+    HorizontalLayout {
+        // A loop of any length: IN on the nearest beat lights while the
+        // waveform marks the loop out; OUT closes it, and it turns lilac.
+        StepperPart { width: 34px; index: in-index; text: "IN"; font-size: 11px; fill: pending ? Theme.pill-hover : transparent; label-color: pending ? Theme.text : Theme.text-dim; tour-id: group + ",loop_in"; }
+        Rectangle { width: 1px; background: root.flat ? Theme.key-bed : Theme.n-2c2c31; }
+        StepperPart { width: 33px; index: out-index; text: "OUT"; font-size: 11px; fill: looping ? Theme.lit-fill : transparent; label-color: looping ? Theme.lilac-text : Theme.text-dim; tour-id: group + ",loop_out"; }
+        Rectangle { width: 1px; background: root.flat ? Theme.key-bed : Theme.n-2c2c31; }
+        StepperPart { width: 20px; index: Controls.resolve(group, "loop_halve"); text: "‹"; font-size: 15px; label-color: Theme.text-dim; tour-id: group + ",loop_halve"; }
+        StepperPart { horizontal-stretch: 1; index: Controls.resolve(group, "beatloop_activate"); text: info.loop-size; font-size: 12px; label-color: looping ? Theme.loop : Theme.text; tour-id: group + ",beatloop_activate"; }
+        StepperPart { width: 20px; index: Controls.resolve(group, "loop_double"); text: "›"; font-size: 15px; label-color: Theme.text-dim; tour-id: group + ",loop_double"; }
+    }
+}
+
+component PadTabs inherits Rectangle {
+    // The deck, 1 to 4, for Map mode: a controller's pad mode button opens
+    // a page by its place (`pad_tab`).
+    in property <int> deck-number;
+    in property <[string]> names;
+    in property <[int]> slots;
+    in-out property <int> selected;
+    // Puts `panel` in page `tab`.
+    callback pick(tab: int, panel: int);
+    // The first of the four tabs shown: 0, or 4 for the second four.
+    in property <int> first;
+    // Two pages side by side: each keeps its own four, so Shift-click and
+    // the menu's "Show tabs 5–8" are off.
+    in property <bool> fixed;
+    // The flush block's tabs: right over the pad columns (1px lines
+    // between), a line under them.
+    in property <bool> flush;
+    property <int> menu-tab;
+    height: flush ? 25px : 24px;
+    // The pads' width: four of at most 120px with 5px between, centred.
+    property <length> grid-w: flush ? root.width : min(root.width, 4 * 120px + 15px);
+    property <length> tab-w: flush ? (grid-w - 3px) / 4 : (grid-w - 4px - 6px) / 4;
+    if !flush: Rectangle {
+        x: (root.width - grid-w) / 2;
+        width: grid-w;
+        border-radius: Theme.small-radius;
+        background: Theme.tab-strip;
+    }
+    // Flush: a recessed strip, the line under it the block's bed.
+    if flush: Rectangle {
+        background: Theme.key-bed;
+    }
+    for i in 4: PadTab {
+        x: flush ? i * (tab-w + 1px) : (root.width - grid-w) / 2 + 2px + i * (tab-w + 2px);
+        y: flush ? 0px : 2px;
+        // The open one runs over the line under the row, into its pads.
+        width: tab-w;
+        height: flush ? (root.selected == first + i ? 25px : 24px) : 20px;
+        flush: root.flush;
+        text: names[slots[first + i]];
+        on: root.selected == first + i;
+        clicked(shift) => { root.selected = shift && !root.fixed ? mod(first + i + 4, 8) : first + i; }
+        menu => {
+            menu-tab = first + i;
+            panel-menu.show();
+        }
+        // Over the tab, so Map mode takes the click.
+        MapMark { key: "script:deck " + root.deck-number + " set 'pad_tab' " + (first + i); }
+    }
+    panel-menu := PopupWindow {
+        // Centred under the tab it opened from.
+        x: clamp((root.width - grid-w) / 2 + mod(menu-tab, 4) * (tab-w + 2px) + tab-w / 2 - 80px, 0px, max(0px, root.width - 160px));
+        y: root.height + 2px;
+        width: 160px;
+        close-policy: close-on-click-outside;
+        TitledList {
+            title: "Show on this tab";
+            for name[p] in names: ink-row := ListRow {
+                selected: slots[menu-tab] == p;
+                clicked => {
+                    root.pick(menu-tab, p);
+                    root.selected = menu-tab;
+                    panel-menu.close();
+                }
+                // The tab's page in white on its tint; lilac under the pointer.
+                Text {
+                    x: 10px;
+                    text: name;
+                    color: ink-row.ink;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+            // The second four: the controller's pad modes with Shift.
+            if !root.fixed: ListRow {
+                clicked => {
+                    root.selected = root.first == 0 ? 4 : 0;
+                    panel-menu.close();
+                }
+                Text {
+                    x: 10px;
+                    text: root.first == 0 ? "Show tabs 5–8" : "Show tabs 1–4";
+                    color: Theme.text-dim;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+}
+
+// One pad page: its tabs over a grid of eight pads (or the sampler).
+component PadPage inherits VerticalLayout {
+    in property <int> deck;
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <[int]> slots;
+    in property <[int]> slot-index;
+    in-out property <int> tab;
+    in property <int> first;
+    in property <bool> fixed;
+    // Beat Jump's pads at full size (1), halved or quartered.
+    in property <float> jump-scale: 1;
+    // The 2-Deck deck's flush block: pads edge to edge with 1px lines.
+    in property <bool> flush;
+    // Hot cues: bank A (cues 1-8) or B (9-16).
+    in property <int> cue-bank;
+    // Pad FX: HOLD latches a pad's effect on; the one held (row * 4 + i), or -1.
+    in property <bool> hold;
+    in-out property <int> held-fx: -1;
+    changed hold => {
+        if !hold && held-fx >= 0 {
+            Controls.set-value(Controls.resolve("[EffectRack1_EffectUnit" + (deck + 6) + "_Effect1]", "enabled"), 0);
+            held-fx = -1;
+        }
+    }
+    property <int> page: slots[tab];
+    property <int> sampler-page: Controls.value(Controls.resolve(group, "sampler_page"), Controls.tick);
+    property <color> tint: Theme.deck-color(deck);
+    // The STEMS pads: the four stems on top (stems 1 to 4 are drums,
+    // bass, melody and vocals; see opendj_engine::stems::default_info),
+    // then Acapella, Instrumental and the two echo outs.
+    property <[StemPadSpec]> stem-pads: [
+        { stem: 4, text: "Vocals", tint: Theme.stem-vocal },
+        { stem: 3, text: "Melody", tint: Theme.stem-instru },
+        { stem: 2, text: "Bass", tint: Theme.stem-bass },
+        { stem: 1, text: "Drums", tint: Theme.stem-kick },
+        { stem: 0, text: "Acapella", tint: Theme.n-a9aaab },
+        { stem: -1, text: "Instrumental", tint: Theme.n-a9aaab },
+        { stem: -3, text: "Vocal echo", tint: Theme.stem-vocal },
+        { stem: -4, text: "Drum echo", tint: Theme.stem-kick },
+    ];
+    property <[PadEffect]> pad-fx: [
+        { effect: 1, meta: 0.6, text: "Echo" },
+        { effect: 2, meta: 0.7, text: "Reverb" },
+        { effect: 3, meta: 0.2, text: "Low pass" },
+        { effect: 3, meta: 0.8, text: "High pass" },
+        { effect: 4, meta: 0.7, text: "Flanger" },
+        { effect: 6, meta: 0.7, text: "Phaser" },
+        { effect: 5, meta: 0.7, text: "Crush" },
+        { effect: 1, meta: 1.0, text: "Echo max" },
+    ];
+    // Pad FX 2: the rhythmic and build-up effects.
+    property <[PadEffect]> pad-fx2: [
+        { effect: 8, meta: 0.5, text: "Roll" },
+        { effect: 7, meta: 0.5, text: "Gate" },
+        { effect: 9, meta: 0.6, text: "Echo out" },
+        { effect: 10, meta: 0.5, text: "Brake" },
+        { effect: 11, meta: 0.7, text: "Noise" },
+        { effect: 12, meta: 0.7, text: "Spiral" },
+        { effect: 7, meta: 0.9, text: "Gate fast" },
+        { effect: 2, meta: 1.0, text: "Reverb max" },
+    ];
+    // Beat loops by size, as on the DDJ-FLX4's BEAT LOOP pads.
+    property <[Pad]> loops: [
+        { key: "beatloop_0.25_toggle", light: "beatloop_0.25_enabled", text: "1/4" },
+        { key: "beatloop_0.5_toggle", light: "beatloop_0.5_enabled", text: "1/2" },
+        { key: "beatloop_1_toggle", light: "beatloop_1_enabled", text: "1" },
+        { key: "beatloop_2_toggle", light: "beatloop_2_enabled", text: "2" },
+        { key: "beatloop_4_toggle", light: "beatloop_4_enabled", text: "4" },
+        { key: "beatloop_8_toggle", light: "beatloop_8_enabled", text: "8" },
+        { key: "beatloop_16_toggle", light: "beatloop_16_enabled", text: "16" },
+        { key: "beatloop_32_toggle", light: "beatloop_32_enabled", text: "32" },
+    ];
+    // Loop rolls: a loop while the pad is held, then back to where the track
+    // would have been.
+    property <[Pad]> rolls: [
+        { key: "beatlooproll_0.0625_activate", light: "beatlooproll_0.0625_activate", text: "1/16" },
+        { key: "beatlooproll_0.125_activate", light: "beatlooproll_0.125_activate", text: "1/8" },
+        { key: "beatlooproll_0.25_activate", light: "beatlooproll_0.25_activate", text: "1/4" },
+        { key: "beatlooproll_0.5_activate", light: "beatlooproll_0.5_activate", text: "1/2" },
+        { key: "beatlooproll_1_activate", light: "beatlooproll_1_activate", text: "1" },
+        { key: "beatlooproll_2_activate", light: "beatlooproll_2_activate", text: "2" },
+        { key: "beatlooproll_4_activate", light: "beatlooproll_4_activate", text: "4" },
+        { key: "beatlooproll_8_activate", light: "beatlooproll_8_activate", text: "8" },
+    ];
+    // The engine's KEYBOARD_SEMITONES, pad by pad.
+    property <[float]> keyboard-semitones: [0, 1, 2, 3, -4, -3, -2, -1];
+    // KEY SHIFT pads, as the DDJ-FLX4 mapping lays them out: a key shift
+    // each, and with Shift a step up or down.
+    property <[float]> key-shift: [0, 1, 2, 3, -3, -2, -1, 0];
+    property <[float]> key-steps: [1, 2, 3, 4, -4, -3, -2, -1];
+    // KEYBOARD pads take the color of the hot cue they play.
+    property <int> cue-focus: Controls.value(Controls.resolve(group, "hotcue_focus"), Controls.tick);
+    property <color> keyboard-tint: cue-focus >= 1 && cue-focus <= 16 ? Theme.hotcues[cue-focus - 1] : tint;
+    // The tabs sit right on the grid.
+    spacing: 0px;
+    PadTabs {
+        deck-number: deck + 1;
+        names: ["Hot cues", "Pad FX 1", "Beat jump", "Sampler", "Stems", "Beat loop", "Pad FX 2", "Keyboard", "Key shift", "Loop roll", "Slicer", "Freeze"];
+        slots: slots;
+        selected <=> tab;
+        pick(t, p) => { Controls.set-value(slot-index[t], p); }
+        first: first;
+        fixed: fixed;
+        flush: root.flush;
+    }
+    if page == 3: SamplerPanel { bank: sampler-page; vertical-stretch: 1; }
+    // Pads centred under the tabs, at most 120 px wide.
+    if page != 3: grid := Rectangle {
+        vertical-stretch: 1;
+        // Flush: the block's lines show between the pads.
+        background: root.flush ? Theme.key-bed : transparent;
+        property <length> gap: root.flush ? 1px : 5px;
+        // The largest a pad gets either way: square where the deck is
+        // tall enough, a little wide where it is short. (Sizing them
+        // from the room would feed back into the deck's layout.) Flush
+        // pads fill the block.
+        property <length> cell: root.flush ? 1000px : 64px;
+        property <length> cell-w: root.flush ? 2000px : 120px;
+        VerticalLayout {
+            padding-top: root.flush ? 0px : 6px;
+            spacing: grid.gap;
+            for row in [0, 1]: HorizontalLayout {
+                spacing: 0px;
+                vertical-stretch: 1;
+                min-height: 24px;
+                // Room either side once the pads are as large as they get.
+                Rectangle { horizontal-stretch: 0.001; }
+                if page == 0: HorizontalLayout {
+                    spacing: grid.gap;
+                    horizontal-stretch: 1;
+                    for i in 4: HotcueCell {
+                        group: group;
+                        deck: deck;
+                        flush: root.flush;
+                        number: cue-bank * 8 + row * 4 + i + 1;
+                        tint: Theme.hotcues[cue-bank * 8 + row * 4 + i];
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
+                    }
+                }
+                if page == 1 || page == 6: HorizontalLayout {
+                    spacing: grid.gap;
+                    horizontal-stretch: 1;
+                    for i in 4: PadFxButton {
+                        deck: deck; fx: page == 1 ? pad-fx[row * 4 + i] : pad-fx2[row * 4 + i]; tint: tint; flush: root.flush;
+                        hold: root.hold;
+                        held: root.held-fx == row * 4 + i;
+                        hold-changed(on) => { root.held-fx = on ? row * 4 + i : -1; }
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell; }
+                }
+                if page == 2: HorizontalLayout {
+                    spacing: grid.gap;
+                    horizontal-stretch: 1;
+                    for i in 4: PadCell {
+                        flush: root.flush;
+                        group: group;
+                        // 4, 8, 16, 32 beats, halved or quartered by the
+                        // size stepper under the pads.
+                        property <float> size: [4, 8, 16, 32][row * 2 + floor(i / 2)] * jump-scale;
+                        property <string> beats: size + (size < 16 ? (size == 1 ? " beat" : " beats") : "");
+                        key: "beatjump_" + size + (mod(i, 2) == 0 ? "_backward" : "_forward");
+                        text: mod(i, 2) == 0 ? "‹ " + beats : beats + " ›";
+                        tint: tint;
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
+                    }
+                }
+                if page == 5 || page == 9: HorizontalLayout {
+                    spacing: grid.gap;
+                    horizontal-stretch: 1;
+                    for i in 4: PadCell {
+                        flush: root.flush;
+                        group: group;
+                        key: page == 5 ? loops[row * 4 + i].key : rolls[row * 4 + i].key;
+                        light-key: page == 5 ? loops[row * 4 + i].light : rolls[row * 4 + i].light;
+                        text: page == 5 ? loops[row * 4 + i].text : rolls[row * 4 + i].text;
+                        tint: tint;
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
+                    }
+                }
+                // SLICER: the section's 8 beats, lit while each plays.
+                // FREEZE: eighths of the beat, repeating while held.
+                if page == 10 || page == 11: HorizontalLayout {
+                    spacing: grid.gap;
+                    horizontal-stretch: 1;
+                    for i in 4: PadCell {
+                        flush: root.flush;
+                        group: group;
+                        key: (page == 10 ? "slicer_" : "freeze_") + (row * 4 + i + 1) + "_activate";
+                        light-key: page == 10 ? "slicer_" + (row * 4 + i + 1) + "_status" : "freeze_" + (row * 4 + i + 1) + "_activate";
+                        text: page == 10 ? "Slice " + (row * 4 + i + 1) : (row * 4 + i + 1) + "/8";
+                        tint: tint;
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
+                    }
+                }
+                if page == 7 || page == 8: HorizontalLayout {
+                    spacing: grid.gap;
+                    horizontal-stretch: 1;
+                    for i in 4: KeyPad {
+                        flush: root.flush;
+                        group: group;
+                        instrument-group: InstrumentsUi.group-of(max(0, InstrumentsUi.slot-of(InstrumentsUi.live(root.deck))));
+                        keyboard: page == 7;
+                        number: row * 4 + i + 1;
+                        semitones: page == 7 ? keyboard-semitones[row * 4 + i] : key-shift[row * 4 + i];
+                        step: key-steps[row * 4 + i];
+                        tint: page == 7 ? keyboard-tint : tint;
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
+                    }
+                }
+                if page == 4: HorizontalLayout {
+                    spacing: grid.gap;
+                    horizontal-stretch: 1;
+                    for i in 4: StemPad {
+                        flush: root.flush;
+                        deck: deck;
+                        info: info;
+                        stem: stem-pads[row * 4 + i].stem;
+                        text: stem-pads[row * 4 + i].text;
+                        show-quality: row == 0 && i == 3;
+                        // The track's own color for a stem, else the default one.
+                        tint: stem-pads[row * 4 + i].stem > 0 && stem-pads[row * 4 + i].stem <= info.stem-colors.length
+                            ? info.stem-colors[stem-pads[row * 4 + i].stem - 1] : stem-pads[row * 4 + i].tint;
+                        horizontal-stretch: 1; min-width: 0px; preferred-width: 0px; max-width: grid.cell-w; max-height: grid.cell;
+                    }
+                }
+                Rectangle { horizontal-stretch: 0.001; }
+            }
+        }
+        // The tour points at the pads as a whole.
+        TourMark { id: group + ",pads"; glow: false; }
+    }
+}
+
+// SLICER's settings: what a held pad repeats and the section's length
+// (Loop or Ongoing is the side column's Loop switch).
+component SlicerMenu inherits PopupWindow {
+    in property <string> group;
+    property <int> repeat-index: Controls.resolve(group, "slicer_repeat");
+    property <int> beats-index: Controls.resolve(group, "slicer_beats");
+    property <float> repeat: Controls.value(repeat-index, Controls.tick);
+    property <float> beats: Controls.value(beats-index, Controls.tick);
+    width: 220px;
+    close-policy: close-on-click-outside;
+    Rectangle {
+        background: Theme.pill-list;
+        border-radius: Theme.corner(9px);
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: Theme.s-000000a0;
+    }
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+        Text { text: "Repeat length"; color: Theme.text-dim; font-size: 11px; }
+        // A slider in four steps: 1/8, 1/4, 1/2 and 1 beat.
+        HorizontalLayout {
+            spacing: 10px;
+            track := Rectangle {
+                height: 24px;
+                horizontal-stretch: 1;
+                property <length> span: self.width - 16px;
+                // 0 to 3: the step shown (while dragging, where the finger is).
+                property <int> step: ta.pressed ? ta.drag-step : (repeat <= 0.125 ? 0 : repeat <= 0.25 ? 1 : repeat <= 0.5 ? 2 : 3);
+                Rectangle { x: 8px; y: 11px; width: track.span; height: 2px; border-radius: Theme.corner(1px); background: Theme.panel-raised.brighter(0.3); }
+                Rectangle { x: 8px; y: 11px; width: track.span * track.step / 3; height: 2px; border-radius: Theme.corner(1px); background: Theme.accent; }
+                for i in 4: Rectangle {
+                    x: 8px + track.span * i / 3 - 2px;
+                    y: 10px;
+                    width: 4px;
+                    height: 4px;
+                    border-radius: Theme.corner(2px);
+                    background: i <= track.step ? Theme.accent : Theme.panel-raised.brighter(0.5);
+                }
+                Rectangle {
+                    x: 8px + track.span * track.step / 3 - 6px;
+                    y: 6px;
+                    width: 12px;
+                    height: 12px;
+                    border-radius: Theme.corner(6px);
+                    background: Theme.accent;
+                }
+                ta := TouchArea {
+                    mouse-cursor: pointer;
+                    property <int> drag-step: round(clamp((self.mouse-x - 8px) / max(track.span, 1px), 0, 1) * 3);
+                    pointer-event(e) => {
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                            Controls.set-value(repeat-index, [0.125, 0.25, 0.5, 1][self.drag-step]);
+                        }
+                    }
+                }
+            }
+            Text {
+                width: 44px;
+                text: SlicerText.repeat(repeat) + (repeat >= 1 ? " beat" : "");
+                color: Theme.text;
+                font-size: 12px;
+                font-weight: 500;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Text { text: "Range"; color: Theme.text-dim; font-size: 11px; }
+        SegmentBar {
+            choices: ["4 beats", "8 beats"];
+            chosen: beats < 6 ? 0 : 1;
+            even: true;
+            picked(i) => { Controls.set-value(beats-index, i == 0 ? 4 : 8); }
+        }
+    }
+}
+
+global SlicerText {
+    // A repeat length in beats as a fraction: ⅛, ¼, ½ or 1.
+    pure public function repeat(beats: float) -> string {
+        return beats <= 0.125 ? "⅛" : beats <= 0.25 ? "¼" : beats <= 0.5 ? "½" : "1";
+    }
+}
+
+// The open page's setting, under its pads: Bank, ×1, Match or Roll.
+component PadSetting inherits HorizontalLayout {
+    in property <string> group;
+    in property <int> page;
+    in-out property <float> jump-scale;
+    // Puts `panel` in the page's tab.
+    callback set-panel(panel: int);
+    property <int> sampler-page-index: Controls.resolve(group, "sampler_page");
+    property <int> sampler-page: Controls.value(sampler-page-index, Controls.tick);
+    property <int> slicer-loop-index: Controls.resolve(group, "slicer_loop");
+    property <bool> slicer-loop: Controls.value(slicer-loop-index, Controls.tick) > 0;
+    property <float> slicer-repeat: Controls.value(Controls.resolve(group, "slicer_repeat"), Controls.tick);
+    spacing: 4px;
+    // Sampler: its two banks of eight, a press stepping on.
+    if page == 3: SwitchPill {
+        text: "Bank " + (sampler-page + 1);
+        // Names the bank shown; nothing is on.
+        on: false;
+        height: 24px;
+        font-size: 11px;
+        clicked => { Controls.set-value(sampler-page-index, 1 - sampler-page); }
+    }
+    // Beat Jump: every pad halved or quartered.
+    if page == 2: StepperPill {
+        width: 76px;
+        height: 24px;
+        prev-enabled: jump-scale > 0.25;
+        next-enabled: jump-scale < 1;
+        prev => { jump-scale = jump-scale / 2; }
+        next => { jump-scale = jump-scale * 2; }
+        Text { horizontal-stretch: 1; text: jump-scale == 1 ? "×1" : jump-scale == 0.5 ? "×½" : "×¼"; color: Theme.text; font-size: 11.5px; font-weight: 500; horizontal-alignment: center; vertical-alignment: center; }
+    }
+    // Key Shift: the key that mixes with the other deck, or back to
+    // the track's own.
+    if page == 8: SwitchPill {
+        text: "Match";
+        // Pads 1 and 8 put the track back in its own key.
+        on: false;
+        height: 24px;
+        font-size: 11px;
+        clicked => {
+            Controls.set-value(Controls.resolve(group, "sync_key"), 1);
+            Controls.set-value(Controls.resolve(group, "sync_key"), 0);
+        }
+    }
+    // Slicer: what a held pad repeats (▾ for the section's settings), and
+    // Loop or Ongoing.
+    if page == 10: SwitchPill {
+        text: "Repeat " + SlicerText.repeat(slicer-repeat) + " ▾";
+        on: false;
+        height: 24px;
+        font-size: 11px;
+        clicked => { slicer-menu.show(); }
+    }
+    if page == 10: SwitchPill {
+        text: "Loop";
+        on: slicer-loop;
+        height: 24px;
+        font-size: 11px;
+        clicked => { Controls.toggle(slicer-loop-index); }
+    }
+    slicer-menu := SlicerMenu { group: root.group; y: 28px; }
+    // Beat Loop: Roll turns the pads into loop rolls (back to where
+    // the track would have been on letting go), and back.
+    if page == 5 || page == 9: SwitchPill {
+        text: "Roll";
+        on: page == 9;
+        height: 24px;
+        font-size: 11px;
+        clicked => { root.set-panel(page == 9 ? 5 : 9); }
+    }
+}
+
+// A cell of the flush block's side column: a bank or the page's option,
+// lilac while on; empty and dim where the page has nothing to set.
+component SideCell inherits Rectangle {
+    in property <string> text;
+    in property <bool> on;
+    in property <string> tip;
+    callback clicked();
+    property <color> fill: on ? Theme.lit-fill : ta.has-hover && text != "" ? Theme.pad-fill-hover : Theme.pad-fill-empty;
+    background: @linear-gradient(180deg, fill.brighter(0.15 * Theme.depth) 0%, fill.darker(0.08 * Theme.depth) 100%);
+    Rectangle { y: 0px; height: 1px; background: Theme.key-hi; }
+    Text {
+        text: root.text;
+        color: root.on ? Theme.lilac-text : ta.has-hover ? Theme.text : Theme.text-dim;
+        font-size: 10px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    ta := TouchArea {
+        enabled: root.text != "";
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    TipWatch { hovered: ta.has-hover && root.text != ""; pressed: ta.pressed; title: root.tip; }
+}
+
+// The flush block's side column, on the pads' outer side: the corner over
+// it (Q for quantize, with ▾ for its grid; H for HOLD on Pad FX), then a
+// cell beside each row of pads: banks A and B (hot cues, sampler) or the
+// page's option (×1, Match, Roll).
+component PadSideColumn inherits VerticalLayout {
+    in property <string> group;
+    in property <int> page;
+    in property <int> cue-bank;
+    in-out property <float> jump-scale;
+    in-out property <bool> hold;
+    // Puts `panel` in the page's tab.
+    callback set-panel(panel: int);
+    property <int> sampler-page-index: Controls.resolve(group, "sampler_page");
+    property <int> sampler-page: Controls.value(sampler-page-index, Controls.tick);
+    property <int> quantize-index: Controls.resolve(group, "quantize");
+    property <int> beats-index: Controls.resolve(group, "quantize_beats");
+    property <bool> quantize: Controls.value(quantize-index, Controls.tick) > 0;
+    property <float> beats: Controls.value(beats-index, Controls.tick);
+    property <bool> fx-page: page == 1 || page == 6;
+    property <bool> banks: page == 0 || page == 3;
+    property <int> slicer-loop-index: Controls.resolve(group, "slicer_loop");
+    property <bool> slicer-loop: Controls.value(slicer-loop-index, Controls.tick) > 0;
+    property <float> slicer-repeat: Controls.value(Controls.resolve(group, "slicer_repeat"), Controls.tick);
+    // As wide as the square Smart Cues key under it (DeckBar's auto-w).
+    width: 30px;
+    spacing: 0px;
+    corner := Rectangle {
+        height: 24px;
+        background: Theme.key-bed;
+        // H on Pad FX; elsewhere a grey ☰, lilac on hover, opening
+        // Quantize and the deck's Matching helpers.
+        if fx-page: Text {
+            text: "H";
+            color: hold ? Theme.lilac-text : Theme.text-dim;
+            font-size: 12px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if !fx-page: Rectangle {
+            width: 14px;
+            height: 10px;
+            for i in 3: Rectangle {
+                y: i * 4px;
+                height: 1.5px;
+                border-radius: Theme.corner(1px);
+                background: cta.has-hover || cta.pressed ? Theme.accent : Theme.text-dim;
+            }
+        }
+        cta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.kind != PointerEventKind.down {
+                    return;
+                }
+                if fx-page {
+                    if e.button == PointerEventButton.left {
+                        root.hold = !root.hold;
+                    }
+                } else if e.button == PointerEventButton.left || e.button == PointerEventButton.right {
+                    HoverTip.shown = false;
+                    grid-menu.show();
+                }
+            }
+        }
+        TipWatch { hovered: cta.has-hover; pressed: cta.pressed; title: fx-page ? "Hold pads" : "Quantize, matching"; }
+        slicer-menu := SlicerMenu { group: root.group; x: parent.width + 4px; y: parent.height + 1px; }
+        grid-menu := PopupWindow {
+            x: 4px;
+            y: parent.height + 3px;
+            width: 220px;
+            close-policy: close-on-click-outside;
+            Rectangle {
+                background: Theme.pill-list;
+                border-radius: Theme.corner(9px);
+                border-width: 1px;
+                border-color: Theme.border;
+                drop-shadow-blur: 14px;
+                drop-shadow-color: Theme.s-000000a0;
+            }
+            VerticalLayout {
+                padding: 10px;
+                spacing: 10px;
+                HorizontalLayout {
+                    Text { text: "Quantize"; color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                    Switch { on: quantize; toggled => { Controls.toggle(quantize-index); } }
+                }
+                Rectangle {
+                    height: 24px;
+                    border-radius: Theme.corner(5px);
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    clip: true;
+                    HorizontalLayout {
+                        for size in [
+                            { beats: 0.125, label: "1/8" },
+                            { beats: 0.25, label: "1/4" },
+                            { beats: 0.5, label: "1/2" },
+                            { beats: 1, label: "1" },
+                            { beats: 4, label: "4" },
+                        ]: Rectangle {
+                            property <bool> on: abs(beats - size.beats) < 0.001;
+                            horizontal-stretch: 1;
+                            background: on ? Theme.tab-on : sta.has-hover ? Theme.pill-hover : transparent;
+                            Text { text: size.label; color: on ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: on ? 600 : 400; }
+                            sta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    Controls.set-value(beats-index, size.beats);
+                                    Controls.set-value(quantize-index, 1);
+                                }
+                            }
+                        }
+                    }
+                }
+                // The automatic helpers, for every deck (Key lock on load
+                // stays in Settings › Decks).
+                VerticalLayout {
+                    spacing: 0px;
+                    Text { text: "Matching"; color: Theme.text; font-size: 13px; font-weight: 700; height: 30px; vertical-alignment: center; }
+                    DeckAutoSwitch { id: "bpm_match_on_load"; text: "Match BPM"; detail: "Loads at the playing tempo"; on: DeckAuto.bpm; }
+                    DeckAutoSwitch { id: "key_match_on_load"; text: "Match Key"; detail: "Loads in a matching key"; on: DeckAuto.key; }
+                    DeckAutoSwitch { id: "sync_on_play"; text: "Sync on Play"; detail: "Play syncs the beats once"; on: DeckAuto.sync; }
+                }
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.key-bed; }
+    SideCell {
+        vertical-stretch: 1;
+        text: banks ? "A" : page == 2 ? (jump-scale == 1 ? "×1" : jump-scale == 0.5 ? "×½" : "×¼")
+            : page == 8 ? "Match" : page == 5 || page == 9 ? "Roll"
+            : page == 10 ? SlicerText.repeat(slicer-repeat) + " ▾" : "";
+        on: page == 0 ? cue-bank == 0 : page == 3 ? sampler-page == 0 : page == 2 ? jump-scale < 1 : page == 9;
+        tip: page == 0 ? "Hot cues 1–8" : page == 3 ? "Samples 1–8" : page == 2 ? "Jump size"
+            : page == 8 ? "Match key" : page == 5 || page == 9 ? "Loop roll"
+            : page == 10 ? "Slicer options" : "";
+        clicked => {
+            if page == 10 {
+                HoverTip.shown = false;
+                slicer-menu.show();
+            } else if page == 0 {
+                Controls.set-value(Controls.resolve(group, "hotcue_page"), 0);
+            } else if page == 3 {
+                Controls.set-value(sampler-page-index, 0);
+            } else if page == 2 {
+                root.jump-scale = jump-scale <= 0.25 ? 1 : jump-scale / 2;
+            } else if page == 8 {
+                Controls.set-value(Controls.resolve(group, "sync_key"), 1);
+                Controls.set-value(Controls.resolve(group, "sync_key"), 0);
+            } else if page == 5 || page == 9 {
+                root.set-panel(page == 9 ? 5 : 9);
+            }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.key-bed; }
+    SideCell {
+        vertical-stretch: 1;
+        text: banks ? "B" : page == 10 ? "Loop" : "";
+        on: page == 0 ? cue-bank == 1 : page == 3 ? sampler-page == 1 : page == 10 && slicer-loop;
+        tip: page == 0 ? "Hot cues 9–16" : page == 3 ? "Samples 9–16" : page == 10 ? "Loop the section" : "";
+        clicked => {
+            if page == 10 {
+                Controls.toggle(slicer-loop-index);
+            } else if page == 0 {
+                Controls.set-value(Controls.resolve(group, "hotcue_page"), 1);
+            } else if page == 3 {
+                Controls.set-value(sampler-page-index, 1);
+            }
+        }
+    }
+}
+
+// The pads with their pages. Eight tabs, four at a time, follow the
+// DDJ-FLX4's pad mode buttons: hot cues, Pad FX 1, beat jump and sampler,
+// then with Shift the keyboard, Pad FX 2, beat loop and key shift
+// (Shift-click a tab for its partner). A right-click on a tab swaps in
+// another panel (stems, loop rolls). On a wide 2-Deck deck (`two`) both
+// fours show side by side, each with its own tabs.
+export component Pads inherits HorizontalLayout {
+    in property <int> deck;
+    in property <string> group;
+    in property <DeckInfo> info;
+    // Which tab is open, and the panel each of the eight tabs shows: the
+    // deck's `pad_slot_N`, which a controller's pads follow too.
+    in-out property <int> tab: 0;
+    // With two pages, the right one's tab (4 to 7).
+    in-out property <int> tab2: 4;
+    in property <bool> two: false;
+    // Deck B: Instrumental | Acapella go on the loop's left, its inner side.
+    in property <bool> mirrored: false;
+    property <[int]> slot-index: [
+        Controls.resolve(group, "pad_slot_1"), Controls.resolve(group, "pad_slot_2"),
+        Controls.resolve(group, "pad_slot_3"), Controls.resolve(group, "pad_slot_4"),
+        Controls.resolve(group, "pad_slot_5"), Controls.resolve(group, "pad_slot_6"),
+        Controls.resolve(group, "pad_slot_7"), Controls.resolve(group, "pad_slot_8"),
+    ];
+    property <[int]> slots: [
+        Controls.value(slot-index[0], Controls.tick), Controls.value(slot-index[1], Controls.tick),
+        Controls.value(slot-index[2], Controls.tick), Controls.value(slot-index[3], Controls.tick),
+        Controls.value(slot-index[4], Controls.tick), Controls.value(slot-index[5], Controls.tick),
+        Controls.value(slot-index[6], Controls.tick), Controls.value(slot-index[7], Controls.tick),
+    ];
+    property <int> page: slots[tab];
+    property <int> page2: slots[tab2];
+    changed two => {
+        // To two pages: a tab of the second four moves to the right one.
+        if two && tab >= 4 {
+            tab2 = tab;
+            tab = tab - 4;
+        }
+    }
+    // Opening SLICER starts it on the beat playing; leaving it ends it, as
+    // Serato's slicer does.
+    property <int> slicer-index: Controls.resolve(group, "slicer_enabled");
+    property <int> loaded-index: Controls.resolve(group, "track_loaded");
+    property <bool> slicing: page == 10 || (two && page2 == 10);
+    changed slicing => {
+        if slicing {
+            if Controls.value(loaded-index, Controls.tick) > 0 {
+                Controls.set-value(slicer-index, 1);
+            }
+        } else if Controls.value(slicer-index, Controls.tick) > 0 {
+            Controls.set-value(slicer-index, 0);
+        }
+    }
+    // Opens tab `t` (0-7): with two pages, 4-7 on the right one.
+    function open(t: int) {
+        if two && t >= 4 {
+            tab2 = t;
+        } else {
+            tab = t;
+        }
+    }
+    // A controller's pad mode buttons open a tab by its place through
+    // `pad_tab` (0-7), whatever panel is in it. The app puts it back to -1
+    // once every set of pads has seen it.
+    property <int> tab-index: Controls.resolve(group, "pad_tab");
+    property <int> requested-tab: Controls.value(tab-index, Controls.tick);
+    changed requested-tab => {
+        if requested-tab < 0 || requested-tab >= 8 {
+            return;
+        }
+        open(requested-tab);
+    }
+    // Or ask for a panel through `pad_panel`: open the tab that shows it,
+    // or put it in the open tab.
+    property <int> panel-index: Controls.resolve(group, "pad_panel");
+    property <int> requested: Controls.value(panel-index, Controls.tick);
+    changed requested => {
+        if requested < 0 || requested >= 12 {
+            return;
+        }
+        let wanted = requested;
+        if slots[tab] == wanted || (two && slots[tab2] == wanted) {
+        } else if slots[0] == wanted {
+            open(0);
+        } else if slots[1] == wanted {
+            open(1);
+        } else if slots[2] == wanted {
+            open(2);
+        } else if slots[3] == wanted {
+            open(3);
+        } else if slots[4] == wanted {
+            open(4);
+        } else if slots[5] == wanted {
+            open(5);
+        } else if slots[6] == wanted {
+            open(6);
+        } else if slots[7] == wanted {
+            open(7);
+        } else {
+            Controls.set-value(slot-index[tab], wanted);
+        }
+    }
+    // Beat Jump's pads at full size (1), halved or quartered, page by page.
+    property <float> jump-scale: 1;
+    property <float> jump-scale2: 1;
+    // 2-Deck's flush block: the pads edge to edge, the tabs on its top
+    // line, a side column on the outer side with the banks or the page's
+    // option, and a corner over it (Q, or H on Pad FX). The loop and the
+    // stems go in the deck's bar (DeckBar).
+    in property <bool> flush: false;
+    // Hot cues bank (0 = A, 1 = B): the deck's `hotcue_page`, which a
+    // controller's pads follow too. Pad FX HOLD, page by page.
+    property <int> hotcue-page-index: Controls.resolve(group, "hotcue_page");
+    property <int> cue-bank: Controls.value(hotcue-page-index, Controls.tick);
+    property <bool> hold: false;
+    property <bool> hold2: false;
+    // A Hot cues page is open (the bar shows the Smart Cues button).
+    out property <bool> on-hotcues: page == 0 || (two && page2 == 0);
+    // The open page has a setting (Bank, ×1, Match, Roll).
+    property <bool> has-setting: page == 2 || page == 3 || page == 5 || page == 8 || page == 9
+        || (two && (page2 == 2 || page2 == 3 || page2 == 5 || page2 == 8 || page2 == 9));
+    spacing: 4px;
+    VerticalLayout {
+        horizontal-stretch: 1;
+        spacing: 0px;
+        if flush: HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+            // The side column on the pads' left on both decks.
+            PadSideColumn {
+                group: group; page: page; cue-bank: root.cue-bank; jump-scale <=> root.jump-scale; hold <=> root.hold;
+                set-panel(p) => { Controls.set-value(slot-index[tab], p); }
+            }
+            Rectangle { width: 1px; background: Theme.key-bed; }
+            PadPage {
+                horizontal-stretch: 1;
+                deck: deck; group: group; info: info; slots: slots; slot-index: slot-index;
+                tab <=> root.tab;
+                first: two ? 0 : (root.tab >= 4 ? 4 : 0);
+                fixed: two;
+                jump-scale: root.jump-scale;
+                flush: true;
+                cue-bank: root.cue-bank;
+                hold: root.hold;
+            }
+            if two: Rectangle { width: 1px; background: Theme.key-bed; }
+            if two: PadSideColumn {
+                group: group; page: page2; cue-bank: root.cue-bank; jump-scale <=> root.jump-scale2; hold <=> root.hold2;
+                set-panel(p) => { Controls.set-value(slot-index[tab2], p); }
+            }
+            if two: Rectangle { width: 1px; background: Theme.key-bed; }
+            if two: PadPage {
+                horizontal-stretch: 1;
+                deck: deck; group: group; info: info; slots: slots; slot-index: slot-index;
+                tab <=> root.tab2;
+                first: 4;
+                fixed: true;
+                jump-scale: root.jump-scale2;
+                flush: true;
+                cue-bank: root.cue-bank;
+                hold: root.hold2;
+            }
+        }
+        if !flush: HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 24px;
+            PadPage {
+                horizontal-stretch: 1;
+                deck: deck;
+                group: group;
+                info: info;
+                slots: slots;
+                slot-index: slot-index;
+                tab <=> root.tab;
+                first: two ? 0 : (root.tab >= 4 ? 4 : 0);
+                fixed: two;
+                jump-scale: root.jump-scale;
+            }
+            if two: PadPage {
+                horizontal-stretch: 1;
+                deck: deck;
+                group: group;
+                info: info;
+                slots: slots;
+                slot-index: slot-index;
+                tab <=> root.tab2;
+                first: 4;
+                fixed: true;
+                jump-scale: root.jump-scale2;
+            }
+        }
+        // Under the pads (not on 2-Deck, whose block has a side column):
+        // the open page's setting at the pads' right edge, with two pages
+        // each page's under its own right edge.
+        if !flush && has-setting: Rectangle {
+            height: 28px;
+            // One page's width, and the pads' width in it.
+            property <length> page-w: two ? (self.width - 24px) / 2 : self.width;
+            property <length> gw: min(page-w, 4 * 120px + 15px);
+            property <length> left: (page-w - gw) / 2;
+            setting := PadSetting {
+                x: parent.left + parent.gw - self.preferred-width;
+                y: 4px;
+                height: 24px;
+                group: group;
+                page: page;
+                jump-scale <=> root.jump-scale;
+                set-panel(p) => { Controls.set-value(slot-index[tab], p); }
+            }
+            if two: PadSetting {
+                x: parent.page-w + 24px + parent.left + parent.gw - self.preferred-width;
+                y: 4px;
+                height: 24px;
+                group: group;
+                page: page2;
+                jump-scale <=> root.jump-scale2;
+                set-panel(p) => { Controls.set-value(slot-index[tab2], p); }
+            }
+        }
+    }
+}
+
+
+// The loop controls in a column between the pads and the transport: the
+// LOOP title, the loop length box (see LoopStepper), and IN and OUT. The
+// effects are in the FX bar; Vinyl and Slip are in the jog's corners (see JogPill).
+export component LoopSection inherits VerticalLayout {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    // Deck B: tips open towards the middle.
+    in property <bool> mirrored;
+    spacing: 6px;
+    alignment: center;
+    width: 96px;
+    SectionTitle { title: "Loop"; horizontal-alignment: center; height: 16px; font-size: 12px; }
+    LoopStepper { group: group; info: info; height: 28px; }
+    HorizontalLayout {
+        spacing: 6px;
+        height: 28px;
+        // A loop of any length: IN on the nearest beat lights grey while the
+        // waveform marks the loop out; OUT closes it, and it turns lilac.
+        ControlButton { group: group; key: "loop_in"; light-key: "loop_in_pending"; text: "IN"; momentary: true; tint: Theme.n-d1d1d6; font-size: 11px; horizontal-stretch: 1; tour-id: group + ",loop_in"; }
+        ControlButton { group: group; key: "loop_out"; light-key: "loop_enabled"; text: "OUT"; momentary: true; tint: Theme.lilac; font-size: 11px; horizontal-stretch: 1; tour-id: group + ",loop_out"; }
+    }
+}

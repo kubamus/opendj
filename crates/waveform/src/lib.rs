@@ -24,6 +24,17 @@ pub use wgpu;
 
 pub const TEXTURE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
+/// How much a view draws (see [`WaveformView::set_quality`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Quality {
+    /// Everything.
+    #[default]
+    High,
+    /// The summary only, for slow graphics: no close-up wave from the
+    /// samples, and RGB without its white attacks.
+    Low,
+}
+
 /// How the waveform is coloured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Style {
@@ -150,6 +161,10 @@ pub struct Frame {
     pub loop_marking: Option<f64>,
     /// Hot cues 1 to 16.
     pub hotcues: [Option<f64>; 16],
+    /// Memory cues and saved loops, earliest first, at most
+    /// [`MAX_MEMORY`]: a thin line with a small triangle standing on the
+    /// bottom edge, and a saved loop's span as a band along the bottom.
+    pub memory: Vec<MemoryMark>,
     /// Where the silent playhead is while slip mode holds the track
     /// elsewhere; drawn as a ghost play line.
     pub slip: Option<f64>,
@@ -172,6 +187,18 @@ pub struct Frame {
     /// [`KEY_MERGE_SECONDS`], else on a tab of its own; the overview draws
     /// a tick in the key's colour along its top. At most [`MAX_KEYS`].
     pub keys: Vec<KeyLabel>,
+}
+
+/// Memory cues and saved loops the shader draws at once.
+pub const MAX_MEMORY: usize = 16;
+
+/// A memory cue or saved loop on the waveform: where it is, where a saved
+/// loop ends, and its colour (0xRRGGBB).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MemoryMark {
+    pub seconds: f64,
+    pub end: Option<f64>,
+    pub color: u32,
 }
 
 /// Key labels the shader draws at once: a track has few key changes.
@@ -476,6 +503,15 @@ struct Params {
     /// Each glyph's advance in the text atlas, in atlas pixels: the digits,
     /// then [`KEY_GLYPHS`].
     glyph_advance: [[f32; 4]; 6],
+    quality: [f32; 4],
+    /// Each memory cue: x where it is, y where a saved loop ends (< x for
+    /// none), z its colour (0xRRGGBB, exact in an f32); `memory_count[0]`
+    /// of them.
+    memory: [[f32; 4]; MAX_MEMORY],
+    memory_count: [u32; 4],
+    /// xyz: the deck's low, mid and high EQ gains; w: 1 to follow them
+    /// (see [`WaveformView::set_eq`]).
+    eq: [f32; 4],
 }
 
 /// The colours [`MarkKind::Level`]'s `color` 1 to 8 picks, as sRGB hex.
@@ -671,6 +707,11 @@ impl Palette {
 pub struct WaveformRenderer {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
+    /// The scrolling views' column pass (`fs_columns`), and the layout of
+    /// the column textures the picture reads. None where the GPU can't draw
+    /// into half-float textures: there each pixel works its columns out.
+    columns: Option<wgpu::RenderPipeline>,
+    column_layout: wgpu::BindGroupLayout,
     max_rows: u32,
     digits: DigitAtlas,
 }
@@ -732,9 +773,23 @@ impl WaveformRenderer {
                 },
             ],
         });
+        let column_entry = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let column_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("waveform columns"),
+            entries: &[column_entry(0), column_entry(1), column_entry(2)],
+        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("waveform"),
-            bind_group_layouts: &[Some(&layout)],
+            bind_group_layouts: &[Some(&layout), Some(&column_layout)],
             immediate_size: 0,
         });
         let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -762,9 +817,50 @@ impl WaveformRenderer {
             multiview_mask: None,
             cache: None,
         });
+        let columns = draws_half_floats(device).then(|| {
+            let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("waveform columns"),
+                bind_group_layouts: &[Some(&layout)],
+                immediate_size: 0,
+            });
+            let target = |format| {
+                Some(wgpu::ColorTargetState {
+                    format,
+                    blend: None,
+                    write_mask: wgpu::ColorWrites::ALL,
+                })
+            };
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("waveform columns"),
+                layout: Some(&layout),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("vs_main"),
+                    buffers: &[],
+                    compilation_options: Default::default(),
+                },
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("fs_columns"),
+                    targets: &[
+                        target(COLUMN_LEVELS),
+                        target(COLUMN_LEVELS),
+                        target(COLUMN_INK),
+                    ],
+                    compilation_options: Default::default(),
+                }),
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: None,
+                multisample: wgpu::MultisampleState::default(),
+                multiview_mask: None,
+                cache: None,
+            })
+        });
         Self {
             pipeline,
             layout,
+            columns,
+            column_layout,
             max_rows: device.limits().max_texture_dimension_2d,
             digits: DigitAtlas::new(device, queue),
         }
@@ -1040,6 +1136,41 @@ pub struct WaveformView {
     detail: detail::Columns,
     detail_texture: wgpu::Texture,
     detail_upload: Vec<[f32; 2]>,
+    /// Each column's summary and colour, written by the column pass and
+    /// read by the picture (scrolling views; 1×1 on overviews); made on
+    /// the first frame.
+    columns: Option<ColumnTextures>,
+    quality: Quality,
+    /// The deck's EQ gains the waveform follows (see [`WaveformView::set_eq`]).
+    eq: Option<[f32; 3]>,
+}
+
+/// A view's column textures (see `columns` in the shader).
+struct ColumnTextures {
+    targets: [wgpu::TextureView; 3],
+    bind: wgpu::BindGroup,
+}
+
+impl ColumnTextures {
+    fn new(device: &wgpu::Device, renderer: &WaveformRenderer, mode: Mode) -> Self {
+        let (w, h) = match mode {
+            Mode::Scrolling => (COLUMN_ROW, COLUMN_ROWS),
+            Mode::Overview => (1, 1),
+        };
+        let targets = [COLUMN_LEVELS, COLUMN_LEVELS, COLUMN_INK].map(|format| {
+            column_texture(device, w, h, format, renderer.columns.is_some())
+                .create_view(&wgpu::TextureViewDescriptor::default())
+        });
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("waveform columns"),
+            layout: &renderer.column_layout,
+            entries: &[0, 1, 2].map(|i| wgpu::BindGroupEntry {
+                binding: i as u32,
+                resource: wgpu::BindingResource::TextureView(&targets[i]),
+            }),
+        });
+        Self { targets, bind }
+    }
 }
 
 impl WaveformView {
@@ -1078,6 +1209,9 @@ impl WaveformView {
             detail: detail::Columns::default(),
             detail_texture,
             detail_upload: Vec::new(),
+            columns: None,
+            quality: Quality::High,
+            eq: None,
         }
     }
 
@@ -1087,6 +1221,11 @@ impl WaveformView {
     /// the view's [`GpuTrack`] was made from.
     pub fn set_samples(&mut self, samples: Option<Arc<dyn Samples>>) {
         self.detail.set_samples(samples);
+    }
+
+    /// How much to draw: [`Quality::Low`] for slow graphics.
+    pub fn set_quality(&mut self, quality: Quality) {
+        self.quality = quality;
     }
 
     pub fn set_style(&mut self, style: Style) {
@@ -1148,6 +1287,16 @@ impl WaveformView {
     /// hits), or none.
     pub fn set_lanes(&mut self, lanes: Option<Lanes>) {
         self.lanes = lanes;
+    }
+
+    /// The deck's EQ for a scrolling view to follow, or none to draw the
+    /// track as analysed: the low, mid and high gains (0 for a killed band,
+    /// 1 flat, up to 4). Each band is drawn at its gain and the shape
+    /// shrinks or grows with the level that is left, over a faint grey
+    /// outline of the shape as analysed. Overviews and live decks stay as
+    /// they are.
+    pub fn set_eq(&mut self, gains: Option<[f32; 3]>) {
+        self.eq = gains.map(|g| g.map(|v| v.clamp(0.0, 4.0)));
     }
 
     /// How a live instrument deck's waveform is drawn (scrolling only).
@@ -1313,6 +1462,13 @@ impl WaveformView {
             key_value: [[0; 4]; MAX_KEYS / 4],
             key_count: [0; 4],
             glyph_advance: renderer.digits.glyphs,
+            quality: [f32::from(self.quality == Quality::Low), 0.0, 0.0, 0.0],
+            memory: [[-1.0; 4]; MAX_MEMORY],
+            memory_count: [0; 4],
+            eq: match (self.mode, self.eq) {
+                (Mode::Scrolling, Some([low, mid, high])) => [low, mid, high, 1.0],
+                _ => [1.0, 1.0, 1.0, 0.0],
+            },
         };
         if self.mode == Mode::Scrolling && self.live {
             match self.live_look {
@@ -1402,6 +1558,15 @@ impl WaveformView {
             for (i, hc) in f.hotcues.iter().enumerate() {
                 params.hotcues[i / 4][i % 4] = hc.map(to_bin).unwrap_or(-1.0);
             }
+            for (i, m) in f.memory.iter().take(MAX_MEMORY).enumerate() {
+                params.memory[i] = [
+                    to_bin(m.seconds),
+                    m.end.map(to_bin).unwrap_or(-1.0),
+                    (m.color & 0xFF_FFFF) as f32,
+                    0.0,
+                ];
+                params.memory_count[0] = i as u32 + 1;
+            }
             for (i, (seconds, kind)) in f.phrases.iter().take(MAX_PHRASES).enumerate() {
                 params.phrase_start[i / 4][i % 4] = to_bin(*seconds);
                 params.phrase_kind[i / 4][i % 4] = *kind as u32;
@@ -1466,7 +1631,22 @@ impl WaveformView {
             }
             self.detail_columns(queue, &mut params, bins_per_second);
         }
+        // Scrolling over a track: the column pass first works out each
+        // column on screen, from the one left of the left edge's.
+        let column_rows = (renderer.columns.is_some()
+            && self.mode == Mode::Scrolling
+            && params.num_bins > 0
+            && params.bins_per_pixel > 0.0)
+            .then(|| {
+                let at = params.play_bin / params.bins_per_pixel - params.size[0] * params.needle;
+                params.look_extra[2] = 1.0;
+                params.look_extra[3] = at.floor() - 2.0;
+                (w + 5).min(COLUMN_ROW * COLUMN_ROWS).div_ceil(COLUMN_ROW)
+            });
         queue.write_buffer(&self.params, 0, bytemuck::bytes_of(&params));
+        let columns = self
+            .columns
+            .get_or_insert_with(|| ColumnTextures::new(device, renderer, self.mode));
 
         let fallback;
         let bind = match &self.track {
@@ -1488,6 +1668,32 @@ impl WaveformView {
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("waveform"),
         });
+        if let (Some(rows), Some(pipeline)) = (column_rows, &renderer.columns) {
+            let target = |view| {
+                Some(wgpu::RenderPassColorAttachment {
+                    view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })
+            };
+            let [peak, rms, ink] = &columns.targets;
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("waveform columns"),
+                color_attachments: &[target(peak), target(rms), target(ink)],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            pass.set_pipeline(pipeline);
+            pass.set_bind_group(0, bind, &[]);
+            pass.set_scissor_rect(0, 0, COLUMN_ROW, rows);
+            pass.draw(0..3, 0..1);
+        }
         {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("waveform"),
@@ -1507,6 +1713,7 @@ impl WaveformView {
             });
             pass.set_pipeline(&renderer.pipeline);
             pass.set_bind_group(0, bind, &[]);
+            pass.set_bind_group(1, &columns.bind, &[]);
             pass.draw(0..3, 0..1);
         }
         queue.submit(Some(encoder.finish()));
@@ -1528,6 +1735,7 @@ impl WaveformView {
         let w = params.bins_per_pixel;
         let Some(top) = top.filter(|_| {
             self.mode == Mode::Scrolling
+                && self.quality == Quality::High
                 && !self.live
                 && self.style != Style::Bands
                 && !stems
@@ -1579,6 +1787,55 @@ impl WaveformView {
         params.detail = 1.0;
         params.detail_scale = 1.0 / top;
     }
+}
+
+/// Columns a row of the column textures; matches `ROW` in the shader.
+const COLUMN_ROW: u32 = 2048;
+/// Rows of them: the widest view (8192 pixels) and a few columns either
+/// side; `COLUMNS` in the shader.
+const COLUMN_ROWS: u32 = 5;
+/// The column textures' formats: the summary's levels (linear, so finer
+/// than the 8-bit summary's square roots allow), and the colour.
+const COLUMN_LEVELS: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+const COLUMN_INK: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+
+fn column_texture(
+    device: &wgpu::Device,
+    width: u32,
+    height: u32,
+    format: wgpu::TextureFormat,
+    drawn: bool,
+) -> wgpu::Texture {
+    let mut usage = wgpu::TextureUsages::TEXTURE_BINDING;
+    if drawn {
+        usage |= wgpu::TextureUsages::RENDER_ATTACHMENT;
+    }
+    device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("waveform columns"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage,
+        view_formats: &[],
+    })
+}
+
+/// Whether the GPU can draw into the column textures: every backend but
+/// some OpenGL drivers.
+fn draws_half_floats(device: &wgpu::Device) -> bool {
+    use std::future::Future;
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    drop(column_texture(device, 1, 1, COLUMN_LEVELS, true));
+    let error = std::pin::pin!(scope.pop());
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    // Native devices answer at once.
+    matches!(error.poll(&mut cx), std::task::Poll::Ready(None))
 }
 
 /// Columns a row of the detail texture; matches `DETAIL_ROW` in the shader.

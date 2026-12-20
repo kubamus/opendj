@@ -22,13 +22,18 @@ use memmap2::MmapMut;
 /// "openDJ P" in ASCII, so a helper can tell it was handed the right file.
 pub const MAGIC: u64 = 0x6f70_656e_444a_2050;
 /// Bumped whenever the layout below changes.
-pub const VERSION: u32 = 6;
+pub const VERSION: u32 = 8;
 /// Two channels: decks and the main mix are stereo.
 pub const CHANNELS: usize = 2;
 /// Parameters a slot can set without a round trip.
 pub const MAX_PARAMS: usize = 32;
 /// MIDI events one block can carry (notes for an instrument).
 pub const MAX_EVENTS: usize = 128;
+/// Numbers a plug-in can show on the deck (see `Effect::readout`).
+pub const MAX_READOUT: usize = 8;
+/// Parameters beyond the shared ones whose values openDJ can follow at
+/// once (the rows of a parameter list on screen).
+pub const MAX_WATCH: usize = 32;
 
 /// Shared state, at the start of the mapping.
 #[repr(C)]
@@ -80,6 +85,19 @@ pub struct Header {
     /// `events` are: the helper writes them before it sets `seq_out`.
     pub out_events_len: AtomicU32,
     pub out_events: [AtomicU64; MAX_EVENTS],
+    /// The plug-in's readout after the block `seq_out` names, as `f32`
+    /// bits: the helper writes them before it sets `seq_out`.
+    pub readout_len: AtomicU32,
+    pub readout: [AtomicU32; MAX_READOUT],
+    /// Parameter ids openDJ wants to follow (`watch_len` of them, any of
+    /// the plugin's, not only the shared ones). The helper's main thread
+    /// writes their values, from 0 to 1 across each one's range, to
+    /// `watch_values` now and then and bumps `watch_seq` after; a value it
+    /// can't read is -1.
+    pub watch_len: AtomicU32,
+    pub watch_ids: [AtomicU32; MAX_WATCH],
+    pub watch_values: [AtomicU32; MAX_WATCH],
+    pub watch_seq: AtomicU32,
 }
 
 /// `Header::state_cmd`: write the plugin's state to the state file.

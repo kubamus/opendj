@@ -51,8 +51,15 @@ A hot cue marks a place in the track to jump back to.
 
 - **Press an empty pad** (it shows only a dark line) to set a hot cue where the track is
   playing.
-- **Press a set pad** to jump there and play, also on a paused deck.
+- **Press a set pad** to jump there and play, also on a paused deck. To have
+  a paused deck play only while you hold the pad, as a sampler, choose **Hold
+  to preview** for **Paused hot cues** in Settings › Decks; letting go goes
+  back to the hot cue and stops, and PLAY pressed while holding keeps it
+  playing.
 - **Shift-click a pad** to delete its cue.
+- **Right-click a set pad** to name it: type the name and press Enter (Esc
+  leaves it as it was). A pad with a name shows it instead of the time; an
+  empty name brings the time back.
 
 The eight hot cues are blue, green, yellow, orange, red, pink, purple and
 teal, and show in the same color on the waveform. A pad shows its cue's
@@ -60,6 +67,21 @@ time, such as **0:32**; a saved loop shows **Loop** before it. Hot cues from Vir
 and colors, and are written to the stick in a
 [USB export](usb-export.md). Players have eight hot cues, so hot cues 9–16 go
 to the stick as memory cues.
+
+### Memory cues
+
+Memory cues and saved loops are markers on no pad, such as the ones a
+rekordbox library brings in. The waveforms show each as a thin line with a
+small triangle on the bottom edge, in its color, and a saved loop's length as
+a band along the bottom. To step through them, map a controller's CALL
+buttons (or any buttons) to `memory_prev` and `memory_next`, or press
+**Shift+←** and **Shift+→** in Prep. On a paused deck the cue point moves
+there too, so CUE comes back to it; a playing deck jumps and plays on. A
+saved loop is set up but not turned on: press the loop button to play it.
+Add, name and remove them in the side panel's **Cues** tab, or with a
+controller's MEMORY and DELETE buttons (`memory_set` and `memory_delete`):
+MEMORY saves one at the playhead, or the playing loop as a saved loop, and
+DELETE removes the one the playhead is on, so CALL to it, then DELETE.
 
 ### Smart Cues
 
@@ -81,13 +103,28 @@ Each cue sits on a bar line and is named after the phrase it is in, such as
 **Build** or **Drop + 16**. A pad stays empty when the track has no such
 part.
 
-Turn them on with **✦ Smart Cues** in the 2-Deck deck bar, or in
+Turn them on with the **Smart Cues** button (a sparkle) in the 2-Deck deck bar, or in
 **Settings › Decks › Smart Cues**, which also sets the **Bank** (B by
 default, so pads 1–8 stay yours) and the **Number of cues**. Your own cues
-are never moved or deleted: in Bank A, a pad that holds one keeps it.
+are never moved or deleted: a pad that holds one keeps it. Turn on **Hide own
+cues** to let the Smart cues take the whole bank; your cues there come back
+when Smart Cues are off.
 
 Smart cues are not saved on their own. Move, delete, rename or recolor any
-one of them and the whole set is saved as your own cues.
+one of them, or press **K** in Prep, and the whole set is saved as your own
+cues. Own cues the set covered are then kept as memory cues.
+
+Right-click the Smart Cues button for the bank menu, which works on the bank
+the pads show:
+
+- **Save Smart Cues**: keep the set shown.
+- **Fill empty pads**: put Smart cues on the bank's empty pads only.
+- **Sort bank**: renumber the bank's cues in time order.
+- **Clear bank**: remove the bank's cues.
+
+To place Smart cues on many tracks at once, pick them in the library,
+right-click and choose **Save Smart Cues**. Tracks not analysed yet are
+skipped.
 
 ## Slicer
 

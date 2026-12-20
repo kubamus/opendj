@@ -12,11 +12,12 @@ title: Keyboard shortcuts
 | <kbd>⇧</kbd> <kbd>←</kbd> / <kbd>⇧</kbd> <kbd>→</kbd> | Load the picked track onto deck 1 or deck 2 (`deck 1 load`) |
 | <kbd>⌘</kbd> <kbd>1</kbd> to <kbd>⌘</kbd> <kbd>5</kbd> (Linux and Windows: <kbd>Ctrl</kbd>) | Rate the tracks picked in the browser 1 to 5 stars |
 | <kbd>⌘</kbd> <kbd>I</kbd> (Linux and Windows: <kbd>Ctrl</kbd> <kbd>I</kbd>) | Show the picked track in the side panel's Info tab, as **Show Info** on the track menu does |
-| <kbd>S</kbd> | Add the tracks picked in the browser to the end of the [Shortlist](music.md#shortlist-and-playlist-tabs) |
+| <kbd>S</kbd> | Add the tracks picked in the browser to the end of [Picks](music.md#lists-tab) |
 | <kbd>⌘</kbd> <kbd>A</kbd> (Linux and Windows: <kbd>Ctrl</kbd> <kbd>A</kbd>) | Pick every track in the track list or side list you last clicked, to drag or analyze them together |
 | <kbd>⌘</kbd> <kbd>,</kbd> (Linux and Windows: <kbd>Ctrl</kbd> <kbd>,</kbd>) | Open or close Settings |
 | <kbd>⇧</kbd> <kbd>⌥</kbd> <kbd>←</kbd> / <kbd>⇧</kbd> <kbd>⌥</kbd> <kbd>→</kbd> (Linux and Windows: <kbd>Shift</kbd> <kbd>Alt</kbd>) | Unload deck 1 or deck 2 (`deck 1 eject`), as ⏏ on the deck's cover does; not while it plays |
 | <kbd>F11</kbd> (Linux and Windows) | Fill the screen with the window, or leave full screen, as **View › Enter Full Screen** does; on macOS use <kbd>⌃</kbd> <kbd>⌘</kbd> <kbd>F</kbd> or the window's green button |
+| <kbd>⌃</kbd>-click (macOS) | Right-click: opens the same menu, on a one-button mouse or a trackpad without secondary click |
 | <kbd>Esc</kbd> | Close Settings; in the browser, hand the keys back to the decks |
 | Media keys (play/pause, next, previous) | In [Player](layouts.md), play or pause, mix into the next track in Up Next, or go back to the start of the track; headphone buttons and the system's Now Playing do the same. Other layouts only with **Media keys in every layout** on in Settings › Controllers › Keyboard |
 
@@ -53,7 +54,7 @@ set '[Master],gain' 1             a control of another group
 | `crossfader` | Turn the crossfader on or off |
 | `rating 0` to `rating 5` | Rate tracks; 0 clears the rating |
 | `show_info` | Open the side panel's Info tab on the track picked in the browser |
-| `sidelist_add` | Add the tracks picked in the browser to the Shortlist (S) |
+| `sidelist_add` | Add the tracks picked in the browser to Picks (S) |
 | `set`, `toggle`, `press`, `get` | Any control; `get` only asks, in a condition |
 | `adjust 'rate' 50%` | Any control by its 0 to 1 position; a controller's knob gives the level when none is written |
 | `jump 4`, `loop_move` | Jump beats, move the loop by its length; on an encoder, each click (back when turned left) |

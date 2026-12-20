@@ -1,0 +1,12 @@
+[package]
+name = "beat-refs"
+description = "Builds local beat-grid reference sets (Raveform matches, hand-checked grids) for beat-bench"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+opendj-engine = { path = "../engine" }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde_json = "1"

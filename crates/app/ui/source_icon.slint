@@ -1,6 +1,7 @@
 // A source's icon, as in the rail and on Settings › Sources.
 
 import { Theme } from "theme.slint";
+import { Icons } from "icons.slint";
 
 export component SourceIcon inherits Rectangle {
     // 0 = collection, 1 = files, 2 = Spotify, 3 = TIDAL, 4 = Apple Music,
@@ -11,7 +12,7 @@ export component SourceIcon inherits Rectangle {
     // with their colour.
     width: 30px;
     height: 30px;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     clip: kind == 2 || kind == 3 || kind == 4 || kind == 6 || kind == 8;
     background: kind == 0 ? transparent
         : kind == 1 ? Theme.f-b59aff1f
@@ -48,13 +49,11 @@ export component SourceIcon inherits Rectangle {
     // Albums: a record, in amber.
     if kind == 9: Image { width: 22px; height: 22px; source: @image-url("icons/rail-albums.svg"); }
     // Mixcloud: a cloud on its navy.
-    if kind == 11: Path {
+    if kind == 11: Image {
         width: 30px;
         height: 30px;
-        viewbox-width: 30;
-        viewbox-height: 30;
-        fill: Theme.n-ffffff;
-        commands: "M 9.5 20 A 3.5 3.5 0 0 1 9.2 13 A 6 6 0 0 1 20.6 11.8 A 4.1 4.1 0 0 1 21 20 Z";
+        source: Icons.mixcloud;
+        colorize: Theme.n-ffffff;
     }
     // Mixed sets, where recordings go too: a record button, in red.
     if kind == 10: Image { width: 22px; height: 22px; source: @image-url("icons/rail-recordings.svg"); }

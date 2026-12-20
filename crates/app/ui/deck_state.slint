@@ -1,0 +1,361 @@
+// Shared deck data and state: the deck's info, beat and phrase counters,
+// Groove Box kits, pad and FX lists, and the deck actions the app answers.
+import { Theme } from "theme.slint";
+import { Controls } from "controls.slint";
+
+// The overview tooltip for a phrase.
+export struct PhraseTip {
+    title: string,
+    body: string,
+}
+
+export struct DeckInfo {
+    loaded: bool,
+    title: string,
+    // The streaming service a protected track is lent by ("" for any other
+    // track): it plays from memory and stays out of recordings and the air.
+    streamed: string,
+    artist: string,
+    initials: string,
+    // album art, when the track has any
+    cover: image,
+    has-cover: bool,
+    bpm: string,
+    rate: string,
+    range: string,
+    key: string,
+    // The key's number on the Camelot wheel (1 to 12), for its colour; 0
+    // when the track has no key.
+    key-wheel: int,
+    // The key shift in semitones, e.g. "-1"; empty when not shifted.
+    key-shift: string,
+    total: string,
+    // Track length in seconds, for the minute dots on the overview.
+    duration: float,
+    loop-size: string,
+    // How many tempo sections the beat grid has (1 for a steady tempo).
+    grid-sections: int,
+    // Where the grid came from: "Detected", "Edited" or "From VirtualDJ".
+    grid-source: string,
+    // The detected grid fits the beats poorly: worth checking by ear.
+    grid-unsure: bool,
+    // The loaded track's stems (none without stems), and how preparing
+    // high-quality stems is going ("" when it isn't).
+    stem-names: [string],
+    stem-colors: [color],
+    stem-status: string,
+    // High-quality stems play (HTDemucs, or an NI STEM file).
+    stem-hq: bool,
+    // High-quality stems are being prepared.
+    stem-preparing: bool,
+    // How far preparing them is, 0 to 1; below 0 while waiting in line.
+    stem-progress: float,
+    // Whether high-quality stems can be prepared (a file without them,
+    // nothing preparing).
+    can-prepare-hq: bool,
+    // The stretch of the track Automix's next (or current) mix covers, from
+    // 0 to 1 through the track; equal (both 0) when there is none.
+    automix-from: float,
+    automix-to: float,
+    effects: [string],
+    // The file's format and quality, "FLAC 16-BIT 44.1 KHZ" or "MP3 320
+    // KBPS", and whether it is lossless; empty when not a file.
+    quality: string,
+    lossless: bool,
+    // A streamed track is downloading to load here: the title and artist
+    // above are its own, `fetch-note` says how it's going ("Downloading
+    // 42%"), and `fetch-progress` runs from 0 to 1. `fetch-failed` when it
+    // couldn't.
+    fetching: bool,
+    fetch-note: string,
+    fetch-progress: float,
+    fetch-failed: bool,
+}
+
+// One deck's beat counter, filled in by the app as the waveforms draw.
+// What moves on a deck as it plays, apart from DeckInfo: a new value each
+// frame. Kept out of DeckInfo, as everything that reads a DeckInfo (titles,
+// keys, buttons) would otherwise lay out again each frame, and with it the
+// whole window.
+export struct DeckClock {
+    elapsed: string,
+    remaining: string,
+    // Remaining time in whole seconds, for the deck header.
+    remaining-seconds: string,
+    // 0..1 through the track
+    progress: float,
+    // The track is about to end while it plays (Settings › Decks › Track end
+    // warning) and its blink is lit this instant: the header's remaining time
+    // in red, and the jog's ring in the deck color, as the warning type picks.
+    end-flash-time: bool,
+    end-flash-ring: bool,
+}
+
+// Each deck's DeckClock, by deck number or by group ("[Channel1]").
+export global DeckClocks {
+    in-out property <[DeckClock]> decks;
+    public pure function of(group: string) -> DeckClock {
+        group == "[Channel1]" ? decks[0] : group == "[Channel2]" ? decks[1]
+            : group == "[Channel3]" ? decks[2] : group == "[Channel4]" ? decks[3] : { }
+    }
+}
+
+export struct BeatCount {
+    // A track with a tempo is loaded and the counter is on.
+    shown: bool,
+    playing: bool,
+    // The beat in the bar, 0 to 3 (0 the downbeat).
+    beat: int,
+    // The bar in its group of four, 0 to 3, from the phrase's start.
+    bar: int,
+    // The last bar before the next phrase.
+    last-bar: bool,
+    // "phrase.bar.beat", and "↓ 6 › DROP" in the next phrase's color.
+    label: string,
+    countdown: string,
+    // The header's "↓ 6 DROP" (or "↓ 3" without phrases).
+    next-text: string,
+    next-color: color,
+    // The 2-Deck strip: the phrase playing now ("DROP", "BEAT" without
+    // phrases) over the dots, lit in its color.
+    kind-name: string,
+    has-kind: bool,
+    kind-color: color,
+    // The phase meter, filled in whatever the counter's setting: 0 nothing
+    // to compare with, 1 the master deck, 2 against the master.
+    phase: int,
+    // Beats off the master's nearest beat, -0.5 (early) to 0.5 (late).
+    phase-fine: float,
+    // "+18 ms", or "+1 BEAT" when whole beats off the bar.
+    phase-text: string,
+    // 0 tight, 1 close, 2 off (or whole beats off).
+    phase-tone: int,
+    // The tempo guide: 1 move the fader up, -1 down, 0 matched.
+    tempo-arrow: int,
+}
+
+// The beat counter in every deck header: Settings › Decks picks off (0),
+// beats (1) or beats and phrases (2).
+export global BeatCounter {
+    in-out property <int> mode: 2;
+    // The 2-Deck strip's phase meter and tempo arrows (Settings › Decks).
+    in-out property <bool> phase-meter: false;
+    in-out property <[BeatCount]> decks;
+}
+
+// The Groove Box's kits and its library of grooves by genre, set once by
+// the app.
+export struct GrooveKit {
+    name: string,
+    about: string,
+    sounds: [string],
+}
+
+export struct GrooveName {
+    name: string,
+    about: string,
+}
+
+export struct GrooveGenre {
+    name: string,
+    grooves: [GrooveName],
+}
+
+export global GrooveUi {
+    in property <[GrooveKit]> kits;
+    in property <[GrooveGenre]> genres;
+}
+
+// The effects every slot can hold, in loaded_effect order (1 = the first);
+// set once from the engine's list.
+// Phrase bars on the deck overviews and phrase flags on the large
+// waveforms (a line and a name at each phrase start), for every deck at
+// once; picked with Phrases in the waveforms button's drop-down.
+// A phrase on a 2-Deck overview's phrase bar: where it starts and ends,
+// as fractions of the track.
+export struct PhraseBlock {
+    deck: int,
+    start: float,
+    end: float,
+    // Its length in bars, for the labels that show it.
+    bars: int,
+    name: string,
+    color: color,
+    current: bool,
+    past: bool,
+}
+
+export global PhraseBars {
+    in property <[PhraseBlock]> blocks;
+    // What each block says: 0 nothing, 1 its type, 2 its type and length
+    // in bars, 3 only its length.
+    in property <int> label: 1;
+}
+
+// The hot cues' names, 16 per deck in deck order ("" for none): a Smart
+// cue's section ("Drop + 16"), or a name the DJ or an import gave.
+export global CueNames {
+    in property <[string]> names;
+    // Names hot cue `number` (from 0) on `deck`; "" goes back to its time.
+    callback rename(deck: int, number: int, name: string);
+}
+
+// Smart Cues: hot cues placed from the track's phrases (Settings ›
+// Decks › Smart Cues), switched from the 2-Deck deck bar too.
+export global SmartCuesUi {
+    in property <bool> on;
+    callback toggle();
+    // The Bank menu on `deck`'s shown bank: 0 Save (keep the Smart set),
+    // 1 Fill (Smart cues on the empty pads), 2 Sort (in track order, no
+    // gaps), 3 Clear (every cue in the bank).
+    callback bank(deck: int, action: int);
+    // Saves Smart cues on the picked browser rows' tracks.
+    callback save-rows(first: int, last: int);
+}
+
+export global PhraseView {
+    in property <bool> visible: true;
+    in property <bool> waveform-visible: true;
+    // The phrase at `seconds` into the track on `deck`, for the overview's
+    // tooltip; an empty title where there is none.
+    pure callback describe(deck: int, seconds: float) -> PhraseTip;
+}
+
+// Deck actions that aren't controls.
+// Whether the pad grid shows in the decks (the PADS button in the top
+// bar). Hidden, 2-Deck Basic keeps its tempo, loop and jog, and 4-Deck strips
+// get shorter.
+export global PadsUi {
+    in-out property <bool> visible: true;
+}
+
+export global DeckActions {
+    // Prepares high-quality stems for the track on `deck` in the
+    // background; they take over from the quick ones when ready.
+    callback prepare-hq-stems(deck: int);
+    // What each deck held before it was last unloaded, offered on the
+    // empty deck as Put back ("" for nothing); see put_back.rs.
+    in property <[string]> put-back-names;
+    // "Played 23:41" for a few seconds after a deck loads a track already
+    // played in this History session ("" otherwise).
+    in property <[string]> played-notes;
+    callback put-back(deck: int);
+    // Unloads `deck`, as its eject button: the engine leaves a playing deck
+    // alone.
+    public function eject(deck: int) {
+        Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "eject"), 1);
+        Controls.set-value(Controls.resolve("[Channel" + (deck + 1) + "]", "eject"), 0);
+    }
+}
+
+// One format of a plugin in the effect picker.
+export struct FxTag {
+    label: string,
+    index: int,
+}
+
+// A line of the effect menu: an effect (`index` into EffectList.names,
+// from 0) or, with `index` -1, the heading of a kind. `kind` picks its
+// icon (KINDS in audio_plugins.rs), `column` which of the two columns it
+// sits in, and `group` the maker or kind it is listed under in the
+// Plugins tab ("m:<maker>" or "k:<kind>").
+export struct FxRow {
+    label: string,
+    index: int,
+    kind: int,
+    column: int,
+    group: string,
+    // Starred: shown in the picker's Favorites.
+    fav: bool,
+    // A plugin's formats (AU, VST3, CLAP) and each one's place in
+    // EffectList.names; `index` is the one a click on the name loads.
+    tags: [FxTag],
+}
+
+
+// A maker or a kind in the Plugins tab's first column, with how many
+// effects it holds; `kind` -1 for a maker.
+export struct FxGroup {
+    label: string,
+    key: string,
+    count: int,
+    kind: int,
+}
+
+export global EffectList {
+    // The `loaded_effect` an effect dragged from the Jam tree loads into a
+    // deck FX slot, or 0 for a drag that isn't one.
+    pure callback dragged-effect(data: data-transfer) -> int;
+    // The built-in effects, then the FX plugins the DJ ticked in Settings ›
+    // Settings › Plugins (after the built-in effects).
+    in property <[string]> names;
+    // How many of `names` are built in (the engine's AVAILABLE_EFFECTS).
+    // Set from the engine's list at start-up.
+    in property <int> builtin-count: 18;
+    // The menu's two tabs: the built-in effects and the ticked plugins,
+    // each grouped by kind (delay, reverb, filter...).
+    in property <[FxRow]> builtin-rows;
+    in property <[FxRow]> plugin-rows;
+    // The picker's All tab: every effect, built in or plugin, by kind (a
+    // heading row per kind), filtered by `search`; and its Favorites tab:
+    // the starred ones, without headings.
+    in property <[FxRow]> all-rows;
+    in property <[FxRow]> favorite-rows;
+    // The picker's search text changed.
+    callback search(text: string);
+    // Stars or unstars an effect by its label.
+    callback star(label: string);
+    // Favorites back to the built-in effects.
+    callback reset-favorites();
+    // Loads a plugin as `index` (one of its formats) from now on.
+    callback prefer(label: string, index: int);
+    // The Plugins tab: makers then kinds, and each one's effects.
+    in property <[FxGroup]> plugin-groups;
+    in property <[FxRow]> plugin-group-rows;
+    // Each ticked plugin's maker group ("m:<maker>"), in list order.
+    in property <[string]> plugin-maker-keys;
+    // The effects either side of each one in list order, by `loaded_effect`
+    // (index loaded - 1), as `next_effect` and `prev_effect` step: for the
+    // strip that shows a controller's change.
+    in property <[int]> previous;
+    in property <[int]> following;
+    // The instrument plugins ticked in Settings › Plugins, for the
+    // Instrument input (`[Instrument1],instrument` 1 and up).
+    in property <[string]> instruments;
+    // The Color FX the filter knobs can play, `loaded_chain_preset` 1 and up.
+    in property <[string]> color-fx: ["Filter", "Space", "Dub Echo", "Noise", "Crush", "Pitch", "Jet"];
+    // The microphone's effect unit, from 0 (MIC_FX_UNIT).
+    in property <int> mic-unit: 5;
+    // The parameter (from 0) each effect's slider in the FX bar sets, in
+    // `loaded_effect` order (the engine's AVAILABLE_EFFECTS); -1 for the
+    // beat-synced ones, which show their length in beats instead.
+    // Reverb decay, Filter resonance, Bitcrusher bit depth, Noise sweep,
+    // Drive tone, Ladder resonance, Hall decay.
+    in property <[int]> slider-params: [-1, 0, 1, -1, 0, -1, -1, -1, -1, -1, 1, -1, 1, -1, 1, 0, -1, -1];
+    // The slider's control names, in the same order (set from the engine's
+    // parameter names): "Decay", "Resonance"...
+    in property <[string]> slider-labels;
+}
+
+// The Groove Box's nine track colors, a rainbow from the kick down.
+export global GrooveColors {
+    out property <[color]> track: [Theme.f-ef3e6e, Theme.f-f5824a, Theme.f-f2cf45, Theme.f-33d17a, Theme.f-1fd6c1, Theme.f-5cb3f7, Theme.f-8d7ff5, Theme.f-d16be0];
+}
+
+// Each Mixer channel's own color, by its number.
+export global StripColors {
+    // A channel's own color: the palette in order, Ch 1 the first.
+    pure public function of(number: int) -> color {
+        palette(number - 1)
+    }
+    // The 16 a channel can take from its menu: 8 by hue, then 8 softer
+    // ones (lilac among them).
+    pure public function palette(index: int) -> color {
+        [Theme.f-ff6b5e, Theme.f-ff9f0a, Theme.f-ffd60a, Theme.f-30d158, Theme.f-64d2ff, Theme.f-5e5ce6, Theme.f-bf5af2, Theme.f-ff375f,
+         Theme.f-ff8fab, Theme.f-c9a27e, Theme.f-b4e05a, Theme.f-63e6be, Theme.f-7cc4ff, Theme.f-b69cff, Theme.f-ff7ae1, Theme.f-98989d][Math.mod(index, 16)]
+    }
+    // A strip's color: the one picked for it, else its own by number.
+    pure public function of-strip(number: int, picked: int) -> color {
+        picked >= 0 ? palette(picked) : of(number)
+    }
+}

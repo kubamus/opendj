@@ -1,6 +1,6 @@
 //! The instrument deck's scope: the sound as a wave (OSC) or as its
 //! spectrum (FREQ), drawn as path commands for `InstrumentScope` in
-//! deck.slint.
+//! deck_instrument.slint.
 //!
 //! The wave is one line that starts each frame where it rises through
 //! zero, so a steady note holds still, and is scaled to its recent loudest so a quiet patch

@@ -1,0 +1,319 @@
+# Every colour of openDJ Studio's Theme (crates/studio/ui/theme.slint).
+# Studio is Dark only, so `light` repeats `dark`. Values as in tokens.toml.
+# After editing, run scripts/skin_tokens.py to update Studio's theme.slint and
+# src/studio_apply.rs.
+
+[bg]
+# The window and the darkest panels.
+dark = "#101112"
+light = "#101112"
+
+[panel]
+# Panels and the track list.
+dark = "#161819"
+light = "#161819"
+
+[panel-2]
+# Raised panels, menus and pop-ups.
+dark = "#1b1d1f"
+light = "#1b1d1f"
+
+[slot]
+# Empty clip slots and buttons.
+dark = "#1e2022"
+light = "#1e2022"
+
+[slot-hover]
+# A slot or button under the pointer.
+dark = "#26292b"
+light = "#26292b"
+
+[line]
+# Borders and dividers.
+dark = "#2a2d30"
+light = "#2a2d30"
+
+[text]
+# Text.
+dark = "#e8e8ea"
+light = "#e8e8ea"
+
+[dim]
+# Secondary text.
+dark = "#8b8d91"
+light = "#8b8d91"
+
+[faint]
+# Hints and placeholders.
+dark = "#55585c"
+light = "#55585c"
+
+[accent]
+# The accent (a scheme's `accent` base colour).
+dark = "#b69cff"
+light = "#b69cff"
+
+[accent-dark]
+# Focus rings and the accent's darker shade.
+dark = "tint(#8c72d9)"
+light = "tint(#8c72d9)"
+
+[select]
+# Selected rows and menu items.
+dark = "#4a4a4d"
+light = "#4a4a4d"
+
+[playing]
+# Playing clips.
+dark = "#7ee08a"
+light = "#7ee08a"
+
+[queued]
+# Clips waiting to launch.
+dark = "#ffd166"
+light = "#ffd166"
+
+[effect]
+# Audio effects in the device chain.
+dark = "#ff9f5a"
+light = "#ff9f5a"
+
+[midi-fx]
+# MIDI effects in the device chain.
+dark = "#ffd166"
+light = "#ffd166"
+
+[return-a]
+# Return track A.
+dark = "#8c72d9"
+light = "#8c72d9"
+
+[return-b]
+# Return track B.
+dark = "#5d8cc9"
+light = "#5d8cc9"
+
+[on-text]
+# Text on a lit fill: an accent pill, a playing clip, a clip colour.
+dark = "#101112"
+light = "#101112"
+
+[on-text-dim]
+# Secondary text on a lit fill.
+dark = "alpha(on-text, 0.6)"
+light = "alpha(on-text, 0.6)"
+
+[on-text-soft]
+# Softer text on a lit fill.
+dark = "alpha(on-text, 0.8)"
+light = "alpha(on-text, 0.8)"
+
+[row]
+# Even rows.
+dark = "#161819"
+light = "#161819"
+
+[row-alt]
+# Odd rows.
+dark = "#101112"
+light = "#101112"
+
+[row-selected-text]
+# Text on a selected row.
+dark = "#ffffff"
+light = "#ffffff"
+
+[row-selected-dim]
+# Secondary text on a selected row.
+dark = "#ffffffcc"
+light = "#ffffffcc"
+
+[well]
+# Meter and display wells.
+dark = "#0b0c0d"
+light = "#0b0c0d"
+
+[arrange-bg]
+# Behind the arrangement's lanes.
+dark = "#0c0d0e"
+light = "#0c0d0e"
+
+[arrange-ruler]
+# The arrangement's bar ruler.
+dark = "#141517"
+light = "#141517"
+
+[tick]
+# Beat ticks on the ruler.
+dark = "#2a2d30"
+light = "#2a2d30"
+
+[tick-major]
+# Bar ticks on the ruler.
+dark = "#3a3d42"
+light = "#3a3d42"
+
+[lane]
+# Arrangement lanes.
+dark = "#121315"
+light = "#121315"
+
+[lane-head]
+# Arrangement lane headers.
+dark = "#1b1d1f"
+light = "#1b1d1f"
+
+[clip-off]
+# A muted clip.
+dark = "#2a2b2e"
+light = "#2a2b2e"
+
+[clip-off-bar]
+# A muted clip's title bar.
+dark = "#3a3b3e"
+light = "#3a3b3e"
+
+[playhead]
+# The arrangement's play position.
+dark = "#ffffff"
+light = "#ffffff"
+
+[solo]
+# Solo on an arrangement track.
+dark = "#5d8cc9"
+light = "#5d8cc9"
+
+[solo-bright]
+# Solo on a mixer channel.
+dark = "#5aa9e6"
+light = "#5aa9e6"
+
+[arm]
+# Record arm on an arrangement track.
+dark = "#e85d5d"
+light = "#e85d5d"
+
+[danger]
+# Record buttons, clipping and warnings.
+dark = "#ff6b6b"
+light = "#ff6b6b"
+
+[recording]
+# The record button while recording.
+dark = "#d0453a"
+light = "#d0453a"
+
+[meter-low]
+# A meter's low end.
+dark = "#4fc36a"
+light = "#4fc36a"
+
+[button-light]
+# A light button's face.
+dark = "#c9cacd"
+light = "#c9cacd"
+
+[loop-on]
+# Loop switched on.
+dark = "#d9d9dc"
+light = "#d9d9dc"
+
+[nav-text]
+# Browser categories not selected.
+dark = "#c4c5c8"
+light = "#c4c5c8"
+
+[popup-border]
+# The piano roll's pop-ups' border.
+dark = "#3a3d41"
+light = "#3a3d41"
+
+[shadow]
+# Drop shadows.
+dark = "#00000080"
+light = "#00000080"
+
+[shade]
+# Scrims behind dialogs and over clips.
+dark = "#000000a0"
+light = "#000000a0"
+
+[veil]
+# A dark veil over a clip.
+dark = "#101112a0"
+light = "#101112a0"
+
+[veil-strong]
+# A darker veil over a slot.
+dark = "#101112aa"
+light = "#101112aa"
+
+[piano-key-white]
+# The piano roll's white keys.
+dark = "#e3e1ea"
+light = "#e3e1ea"
+
+[piano-key-black]
+# The piano roll's black keys.
+dark = "#2a2c2f"
+light = "#2a2c2f"
+
+[piano-key-line]
+# Lines between piano keys and rows.
+dark = "#121314"
+light = "#121314"
+
+[grid-bg]
+# The piano roll's note grid.
+dark = "#141516"
+light = "#141516"
+
+[grid-row]
+# Grid rows of white keys and notes in scale.
+dark = "#1b1d1f"
+light = "#1b1d1f"
+
+[grid-row-black]
+# Grid rows of black keys.
+dark = "#161718"
+light = "#161718"
+
+[grid-root]
+# Grid rows of the scale's root.
+dark = "tint(#221f2b)"
+light = "tint(#221f2b)"
+
+[grid-shade]
+# Shading outside the clip.
+dark = "#00000050"
+light = "#00000050"
+
+[grid-line]
+# Sixteenth lines.
+dark = "#1f2123"
+light = "#1f2123"
+
+[grid-beat]
+# Beat lines.
+dark = "#2a2d30"
+light = "#2a2d30"
+
+[grid-bar]
+# Bar lines.
+dark = "#3b3e42"
+light = "#3b3e42"
+
+[note-edge]
+# A note's edge.
+dark = "#00000073"
+light = "#00000073"
+
+[note-selected]
+# A selected note's edge and velocity.
+dark = "#ffffff"
+light = "#ffffff"
+
+[velocity-bg]
+# The velocity lane.
+dark = "#131415"
+light = "#131415"

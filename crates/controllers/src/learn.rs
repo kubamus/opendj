@@ -153,6 +153,13 @@ pub fn learn(
             products: Vec::new(),
             category: None,
             variables: Vec::new(),
+            modifiers: Vec::new(),
+            most_terms: false,
+            on_connect: Vec::new(),
+            clock: false,
+            on_disconnect: Vec::new(),
+            screens: Vec::new(),
+            displays: Vec::new(),
         };
         only.inputs.insert(key, before.clone());
         // Their releases too: the release row below takes the note-off over.
@@ -296,7 +303,7 @@ mod tests {
     #[test]
     fn learning_replaces_or_keeps_what_was_there() {
         let dir = crate::default_mappings_dir().expect("bundled mappings");
-        let base = Mapping::load(&dir.join("Pioneer-DDJ-FLX4.midi.xml")).unwrap();
+        let base = Mapping::load(&dir.join("Pioneer-DDJ-FLX4.opendj-mapping")).unwrap();
         let play = Heard {
             midi: Midi::new(0x90, 0x0B),
             options: Vec::new(),

@@ -6,9 +6,9 @@ name: Website
 on:
   push:
     branches: [main]
-    paths: ["website/**", "res/controllers/**", "crates/controllers/support.json", ".github/workflows/website.yml"]
+    paths: ["website/**", "res/controllers/**", "crates/controllers/support.json", "crates/controllers/layouts/**", "scripts/device_files.py", "crates/mapping/**", "crates/mapping-wasm/**", "scripts/build_mapping_wasm.sh", "crates/skin/**", "crates/skin-wasm/**", "scripts/build_skin_wasm.sh", ".github/workflows/website.yml"]
   pull_request:
-    paths: ["website/**", "res/controllers/**", "crates/controllers/support.json", ".github/workflows/website.yml"]
+    paths: ["website/**", "res/controllers/**", "crates/controllers/support.json", "crates/controllers/layouts/**", "scripts/device_files.py", "crates/mapping/**", "crates/mapping-wasm/**", "scripts/build_mapping_wasm.sh", "crates/skin/**", "crates/skin-wasm/**", "scripts/build_skin_wasm.sh", ".github/workflows/website.yml"]
 
 jobs:
   build:
@@ -20,6 +20,13 @@ jobs:
           node-version-file: website/.node-version
           cache: npm
           cache-dependency-path: website/docs/package-lock.json
+      # Every page's top bar and footer must match website/partials/.
+      - run: python3 website/tools/partials.py --check
       - run: website/build.sh
+        env:
+          # For the apps page's GitHub stars (unauthenticated calls are rate limited).
+          GITHUB_TOKEN: ${{ github.token }}
       # The controller mapping schemas and their examples must agree.
-      - run: pip install "jsonschema>=4.18" && python3 website/tools/check_mapping_schema.py .
+      - run: pip install "jsonschema>=4.18" && python3 website/tools/check_mapping_schema.py . && python3 scripts/device_files.py --check
+      # The mapping directory's and skin gallery's Functions, with the committed checkers.
+      - run: scripts/build_mapping_wasm.sh --check && scripts/build_skin_wasm.sh --check && node --test website/tests/*.test.mjs

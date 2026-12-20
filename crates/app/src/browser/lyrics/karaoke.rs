@@ -317,6 +317,8 @@ impl Browser {
             ui.set_karaoke(false);
             return;
         };
+        crate::appearance::paint(&window.global::<crate::Theme>());
+        crate::skin_icons::paint(&window.global::<crate::Icons>());
         window.on_toggle_full_screen({
             let weak = window.as_weak();
             move || {

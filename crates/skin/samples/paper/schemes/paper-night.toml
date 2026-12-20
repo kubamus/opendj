@@ -1,0 +1,21 @@
+#:schema https://opendj.app/schema/skin/1/scheme.json
+name = "Paper Night"
+base = "dark"
+
+[base-colors]
+background = "#1b1a17"
+panel = "#24221e"
+raised = "#2e2b26"
+line = "#3d3932"
+text = "#f1ece2"
+muted-text = "#b3ab9c"
+accent = "#7d9cff"
+selection = "#3a55a8"
+deck-1 = "#7d9cff"
+deck-2 = "#ff7b86"
+deck-3 = "#4fc7b6"
+deck-4 = "#f0b54a"
+waveform-bg = "#161512"
+
+[style]
+roundness = 1.4

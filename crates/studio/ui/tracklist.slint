@@ -262,7 +262,7 @@ export component TracklistPanel inherits Rectangle {
                         : (zone == 1 && SongDrag.owner == 5000 + i) ? Theme.accent.with-alpha(0.22)
                         : SongDrag.from-row == i && SongDrag.active ? Theme.slot
                         : ta.has-hover ? Theme.slot-hover
-                        : Math.mod(i, 2) == 0 ? #161819 : #101112;
+                        : Math.mod(i, 2) == 0 ? Theme.row : Theme.row-alt;
                     HorizontalLayout {
                         padding-left: 6px;
                         padding-right: 10px;
@@ -270,7 +270,7 @@ export component TracklistPanel inherits Rectangle {
                         Text {
                             text: r.number;
                             width: 20px;
-                            color: r.selected ? #ffffff : Theme.dim;
+                            color: r.selected ? Theme.row-selected-text : Theme.dim;
                             font-size: 11px;
                             horizontal-alignment: right;
                             vertical-alignment: center;
@@ -287,7 +287,7 @@ export component TracklistPanel inherits Rectangle {
                                 spacing: 5px;
                                 Text {
                                     text: r.title;
-                                    color: r.selected ? #ffffff : Theme.text;
+                                    color: r.selected ? Theme.row-selected-text : Theme.text;
                                     font-size: 12px;
                                     font-weight: 600;
                                     overflow: elide;
@@ -296,7 +296,7 @@ export component TracklistPanel inherits Rectangle {
                                 }
                                 if r.artist != "": Text {
                                     text: "· " + r.artist;
-                                    color: r.selected ? #ffffffcc : Theme.dim;
+                                    color: r.selected ? Theme.row-selected-dim : Theme.dim;
                                     font-size: 12px;
                                     overflow: elide;
                                     horizontal-stretch: 1;
@@ -305,7 +305,7 @@ export component TracklistPanel inherits Rectangle {
                             }
                             Text {
                                 text: r.bpm + (r.key != "" ? " · " + r.key : "");
-                                color: r.selected ? #ffffffcc : Theme.dim;
+                                color: r.selected ? Theme.row-selected-dim : Theme.dim;
                                 font-size: 10.5px;
                             }
                         }
@@ -314,13 +314,13 @@ export component TracklistPanel inherits Rectangle {
                             spacing: 2px;
                             Text {
                                 text: "in " + r.start;
-                                color: r.selected ? #ffffff : Theme.text;
+                                color: r.selected ? Theme.row-selected-text : Theme.text;
                                 font-size: 11px;
                                 horizontal-alignment: right;
                             }
                             Text {
                                 text: r.length;
-                                color: r.selected ? #ffffffcc : Theme.dim;
+                                color: r.selected ? Theme.row-selected-dim : Theme.dim;
                                 font-size: 11px;
                                 horizontal-alignment: right;
                             }
@@ -451,7 +451,7 @@ export component TracklistPanel inherits Rectangle {
                     width: parent.width;
                     background: s.selected || (SongDrag.active && SongDrag.song == i) ? Theme.accent-dark
                         : sa.has-hover ? Theme.slot-hover
-                        : Math.mod(i, 2) == 0 ? #161819 : #101112;
+                        : Math.mod(i, 2) == 0 ? Theme.row : Theme.row-alt;
                     HorizontalLayout {
                         padding-left: 8px;
                         padding-right: 10px;

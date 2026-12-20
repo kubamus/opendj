@@ -1,0 +1,783 @@
+// Mixer strips for the Mixer deck: meters, inputs, on and solo.
+import { Theme } from "theme.slint";
+import { FieldInput } from "line_edit.slint";
+import { ControlButton, ControlKnob, Controls, VuMeter } from "controls.slint";
+import { MapMark } from "mapmark.slint";
+import { MenuTitle } from "pills.slint";
+import { InstrumentsUi, LiveIcon, MixerStripInfo } from "instruments.slint";
+import { StripColors } from "deck_state.slint";
+import { GrooveMenuBackground, GrooveMenuItem } from "deck_widgets.slint";
+import { Icons } from "icons.slint";
+
+// A Mixer strip's meter column: a dB scale, one bar (mono) or two
+// (stereo), a line at the peak, and the strip's fader as an arrow on the
+// scale (as Ableton's), dragged up and down, with its level above.
+component StripMeter inherits Rectangle {
+    in property <string> group;
+    in property <bool> stereo;
+    in property <color> tint;
+    // The meter's range in dB below full scale, as the engine's meters.
+    property <float> range: 40;
+    property <int> volume-index: Controls.resolve(group, "volume");
+    property <float> volume: Controls.value(volume-index, Controls.tick);
+    property <float> peak-db: Controls.value(Controls.resolve(group, "peak_db"), Controls.tick);
+    // Where on the scale a level in dB sits, 0 the bottom and 1 the top.
+    pure function at(db: float) -> float { clamp((db + range) / range, 0, 1) }
+    property <float> fader-db: volume <= 0.0001 ? -100 : 20 * log(volume, 10);
+    property <length> top: 12px;
+    property <length> scale-height: self.height - top - 2px;
+    in property <length> bars-x: 15px;
+    property <length> bar: stereo ? 5px : 8px;
+    // The fader's level, over the bars: "-inf" when it is right down.
+    Text {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: top;
+        text: fader-db < -range ? "-inf" : (round(fader-db * 10) / 10) + "";
+        color: Theme.text;
+        font-size: 9px;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+    // The scale: 0, -12, -24 and -40 dB.
+    for mark in [0, -12, -24, -40]: Rectangle {
+        y: top + (1 - at(mark)) * scale-height - 5px;
+        x: 0;
+        width: bars-x - 2px;
+        height: 10px;
+        Text {
+            text: mark == 0 ? "0" : -mark;
+            color: Theme.text-dim;
+            font-size: 7px;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            width: parent.width;
+            height: parent.height;
+        }
+    }
+    if !stereo: VuMeter { x: bars-x; y: top; width: bar; height: scale-height; group: group; key: "VuMeter"; segments: 20; }
+    if stereo: VuMeter { x: bars-x; y: top; width: bar; height: scale-height; group: group; key: "VuMeterL"; segments: 20; }
+    if stereo: VuMeter { x: bars-x + bar + 1px; y: top; width: bar; height: scale-height; group: group; key: "VuMeterR"; segments: 20; }
+    // The peak, as a line across the bars while it holds.
+    if peak-db > -range: Rectangle {
+        x: bars-x;
+        y: top + (1 - at(peak-db)) * scale-height;
+        width: stereo ? 2 * bar + 1px : bar;
+        height: 1px;
+        background: peak-db > 0 ? Theme.f-ff453a : Theme.text;
+    }
+    // The fader: an arrow pointing at the bars, at its level.
+    property <length> arrow-x: bars-x + (stereo ? 2 * bar + 1px : bar) + 2px;
+    Image {
+        width: 9px;
+        height: 10px;
+        x: arrow-x;
+        y: top + (1 - at(fader-db)) * scale-height - 5px;
+        source: Icons.level-arrow;
+        colorize: drag.pressed || drag.has-hover ? tint : Theme.text;
+    }
+    drag := TouchArea {
+        x: arrow-x - 2px;
+        width: root.width - self.x;
+        mouse-cursor: ns-resize;
+        // A click on the scale moves the arrow there; dragging follows.
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                set-at(self.mouse-y);
+            }
+        }
+        moved => { set-at(self.mouse-y); }
+        double-clicked => { Controls.set-value(volume-index, 1); }
+        // Up and down move it; a mostly sideways swipe scrolls the strips.
+        scroll-event(e) => {
+            if e.delta-y == 0 || abs(e.delta-x / 1px) >= abs(e.delta-y / 1px) {
+                return reject;
+            }
+            let db = max(-range, fader-db) + (e.delta-y > 0 ? 1 : -1);
+            Controls.set-value(volume-index, db <= -range ? 0 : min(1, pow(10, db / 20)));
+            accept
+        }
+    }
+    function set-at(y: length) {
+        let p = clamp(1 - (y - top) / scale-height, 0, 1);
+        let db = p * range - range;
+        Controls.set-value(volume-index, p <= 0 ? 0 : min(1, pow(10, db / 20)));
+    }
+    MapMark { key: root.group + ",volume"; }
+}
+
+// A Mixer strip's input picker: the interface's channel pairs, then its
+// single channels, each with a live meter, so the input that moves is the
+// one to pick; then Settings › Audio for another interface.
+component InputPicker inherits PopupWindow {
+    width: 190px;
+    close-policy: close-on-click-outside;
+    Rectangle {
+        background: Theme.pill-list;
+        border-radius: Theme.corner(9px);
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 14px;
+        drop-shadow-color: Theme.s-000000a0;
+    }
+    // Fresh meters while it is open.
+    Timer {
+        interval: 50ms;
+        running: true;
+        triggered => { InstrumentsUi.picker-tick(); }
+    }
+    VerticalLayout {
+        padding: 4px;
+        spacing: 0px;
+        MenuTitle { text: "Input"; }
+        Text {
+            height: 22px;
+            x: 8px;
+            text: InstrumentsUi.picker-device;
+            color: Theme.text-dim;
+            font-size: 10px;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        if InstrumentsUi.picker-rows.length == 0: Text {
+            x: 8px;
+            width: parent.width - 16px;
+            text: "Not connected. Plug it in, or choose another interface in Settings › Audio.";
+            color: Theme.text-dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+        for row[i] in InstrumentsUi.picker-rows: VerticalLayout {
+            if row.gap: Rectangle { height: 5px; Rectangle { y: 2px; height: 1px; background: Theme.separator; } }
+            Rectangle {
+                height: 22px;
+                border-radius: Theme.corner(4px);
+                background: ta.has-hover ? Theme.n-38373d : row.current ? Theme.n-313036 : transparent;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 8px;
+                    Text {
+                        width: 14px;
+                        text: row.current ? "✓" : "";
+                        color: ta.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
+                        font-size: 11px;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        width: 40px;
+                        text: row.label;
+                        color: ta.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
+                        font-size: 12px;
+                        vertical-alignment: center;
+                    }
+                    // The live meters: one bar for one channel, two for a pair.
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        horizontal-stretch: 1;
+                        for level in row.r < 0 ? [row.l] : [row.l, row.r]: Rectangle {
+                            height: 3px;
+                            border-radius: Theme.corner(1px);
+                            background: Theme.n-2c2c2f;
+                            Rectangle {
+                                x: 0;
+                                width: parent.width * clamp(level, 0, 1);
+                                height: parent.height;
+                                border-radius: Theme.corner(1px);
+                                background: level > 0.97 ? Theme.f-ff453a : level > 0.8 ? Theme.f-ffd60a : Theme.f-30d158;
+                            }
+                        }
+                    }
+                }
+                ta := TouchArea { clicked => { InstrumentsUi.pick(i); root.close(); } }
+            }
+        }
+        // Adding a strip: the instrument plugin or the mic can join too.
+        if InstrumentsUi.picker-adding: Rectangle { height: 5px; Rectangle { y: 2px; height: 1px; background: Theme.separator; } }
+        for source in InstrumentsUi.picker-adding ? [{ group: "[Instrument1]", label: "Instrument plugin" }, { group: "[Microphone]", label: "Mic" }] : []: Rectangle {
+            property <bool> joined: InstrumentsUi.in-mixer(source.group, Controls.tick);
+            height: 22px;
+            border-radius: Theme.corner(4px);
+            background: add.has-hover ? Theme.n-38373d : transparent;
+            Text {
+                x: 8px;
+                text: (joined ? "✓  " : "+  ") + source.label;
+                color: add.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            add := TouchArea {
+                clicked => {
+                    Controls.set-value(Controls.resolve(source.group, "mixer"), joined ? 0 : 1);
+                    root.close();
+                }
+            }
+        }
+        // The Mixer deck's own Groove Box, on this channel.
+        Rectangle { height: 5px; Rectangle { y: 2px; height: 1px; background: Theme.separator; } }
+        Rectangle {
+            height: 22px;
+            border-radius: Theme.corner(4px);
+            background: groove.has-hover ? Theme.n-38373d : transparent;
+            Text {
+                x: 8px;
+                text: (InstrumentsUi.picker-groove ? "✓  " : "") + "Groove Box";
+                color: groove.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            groove := TouchArea { clicked => { InstrumentsUi.pick-groove(); root.close(); } }
+        }
+        Rectangle { height: 5px; Rectangle { y: 2px; height: 1px; background: Theme.separator; } }
+        Rectangle {
+            height: 22px;
+            border-radius: Theme.corner(4px);
+            background: more.has-hover ? Theme.n-38373d : transparent;
+            Text {
+                x: 8px;
+                text: "Settings › Audio…";
+                color: more.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            more := TouchArea { clicked => { InstrumentsUi.open-settings(InstrumentsUi.audio-page, 0); root.close(); } }
+        }
+    }
+}
+
+// A small clock beside a Mixer channel's name: it comes from another
+// interface than the main output's, on that interface's own clock, so it
+// can drift (its input picker says so).
+component ClockMark inherits Image {
+    width: 10px;
+    height: 10px;
+    source: Icons.clock-small;
+    colorize: Theme.text-dim;
+}
+
+// A Mixer strip's number square: lilac while it is on, grey when off; a
+// click switches it.
+component StripOn inherits Rectangle {
+    in property <string> group;
+    in property <int> number;
+    // What it reads: the number, or MIC / INST.
+    in property <string> badge: number;
+    in property <string> on-key: "main_mix";
+    in property <length> font-size: 14px;
+    property <int> on-index: Controls.resolve(group, on-key);
+    property <bool> on: Controls.value(on-index, Controls.tick) > 0;
+    border-radius: Theme.corner(4px);
+    background: on ? Theme.accent : Theme.n-3a3a3e;
+    Text {
+        text: badge;
+        color: on ? Theme.on-selection : Theme.text-dim;
+        font-size: badge.character-count > 2 ? root.font-size * 0.6 : root.font-size;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Controls.set-value(on-index, on ? 0 : 1); }
+    }
+    MapMark { key: root.group + "," + root.on-key; }
+}
+
+// A Mixer strip's S: solo inside the Mixer; Cmd/Ctrl solos it alone.
+component StripSolo inherits Rectangle {
+    in property <string> group;
+    in property <int> number;
+    property <int> solo-index: Controls.resolve(group, "solo");
+    property <bool> solo: Controls.value(solo-index, Controls.tick) > 0;
+    border-radius: Theme.corner(4px);
+    background: solo ? Theme.f-ffd60a : Theme.control;
+    border-width: 1px;
+    border-color: solo ? Theme.f-ffd60a : Theme.border;
+    Text {
+        text: "S";
+        color: solo ? Theme.f-1c1c1e : Theme.text;
+        font-size: 10px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    TouchArea {
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                if e.modifiers.control || e.modifiers.meta {
+                    InstrumentsUi.solo-alone(number);
+                } else {
+                    Controls.set-value(solo-index, solo ? 0 : 1);
+                }
+            }
+        }
+    }
+    MapMark { key: root.group + ",solo"; }
+}
+
+// One strip of the Mixer deck (2-Deck), at almost the deck's full height:
+// its color bar with its name (double-click renames it; right-click for
+// Rename and its color), the input box under it (its channels, "Groove
+// Box"; a click picks another); then, centered, a column with the peak
+// readout (red over 0 dB), TRIM, PAN and FX, and at its foot the number
+// square (on, lilac, or off, grey), S (solo, Cmd/Ctrl solos it alone) and
+// the headphone cue, beside a meter with the fader as an arrow on its scale.
+component MixerStrip inherits Rectangle {
+    in property <MixerStripInfo> info;
+    in property <color> tint;
+    property <string> group: info.group;
+    property <int> on-index: Controls.resolve(group, info.on-key);
+    property <bool> on: Controls.value(on-index, Controls.tick) > 0;
+    property <float> peak-db: Controls.value(Controls.resolve(group, "peak_db"), Controls.tick);
+    property <color> strip-color: StripColors.of-strip(info.number, info.color);
+    // The buttons' width: the number square is as tall.
+    property <length> column: 31px;
+    width: 78px;
+    border-radius: Theme.corner(6px);
+    background: Theme.panel-raised;
+    clip: true;
+    property <bool> renaming;
+    // The name and its buttons on the color bar: white on every color.
+    property <color> name-color: Theme.f-ffffff;
+    // Buttons at the end of the color bar: the panel's, and × off the Mixer.
+    property <int> side-buttons: (info.view > 0 ? 1 : 0) + (info.aux ? 0 : 1);
+    VerticalLayout {
+        spacing: 0px;
+        // The color bar with the name: double-click to rename (Return
+        // keeps it, Esc or a click elsewhere leaves it as it was),
+        // right-click for the menu.
+        Rectangle {
+            height: 20px;
+            background: on ? strip-color : strip-color.with-alpha(0.45);
+            if !root.renaming: Text {
+                x: 6px;
+                width: parent.width - 12px - (root.side-buttons * 18px);
+                height: parent.height;
+                text: info.name;
+                // White on a dark color, or while the channel is off and
+                // its bar dimmed.
+                color: root.name-color;
+                font-size: 11px;
+                font-weight: 700;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            if !root.renaming: TouchArea {
+                double-clicked => { root.renaming = info.aux; }
+                pointer-event(e) => {
+                    if info.aux && e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                        strip-menu.show();
+                    }
+                }
+            }
+            // At the bar's end: the button for its panel (the Groove
+            // Box's or the instrument's), and × for the mic and the
+            // instrument to leave the Mixer.
+            if !root.renaming && info.view > 0: Rectangle {
+                x: parent.width - 18px - (info.aux ? 0px : 18px);
+                y: 2px;
+                width: 16px;
+                height: 16px;
+                border-radius: Theme.corner(3px);
+                background: root.name-color.with-alpha(open-view.has-hover ? 0.4 : 0.15);
+                LiveIcon { x: 2px; y: 2px; kind: info.view == 2 ? 1 : 2; size: 12px; tint: root.name-color; }
+                open-view := TouchArea { clicked => { InstrumentsUi.mixer-view = info.view; } }
+            }
+            if !root.renaming && !info.aux: Rectangle {
+                x: parent.width - 18px;
+                y: 2px;
+                width: 16px;
+                height: 16px;
+                border-radius: Theme.corner(3px);
+                background: root.name-color.with-alpha(out.has-hover ? 0.4 : 0.15);
+                Text {
+                    text: "×";
+                    color: root.name-color;
+                    font-size: 12px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                out := TouchArea { clicked => { Controls.set-value(Controls.resolve(group, "mixer"), 0); } }
+            }
+            if root.renaming: Rectangle {
+                clip: true;
+                x: 3px;
+                y: 2px;
+                width: parent.width - 6px;
+                height: parent.height - 4px;
+                border-radius: Theme.corner(3px);
+                background: Theme.f-ffffff;
+                border-width: 1px;
+                border-color: Theme.f-101112;
+                name-input := FieldInput {
+                    inset: 3px;
+                    room: parent.width - 6px;
+                    text: info.name;
+                    color: Theme.f-101112;
+                    font-size: 11px;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    init => { self.focus(); self.select-all(); }
+                    accepted => {
+                        InstrumentsUi.rename-strip(info.number, self.text);
+                        root.renaming = false;
+                    }
+                    key-pressed(e) => {
+                        if e.text == Key.Escape {
+                            root.renaming = false;
+                            return accept;
+                        }
+                        reject
+                    }
+                    changed has-focus => {
+                        if !self.has-focus { root.renaming = false; }
+                    }
+                }
+            }
+        }
+        // Its input under the name.
+        HorizontalLayout {
+            padding: 4px;
+            padding-bottom: 0px;
+            spacing: 3px;
+            height: 22px;
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.corner(4px);
+                background: info.aux && box.has-hover ? Theme.panel-raised.brighter(0.3) : Theme.control;
+                HorizontalLayout {
+                    padding-left: 4px;
+                    padding-right: 3px;
+                    spacing: 3px;
+                    if info.own-clock: VerticalLayout { alignment: center; ClockMark { width: 9px; height: 9px; } }
+                    Text {
+                        horizontal-stretch: 1;
+                        text: !info.aux ? (info.view == 1 ? "Plugin" : "Mic")
+                            : info.view == 2 ? "Groove Box"
+                            : info.channels == "" ? "Input" : info.channels;
+                        // Dim while its input is missing.
+                        color: info.problem != "" ? Theme.text-dim : Theme.text;
+                        // Smaller for a long one, so "Groove Box" fits.
+                        font-size: self.text.character-count > 8 ? 9px : 10px;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                    if info.aux: Text {
+                        text: "▼";
+                        color: box.has-hover ? Theme.text : Theme.text-dim;
+                        font-size: 7px;
+                        vertical-alignment: center;
+                    }
+                }
+                box := TouchArea {
+                    enabled: info.aux;
+                    clicked => {
+                        InstrumentsUi.open-picker(info.number);
+                        picker.show();
+                    }
+                }
+                picker := InputPicker { x: 0; y: parent.height + 2px; }
+            }
+        }
+        // The buttons and the meter as one group, centered.
+        HorizontalLayout {
+            padding-top: 5px;
+            padding-bottom: 5px;
+            spacing: 4px;
+            alignment: center;
+            vertical-stretch: 1;
+            VerticalLayout {
+                width: column;
+                spacing: 2px;
+                // The peak lately, in dB: red past full scale.
+                Rectangle {
+                    height: 14px;
+                    border-radius: Theme.corner(7px);
+                    background: peak-db > 0 ? Theme.f-ff453a : Theme.control;
+                    border-width: peak-db > 0 ? 0px : 1px;
+                    border-color: Theme.border;
+                    Text {
+                        text: peak-db <= -59.9 ? "-inf" : (peak-db > 0 ? "+" : "") + (round(peak-db * 10) / 10);
+                        color: peak-db > 0 ? Theme.n-101112 : Theme.text;
+                        font-size: 8.5px;
+                        font-weight: peak-db > 0 ? 700 : 400;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                HorizontalLayout { alignment: center; ControlKnob { group: group; key: "pregain"; label: "Trim"; size: 18px; look: 4; arc-color: Theme.accent; } }
+                HorizontalLayout { alignment: center; ControlKnob { group: group; key: "pan"; label: "Pan"; size: 18px; bipolar: true; look: 4; arc-color: Theme.accent; } }
+                ControlButton { group: group; key: "fx"; text: "FX"; tint: Theme.accent; height: 18px; font-size: 9px; pill: true; }
+                Rectangle { vertical-stretch: 1; }
+                StripOn { group: group; number: info.number; badge: info.badge; on-key: info.on-key; height: column; }
+                StripSolo { group: group; number: info.number; height: 18px; }
+                ControlButton { group: group; key: "pfl"; headphones: true; tint: Theme.accent; fill-when-lit: true; height: 18px; }
+            }
+            StripMeter { group: group; stereo: info.stereo; tint: tint; width: 34px; bars-x: 12px; }
+        }
+    }
+    strip-menu := PopupWindow {
+        x: 12px;
+        y: 18px;
+        width: 204px;
+        GrooveMenuBackground { }
+        VerticalLayout {
+            padding: 4px;
+            spacing: 2px;
+            GrooveMenuItem {
+                text: "Rename…";
+                clicked => { root.renaming = true; }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            Text { x: 10px; text: "Color"; color: Theme.text-dim; font-size: 10px; font-weight: 600; height: 20px; vertical-alignment: center; }
+            for row in 2: HorizontalLayout {
+                padding-left: 10px;
+                padding-bottom: 4px;
+                spacing: 4px;
+                for i in 8: Rectangle {
+                    property <int> index: row * 8 + i;
+                    width: 18px;
+                    height: 18px;
+                    border-radius: Theme.corner(4px);
+                    background: StripColors.palette(index);
+                    border-width: info.color == index ? 2px : 0px;
+                    border-color: Theme.text;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { InstrumentsUi.color-strip(info.number, index); }
+                    }
+                }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            GrooveMenuItem {
+                text: "Default color";
+                checked: info.color < 0;
+                clicked => { InstrumentsUi.color-strip(info.number, -1); }
+            }
+            Rectangle { height: 1px; background: Theme.border; }
+            GrooveMenuItem {
+                text: "Delete";
+                clicked => { InstrumentsUi.delete-strip(info.number); }
+            }
+        }
+    }
+}
+
+// The + after the strips: picks an input for the first free strip.
+component AddStrip inherits Rectangle {
+    width: InstrumentsUi.strips.length == 0 ? 180px : 40px;
+    border-radius: Theme.corner(6px);
+    border-width: 1px;
+    border-color: add.has-hover ? Theme.text-dim : Theme.border;
+    VerticalLayout {
+        alignment: center;
+        spacing: 6px;
+        Text { text: "+"; color: add.has-hover ? Theme.text : Theme.text-dim; font-size: 22px; horizontal-alignment: center; }
+        if InstrumentsUi.strips.length == 0: Text {
+            text: "Add an input";
+            color: Theme.text-dim;
+            font-size: 11px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+    add := TouchArea {
+        clicked => {
+            InstrumentsUi.open-picker(0);
+            add-picker.show();
+        }
+    }
+    add-picker := InputPicker { x: 0; y: 40px; }
+}
+
+component StripArrow inherits Rectangle {
+    in property <string> text;
+    callback clicked();
+    width: 22px;
+    height: 44px;
+    border-radius: Theme.corner(6px);
+    background: ta.pressed ? Theme.control-pressed : ta.has-hover ? Theme.n-3a3a3d : Theme.panel-raised;
+    Text { text: root.text; color: Theme.text; font-size: 16px; font-weight: 700; }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}
+
+// Over the Mixer deck's strips when they run off a side: a fade into the
+// well and a ‹ or › that scrolls by one strip, so the hidden strips show.
+component StripScrollCue inherits Rectangle {
+    in property <length> shown;
+    in property <length> min-offset;
+    in property <length> step;
+    callback scroll-to(offset: length);
+    if shown < 0: Rectangle {
+        x: 0;
+        width: 30px;
+        background: @linear-gradient(90deg, Theme.well 35%, Theme.well.with-alpha(0) 100%);
+        StripArrow { x: 2px; text: "‹"; clicked => { scroll-to(min(0px, shown + step)); } }
+    }
+    if shown > min-offset: Rectangle {
+        x: parent.width - self.width;
+        width: 30px;
+        background: @linear-gradient(90deg, Theme.well.with-alpha(0) 0%, Theme.well 65%);
+        StripArrow { x: parent.width - self.width - 2px; text: "›"; clicked => { scroll-to(max(min-offset, shown - step)); } }
+    }
+}
+
+
+// The Mixer deck's strips side by side, scrolling sideways when they don't
+// fit, then + to pick another input. Not a Flickable: a Flickable takes a
+// press that moves a few pixels as its own drag, so the knobs and faders
+// stopped turning once the strips overflowed. Only a scroll (a trackpad
+// swipe, or the wheel over the strips' gaps) moves them; the knobs and
+// faders pass sideways scrolls on to here.
+export component MixerStrips inherits Rectangle {
+    in property <color> tint;
+    clip: true;
+    // How far the strips are scrolled, 0 or less.
+    property <length> offset: 0;
+    property <length> min-offset: min(0px, self.width - row.preferred-width);
+    property <length> shown: max(min-offset, offset);
+    TouchArea {
+        scroll-event(e) => {
+            if min-offset == 0 {
+                return reject;
+            }
+            offset = max(min-offset, min(0px, shown + (abs(e.delta-x / 1px) >= abs(e.delta-y / 1px) ? e.delta-x : e.delta-y)));
+            accept
+        }
+        row := HorizontalLayout {
+            x: shown;
+            width: self.preferred-width;
+            height: parent.height;
+            spacing: 4px;
+            alignment: start;
+            for strip in InstrumentsUi.strips: MixerStrip { info: strip; tint: tint; }
+            if InstrumentsUi.in-mixer("[Instrument1]", Controls.tick): MixerStrip { info: InstrumentsUi.instrument-strip(Controls.tick); tint: tint; }
+            if InstrumentsUi.in-mixer("[Microphone]", Controls.tick): MixerStrip { info: InstrumentsUi.mic-strip(); tint: tint; }
+            if InstrumentsUi.strips.length < 8: AddStrip {}
+        }
+    }
+    StripScrollCue {
+        width: 100%;
+        height: 100%;
+        shown: shown;
+        min-offset: min-offset;
+        step: 86px;
+        scroll-to(o) => { offset = o; }
+    }
+}
+
+// A slim Mixer channel for 4-Deck: its name (a click picks its input),
+// then the number square, S, Cue and FX beside the meter with the fader
+// as an arrow on its scale.
+component SlimMixerStrip inherits Rectangle {
+    in property <MixerStripInfo> info;
+    in property <color> tint;
+    property <string> group: info.group;
+    property <bool> on: Controls.value(Controls.resolve(group, info.on-key), Controls.tick) > 0;
+    property <color> strip-color: StripColors.of(info.number);
+    width: 70px;
+    border-radius: Theme.corner(5px);
+    background: Theme.panel-raised;
+    clip: true;
+    VerticalLayout {
+        spacing: 0px;
+        Rectangle { height: 2px; background: on ? strip-color : strip-color.with-alpha(0.35); }
+        Rectangle {
+            height: 16px;
+            background: name.has-hover ? Theme.control : transparent;
+            HorizontalLayout {
+                padding-left: 4px;
+                padding-right: 4px;
+                spacing: 2px;
+                Text {
+                    text: info.name;
+                    color: info.problem != "" ? Theme.text-dim : Theme.text;
+                    font-size: 10px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                if info.own-clock: VerticalLayout { alignment: center; ClockMark { width: 8px; height: 8px; } }
+                Text {
+                    text: info.aux ? "▼" : "×";
+                    color: name.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: info.aux ? 7px : 10px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+            }
+            name := TouchArea {
+                clicked => {
+                    if info.aux {
+                        InstrumentsUi.open-picker(info.number);
+                        picker.show();
+                    } else {
+                        Controls.set-value(Controls.resolve(group, "mixer"), 0);
+                    }
+                }
+            }
+            picker := InputPicker { x: 0; y: parent.height + 2px; }
+        }
+        HorizontalLayout {
+            padding: 3px;
+            padding-top: 1px;
+            spacing: 3px;
+            vertical-stretch: 1;
+            VerticalLayout {
+                width: 26px;
+                spacing: 3px;
+                alignment: end;
+                StripOn { group: group; number: info.number; badge: info.badge; on-key: info.on-key; height: 20px; font-size: 11px; }
+                StripSolo { group: group; number: info.number; height: 16px; }
+                ControlButton { group: group; key: "pfl"; headphones: true; tint: Theme.accent; fill-when-lit: true; height: 16px; }
+                ControlButton { group: group; key: "fx"; text: "FX"; tint: Theme.accent; height: 16px; font-size: 8px; pill: true; }
+            }
+            StripMeter { group: group; stereo: info.stereo; tint: tint; horizontal-stretch: 1; }
+        }
+    }
+}
+
+// The Mixer's channels in a 4-Deck strip, side by side, scrolling sideways
+// when they don't fit, then + to pick another input.
+// Scrolls as MixerStrips does, not as a Flickable.
+export component SlimMixerStrips inherits Rectangle {
+    in property <color> tint;
+    clip: true;
+    property <length> offset: 0;
+    property <length> min-offset: min(0px, self.width - row.preferred-width);
+    property <length> shown: max(min-offset, offset);
+    TouchArea {
+        scroll-event(e) => {
+            if min-offset == 0 {
+                return reject;
+            }
+            offset = max(min-offset, min(0px, shown + (abs(e.delta-x / 1px) >= abs(e.delta-y / 1px) ? e.delta-x : e.delta-y)));
+            accept
+        }
+        row := HorizontalLayout {
+            x: shown;
+            width: self.preferred-width;
+            height: parent.height;
+            spacing: 3px;
+            alignment: start;
+            for strip in InstrumentsUi.strips: SlimMixerStrip { info: strip; tint: tint; }
+            if InstrumentsUi.in-mixer("[Instrument1]", Controls.tick): SlimMixerStrip { info: InstrumentsUi.instrument-strip(Controls.tick); tint: tint; }
+            if InstrumentsUi.in-mixer("[Microphone]", Controls.tick): SlimMixerStrip { info: InstrumentsUi.mic-strip(); tint: tint; }
+            if InstrumentsUi.strips.length < 8: AddStrip { }
+        }
+    }
+    StripScrollCue {
+        width: 100%;
+        height: 100%;
+        shown: shown;
+        min-offset: min-offset;
+        step: 70px;
+        scroll-to(o) => { offset = o; }
+    }
+}

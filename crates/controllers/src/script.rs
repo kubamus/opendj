@@ -161,6 +161,16 @@ impl Script {
         });
     }
 
+    /// Evaluates an expression that gives a string; `None` on an error or
+    /// another type.
+    pub(crate) fn eval_string(&self, code: &str) -> Option<String> {
+        self.context.with(|ctx| {
+            ctx.eval_with_options::<Value, _>(code, options("<eval>"))
+                .ok()
+                .and_then(|v| v.as_string().and_then(|s| s.to_string().ok()))
+        })
+    }
+
     pub(crate) fn has_function(&self, expr: &str) -> bool {
         self.context.with(|ctx| {
             ctx.eval_with_options::<Value, _>(format!("typeof ({expr})"), options("<eval>"))
@@ -310,12 +320,16 @@ fn natives<'js>(ctx: &Ctx<'js>, host: &Rc<RefCell<Host>>) -> rquickjs::Result<Ob
             )?;
         }};
     }
-    native!("get", |h, g: String, k: String| h.resolve(&g, &k).get());
+    native!("get", |h, g: String, k: String| {
+        h.note_read(&g, &k);
+        h.resolve(&g, &k).get()
+    });
     native!("set", |h, g: String, k: String, v: f64| h
         .set_value(&g, &k, v));
-    native!("getParameter", |h, g: String, k: String| h
-        .resolve(&g, &k)
-        .parameter());
+    native!("getParameter", |h, g: String, k: String| {
+        h.note_read(&g, &k);
+        h.resolve(&g, &k).parameter()
+    });
     native!("setParameter", |h, g: String, k: String, p: f64| h
         .set_parameter(&g, &k, p));
     native!("parameterForValue", |h, g: String, k: String, v: f64| h
@@ -403,7 +417,7 @@ fn natives<'js>(ctx: &Ctx<'js>, host: &Rc<RefCell<Host>>) -> rquickjs::Result<Ob
         if g == crate::browse::GROUP {
             return h.browse_text(&k);
         }
-        crate::texts::text(&g, &k)
+        crate::texts::text(&h.layered(&g), &k)
     });
     native!("timerStop", |h, id: u32| h.timer_stop(id));
     native!("softTakeover", |h, g: String, k: String, on: bool| h

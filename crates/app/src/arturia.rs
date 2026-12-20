@@ -23,8 +23,6 @@ pub struct Found {
     /// The instrument folder it is in ("Mini V4", "Pigments"): the
     /// plugin's own name.
     pub folder: String,
-    /// Made for Analog Lab too, which plays the other instruments' sounds.
-    pub analog_lab: bool,
     /// Its sound type, as `crate::presets::TYPES` names it.
     pub types: Vec<String>,
     /// The library's own type and sub-type, as it writes them ("Keys",
@@ -73,7 +71,7 @@ pub fn read(dir: &Path) -> Result<Vec<Found>, String> {
         let mut q = db
             .prepare(
                 "SELECT p.key_id, p.name, p.file_path, IFNULL(p.favorite, 0),
-                        IFNULL(p.analoglab_factory, 0), IFNULL(t.name, ''), IFNULL(s.name, '')
+                        IFNULL(t.name, ''), IFNULL(s.name, '')
                  FROM Preset_Id p
                  LEFT JOIN Types_V2 t ON t.key_id = p.type_v2
                  LEFT JOIN Subtypes_V2 s ON s.key_id = p.subtype_v2
@@ -87,14 +85,13 @@ pub fn read(dir: &Path) -> Result<Vec<Found>, String> {
                     r.get::<_, String>(1)?,
                     r.get::<_, String>(2)?,
                     r.get::<_, i64>(3)?,
-                    r.get::<_, i64>(4)?,
+                    r.get::<_, String>(4)?,
                     r.get::<_, String>(5)?,
-                    r.get::<_, String>(6)?,
                 ))
             })
             .map_err(err)?;
         for row in rows.flatten() {
-            let (id, name, file, liked, analog_lab, kind, subtype) = row;
+            let (id, name, file, liked, kind, subtype) = row;
             let Some((folder, path)) = locate(dir, &file) else {
                 continue;
             };
@@ -103,7 +100,6 @@ pub fn read(dir: &Path) -> Result<Vec<Found>, String> {
                 name,
                 path,
                 folder,
-                analog_lab: analog_lab != 0,
                 types: sound_types(&kind),
                 arturia_type: kind,
                 arturia_subtype: subtype,
@@ -211,12 +207,18 @@ pub fn plugin_state(key: &str, file: &[u8], name: &str) -> Result<Vec<u8>, Strin
         ));
     }
     let id = key.strip_prefix("au:").ok_or("its format can't load it")?;
-    au_class_info(id, file, name)
+    au_class_info(id, "Controller State", file, name)
 }
 
 /// An Audio Unit's class info for unit `id` ("aumu:MIN4:Artu") holding
-/// `file` as its controller's state, as a binary property list.
-fn au_class_info(id: &str, file: &[u8], name: &str) -> Result<Vec<u8>, String> {
+/// `file` as its `field` (its controller's state, for Arturia's), as a
+/// binary property list.
+pub(crate) fn au_class_info(
+    id: &str,
+    field: &str,
+    file: &[u8],
+    name: &str,
+) -> Result<Vec<u8>, String> {
     let code = |s: &str| -> Result<i64, String> {
         let b = s.as_bytes();
         if b.len() != 4 {
@@ -237,7 +239,7 @@ fn au_class_info(id: &str, file: &[u8], name: &str) -> Result<Vec<u8>, String> {
     );
     d.insert("version".into(), plist::Value::Integer(0.into()));
     d.insert("name".into(), plist::Value::String(name.into()));
-    d.insert("Controller State".into(), plist::Value::Data(file.to_vec()));
+    d.insert(field.into(), plist::Value::Data(file.to_vec()));
     let mut out = Vec::new();
     plist::Value::Dictionary(d)
         .to_writer_binary(&mut out)
@@ -311,7 +313,7 @@ mod tests {
         let tines = &found[1];
         assert_eq!(tines.types, ["Electric Piano"]);
         assert_eq!(tines.styles, ["Punchy"]);
-        assert!(tines.analog_lab && !tines.liked);
+        assert!(!tines.liked);
         let _ = std::fs::remove_dir_all(dir);
     }
 

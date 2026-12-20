@@ -1,0 +1,12 @@
+#:schema https://opendj.app/schema/skin/1/skin.json
+# A sample skin that comes with openDJ. Copy it (Settings › Appearance ›
+# Skins › Show) and change anything: a copy in your Skins folder wins.
+id = "opendj.ember"
+name = "Ember"
+version = "1.0.0"
+author = "openDJ"
+description = "Warm charcoal with an orange glow, squarer corners."
+license = "CC0-1.0"
+skin_api = 1
+base = "dark"
+schemes = ["schemes/ember.toml", "schemes/ember-light.toml"]

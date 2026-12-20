@@ -83,6 +83,8 @@ pub fn is_here(path: &Path) -> bool {
 }
 
 #[cfg(target_os = "ios")]
+pub(crate) use ios::root_view_controller;
+#[cfg(target_os = "ios")]
 pub use ios::{download, pick, restore};
 
 #[cfg(target_os = "ios")]
@@ -192,7 +194,9 @@ mod ios {
     }
 
     /// The view controller the app's window shows, to present from.
-    fn root_view_controller(mtm: MainThreadMarker) -> Option<Retained<UIViewController>> {
+    pub(crate) fn root_view_controller(
+        mtm: MainThreadMarker,
+    ) -> Option<Retained<UIViewController>> {
         let app = UIApplication::sharedApplication(mtm);
         for scene in app.connectedScenes().iter() {
             let Ok(scene) = scene.downcast::<UIWindowScene>() else {

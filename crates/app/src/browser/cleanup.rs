@@ -84,6 +84,8 @@ struct LookupBatch {
     /// Tracks nothing matched, and those whose service couldn't be reached.
     not_found: usize,
     unreachable: usize,
+    /// AcoustID turned the key in Settings down.
+    bad_key: bool,
     /// Of `total`, how many were found by the sound and by name.
     by_sound: usize,
     /// Files in iCloud only: looked up by name, not fingerprinted.
@@ -129,7 +131,7 @@ impl Review {
 
 /// Whether a field counts as empty: nothing in it, or nothing worth
 /// keeping ("Unknown Artist", "Track 01").
-fn blank(value: &str) -> bool {
+pub(super) fn blank(value: &str) -> bool {
     value.trim().is_empty() || says_nothing(value)
 }
 
@@ -852,6 +854,7 @@ impl Browser {
             back: 0,
             not_found: 0,
             unreachable: 0,
+            bad_key: false,
             by_sound: 0,
             offloaded,
             names,
@@ -909,6 +912,10 @@ impl Browser {
                 }
                 Err(Miss::NotFound) => batch.not_found += 1,
                 Err(Miss::Unreachable) => batch.unreachable += 1,
+                Err(Miss::BadKey) => {
+                    batch.not_found += 1;
+                    batch.bad_key = true;
+                }
             }
         }
         if !news {
@@ -1060,6 +1067,10 @@ fn lookup_summary(batch: &LookupBatch, nothing_new: bool) -> String {
             " {} couldn't be looked up (no connection, or MusicBrainz busy): try them again later.",
             batch.unreachable
         );
+    }
+    if batch.bad_key {
+        s += " AcoustID didn't accept the key in Settings › Library: it needs an application \
+              key (acoustid.org/new-application), not your user key.";
     }
     if batch.offloaded > 0 {
         s += &format!(

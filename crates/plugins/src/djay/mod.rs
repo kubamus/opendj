@@ -53,7 +53,7 @@ use opendj_engine::import::{ImportedEntry, ImportedList, ImportedListKind};
 use opendj_engine::{Hotcue, LibraryInfo, Marker, MarkerKind, Source, Track, MEMORY_CUE};
 use rusqlite::{Connection, OpenFlags};
 
-use crate::{ImportedLibrary, LibraryImport, ListGroup};
+use crate::{ImportPart, ImportedLibrary, LibraryImport, ListGroup};
 use keyed::APPLE_EPOCH;
 use tsaf::{Obj, Value};
 
@@ -91,6 +91,17 @@ impl LibraryImport for Djay {
 
     fn database(&self) -> Option<PathBuf> {
         default_database()
+    }
+
+    fn parts(&self) -> Vec<ImportPart> {
+        vec![
+            ImportPart::NewTracks,
+            ImportPart::HotCues,
+            ImportPart::Loops,
+            ImportPart::Grids,
+            ImportPart::Colors,
+            ImportPart::Ratings,
+        ]
     }
 
     fn list_groups(&self) -> Vec<ListGroup> {
@@ -487,7 +498,7 @@ fn apple_time(seconds: Option<f64>) -> Option<i64> {
 }
 
 /// "2026-11-10", in UTC.
-fn day_name(unix: i64) -> String {
+pub(crate) fn day_name(unix: i64) -> String {
     // Howard Hinnant's days-to-civil.
     let z = unix.div_euclid(86_400) + 719_468;
     let era = z.div_euclid(146_097);

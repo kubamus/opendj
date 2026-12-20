@@ -70,6 +70,14 @@ pub enum Action {
     /// Fills the screen with the window, or gives the screen back; F11.
     /// Windows and Linux only: macOS has its own item and green button.
     FullScreen,
+    /// Starts a blank Session: two MIDI tracks and two audio tracks.
+    NewSession,
+    /// Saves the Session (asks for a name the first time).
+    SaveSession,
+    /// Saves the Session under a new name.
+    SaveSessionAs,
+    /// About openDJ: the splash card with the version and credits.
+    About,
 }
 
 /// The tour's parts and the tutorials, in Help's order.
@@ -101,7 +109,7 @@ const EXIT_FULL_SCREEN: &str = "Exit Full Screen";
 const USER_GUIDE: &str = "https://opendj.app/docs";
 
 impl Action {
-    const ALL: [Action; 40] = [
+    const ALL: [Action; 44] = [
         Action::Settings,
         Action::Quit,
         Action::Undo,
@@ -143,6 +151,10 @@ impl Action {
         Action::ExportYoutubeChapters,
         Action::MidiMap,
         Action::FullScreen,
+        Action::NewSession,
+        Action::SaveSession,
+        Action::SaveSessionAs,
+        Action::About,
     ];
 
     /// Its number, as the ☰ menu and the macOS menu items carry it.
@@ -178,8 +190,12 @@ impl Action {
                 | Action::ReportProblem
                 | Action::SuggestFeature
                 | Action::ShowLogs
+                | Action::About
                 | Action::CheckForUpdates
                 | Action::OpenLiveSet
+                | Action::NewSession
+                | Action::SaveSession
+                | Action::SaveSessionAs
                 | Action::RecordMix
                 | Action::Remote
                 | Action::MidiMap
@@ -222,8 +238,24 @@ pub const MENUS: &[Menu] = &[
         title: "File",
         entries: &[
             Entry::Item {
+                action: Action::NewSession,
+                title: "New Session",
+                key: None,
+            },
+            Entry::Item {
                 action: Action::OpenLiveSet,
-                title: "Open Live Set…",
+                title: "Open Session or Live Set…",
+                key: Some("o"),
+            },
+            Entry::Item {
+                action: Action::SaveSession,
+                title: "Save Session",
+                key: Some("s"),
+            },
+            // ⇧⌘S (Ctrl+Shift+S), the window's key.
+            Entry::Item {
+                action: Action::SaveSessionAs,
+                title: "Save Session As…",
                 key: None,
             },
             Entry::Separator,
@@ -459,6 +491,12 @@ pub const MENUS: &[Menu] = &[
                 title: "Show Logs and Crash Reports",
                 key: None,
             },
+            Entry::Separator,
+            Entry::Item {
+                action: Action::About,
+                title: "About openDJ",
+                key: None,
+            },
         ],
     },
 ];
@@ -485,14 +523,13 @@ pub const APP_ITEMS: &[Entry] = &[
 ];
 
 /// Whether this build has `action`: openDJ Lite leaves out the remote,
-/// Live sets, the karaoke screen, exports other than M3U8 and the
-/// update check (the App Store updates it).
+/// the karaoke screen, exports other than M3U8 and the update check (the
+/// App Store updates it).
 fn in_edition(action: Action) -> bool {
     !crate::edition::LITE
         || !matches!(
             action,
-            Action::OpenLiveSet
-                | Action::Remote
+            Action::Remote
                 | Action::ExportUsb
                 | Action::ExportSpotify
                 | Action::ExportRekordboxXml
@@ -512,9 +549,10 @@ pub fn shown(entries: &'static [Entry]) -> Vec<&'static Entry> {
         match e {
             Entry::Submenu { entries, .. } if shown(entries).is_empty() => {}
             Entry::Item { action, .. } if !in_edition(*action) => {}
-            // macOS adds Enter Full Screen to View itself (⌃⌘F).
+            // macOS adds Enter Full Screen to View itself (⌃⌘F), and
+            // About openDJ is in its app menu.
             Entry::Item {
-                action: Action::FullScreen,
+                action: Action::FullScreen | Action::About,
                 ..
             } if cfg!(target_os = "macos") => {}
             Entry::Separator if out.last().is_none_or(|l| matches!(l, Entry::Separator)) => {}
@@ -596,7 +634,7 @@ pub fn entries() -> Vec<MenuEntry> {
 }
 
 /// The heights of a line and a separator in the ☰ menu (MenuLine and
-/// MenuSeparator in library.slint), to place a submenu beside its line.
+/// MenuSeparator in library_menus.slint), to place a submenu beside its line.
 const LINE_HEIGHT: f32 = 26.0;
 const SEPARATOR_HEIGHT: f32 = 9.0;
 
@@ -749,6 +787,7 @@ pub fn run(app: &AppWindow, action: Action) {
         Action::SuggestFeature => {
             crate::spotify::open_in_browser(&crate::diagnostics::issue_url("feature_request.yml"));
         }
+        Action::About => crate::splash::show_about(),
         Action::ShowLogs => {
             if let Some(dir) = crate::diagnostics::logs_dir() {
                 let _ = std::fs::create_dir_all(&dir);
@@ -769,6 +808,9 @@ pub fn run(app: &AppWindow, action: Action) {
             remote.set_open_requests(remote.get_open_requests() + 1);
         }
         Action::OpenLiveSet => crate::session::open_dialog(app),
+        Action::NewSession => crate::session::new_session(app),
+        Action::SaveSession => crate::session::save(app),
+        Action::SaveSessionAs => crate::session::ask_name(app),
         Action::RecordMix => {
             let controls = app.global::<crate::Controls>();
             let index = controls.invoke_resolve("[Recording]".into(), "toggle_recording".into());
@@ -837,7 +879,7 @@ pub fn set_item(action: Action, title: Option<&str>, enabled: bool) {
     crate::mac_menu::set_item(action, &title, enabled);
 }
 
-/// Names Edit › Undo for what it would take back ("Undo Send to In Prep
+/// Names Edit › Undo for what it would take back ("Undo To Prep
 /// (3 tracks)"), or greys it out when `text` is empty.
 pub fn set_undo_text(text: &str) {
     if text.is_empty() {

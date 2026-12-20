@@ -10,7 +10,7 @@
 //! the threads running devices read them without asking the device watcher.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicU64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -18,11 +18,32 @@ use opendj_control::{ControlHandle, ControlRegistry};
 
 use crate::manager::device_key;
 
+/// While on, MIDI keyboards' notes all go to the note sink as deck 0,
+/// whether or not a deck has an instrument: the app's Session plays them.
+static SESSION_KEYS: AtomicBool = AtomicBool::new(false);
+
+/// Sends every keyboard note to the note sink (the app's Session takes
+/// them) or back to the decks' instruments.
+pub fn set_session_keys(on: bool) {
+    SESSION_KEYS.store(on, Ordering::Relaxed);
+}
+
+pub(crate) fn session_keys() -> bool {
+    SESSION_KEYS.load(Ordering::Relaxed)
+}
+
 /// The decks a device can be moved to.
 pub const DECKS: usize = 4;
 
-/// `[ChannelN],live_input` for the instrument plugin.
-const LIVE_INSTRUMENT: f64 = 3.0;
+/// `[ChannelN],live_input` for each instrument, `[Instrument1]` to
+/// `[Instrument4]` (1 + the engine's input number).
+const LIVE_INSTRUMENTS: [f64; DECKS] = [3.0, 12.0, 13.0, 14.0];
+
+/// The instrument, 0 for `[Instrument1]`, a deck playing live input `v`
+/// plays.
+fn live_instrument(v: f64) -> Option<usize> {
+    LIVE_INSTRUMENTS.iter().position(|&l| l == v.round())
+}
 
 /// Which deck a device plays.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -164,12 +185,28 @@ impl DeckWatch {
         }
     }
 
-    /// The deck, 1 to 4, playing the instrument plugin.
+    /// The instrument, 0 for `[Instrument1]`, deck `deck` (1 to 4) plays.
+    pub(crate) fn instrument_on(&self, deck: usize) -> Option<usize> {
+        live_instrument(self.live.get(deck.checked_sub(1)?)?.get())
+    }
+
+    /// The first deck, 1 to 4, playing an instrument.
     pub(crate) fn instrument_deck(&self) -> Option<usize> {
-        self.live
-            .iter()
-            .position(|c| c.get().round() == LIVE_INSTRUMENT)
-            .map(|i| i + 1)
+        (1..=DECKS).find(|&d| self.instrument_on(d).is_some())
+    }
+
+    /// The instrument, 0 for `[Instrument1]`, a keyboard set to `choice`
+    /// plays now: a pinned one only the instrument on its deck; any other
+    /// the first deck's instrument, else `[Instrument1]`.
+    pub(crate) fn target(&self, choice: DeckChoice) -> Option<usize> {
+        match choice {
+            DeckChoice::Deck(d) => self.instrument_on(d as usize),
+            _ => Some(
+                self.instrument_deck()
+                    .and_then(|d| self.instrument_on(d))
+                    .unwrap_or(0),
+            ),
+        }
     }
 
     /// The deck a following device plays: the instrument plugin's, else the
@@ -188,28 +225,20 @@ impl DeckWatch {
         };
         target.map_or(0, |t| (t - 1) % DECKS)
     }
-
-    /// Whether a keyboard set to `choice` reaches the instrument now: one
-    /// pinned to a deck only while the instrument is on that deck.
-    pub(crate) fn plays(&self, choice: DeckChoice) -> bool {
-        match choice {
-            DeckChoice::Deck(d) => self.instrument_deck() == Some(d as usize),
-            _ => true,
-        }
-    }
 }
 
 /// `group` with every deck number moved `shift` decks along, wrapping after
 /// deck 4: `[Channel1]`, its racks (`[EqualizerRack1_[Channel1]_Effect1]`),
 /// its stems and `[Groove1]`.
 pub(crate) fn shift_group(group: &str, shift: usize) -> std::borrow::Cow<'_, str> {
-    if shift == 0 || !(group.contains("[Channel") || group.contains("[Groove")) {
+    const MOVED: [&str; 2] = ["[Channel", "[Groove"];
+    if shift == 0 || !MOVED.iter().any(|p| group.contains(p)) {
         return std::borrow::Cow::Borrowed(group);
     }
     let mut out = String::with_capacity(group.len());
     let mut rest = group;
     while !rest.is_empty() {
-        let next = ["[Channel", "[Groove"]
+        let next = MOVED
             .iter()
             .filter_map(|p| rest.find(p).map(|i| (i, p.len())))
             .min();
@@ -229,11 +258,21 @@ pub(crate) fn shift_group(group: &str, shift: usize) -> std::borrow::Cow<'_, str
     std::borrow::Cow::Owned(out)
 }
 
-/// Which keyboard plays the instrument: the hash of its device key
+/// `group` with `[Instrument1]` swapped for instrument `n`'s group (0 for
+/// `[Instrument1]`): a device's mapping names the first, and plays the one
+/// its deck holds.
+pub(crate) fn instrument_group(group: &str, n: usize) -> std::borrow::Cow<'_, str> {
+    if n == 0 || n >= DECKS || !group.contains("[Instrument1]") {
+        return std::borrow::Cow::Borrowed(group);
+    }
+    std::borrow::Cow::Owned(group.replace("[Instrument1]", &format!("[Instrument{}]", n + 1)))
+}
+
+/// Which keyboard plays each instrument: the hash of its device key
 /// ([`device_hash`]), 0 for any.
-static SOURCE_DEVICE: AtomicU64 = AtomicU64::new(0);
+static SOURCE_DEVICE: [AtomicU64; DECKS] = [const { AtomicU64::new(0) }; DECKS];
 /// And on which MIDI channel, 1 to 16; 0 for any.
-static SOURCE_CHANNEL: AtomicU8 = AtomicU8::new(0);
+static SOURCE_CHANNEL: [AtomicU8; DECKS] = [const { AtomicU8::new(0) }; DECKS];
 
 /// A short fingerprint of `port`'s device, the same for each of its ports'
 /// spellings (see [`device_key`]); never 0.
@@ -248,20 +287,40 @@ pub fn device_hash(port: &str) -> u64 {
 }
 
 /// Lets only keyboard `device` (a port name, none for any) on `channel`
-/// (1 to 16, 0 for any) play the instrument. A setup with several
-/// keyboards, or one sending several channels (a sequencer's tracks), then
-/// plays it from one of them only.
-pub fn set_instrument_source(device: Option<&str>, channel: u8) {
-    SOURCE_DEVICE.store(device.map_or(0, device_hash), Ordering::Relaxed);
-    SOURCE_CHANNEL.store(if channel <= 16 { channel } else { 0 }, Ordering::Relaxed);
+/// (1 to 16, 0 for any) play instrument `n` (0 for `[Instrument1]`). A
+/// setup with several keyboards, or one sending several channels (a
+/// sequencer's tracks), then plays it from one of them only, and each
+/// instrument can take its own keyboard or channel.
+pub fn set_instrument_source(n: usize, device: Option<&str>, channel: u8) {
+    let Some((d, c)) = SOURCE_DEVICE.get(n).zip(SOURCE_CHANNEL.get(n)) else {
+        return;
+    };
+    d.store(device.map_or(0, device_hash), Ordering::Relaxed);
+    c.store(if channel <= 16 { channel } else { 0 }, Ordering::Relaxed);
+}
+
+/// Instrument `n`'s source: (device hash, channel), 0 for any.
+fn source(n: usize) -> (u64, u8) {
+    (
+        SOURCE_DEVICE[n].load(Ordering::Relaxed),
+        SOURCE_CHANNEL[n].load(Ordering::Relaxed),
+    )
 }
 
 /// Whether a message with `status` from the device hashed `device` may
-/// play the instrument (see [`set_instrument_source`]).
-pub(crate) fn from_source(device: u64, status: u8) -> bool {
-    let want = SOURCE_DEVICE.load(Ordering::Relaxed);
-    let channel = SOURCE_CHANNEL.load(Ordering::Relaxed);
+/// play instrument `n` (see [`set_instrument_source`]).
+pub(crate) fn from_source(n: usize, device: u64, status: u8) -> bool {
+    let (want, channel) = source(n.min(DECKS - 1));
     (want == 0 || want == device) && (channel == 0 || status & 15 == channel - 1)
+}
+
+/// The instrument a message with `status` from the device hashed `device`
+/// plays: the first one set to take exactly this keyboard or channel,
+/// else `followed` (the one its deck choice reaches) if that one takes it.
+pub(crate) fn instrument_for(device: u64, status: u8, followed: Option<usize>) -> Option<usize> {
+    (0..DECKS)
+        .find(|&n| source(n) != (0, 0) && from_source(n, device, status))
+        .or_else(|| followed.filter(|&n| from_source(n, device, status)))
 }
 
 /// The keyboards heard so far this run, and the last one heard.
@@ -312,15 +371,33 @@ mod tests {
         let (keys, pads) = (device_hash("KeyStep Pro"), device_hash("Maschine"));
         assert_ne!(keys, pads);
         assert_eq!(keys, device_hash("KeyStep Pro MIDI 1"), "any port of it");
-        assert!(from_source(pads, 0x92));
-        set_instrument_source(Some("KeyStep Pro"), 2);
-        assert!(from_source(keys, 0x91), "channel 2");
-        assert!(!from_source(keys, 0x90), "channel 1");
-        assert!(!from_source(pads, 0x91));
-        set_instrument_source(Some("KeyStep Pro"), 0);
-        assert!(from_source(keys, 0x9f));
-        set_instrument_source(None, 0);
-        assert!(from_source(pads, 0x90));
+        assert!(from_source(0, pads, 0x92));
+        set_instrument_source(0, Some("KeyStep Pro"), 2);
+        assert!(from_source(0, keys, 0x91), "channel 2");
+        assert!(!from_source(0, keys, 0x90), "channel 1");
+        assert!(!from_source(0, pads, 0x91));
+        set_instrument_source(0, Some("KeyStep Pro"), 0);
+        assert!(from_source(0, keys, 0x9f));
+        set_instrument_source(0, None, 0);
+        assert!(from_source(0, pads, 0x90));
+    }
+
+    #[test]
+    fn one_keyboards_channels_play_different_instruments() {
+        let keys = device_hash("Sequencer Tracks");
+        set_instrument_source(1, Some("Sequencer Tracks"), 1);
+        set_instrument_source(2, Some("Sequencer Tracks"), 2);
+        // Each track goes to its instrument, whichever deck is followed.
+        // (Instrument 1 is left to the test above, which runs alongside.)
+        assert_eq!(instrument_for(keys, 0x90, Some(3)), Some(1));
+        assert_eq!(instrument_for(keys, 0x91, Some(3)), Some(2));
+        assert_eq!(instrument_for(keys, 0x91, None), Some(2));
+        // Another channel plays the followed one, which takes any.
+        assert_eq!(instrument_for(keys, 0x95, Some(3)), Some(3));
+        // A followed one that takes another channel only: none.
+        assert_eq!(instrument_for(keys, 0x95, Some(1)), None);
+        set_instrument_source(1, None, 0);
+        set_instrument_source(2, None, 0);
     }
 
     #[test]
@@ -332,6 +409,10 @@ mod tests {
             "[EqualizerRack1_[Channel2]_Effect1]"
         );
         assert_eq!(shift_group("[Groove1]", 3), "[Groove4]");
+        assert_eq!(shift_group("[Instrument1]", 2), "[Instrument1]");
+        assert_eq!(instrument_group("[Instrument1]", 2), "[Instrument3]");
+        assert_eq!(instrument_group("[Instrument1]", 0), "[Instrument1]");
+        assert_eq!(instrument_group("[Channel1]", 2), "[Channel1]");
         assert_eq!(shift_group("[Master]", 2), "[Master]");
         assert_eq!(shift_group("[Channel1]", 0), "[Channel1]");
         // Racks numbered after the deck move only the deck.
@@ -380,8 +461,25 @@ mod tests {
         assert_eq!(w.shift(DeckChoice::Auto, true), 3);
         assert_eq!(w.shift(DeckChoice::Auto, false), 0);
         assert_eq!(w.shift(DeckChoice::Deck(2), false), 1);
-        assert!(w.plays(DeckChoice::Deck(4)));
-        assert!(!w.plays(DeckChoice::Deck(3)));
-        assert!(w.plays(DeckChoice::Follow));
+        assert_eq!(w.target(DeckChoice::Deck(4)), Some(0));
+        assert_eq!(w.target(DeckChoice::Deck(3)), None);
+        assert_eq!(w.target(DeckChoice::Follow), Some(0));
+    }
+
+    #[test]
+    fn keyboards_play_the_instrument_of_their_deck() {
+        let reg = ControlRegistry::new();
+        let w = DeckWatch::new(&reg);
+        // No deck plays one: the first instrument, unless pinned.
+        assert_eq!(w.target(DeckChoice::Follow), Some(0));
+        assert_eq!(w.target(DeckChoice::Deck(2)), None);
+        reg.get("[Channel2]", "live_input").unwrap().set(13.0);
+        reg.get("[Channel3]", "live_input").unwrap().set(14.0);
+        assert_eq!(w.target(DeckChoice::Deck(2)), Some(2));
+        assert_eq!(w.target(DeckChoice::Deck(3)), Some(3));
+        assert_eq!(w.target(DeckChoice::Deck(1)), None);
+        // Following: the first deck that plays one.
+        assert_eq!(w.target(DeckChoice::Follow), Some(2));
+        assert_eq!(w.shift(DeckChoice::Follow, true), 1);
     }
 }

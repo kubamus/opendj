@@ -1,3 +1,11 @@
+// The downloads moved from the home page to /download/: old links to
+// /#download, /#nightly or /#previous go there.
+(function () {
+  if ((location.pathname === "/" || location.pathname === "/index.html") && /^#(download|nightly|previous)$/.test(location.hash)) {
+    location.replace("/download/" + (location.hash === "#download" ? "" : location.hash));
+  }
+})();
+
 // Point the download buttons at the latest release's files and highlight
 // the visitor's platform. Without JS (or if GitHub's API is unreachable)
 // every button still goes to the latest release page.

@@ -6,11 +6,13 @@
 // selected row is edited in the panel under the list; changing the original
 // mapping first makes the DJ's own copy of it.
 import { Theme } from "theme.slint";
+import { FieldInput } from "line_edit.slint";
 import { SegmentBar } from "pills.slint";
 import { MenuField } from "mixer.slint";
 import { SearchField, CloseButton, Switch } from "preferences.slint";
 import { ListView, ScrollView } from "scroll.slint";
 import { MapMode, MapChip } from "mapmark.slint";
+import { Icons } from "icons.slint";
 
 // A row of the Controls or Lights list, or a heading above them: a group
 // (Deck, Pads, Mixer…) or a category within it (Hot cues, Loops…).
@@ -117,6 +119,10 @@ export global ControllerEditor {
     in property <bool> original: true;
     // A USB HID mapping: all script, shown but never changed.
     in property <bool> hid;
+    // What kind of controller it is (Decks, Keys, Pads, …): sets where its
+    // browse controls start and its card in Settings › Controllers.
+    in property <[string]> categories;
+    in property <int> category;
     // A dialog over the editor: 0 none, 1 a name to type, 2 a question,
     // 3 a report to read (an import's).
     in property <int> dialog;
@@ -229,6 +235,7 @@ export global ControllerEditor {
     callback reopen();
     callback pick(index: int);
     callback pick-version(index: int);
+    callback set-category(index: int);
     callback dialog-done(ok: bool);
     callback part-clicked(id: string);
     callback row-clicked(tab: int, index: int);
@@ -261,6 +268,7 @@ export global ControllerEditor {
 
 // A one-line text box in the row editor; Enter (or leaving it) is done.
 component EditBox inherits Rectangle {
+    clip: true;
     in-out property <string> text;
     in property <string> placeholder;
     in property <bool> mono;
@@ -274,16 +282,15 @@ component EditBox inherits Rectangle {
     border-width: 1px;
     border-color: wrong ? Theme.f-ff9f0a : ti.has-focus ? Theme.lilac : Theme.border;
     if root.text == "": Text { x: 8px; text: root.placeholder; color: Theme.n-5f5f65; font-size: 12px; vertical-alignment: center; height: parent.height; }
-    ti := TextInput {
-        x: 8px;
-        width: parent.width - 16px;
+    ti := FieldInput {
+        inset: 8px;
+        room: parent.width - 16px;
         height: parent.height;
         text <=> root.text;
         color: Theme.text;
         font-size: 12px;
         font-family: root.mono ? "Menlo" : "";
         vertical-alignment: center;
-        single-line: true;
         edited => { root.edited(); }
         accepted => { root.done(); }
     }
@@ -292,23 +299,13 @@ component EditBox inherits Rectangle {
 // What kind of control a row is: a button or pad (MIDI notes) as a dot in a
 // square, a knob as an arc with a pointer, an endless encoder as two
 // arrows, a fader as a slot with a cap, a jog wheel as a platter.
-component KindIcon inherits Path {
+component KindIcon inherits Image {
     in property <string> kind;
     in property <color> color: Theme.text-dim;
     width: 16px;
     height: 16px;
-    viewbox-width: 24;
-    viewbox-height: 24;
-    fill: transparent;
-    stroke: color;
-    stroke-width: 1.8px;
-    commands: kind == "knob" ? "M 6.3 17.7 A 8 8 0 1 1 17.7 17.7 M 12 12 L 12 5"
-        : kind == "encoder" ? "M 4 12 A 8 8 0 0 1 18 7 M 18 3 L 18 7 L 14 7 M 20 12 A 8 8 0 0 1 6 17 M 6 21 L 6 17 L 10 17"
-        : kind == "fader" ? "M 12 3 L 12 21 M 7 10 L 17 10 L 17 14 L 7 14 Z"
-        : kind == "jog" ? "M 3 12 A 9 9 0 1 0 21 12 A 9 9 0 1 0 3 12 M 9 12 A 3 3 0 1 0 15 12 A 3 3 0 1 0 9 12"
-        : kind == "switch" ? "M 4 9 L 20 9 L 20 15 L 4 15 Z M 14 9 L 14 15"
-        : kind == "pad" ? "M 4 4 L 20 4 L 20 20 L 4 20 Z M 9 9 L 15 9 L 15 15 L 9 15 Z"
-        : "M 4 4 L 20 4 L 20 20 L 4 20 Z M 10 12 A 2 2 0 1 0 14 12 A 2 2 0 1 0 10 12";
+    source: kind == "knob" ? Icons.control-knob : kind == "encoder" ? Icons.control-encoder : kind == "fader" ? Icons.control-fader : kind == "jog" ? Icons.control-jog : kind == "switch" ? Icons.control-switch : kind == "pad" ? Icons.control-pad : Icons.control-button;
+    colorize: color;
 }
 
 // A small label on a row: the target, or the layer it works in.
@@ -318,7 +315,7 @@ component Chip inherits Rectangle {
     in property <color> fill: Theme.n-2a2a2e;
     // Badges are one size everywhere: 16 px tall, 10 px text.
     height: 16px;
-    border-radius: 3px;
+    border-radius: Theme.corner(3px);
     background: fill;
     HorizontalLayout {
         padding-left: 5px;
@@ -345,17 +342,13 @@ component ColumnHeads inherits Rectangle {
 }
 
 // A chevron that points right when closed and down when open.
-component Chevron inherits Path {
+component Chevron inherits Image {
     in property <bool> open;
     in property <color> color: Theme.text-dim;
     width: 10px;
     height: 10px;
-    viewbox-width: 10;
-    viewbox-height: 10;
-    commands: open ? "M 1.5 3 L 5 6.5 L 8.5 3" : "M 3 1.5 L 6.5 5 L 3 8.5";
-    stroke: color;
-    stroke-width: 1.6px;
-    fill: transparent;
+    source: open ? Icons.expand-down : Icons.expand-right;
+    colorize: color;
 }
 
 // A row of the Controls or Lights list: a heading that opens and closes
@@ -465,7 +458,7 @@ export component LightSwatch inherits Rectangle {
     if lit: Rectangle {
         width: 10px;
         height: 10px;
-        border-radius: 5px;
+        border-radius: Theme.corner(5px);
         background: Theme.c-30d158;
         border-width: sta.has-hover ? 2px : 0px;
         border-color: Theme.n-ffffff;
@@ -527,7 +520,7 @@ component TableRow inherits Rectangle {
                 Rectangle {
                     height: 16px;
                     width: ct.preferred-width + 10px;
-                    border-radius: 4px;
+                    border-radius: Theme.corner(4px);
                     background: Theme.lilac.with-alpha(0.18);
                     ct := Text { text: item.chip; color: Theme.lilac-text; font-size: 9.5px; font-weight: 700; }
                 }
@@ -563,7 +556,7 @@ component TableRow inherits Rectangle {
         }
         Rectangle {
             width: 8px;
-            if item.edited: Rectangle { width: 6px; height: 6px; border-radius: 3px; background: Theme.lilac; }
+            if item.edited: Rectangle { width: 6px; height: 6px; border-radius: Theme.corner(3px); background: Theme.lilac; }
         }
     }
 }
@@ -573,13 +566,13 @@ component TableRow inherits Rectangle {
 component LayerSwitch inherits Rectangle {
     height: 26px;
     width: sl.preferred-width;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     background: Theme.control;
     sl := HorizontalLayout {
         padding: 2px;
         for name[i] in ["Normal", "SHIFT"]: Rectangle {
             width: lt.preferred-width + 20px;
-            border-radius: 5px;
+            border-radius: Theme.corner(5px);
             background: ControllerEditor.layer == i ? Theme.accent : transparent;
             lt := Text {
                 text: name;
@@ -610,7 +603,7 @@ component Picture inherits Rectangle {
         y: root.oy + p.y * root.scale * 1px;
         width: p.w * root.scale * 1px;
         height: p.h * root.scale * 1px;
-        border-radius: p.r * root.scale * 1px;
+        border-radius: p.r * root.scale * Theme.corner(1px);
         background: Theme.n-1e1e21;
         border-width: 1px;
         border-color: Theme.n-38383c;
@@ -638,7 +631,7 @@ component Picture inherits Rectangle {
             y: vertical ? 0 : (parent.height - self.height) / 2;
             width: vertical ? max(3px, parent.width * 0.18) : parent.width;
             height: vertical ? parent.height : max(3px, parent.height * 0.18);
-            border-radius: 2px;
+            border-radius: Theme.corner(2px);
             background: Theme.n-0b0b0c;
             border-width: 1px;
             border-color: edge;
@@ -648,13 +641,13 @@ component Picture inherits Rectangle {
             y: vertical ? (parent.height - self.height) / 2 : 0;
             width: vertical ? parent.width : max(6px, parent.height * 0.6);
             height: vertical ? max(6px, parent.width * 0.6) : parent.height;
-            border-radius: 2px;
+            border-radius: Theme.corner(2px);
             background: face;
             border-width: 1px;
             border-color: edge;
         }
         if part.kind != "fader": Rectangle {
-            border-radius: part.round ? min(self.width, self.height) / 2 : min(6px, self.height * 0.2);
+            border-radius: part.round ? min(self.width, self.height) / 2 : min(Theme.corner(6px), self.height * 0.2);
             background: face;
             border-width: part.lit || part.flash ? 2px : 1px;
             border-color: edge;
@@ -709,7 +702,7 @@ component Picture inherits Rectangle {
         y: 12px;
         width: hl.preferred-width;
         height: 26px;
-        border-radius: 6px;
+        border-radius: Theme.corner(6px);
         background: Theme.s-000000c0;
         hl := HorizontalLayout {
             padding-left: 10px;
@@ -787,7 +780,7 @@ component SmallButton inherits Rectangle {
 // Advanced when it acts and how its value is read.
 export component RowEditor inherits Rectangle {
     background: Theme.n-19191c;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     border-width: 1px;
     border-color: Theme.border;
     height: el.preferred-height;
@@ -890,7 +883,7 @@ export component RowEditor inherits Rectangle {
             label: "Only when";
             wrong: ControllerEditor.edit-layer-error != "";
             hint: ControllerEditor.edit-layer-error != "" ? ControllerEditor.edit-layer-error
-                : "Variables that must be on, such as shift or mode=2 & shift; empty for always." + (ControllerEditor.variables != "" ? " This mapping has: " + ControllerEditor.variables + "." : "");
+                : "Variables that must be on, such as shift or mode=2 & shift, or a condition such as padmode == loops & deck1.playing; empty for always." + (ControllerEditor.variables != "" ? " This mapping has: " + ControllerEditor.variables + "." : "");
             EditBox {
                 text <=> ControllerEditor.edit-layer;
                 placeholder: "always";
@@ -1052,15 +1045,15 @@ export global LightEdit {
 // A colour name's swatch.
 global LightColors {
     public pure function of(name: string) -> color {
-        if name == "red" { return #ff453a; }
-        if name == "amber" || name == "orange" { return #ff9f0a; }
-        if name == "yellow" { return #ffd60a; }
-        if name == "green" { return #30d158; }
-        if name == "blue" { return #0a84ff; }
-        if name == "cyan" { return #64d2ff; }
-        if name == "pink" { return #ff375f; }
-        if name == "purple" { return #bf5af2; }
-        return #e5e5ea;
+        if name == "red" { return Theme.led-red; }
+        if name == "amber" || name == "orange" { return Theme.led-amber; }
+        if name == "yellow" { return Theme.led-yellow; }
+        if name == "green" { return Theme.led-green; }
+        if name == "blue" { return Theme.led-blue; }
+        if name == "cyan" { return Theme.led-cyan; }
+        if name == "pink" { return Theme.led-pink; }
+        if name == "purple" { return Theme.led-purple; }
+        return Theme.led-other;
     }
 }
 
@@ -1068,7 +1061,7 @@ global LightColors {
 // colour, and Off / Back to mapping / Apply.
 export component LightPanel inherits Rectangle {
     background: Theme.n-19191c;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     border-width: 1px;
     border-color: Theme.border;
     height: lp.preferred-height;
@@ -1088,7 +1081,7 @@ export component LightPanel inherits Rectangle {
                 property <int> mode: LightEdit.has-function ? i : 1;
                 height: 26px;
                 width: ft.preferred-width + 20px;
-                border-radius: 13px;
+                border-radius: Theme.corner(13px);
                 background: LightEdit.follow == mode ? Theme.accent : fta.has-hover ? Theme.n-3a3a3e : Theme.n-2a2a2e;
                 ft := Text { text: name; color: LightEdit.follow == mode ? Theme.n-141416 : Theme.text; font-size: 11px; font-weight: 600; }
                 fta := TouchArea { mouse-cursor: pointer; clicked => { LightEdit.follow = mode; } }
@@ -1123,7 +1116,7 @@ export component LightPanel inherits Rectangle {
             for c in LightEdit.colors: Rectangle {
                 width: 22px;
                 height: 22px;
-                border-radius: 11px;
+                border-radius: Theme.corner(11px);
                 background: LightColors.of(c);
                 border-width: LightEdit.color == c ? 2px : 0px;
                 border-color: Theme.n-ffffff;
@@ -1167,7 +1160,7 @@ export component FunctionPicker inherits Rectangle {
     Rectangle {
         width: 460px;
         height: min(560px, root.height - 120px);
-        border-radius: 12px;
+        border-radius: Theme.corner(12px);
         background: Theme.panel-raised;
         border-width: 1px;
         border-color: Theme.border;
@@ -1193,7 +1186,7 @@ export component FunctionPicker inherits Rectangle {
                 for r[i] in ControllerEditor.picker-rows: Rectangle {
                     height: r.header ? 28px : 30px;
                     background: r.header ? transparent : r.selected ? Theme.selection : pta.has-hover ? Theme.n-2a2a2e : transparent;
-                    border-radius: 4px;
+                    border-radius: Theme.corner(4px);
                     HorizontalLayout {
                         padding-left: r.header ? 4px : 14px;
                         padding-right: 10px;
@@ -1228,7 +1221,7 @@ component EditorDialog inherits Rectangle {
     Rectangle {
         width: 400px;
         height: dl.preferred-height;
-        border-radius: 12px;
+        border-radius: Theme.corner(12px);
         background: Theme.panel-raised;
         border-width: 1px;
         border-color: Theme.border;
@@ -1240,19 +1233,19 @@ component EditorDialog inherits Rectangle {
             Text { text: ControllerEditor.dialog-title; color: Theme.text; font-size: 16px; font-weight: 700; }
             if ControllerEditor.dialog-detail != "": Text { text: ControllerEditor.dialog-detail; color: Theme.text-dim; font-size: 12px; wrap: word-wrap; }
             if ControllerEditor.dialog == 1: Rectangle {
+                clip: true;
                 height: 30px;
-                border-radius: 6px;
+                border-radius: Theme.corner(6px);
                 background: Theme.well;
                 border-width: 1px;
                 border-color: Theme.accent;
-                name := TextInput {
-                    x: 10px;
-                    width: parent.width - 20px;
+                name := FieldInput {
+                    inset: 10px;
+                    room: parent.width - 20px;
                     text <=> ControllerEditor.dialog-text;
                     color: Theme.text;
                     font-size: 13px;
                     vertical-alignment: center;
-                    single-line: true;
                     accepted => { ControllerEditor.dialog-done(true); }
                     init => { self.focus(); self.select-all(); }
                 }
@@ -1280,7 +1273,7 @@ export component ControllerEditorOverlay inherits Rectangle {
     Rectangle {
         width: min(1240px, root.width - 64px);
         height: min(780px, root.height - 64px);
-        border-radius: 12px;
+        border-radius: Theme.corner(12px);
         background: Theme.panel;
         border-width: 1px;
         border-color: Theme.border;
@@ -1323,6 +1316,20 @@ export component ControllerEditorOverlay inherits Rectangle {
                         choices: ControllerEditor.versions;
                         chosen: ControllerEditor.version;
                         picked(i) => { ControllerEditor.pick-version(i); }
+                    }
+                }
+                Rectangle { width: 4px; }
+                FieldLabel { text: "KIND"; }
+                VerticalLayout {
+                    alignment: center;
+                    MenuField {
+                        title: "Kind";
+                        width: 130px;
+                        menu-width: 170px;
+                        text: ControllerEditor.categories[ControllerEditor.category];
+                        choices: ControllerEditor.categories;
+                        chosen: ControllerEditor.category;
+                        picked(i) => { ControllerEditor.set-category(i); }
                     }
                 }
                 VerticalLayout {
@@ -1389,7 +1396,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                             Rectangle {
                                 width: 8px;
                                 height: 8px;
-                                border-radius: 4px;
+                                border-radius: Theme.corner(4px);
                                 background: ControllerEditor.live ? Theme.deck3 : Theme.n-4a4a4f;
                             }
                         }
@@ -1430,7 +1437,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                         if ControllerEditor.part-filter != "": Rectangle {
                             height: 30px;
                             width: fl.preferred-width;
-                            border-radius: 8px;
+                            border-radius: Theme.corner(8px);
                             background: Theme.lilac.with-alpha(0.2);
                             fl := HorizontalLayout {
                                 padding-left: 10px;
@@ -1439,15 +1446,11 @@ export component ControllerEditorOverlay inherits Rectangle {
                                 Text { text: ControllerEditor.part-filter; color: Theme.lilac-text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
                                 VerticalLayout {
                                     alignment: center;
-                                    Path {
+                                    Image {
                                         width: 8px;
                                         height: 8px;
-                                        viewbox-width: 10;
-                                        viewbox-height: 10;
-                                        commands: "M 1 1 L 9 9 M 9 1 L 1 9";
-                                        stroke: Theme.lilac;
-                                        stroke-width: 1.6px;
-                                        fill: transparent;
+                                        source: Icons.close;
+                                        colorize: Theme.lilac;
                                     }
                                 }
                             }
@@ -1474,7 +1477,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                                 Rectangle {
                                     height: 26px;
                                     width: an.preferred-width + 20px;
-                                    border-radius: 13px;
+                                    border-radius: Theme.corner(13px);
                                     background: ControllerEditor.chip == "" ? Theme.accent : ata.has-hover ? Theme.n-3a3a3e : Theme.n-2a2a2e;
                                     an := Text {
                                         text: "All";
@@ -1493,7 +1496,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                                 for c in ControllerEditor.chips: Rectangle {
                                     height: 26px;
                                     width: cn.preferred-width + 20px;
-                                    border-radius: 13px;
+                                    border-radius: Theme.corner(13px);
                                     background: ControllerEditor.chip == c.name ? Theme.accent : cta.has-hover ? Theme.n-3a3a3e : Theme.n-2a2a2e;
                                     cn := Text {
                                         text: c.name + "  " + c.count;

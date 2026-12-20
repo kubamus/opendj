@@ -1,0 +1,199 @@
+// The Synth panel under the decks: one instrument plugin (an AUv3 on
+// iPadOS, RemoteFM1 say) on a channel of its own, `[Instrument1]`. It
+// plays in time with the decks: the instrument is told the tempo and the
+// beat, and whether a deck plays.
+
+import { Theme } from "../../app/ui/theme.slint";
+import { Controls, ControlFader, ControlKnob } from "../../app/ui/controls.slint";
+import { OnKey } from "panels.slint";
+
+export component SynthPanel inherits Rectangle {
+    // The instruments to pick from (`instrument` 1 is the first).
+    in property <[string]> instruments;
+    // Whether plugins can run at all.
+    in property <bool> available;
+    property <string> group: "[Instrument1]";
+    property <int> pick-index: Controls.resolve(group, "instrument");
+    property <int> picked: Controls.value(pick-index, Controls.tick);
+    property <string> name: picked >= 1 && picked <= instruments.length ? instruments[picked - 1] : "None";
+    property <bool> on: Controls.value(Controls.resolve(group, "main_mix"), Controls.tick) > 0;
+    background: Theme.panel;
+
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        // The instrument, its keys and its level, as an FX slot's card.
+        Rectangle {
+            width: 420px;
+            border-radius: 8px;
+            background: Theme.well;
+            border-width: 1px;
+            border-color: root.on ? Theme.accent.with-alpha(0.7) : Theme.border;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 10px;
+                // ‹ name ›: a tap lists every instrument.
+                Rectangle {
+                    height: 52px;
+                    border-radius: Theme.radius;
+                    background: name-touch.pressed ? Theme.control-pressed : Theme.control;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 1px;
+                        Text {
+                            text: "SYNTH";
+                            color: Theme.label;
+                            font-size: 10px;
+                            font-weight: 600;
+                            letter-spacing: 0.5px;
+                            horizontal-alignment: center;
+                        }
+                        Text {
+                            text: root.name;
+                            color: root.picked >= 1 ? Theme.text : Theme.text-dim;
+                            font-size: 16px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            overflow: elide;
+                        }
+                    }
+                    name-touch := TouchArea {
+                        enabled: root.instruments.length > 0;
+                        clicked => {
+                            picker.show();
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 12px;
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: center;
+                        ControlKnob {
+                            group: root.group;
+                            key: "pregain";
+                            label: "Gain";
+                            size: 40px;
+                            look: 4;
+                            arc-color: Theme.accent;
+                            bipolar: true;
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: "LEVEL";
+                            color: Theme.label;
+                            font-size: 10px;
+                            font-weight: 600;
+                            letter-spacing: 0.5px;
+                        }
+                        ControlFader {
+                            height: 40px;
+                            group: root.group;
+                            key: "volume";
+                            vertical: false;
+                            tint: Theme.accent;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 6px;
+                    OnKey {
+                        horizontal-stretch: 1;
+                        index: Controls.resolve(root.group, "main_mix");
+                        tint: Theme.accent;
+                    }
+                    OnKey {
+                        width: 72px;
+                        label: "CUE";
+                        index: Controls.resolve(root.group, "pfl");
+                        tint: Theme.accent;
+                    }
+                    // The plugin's own view, as a sheet over the app.
+                    OnKey {
+                        width: 72px;
+                        label: "EDIT";
+                        index: Controls.resolve(root.group, "show_editor");
+                        tint: Theme.accent;
+                    }
+                }
+            }
+        }
+        // What it does, or where to get one.
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: start;
+            padding-top: 6px;
+            spacing: 8px;
+            Text {
+                text: !root.available ? "Plugins can't run in this build." : root.instruments.length <= 1 ? "No instrument plugins found" : "Plays in time with the decks";
+                color: Theme.text;
+                font-size: 16px;
+                font-weight: 600;
+            }
+            Text {
+                text: !root.available ? "" : root.instruments.length <= 1 ? "Install an AUv3 instrument from the App Store (RemoteFM1 plays an M-VAVE FM-1, say), then open openDJ again. openDJ FM is built in." : "The instrument gets the decks' tempo and beat, and starts and stops with them. EDIT opens its own screen; swipe it down to close. CUE sends it to the headphones.";
+                color: Theme.text-dim;
+                font-size: 14px;
+                wrap: word-wrap;
+            }
+        }
+    }
+
+    picker := PopupWindow {
+        x: 12px;
+        y: 12px + 52px + 14px;
+        width: 420px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.pill-list;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 14px;
+            drop-shadow-color: #000000a0;
+        }
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            for n[i] in ["None"]: Rectangle {
+                height: 40px;
+                border-radius: Theme.radius;
+                background: root.picked == 0 ? Theme.accent : none-touch.pressed ? Theme.control-pressed : Theme.control;
+                Text {
+                    text: n;
+                    color: root.picked == 0 ? Theme.on-selection : Theme.text;
+                    font-size: 14px;
+                }
+                none-touch := TouchArea {
+                    clicked => {
+                        Controls.set-value(root.pick-index, 0);
+                        picker.close();
+                    }
+                }
+            }
+            for n[i] in root.instruments: Rectangle {
+                height: 40px;
+                border-radius: Theme.radius;
+                background: root.picked == i + 1 ? Theme.accent : pick-touch.pressed ? Theme.control-pressed : Theme.control;
+                Text {
+                    text: n;
+                    color: root.picked == i + 1 ? Theme.on-selection : Theme.text;
+                    font-size: 14px;
+                    font-weight: root.picked == i + 1 ? 600 : 500;
+                }
+                pick-touch := TouchArea {
+                    clicked => {
+                        Controls.set-value(root.pick-index, i + 1);
+                        picker.close();
+                    }
+                }
+            }
+        }
+    }
+}

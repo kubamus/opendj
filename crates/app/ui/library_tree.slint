@@ -1,0 +1,1217 @@
+// The folder tree: lists, crates, sources, Inbox and Files options.
+import { BrowserFocus, BrowserPane } from "browser_focus.slint";
+import { LineEdit, FieldInput } from "line_edit.slint";
+import { ListView } from "scroll.slint";
+import { Theme, EdgeLine } from "theme.slint";
+import { FilterUi } from "filters.slint";
+import { SourceIcon } from "source_icon.slint";
+import { MenuBackground, MenuLine, MenuSeparator } from "library_menus.slint";
+import { FolderIcon, Placeholder, RefreshButton } from "library_rail.slint";
+import { FilesUi, Folder, HealthUi, KeepGoingUi, LibraryEdit, ListText, StoreUi, TrackDrag, WantedUi } from "library_state.slint";
+import { Icons } from "icons.slint";
+
+// The purchase inbox, under the stores: what it's doing, on or off, and
+// what it does with what arrives.
+component InboxPanel inherits Rectangle {
+    property <[string]> modes: ["Move", "Copy", "Leave"];
+    border-radius: Theme.radius;
+    background: Theme.n-232326;
+    height: layout.preferred-height;
+    layout := VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            Text { text: "Purchase inbox"; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+            // On/off switch.
+            Rectangle {
+                width: 34px;
+                height: 20px;
+                border-radius: Theme.corner(10px);
+                background: StoreUi.inbox-on ? Theme.f-30c158 : Theme.n-48484a;
+                Rectangle {
+                    x: StoreUi.inbox-on ? 16px : 2px;
+                    width: 16px;
+                    height: 16px;
+                    border-radius: Theme.corner(8px);
+                    background: Theme.n-ffffff;
+                }
+                TouchArea { mouse-cursor: pointer; clicked => { StoreUi.set-inbox(!StoreUi.inbox-on); } }
+            }
+        }
+        Text { text: StoreUi.inbox-status; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 4px;
+            for m[i] in modes: Rectangle {
+                height: 22px;
+                border-radius: Theme.corner(5px);
+                background: i == StoreUi.inbox-mode ? Theme.n-3a3a3d : (mta.has-hover ? Theme.n-2c2c2f : transparent);
+                border-width: 1px;
+                border-color: Theme.border;
+                Text { text: m; color: i == StoreUi.inbox-mode ? Theme.text : Theme.text-dim; font-size: 11px; }
+                mta := TouchArea { mouse-cursor: pointer; clicked => { StoreUi.set-inbox-mode(i); } }
+            }
+        }
+        Text {
+            text: StoreUi.inbox-mode == 0 ? "Purchases move into Purchased in your music folder."
+                : StoreUi.inbox-mode == 1 ? "Purchases are copied into Purchased; downloads stay put."
+                : "Purchases are added where they downloaded.";
+            color: Theme.text-dim;
+            font-size: 11px;
+            wrap: word-wrap;
+        }
+    }
+}
+
+// Signing in to a streaming service (2 = Spotify, 3 = TIDAL, 4 = Apple
+// Music, 8 = SoundCloud, 11 = Mixcloud), shown in the sidebar until connected.
+component SpotifyConnect inherits Rectangle {
+    in property <int> source: 2;
+    property <bool> tidal: source == 3;
+    // Apple Music signs with the DJ's MusicKit key: Team ID, Key ID and the
+    // .p8 file.
+    property <bool> apple: source == 4;
+    // SoundCloud's sign-in needs the app's secret as well.
+    property <bool> soundcloud: source == 8;
+    // Mixcloud needs only the DJ's username.
+    property <bool> mixcloud: source == 11;
+    property <string> service: tidal ? "TIDAL" : apple ? "Apple Music" : soundcloud ? "SoundCloud" : mixcloud ? "Mixcloud" : "Spotify";
+    in-out property <string> client-id;
+    property <string> secret;
+    property <string> key-id;
+    in property <string> status;
+    callback connect(client-id: string);
+    VerticalLayout {
+        alignment: center;
+        spacing: 10px;
+        padding: 14px;
+        HorizontalLayout { alignment: center; SourceIcon { kind: source; } }
+        Text { text: "Connect " + service; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+        Text {
+            text: mixcloud ? "See your shows, favourites, listening history and playlists here. Shows play on mixcloud.com."
+                : soundcloud ? "See your likes, tracks and playlists here. Tracks that are also in your library can be played; others open on soundcloud.com."
+                : apple ? "See your library's playlists and songs here. Songs that are also in your library can be played."
+                : tidal ? "See your playlists and favourite tracks here. Tracks that are also in your library can be played."
+                : "See your playlists and liked songs here. Tracks that are also in your library can be played.";
+            color: Theme.text-dim; font-size: 13px; horizontal-alignment: center; wrap: word-wrap;
+        }
+        LineEdit { text <=> client-id; placeholder-text: mixcloud ? "Your Mixcloud username" : apple ? "Your Team ID" : "Client ID of your " + service + " app"; }
+        if apple: LineEdit { text <=> key-id; placeholder-text: "MusicKit Key ID (kept from last time if empty)"; }
+        if apple: LineEdit { text <=> secret; placeholder-text: "Path to the key's .p8 file (kept if empty)"; }
+        if soundcloud: LineEdit { text <=> secret; input-type: password; placeholder-text: "Client secret (kept from last time if empty)"; }
+        Rectangle {
+            height: 32px;
+            border-radius: Theme.corner(16px);
+            background: tidal || mixcloud ? (cta.pressed ? Theme.f-dddddd : Theme.f-ffffff) : apple ? (cta.pressed ? Theme.f-d9263d : Theme.f-fa2d48) : soundcloud ? (cta.pressed ? Theme.f-e64d00 : Theme.f-ff5500) : cta.pressed ? Theme.f-1db954 : Theme.f-1ed760;
+            Text { text: mixcloud ? "Connect" : "Sign in with " + service; color: soundcloud || apple ? Theme.f-ffffff : Theme.f-000000; font-size: 13px; font-weight: 700; }
+            cta := TouchArea { clicked => { connect(soundcloud ? client-id + " " + secret : apple ? client-id + "\n" + key-id + "\n" + secret : client-id); } }
+        }
+        if status != "": Text { text: status; color: Theme.text; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
+        if !mixcloud: Text {
+            text: soundcloud ? "First time? Register an app at soundcloud.com/you/apps with the redirect URI http://127.0.0.1:8898/callback, then paste its client ID and secret above."
+                : apple ? "Needs an Apple Developer account. First time? Under Certificates, Identifiers & Profiles › Keys, create a key with MusicKit, download its .p8 file, and enter its Key ID, your Team ID and the file's path above."
+                : tidal ? "First time? Create an app at developer.tidal.com with the redirect URI http://127.0.0.1:8898/callback and the scopes user.read, playlists.read, collection.read and search.read, then paste its client ID above."
+                : "First time? Create an app at developer.spotify.com with the redirect URI http://127.0.0.1:8898/callback, then paste its client ID above.";
+            color: Theme.text-dim; font-size: 12px; horizontal-alignment: center; wrap: word-wrap;
+        }
+    }
+}
+
+// Under the Files tree: whether listings include subfolders, and what
+// adding a folder to the collection did.
+component FilesOptions inherits VerticalLayout {
+    padding-left: 8px;
+    spacing: 4px;
+    Rectangle {
+        height: 28px;
+        HorizontalLayout {
+            spacing: 8px;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 16px;
+                    height: 16px;
+                    border-radius: Theme.corner(4px);
+                    border-width: 1.5px;
+                    border-color: FilesUi.recursive ? Theme.accent : Theme.text-dim;
+                    background: FilesUi.recursive ? Theme.accent : transparent;
+                    if FilesUi.recursive: Text { text: "✓"; color: Theme.f-000000; font-size: 11px; font-weight: 700; }
+                }
+            }
+            Text { text: "Include subfolders"; color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => {
+                FilesUi.recursive = !FilesUi.recursive;
+                FilesUi.set-recursive(FilesUi.recursive);
+            }
+        }
+    }
+    if FilesUi.status != "": Text { text: FilesUi.status; color: Theme.text-dim; font-size: 12px; wrap: word-wrap; }
+}
+
+// A small closed padlock, for read-only rows.
+component Padlock inherits Rectangle {
+    in property <color> tint;
+    width: 10px;
+    height: 12px;
+    Image {
+        width: 7px;
+        height: 6px;
+        x: 1.5px;
+        y: 0px;
+        source: Icons.padlock-shackle;
+        colorize: tint;
+    }
+    Rectangle {
+        y: 5px;
+        height: 7px;
+        border-radius: Theme.corner(1.5px);
+        background: tint;
+    }
+}
+
+export component FolderTree inherits Rectangle {
+    property <int> navigation-request: BrowserFocus.request;
+    changed navigation-request => { focus-pending = true; }
+    property <bool> focus-pending;
+    in property <[Folder]> folders;
+    in property <int> current;
+    // A controller's browse knob is moving through folders, not tracks.
+    in property <bool> focused;
+    // Which source the rail has selected; only the collection has lists yet.
+    in property <int> source;
+    in-out property <int> tab;
+    // The Lists and History tabs over the library (the tablet has no history).
+    in property <bool> show-tabs: true;
+    in property <bool> spotify-connected;
+    in property <string> spotify-user;
+    in property <string> spotify-status;
+    in-out property <string> spotify-client-id;
+    callback select(index: int);
+    callback toggle(index: int);
+    callback navigate(direction: int);
+    callback took-focus();
+
+    property <bool> reveal-pending: false;
+    changed current => { reveal-pending = true; }
+    changed source => { reveal-pending = true; }
+    changed tab => { reveal-pending = true; }
+
+    callback spotify-connect(client-id: string);
+    callback spotify-disconnect();
+    callback spotify-refresh();
+    // While something is dragged over the tree: the closed folder it is
+    // over, since when, and the last time it moved, so the folder opens
+    // after a moment as in Finder; and which edge it is near (-1 top,
+    // 1 bottom), so the tree scrolls to the rows past it.
+    property <int> spring-row: -1;
+    property <duration> spring-since;
+    property <duration> drag-last;
+    property <int> drag-edge: 0;
+    // The row a track drag is over that takes no tracks but says why
+    // (a smart or imported list): its grey tag shows while the drag stays.
+    property <int> refused-row: -1;
+    function drag-moved(row: int, closed-folder: bool, y: length, height: length) {
+        drag-last = animation-tick();
+        if !closed-folder {
+            spring-row = -1;
+        } else if spring-row != row {
+            spring-row = row;
+            spring-since = animation-tick();
+        }
+        drag-edge = y < 28px ? -1 : y > height - 28px ? 1 : 0;
+    }
+    function drag-ended() {
+        spring-row = -1;
+        refused-row = -1;
+        drag-edge = 0;
+    }
+    Timer {
+        interval: 100ms;
+        running: spring-row >= 0 || refused-row >= 0;
+        triggered => {
+            if animation-tick() - drag-last > 1200ms {
+                spring-row = -1;
+                refused-row = -1;
+            } else if animation-tick() - spring-since >= 700ms {
+                let row = spring-row;
+                spring-row = -1;
+                if row < folders.length && folders[row].children == 1 {
+                    toggle(row);
+                }
+            }
+        }
+    }
+    // The smart list whose search the popup is editing, and the search.
+    property <int> rename-index: -1;
+    property <string> rename-text;
+    // The row being named in place, as in Finder, and the name typed so far.
+    property <int> naming-row: -1;
+    // The keys held at the last click on a row.
+    property <bool> shift-click;
+    property <bool> cmd-click;
+    property <string> naming-text;
+    // Opens the name editor on a row with its name selected, so typing
+    // replaces it and Esc keeps it.
+    function name-in-place(row: int) {
+        if row >= 0 && row < folders.length {
+            reveal(row);
+            naming-text = folders[row].name;
+            naming-row = row;
+        }
+    }
+    // Scrolls the tree so row `row` is in sight.
+    // The tree's scroll and height, kept here by the list itself (it sits
+    // in a part only some sources show).
+    property <length> tree-y;
+    property <length> tree-view-h;
+    function reveal(row: int) {
+        let height = round(34 * ListText.scale) * 1px;
+        let top = LibraryEdit.tree-row-top(row, height);
+        if top < -tree-y {
+            tree-y = -top;
+        } else if top + height + 11px > tree-view-h - tree-y {
+            tree-y = min(0px, tree-view-h - top - height - 11px);
+        }
+    }
+    // Enter or a click elsewhere keeps what was typed; Esc keeps the old name.
+    function finish-naming(keep: bool) {
+        if naming-row >= 0 {
+            let row = naming-row;
+            naming-row = -1;
+            if keep && naming-text != folders[row].name {
+                LibraryEdit.rename(row, naming-text);
+            }
+        }
+    }
+    // A search just saved as a smart list: name it in place.
+    property <int> name-row: LibraryEdit.name-row;
+    changed name-row => {
+        if name-row >= 0 {
+            let row = name-row;
+            LibraryEdit.name-row = -1;
+            name-in-place(row);
+        }
+    }
+    // The node the right-click menu is for, and where it opens.
+    property <int> menu-index;
+    property <string> menu-name;
+    property <int> menu-kind;
+    property <bool> menu-editable;
+    property <bool> menu-analysable;
+    property <bool> menu-locked;
+    property <bool> menu-adoptable;
+    property <bool> menu-bundle;
+    property <int> menu-color;
+    property <int> menu-icon;
+    property <length> menu-y;
+    // The + on Playlists: a playlist, a smart playlist or a folder.
+    property <length> add-y;
+    // The streaming account under "Signed in as": Sign out.
+    property <length> account-y;
+    account-menu := PopupWindow {
+        x: 8px;
+        y: account-y;
+        width: 140px;
+        close-policy: close-on-click-outside;
+        MenuBackground {}
+        VerticalLayout {
+            padding: 6px;
+            MenuLine {
+                text: "Sign out";
+                clicked => {
+                    account-menu.close();
+                    spotify-disconnect();
+                }
+            }
+        }
+    }
+    // + on Crates: a crate or a folder for crates.
+    crate-menu := PopupWindow {
+        x: 130px;
+        y: add-y;
+        width: 180px;
+        close-policy: close-on-click-outside;
+        MenuBackground {}
+        VerticalLayout {
+            padding: 6px;
+            MenuLine {
+                text: "Crate";
+                clicked => {
+                    name-in-place(LibraryEdit.create(0, -1));
+                    crate-menu.close();
+                }
+            }
+            MenuLine {
+                text: "Crate Folder";
+                clicked => {
+                    name-in-place(LibraryEdit.create(3, -1));
+                    crate-menu.close();
+                }
+            }
+        }
+    }
+    add-menu := PopupWindow {
+        x: 130px;
+        y: add-y;
+        width: 180px;
+        close-policy: close-on-click-outside;
+        MenuBackground {}
+        VerticalLayout {
+            padding: 6px;
+            MenuLine {
+                text: "Playlist";
+                clicked => {
+                    add-menu.close();
+                    name-in-place(LibraryEdit.create(2, -1));
+                }
+            }
+            MenuLine {
+                text: "Smart Playlist";
+                clicked => {
+                    add-menu.close();
+                    LibraryEdit.start-smart-list();
+                    LibraryEdit.making-smart = true;
+                    FilterUi.open-add = true;
+                }
+            }
+            MenuLine {
+                text: "Playlist Folder";
+                clicked => {
+                    add-menu.close();
+                    name-in-place(LibraryEdit.create(1, -1));
+                }
+            }
+            MenuSeparator {}
+            MenuLine {
+                text: "Import Playlist File…";
+                clicked => {
+                    add-menu.close();
+                    LibraryEdit.import-playlist-file();
+                }
+            }
+        }
+    }
+    // A line shown with `if` lives in its own part of the popup, which
+    // close() frees at once: anything after close() in its handler that
+    // reaches outside the popup (menu-index, name-in-place, another popup)
+    // silently does nothing. So each line acts first and closes last.
+    folder-menu := PopupWindow {
+        x: 40px;
+        y: menu-y;
+        // Wider for a crate's color and icon rows.
+        width: (menu-editable && menu-kind == 17) || (source == 0 && menu-locked) ? 230px : 170px;
+        close-policy: close-on-click-outside;
+        MenuBackground {}
+        VerticalLayout {
+            padding: 6px;
+            if StoreUi.source == 9 && menu-kind == 15: MenuLine {
+                text: "Play Album";
+                clicked => {
+                    LibraryEdit.play-album-folder(menu-index);
+                    folder-menu.close();
+                }
+            }
+            // A Spotify playlist; Liked Songs (kind 4) has no link to download.
+            if StoreUi.source == 2: MenuLine {
+                text: "Open in Browser";
+                clicked => {
+                    StoreUi.open-playlist(menu-index);
+                    folder-menu.close();
+                }
+            }
+            // A list with streamed tracks standing in it: the tracks the
+            // collection hasn't got. A store's cart joins these later.
+            if tab == 1 && menu-kind == 5: MenuLine {
+                text: "Open in Studio";
+                clicked => {
+                    LibraryEdit.open-session-in-studio(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if !StoreUi.stream(StoreUi.source) && WantedUi.list-streamed(menu-index): MenuLine {
+                text: "Add to Wanted";
+                clicked => {
+                    WantedUi.add-list(menu-index);
+                    folder-menu.close();
+                }
+            }
+            // A streaming playlist: its missing tracks go on the Wanted list,
+            // and so do ones added to it later.
+            if StoreUi.stream(StoreUi.source): MenuLine {
+                text: WantedUi.list-synced(menu-index) ? "Stop Adding to Wanted" : "Add to Wanted";
+                clicked => {
+                    WantedUi.toggle-sync(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if StoreUi.downloads-to != "" && ((StoreUi.source == 2 && menu-kind != 4) || (StoreUi.source != 2 && WantedUi.list-streamed(menu-index))): MenuLine {
+                text: "Add to Downloads";
+                clicked => {
+                    StoreUi.download-playlist(menu-index);
+                    folder-menu.close();
+                }
+            }
+            // Another app's lists: say why they can't be changed, and offer
+            // to keep them as the DJ's own.
+            if source == 0 && menu-locked: Text {
+                x: 10px;
+                height: 24px;
+                text: "Read-only: the import updates it";
+                color: Theme.text-dim;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+            if source == 0 && menu-bundle: MenuLine {
+                text: "Move to Albums";
+                clicked => {
+                    LibraryEdit.move-node-album(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if source == 0 && menu-adoptable: MenuLine {
+                text: "Make These Lists Mine";
+                clicked => {
+                    LibraryEdit.adopt-import(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if source == 0 && menu-locked: MenuSeparator {}
+            if source == 0 && tab == 0 && menu-kind == 2: MenuLine {
+                text: "Show in Lists Tab";
+                clicked => {
+                    LibraryEdit.show-in-sidelist(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if source == 0 && KeepGoingUi.player && (menu-kind == 17 || menu-kind == 2): MenuLine {
+                text: "Start Radio";
+                clicked => {
+                    KeepGoingUi.start-list-radio(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if menu-analysable: MenuLine {
+                text: "Analyze All";
+                clicked => {
+                    LibraryEdit.analyze-all(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if menu-analysable: MenuLine {
+                text: "Prepare HQ Stems for All";
+                clicked => {
+                    LibraryEdit.prepare-hq-stems-all(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 1: MenuLine {
+                text: "New Crate";
+                clicked => {
+                    name-in-place(LibraryEdit.create(0, menu-index));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 1: MenuLine {
+                text: "New Playlist";
+                clicked => {
+                    name-in-place(LibraryEdit.create(2, menu-index));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && (menu-kind == 1 || menu-kind == 17): MenuLine {
+                text: "New Smart Playlist";
+                clicked => {
+                    name-in-place(LibraryEdit.create(4, menu-index));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 1: MenuLine {
+                text: "New Folder";
+                clicked => {
+                    name-in-place(LibraryEdit.create(1, menu-index));
+                    folder-menu.close();
+                }
+            }
+            if (menu-analysable || menu-kind == 1) && menu-editable: MenuSeparator {}
+            // A crate's color and icon.
+            if menu-editable && menu-kind == 17: HorizontalLayout {
+                height: 26px;
+                padding-left: 10px;
+                spacing: 2px;
+                Text { text: "Color"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; width: 44px; }
+                for c[i] in LibraryEdit.list-colors: Rectangle {
+                    width: 18px;
+                    Rectangle {
+                        width: 18px;
+                        height: 18px;
+                        border-radius: Theme.corner(9px);
+                        border-width: i == menu-color ? 1.5px : 0;
+                        border-color: Theme.text;
+                    }
+                    Rectangle {
+                        width: csw.has-hover || i == menu-color ? 12px : 11px;
+                        height: self.width;
+                        border-radius: self.width / 2;
+                        background: c;
+                    }
+                    csw := TouchArea {
+                        clicked => {
+                            LibraryEdit.set-list-color(menu-index, i);
+                            folder-menu.close();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 18px;
+                    Rectangle {
+                        width: 12px;
+                        height: 12px;
+                        border-radius: Theme.corner(6px);
+                        border-width: 1px;
+                        border-color: cnone.has-hover || menu-color < 0 ? Theme.text : Theme.text-dim;
+                    }
+                    Text { text: "×"; color: cnone.has-hover || menu-color < 0 ? Theme.text : Theme.text-dim; font-size: 10px; }
+                    cnone := TouchArea {
+                        clicked => {
+                            LibraryEdit.set-list-color(menu-index, -1);
+                            folder-menu.close();
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if menu-editable && menu-kind == 17: HorizontalLayout {
+                height: 26px;
+                padding-left: 10px;
+                spacing: 2px;
+                Text { text: "Icon"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; width: 44px; }
+                for n in 8: Rectangle {
+                    width: 18px;
+                    Rectangle {
+                        width: 20px;
+                        height: 20px;
+                        border-radius: Theme.corner(4px);
+                        background: n == menu-icon ? Theme.text.transparentize(0.8) : isw.has-hover ? Theme.text.transparentize(0.9) : transparent;
+                    }
+                    FolderIcon { kind: 17; icon: n; tint: menu-color; }
+                    isw := TouchArea {
+                        clicked => {
+                            LibraryEdit.set-list-icon(menu-index, n);
+                            folder-menu.close();
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if menu-editable && menu-kind == 17: MenuSeparator {}
+            // A crate keeps no order and each track once; a playlist keeps
+            // an order. (Playlists no longer offer the way back.)
+            if menu-editable && menu-kind == 17: MenuLine {
+                text: "Make It a Playlist";
+                clicked => {
+                    LibraryEdit.set-crate(menu-index, false);
+                    folder-menu.close();
+                }
+            }
+            if menu-editable: MenuLine {
+                text: "Rename…";
+                clicked => {
+                    name-in-place(menu-index);
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 3: MenuLine {
+                text: "Duplicate";
+                clicked => {
+                    name-in-place(LibraryEdit.copy-smart-list(menu-index, false));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 3: MenuLine {
+                text: "Make a Playlist";
+                clicked => {
+                    name-in-place(LibraryEdit.copy-smart-list(menu-index, true));
+                    folder-menu.close();
+                }
+            }
+            if menu-editable && menu-kind == 3: MenuLine {
+                text: "Edit as Search Text…";
+                clicked => {
+                    rename-index = menu-index;
+                    rename-text = LibraryEdit.rule-at(menu-index);
+                    rename-popup.show();
+                    folder-menu.close();
+                }
+            }
+            if menu-editable: MenuLine {
+                text: menu-kind == 1 ? "Delete Folder…" : menu-kind == 17 ? "Delete Crate…" : "Delete Playlist…";
+                text-color: Theme.c-ff6b5e;
+                clicked => {
+                    delete-detail = LibraryEdit.delete-detail(menu-index);
+                    delete-popup.show();
+                    folder-menu.close();
+                }
+            }
+        }
+    }
+
+    // Asks before a list or folder is deleted, saying what goes with it.
+    property <string> delete-detail;
+    property <string> delete-what: menu-kind == 1 ? "Folder" : menu-kind == 17 ? "Crate" : "Playlist";
+    delete-popup := PopupWindow {
+        x: 8px;
+        y: max(8px, menu-y - 60px);
+        width: max(240px, root.width - 16px);
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.n-2a2a2d;
+            border-radius: Theme.corner(14px);
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 20px;
+            drop-shadow-color: Theme.f-00000099;
+        }
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            Text {
+                text: "Delete \"" + menu-name + "\"?";
+                color: Theme.text;
+                font-size: 15px;
+                font-weight: 700;
+                wrap: word-wrap;
+            }
+            if delete-detail != "": Text {
+                text: delete-detail;
+                color: Theme.text-dim;
+                font-size: 13px;
+                wrap: word-wrap;
+            }
+            Rectangle {
+                height: 34px;
+                border-radius: Theme.corner(8px);
+                background: dta.has-hover ? Theme.c-ff6b5e.darker(0.15) : Theme.c-ff6b5e;
+                Text { text: "Delete " + delete-what; color: white; font-size: 14px; font-weight: 600; }
+                dta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        LibraryEdit.delete(menu-index);
+                        delete-popup.close();
+                    }
+                }
+            }
+            Rectangle {
+                height: 34px;
+                border-radius: Theme.corner(8px);
+                background: cta.has-hover ? Theme.n-3a3a3d : Theme.control;
+                Text { text: "Cancel"; color: Theme.text; font-size: 14px; }
+                cta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { delete-popup.close(); }
+                }
+            }
+        }
+    }
+
+    // Right-click menu on a folder in Files.
+    files-menu := PopupWindow {
+        x: 40px;
+        y: menu-y;
+        width: 200px;
+        close-policy: close-on-click-outside;
+        MenuBackground {}
+        VerticalLayout {
+            padding: 6px;
+            MenuLine {
+                text: menu-kind == 8 ? "Unpin" : "Pin to top";
+                clicked => {
+                    FilesUi.pin(menu-index);
+                    files-menu.close();
+                }
+            }
+            MenuLine {
+                text: "Add to Library";
+                clicked => {
+                    FilesUi.add-folder(menu-index);
+                    files-menu.close();
+                }
+            }
+            MenuLine {
+                text: "Show in " + FilesUi.file-manager;
+                clicked => {
+                    FilesUi.reveal-folder(menu-index);
+                    files-menu.close();
+                }
+            }
+        }
+    }
+
+    background: Theme.browser;
+    in property <length> panel-width: 270px;
+    width: panel-width;
+    rename-popup := PopupWindow {
+        x: 8px;
+        y: 76px;
+        width: parent.width - 16px;
+        close-policy: close-on-click-outside;
+        MenuBackground {}
+        VerticalLayout {
+            padding: 8px;
+            spacing: 6px;
+            Text { text: "Search"; color: Theme.text-dim; font-size: 12px; }
+            LineEdit {
+                text <=> rename-text;
+                placeholder-text: "bpm:120-128 ~key:8A";
+                accepted(t) => {
+                    LibraryEdit.set-rule(rename-index, t);
+                    rename-popup.close();
+                }
+                init => { self.focus(); }
+            }
+            HorizontalLayout {
+                alignment: end;
+                spacing: 6px;
+                MenuLine {
+                    width: 70px;
+                    text: "Cancel";
+                    clicked => { rename-popup.close(); }
+                }
+                MenuLine {
+                    width: 60px;
+                    text: "OK";
+                    text-color: Theme.lilac-text;
+                    clicked => {
+                        LibraryEdit.set-rule(rename-index, rename-text);
+                        rename-popup.close();
+                    }
+                }
+            }
+        }
+    }
+    VerticalLayout {
+        padding: 8px;
+        padding-top: 0px;
+        spacing: 6px;
+        // Lists and History tabs, in words like the side panel's and
+        // underlined in the accent when selected. Only over the collection:
+        // the history is the collection's, not Files', a store's or
+        // Library Health's.
+        if !HealthUi.view && source == 0 && show-tabs: HorizontalLayout {
+            height: 38px;
+            for name[i] in ["Lists", "History"]: Rectangle {
+                property <bool> on: i == tab;
+                background: lta.has-hover && !on ? Theme.n-ffffff08 : transparent;
+                Text {
+                    text: name;
+                    color: on ? Theme.lilac-text : lta.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: 13px;
+                    font-weight: on ? 600 : 500;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    y: parent.height - 2px;
+                    height: 2px;
+                    background: on ? Theme.accent : transparent;
+                }
+                lta := TouchArea {
+                    clicked => {
+                        if tab != i {
+                            tab = i;
+                            LibraryEdit.history-tab = i == 1;
+                            LibraryEdit.show-history(i == 1);
+                        }
+                    }
+                }
+            }
+        }
+        if !HealthUi.view && source == 0: EdgeLine { left: 8px; right: 8px; }
+        if HealthUi.view || source != 0: Rectangle { height: 8px; }
+        if tab == 1 && folders.length == 0: Placeholder {
+            vertical-stretch: 1;
+            title: "History";
+            text: "Tracks you play will be listed here, one list per session.";
+        }
+        if tab == 0 && StoreUi.stream(source) && StoreUi.streaming && !spotify-connected: SpotifyConnect {
+            source: source;
+            vertical-stretch: 1;
+            client-id <=> spotify-client-id;
+            status: spotify-status;
+            connect(id) => { spotify-connect(id); }
+        }
+        if tab == 0 && source >= 2 && source != 9 && source != 10 && source < 12 && !(StoreUi.streaming && StoreUi.stream(source)) && !(StoreUi.stores && source == 5): Placeholder {
+            vertical-stretch: 1;
+            title: ["", "", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud"][source];
+            text: "Coming soon.";
+        }
+        if (tab == 0 && (source == 0 || source == 1 || source == 9 || source == 10 || (StoreUi.stores && source == 5) || (StoreUi.streaming && StoreUi.stream(source) && spotify-connected))) || (tab == 1 && folders.length > 0): VerticalLayout {
+            spacing: 6px;
+            HorizontalLayout {
+                padding-left: 8px;
+                height: 26px;
+                Text { text: tab == 1 ? "Sessions" : source == 1 ? "Folders" : source == 0 ? (HealthUi.view ? "Library Health" : "Library") : ["", "", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud"][source]; color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                // Ends tonight's session: the played marks clear.
+                if tab == 1: VerticalLayout {
+                    alignment: center;
+                    RefreshButton {
+                        icon: Icons.plus-medium;
+                        tip: "Start new session";
+                        activated => { LibraryEdit.start-new-session(); }
+                    }
+                }
+                if tab == 0 && source == 0 && !HealthUi.view: VerticalLayout {
+                    alignment: center;
+                    RefreshButton {
+                        tip: "Update library";
+                        activated => { LibraryEdit.update-collection(); }
+                    }
+                }
+                if tab == 0 && StoreUi.streaming && StoreUi.stream(source) && spotify-connected: VerticalLayout {
+                    alignment: center;
+                    RefreshButton {
+                        tip: "Reload playlists";
+                        activated => { spotify-refresh(); }
+                    }
+                }
+            }
+            tree-keys := FocusScope {
+                Timer {
+                    interval: 1ms;
+                    running: root.focus-pending;
+                    triggered => {
+                        root.focus-pending = false;
+                        if root.visible && BrowserFocus.pane == BrowserPane.folders { tree-keys.focus(); }
+                    }
+                }
+                min-height: 50px;
+                vertical-stretch: 1;
+                focus-on-click: false;
+                changed has-focus => {
+                    if self.has-focus { BrowserFocus.pane = BrowserPane.folders; root.took-focus(); }
+                }
+                key-pressed(e) => {
+                    if root.naming-row < 0 && !e.modifiers.control && !e.modifiers.meta && !e.modifiers.alt && BrowserFocus.tab-key(e.text, e.modifiers.shift) { return accept; }
+                    if root.naming-row >= 0 || e.modifiers.control || e.modifiers.meta || e.modifiers.alt || e.modifiers.shift {
+                        return reject;
+                    }
+                    if e.text == Key.UpArrow { BrowserFocus.navigate(0, 1); }
+                    else if e.text == Key.DownArrow { BrowserFocus.navigate(1, 1); }
+                    else if e.text == Key.LeftArrow && !BrowserFocus.prep { BrowserFocus.navigate(2, 1); }
+                    else if e.text == Key.RightArrow && !BrowserFocus.prep { BrowserFocus.navigate(3, 1); }
+                    else { return reject; }
+                    root.reveal-pending = true;
+                    accept
+                }
+                function reveal-current() {
+                    if current < 0 || current >= folders.length { return; }
+                    let top = folders[current].top * 1px;
+                    let bottom = top + (folders[current].separator ? 45px : 34px);
+                    let view-top = -tree-list.content-y;
+                    if top < view-top {
+                        tree-list.content-y = -top;
+                    } else if bottom > view-top + tree-list.visible-height {
+                        tree-list.content-y = -(bottom - tree-list.visible-height);
+                    }
+                    tree-list.content-y = min(0px, max(
+                        min(0px, tree-list.visible-height - tree-list.content-height),
+                        tree-list.content-y
+                    ));
+                }
+                // Reveal the selection after the updated list has been laid out.
+                Timer {
+                    interval: 16ms;
+                    running: root.reveal-pending;
+                    triggered => {
+                        root.reveal-pending = false;
+                        tree-keys.reveal-current();
+                    }
+                }
+            // Scrolls while a drag waits near the top or bottom edge.
+            Timer {
+                interval: 30ms;
+                running: drag-edge != 0;
+                triggered => {
+                    if animation-tick() - drag-last > 1500ms {
+                        drag-edge = 0;
+                    } else {
+                        tree-list.content-y = min(0px, max(tree-list.content-y - drag-edge * 8px, tree-list.visible-height - tree-list.content-height));
+                    }
+                }
+            }
+            tree-list := ListView {
+                width: parent.width;
+                height: parent.height;
+                gutter: true;
+                content-y <=> root.tree-y;
+                init => { root.tree-view-h = self.visible-height; }
+                changed visible-height => { root.tree-view-h = self.visible-height; }
+                property <length> tree-row: round(34 * ListText.scale) * 1px;
+                for f[i] in folders: row := Rectangle {
+                    // A line sets the Crates heading apart from the collection.
+                    height: f.separator ? 11px + tree-list.tree-row : tree-list.tree-row;
+                    if f.separator: Rectangle {
+                        x: 8px;
+                        y: 5px;
+                        width: parent.width - 16px;
+                        height: 1px;
+                        background: Theme.border;
+                    }
+                    cell := Rectangle {
+                    // Where a dragged list would land on this row: 0 before,
+                    // 1 into, 2 after; -1 for tracks.
+                    property <int> zone: -1;
+                    // For tracks: "Add 3", "Move 3" (with ⌥), "New playlist"
+                    // on a folder, or why the row takes none.
+                    property <string> badge;
+                    property <bool> takes-tracks;
+                    property <bool> list-over: drop.has-drag && zone >= 0;
+                    y: parent.height - tree-list.tree-row;
+                    height: tree-list.tree-row;
+                    border-radius: Theme.radius;
+                    border-width: list-over && zone == 1 ? 2px : 0px;
+                    border-color: Theme.accent;
+                    background: list-over ? (zone == 1 ? Theme.accent.transparentize(0.88) : (i == current || f.picked ? (focused ? Theme.selection : Theme.selection-idle) : transparent)) : drop.has-drag ? Theme.selection.transparentize(0.4) : i == current || f.picked ? (focused ? Theme.selection : Theme.selection-idle) : (ta.has-hover ? Theme.n-232326 : transparent);
+                    // The DJ's own lists and folders drag onto a folder, or a
+                    // heading, to move there.
+                    DragArea {
+                        enabled: f.editable && tab == 0 && source == 0;
+                        data: LibraryEdit.list-payload(i);
+                        allow-copy: true;
+                        ta := TouchArea {
+                            clicked => {
+                                if (shift-click || cmd-click) && f.editable && tab == 0 && source == 0 {
+                                    LibraryEdit.pick-lists(i, shift-click);
+                                } else {
+                                    tree-keys.focus();
+                                    select(i);
+                                }
+                            }
+                            double-clicked => { tree-keys.focus(); toggle(i); }
+                            pointer-event(e) => {
+                                if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                                    shift-click = e.modifiers.shift;
+                                    cmd-click = e.modifiers.control;
+                                }
+                                if (((f.editable || f.analysable || f.adoptable || f.bundle || source == 1 || StoreUi.stream(source)) && tab == 0) || (tab == 1 && f.kind == 5)) && e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                                    menu-index = i;
+                                    menu-name = f.name;
+                                    menu-kind = f.kind;
+                                    menu-editable = f.editable;
+                                    menu-locked = f.locked;
+                                    menu-adoptable = f.adoptable;
+                                    menu-bundle = f.bundle;
+                                    menu-color = f.color;
+                                    menu-icon = f.icon;
+                                    menu-analysable = f.analysable && (source == 0 || source == 9 || source == 10);
+                                    menu-y = self.absolute-position.y - root.absolute-position.y + self.height;
+                                    if source == 1 { files-menu.show(); } else { folder-menu.show(); }
+                                }
+                            }
+                        }
+                    }
+                    // Tracks dragged from the list onto one of the DJ's lists or
+                    // crates join it; dropped on a stage, they move there.
+                    // A dragged list or folder goes before, into or after
+                    // the row, by which part of it the pointer is over.
+                    drop := DropArea {
+                        can-drop(e) => {
+                            drag-moved(i, f.children == 1, row.y + cell.y + e.position.y + tree-list.content-y, tree-list.visible-height);
+                            if LibraryEdit.is-list-drag(e.data) {
+                                cell.zone = f.kind == 18 ? 1
+                                    : f.kind == 1 ? (e.position.y < 10px ? 0 : e.position.y > 24px ? 2 : 1)
+                                    : (e.position.y < 17px ? 0 : 2);
+                                return LibraryEdit.accepts-list-move(i, e.data, cell.zone) ? DragAction.copy : DragAction.none;
+                            }
+                            cell.zone = -1;
+                            cell.badge = LibraryEdit.drop-badge(i, e.data, TrackDrag.alt-held);
+                            cell.takes-tracks = ((f.editable && (f.kind == 1 || f.kind == 2 || f.kind == 17)) || f.stage) && LibraryEdit.accepts-drop(i, e.data);
+                            refused-row = !cell.takes-tracks && cell.badge != "" ? i : -1;
+                            cell.takes-tracks ? DragAction.copy : DragAction.none
+                        }
+                        dropped(e) => {
+                            drag-ended();
+                            if cell.zone >= 0 {
+                                LibraryEdit.drop-list(i, e.data, cell.zone);
+                            } else {
+                                name-in-place(LibraryEdit.drop(i, e.data, TrackDrag.alt-held));
+                            }
+                            TrackDrag.active = false;
+                            DragAction.copy
+                        }
+                    }
+                    if (drop.has-drag && zone < 0 && badge != "") || (TrackDrag.active && refused-row == i): Rectangle {
+                        x: parent.width - self.width - 8px;
+                        y: (parent.height - self.height) / 2;
+                        width: badge-text.preferred-width + 14px;
+                        height: 20px;
+                        border-radius: Theme.corner(10px);
+                        background: drop.has-drag ? Theme.accent : Theme.n-3a3a3d;
+                        badge-text := Text {
+                            text: badge;
+                            color: drop.has-drag ? white : Theme.text-dim;
+                            font-size: 11px * ListText.scale;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                        }
+                    }
+                    // The insertion line, at the level the list lands in.
+                    if list-over && zone != 1: Rectangle {
+                        x: 4px + f.depth * 16px + (zone == 2 && f.kind == 1 && f.children == 2 ? 16px : 0px);
+                        y: zone == 0 ? -1px : parent.height - 1px;
+                        width: parent.width - self.x - 4px;
+                        height: 2px;
+                        border-radius: Theme.corner(1px);
+                        background: Theme.accent;
+                        Rectangle {
+                            x: -4px;
+                            width: 8px;
+                            height: 8px;
+                            border-radius: Theme.corner(4px);
+                            border-width: 2px;
+                            border-color: Theme.accent;
+                            background: Theme.panel;
+                        }
+                    }
+                    HorizontalLayout {
+                        padding-left: 4px + f.depth * 16px;
+                        spacing: 8px;
+                        Rectangle {
+                            width: 12px;
+                            // Disclosure arrow, drawn so every font shows it the same:
+                            // right when closed, down when open, as in Finder.
+                            if f.children > 0: Image {
+                                width: 10px;
+                                height: 10px;
+                                source: f.children == 2 ? Icons.chevron-down-small : Icons.chevron-right-small;
+                                colorize: Theme.text-dim;
+                            }
+                                TouchArea { clicked => { tree-keys.focus(); toggle(i); } }
+                        }
+                        // The Crates and Playlists headings have no icon.
+                        // Nor do the history tab's days.
+                        if f.kind != 18 && f.kind != 23 && f.kind != 24: VerticalLayout { alignment: center; FolderIcon { kind: f.kind; tint: f.color; icon: f.icon; } }
+                        // A new or renamed list is named right here.
+                        if i == naming-row: VerticalLayout {
+                            alignment: center;
+                            padding-right: 4px;
+                            horizontal-stretch: 1;
+                            Rectangle {
+                                clip: true;
+                                height: 26px;
+                                border-radius: Theme.corner(4px);
+                                background: Theme.well;
+                                name-input := FieldInput {
+                                    inset: 6px;
+                                    room: parent.width - 12px;
+                                    text <=> naming-text;
+                                    color: Theme.text;
+                                    selection-background-color: Theme.accent;
+                                    selection-foreground-color: Theme.f-ffffff;
+                                    font-size: 15px * ListText.scale;
+                                    vertical-alignment: center;
+                                    accepted => { finish-naming(true); }
+                                    key-pressed(e) => {
+                                        if e.text == Key.Escape {
+                                            finish-naming(false);
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                    changed has-focus => {
+                                        if !self.has-focus { finish-naming(true); }
+                                    }
+                                    init => {
+                                        self.focus();
+                                        self.select-all();
+                                    }
+                                }
+                            }
+                        }
+                        if i != naming-row: Text {
+                            text: f.name;
+                            color: i == current ? Theme.on-row-selection : f.kind == 24 ? Theme.text : f.kind == 18 || f.dim ? Theme.text-dim : Theme.stage-labels ? Theme.stage-tint(f.kind) : Theme.text;
+                            font-size: (f.kind == 18 || f.kind == 24 ? 13px : 15px) * ListText.scale;
+                            font-weight: f.kind == 18 || f.kind == 24 ? 700 : f.kind == 23 ? 600 : 400;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            horizontal-stretch: 1;
+                        }
+                        if f.count >= 0: Text {
+                            text: f.count;
+                            color: i == current ? Theme.on-row-selection : Theme.text-dim;
+                            font-size: 13px * ListText.scale;
+                            vertical-alignment: center;
+                        }
+                        if f.count >= 0: Rectangle { width: 2px; }
+                        // An imported list: read-only until made the DJ's own.
+                        if f.locked && i != naming-row: VerticalLayout {
+                            alignment: center;
+                            Padlock { tint: i == current ? Theme.on-row-selection : Theme.text-dim; }
+                        }
+                        if f.locked && i != naming-row: Rectangle { width: 4px; }
+                        // New crate, or a new folder in Playlists.
+                        if f.kind == 18 && tab == 0 && !f.locked: Rectangle {
+                            width: 26px;
+                            Text { text: "+"; color: pta.has-hover ? Theme.lilac-text : (i == current ? Theme.on-row-selection : Theme.text); font-size: 20px; vertical-alignment: center; }
+                            pta := TouchArea {
+                                mouse-cursor: pointer;
+                                clicked => {
+                                    // Playlists asks what to make.
+                                    add-y = self.absolute-position.y - root.absolute-position.y + self.height;
+                                    if f.name != "Crates" {
+                                        add-menu.show();
+                                    } else {
+                                        crate-menu.show();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    }
+                }
+            }
+            }
+            if StoreUi.stores && source == 5: InboxPanel {}
+            if source == 1 && tab == 0: FilesOptions {}
+            if source == 10 && tab == 0 && FilesUi.mix-status != "": Text {
+                text: FilesUi.mix-status; color: Theme.text-dim; font-size: 12px;
+                wrap: word-wrap;
+                x: 8px;
+                width: parent.width - 16px;
+            }
+            // What copying a playlist did.
+            if StoreUi.streaming && StoreUi.stream(source) && spotify-status != "": Text {
+                text: spotify-status; color: Theme.text-dim; font-size: 12px;
+                wrap: word-wrap;
+                x: 8px;
+                width: parent.width - 16px;
+            }
+            // Who's signed in; a click offers Sign out.
+            if StoreUi.streaming && StoreUi.stream(source): Rectangle {
+                height: 28px;
+                account-label := Text {
+                    x: 8px;
+                    width: min(self.preferred-width, parent.width - 16px);
+                    text: "Signed in as " + spotify-user;
+                    color: ata.has-hover ? Theme.text : Theme.text-dim;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                ata := TouchArea {
+                    x: account-label.x;
+                    width: account-label.width;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        account-y = self.absolute-position.y - root.absolute-position.y - 40px;
+                        account-menu.show();
+                    }
+                }
+            }
+        }
+    }
+}

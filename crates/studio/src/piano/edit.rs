@@ -1067,8 +1067,8 @@ mod tests {
         let (tx, rx) = rtrb::RingBuffer::new(4096);
         let monitor = Studio::new(&set, 48_000.0, 120.0).1.monitor;
         let c = Controls::new(&set, &[0xff0000; 4], tx, monitor);
-        let t = (0..c.tracks.len())
-            .find(|&t| !c.tracks[t].drums() && !c.tracks[t].audio() && !c.has_clip(t, 0))
+        let t = (0..c.tracks().len())
+            .find(|&t| !c.tracks()[t].drums() && !c.tracks()[t].audio() && !c.has_clip(t, 0))
             .expect("an empty melodic slot");
         c.edit_notes(t, 0, |_| {});
         let mut ed = Editor::default();
@@ -1207,7 +1207,7 @@ mod tests {
         let rate = 48_000.0;
         let (mut studio, r) = Studio::new(&set, rate, 120.0);
         let c = Controls::new(&set, &[0xff0000; 4], r.commands, r.monitor.clone());
-        let (t, s) = (0..c.tracks.len())
+        let (t, s) = (0..c.tracks().len())
             .flat_map(|t| (0..crate::SCENES).map(move |s| (t, s)))
             .find(|&(t, s)| c.clip_info(t, s).is_some_and(|(n, _)| n == "Hook"))
             .expect("the demo set's Hook clip");

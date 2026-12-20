@@ -41,7 +41,8 @@ eight scenes of Session clips. Audio clips play their recordings (found
 next to the set, as Live saves them) following their warp markers at the
 studio's tempo, keeping their key. Audio Unit and VST3 plug-ins run (each in
 an `opendj-plugin-host` helper process, as in openDJ) with the sound the set
-saved; Wavetable becomes Vital. Click a device's name to open its window, its
+saved; Live's Wavetable plays on Studio's own Wavetable device (Adventure
+Kid Waveforms, CC0). Click a device's name to open its window, its
 square to switch it on or off. Live's own devices are listed until they have
 built-in matches; MIDI tracks without a plug-in instrument play a built-in
 stand-in (a drum kit for Drum Racks). The Arrangement, group

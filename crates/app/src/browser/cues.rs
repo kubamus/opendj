@@ -13,7 +13,7 @@ use opendj_engine::{
 use slint::{Color, ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::Browser;
-use crate::{AppWindow, CueList, CueRow};
+use crate::{AppWindow, CueList, CueNames, CueRow, SmartCuesUi};
 
 /// The hot cue colours, as `Theme.hotcues`, for pads and the colour dot.
 pub(super) const PALETTE: [u32; 8] = [
@@ -36,26 +36,37 @@ struct Pad {
 }
 
 /// A deck's controls the tab reads and sets.
-struct DeckCues {
+pub(super) struct DeckCues {
     pads: Vec<Pad>,
-    playposition: ControlHandle,
-    duration: ControlHandle,
-    loop_enabled: ControlHandle,
-    loop_start: ControlHandle,
-    loop_end: ControlHandle,
+    pub(super) playposition: ControlHandle,
+    pub(super) duration: ControlHandle,
+    pub(super) loop_enabled: ControlHandle,
+    pub(super) loop_start: ControlHandle,
+    pub(super) loop_end: ControlHandle,
+    /// The main cue point and play, for CALL while paused.
+    pub(super) cue_point: ControlHandle,
+    pub(super) play: ControlHandle,
+    /// CALL: presses of `memory_prev` and `memory_next`.
+    pub(super) memory_call: [crate::automix::Press; 2],
+    /// MEMORY and DELETE: presses of `memory_set` and `memory_delete`.
+    pub(super) memory_edit: [crate::automix::Press; 2],
     /// The saved loop to play, and the press that plays it.
     saved_loop: [ControlHandle; 2],
     saved_loop_activate: ControlHandle,
+    /// The hot cue bank shown: 0 = A, 1 = B.
+    pub(super) bank: ControlHandle,
 }
 
 pub(super) struct CueState {
-    decks: Vec<DeckCues>,
+    pub(super) decks: Vec<DeckCues>,
     /// The cues shown, in their order in the list.
     rows: Vec<Hotcue>,
     /// What the list was made from, so it is made again only on a change.
     shown: Option<(usize, Option<usize>, Vec<Hotcue>, bool)>,
     /// Prep's Automix pads as shown: deck 1's track and its two points.
     mix_shown: Option<(Option<usize>, [Option<f64>; 2])>,
+    /// The hot cue names the decks' pads show, deck by deck.
+    names_shown: Vec<String>,
 }
 
 impl CueState {
@@ -78,8 +89,15 @@ impl CueState {
                     loop_enabled: c("loop_enabled"),
                     loop_start: c("loop_start_position"),
                     loop_end: c("loop_end_position"),
+                    cue_point: c("cue_point"),
+                    play: c("play"),
+                    memory_call: ["memory_prev", "memory_next"]
+                        .map(|k| crate::automix::Press::new(c(k))),
+                    memory_edit: ["memory_set", "memory_delete"]
+                        .map(|k| crate::automix::Press::new(c(k))),
                     saved_loop: [c("saved_loop_start"), c("saved_loop_end")],
                     saved_loop_activate: c("saved_loop_activate"),
+                    bank: c("hotcue_page"),
                 }
             })
             .collect();
@@ -88,12 +106,13 @@ impl CueState {
             rows: Vec::new(),
             shown: None,
             mix_shown: None,
+            names_shown: Vec::new(),
         }
     }
 }
 
 /// The colour a cue shows: its own, else its pad's, else lilac.
-fn shown_color(c: &Hotcue) -> u32 {
+pub(super) fn shown_color(c: &Hotcue) -> u32 {
     c.color.unwrap_or(if c.is_memory() {
         MEMORY_COLOR
     } else {
@@ -224,6 +243,25 @@ impl Browser {
                 b.refresh_cues();
             })
         });
+        // A deck pad renamed in place (right-click a hot cue pad).
+        let w = with.clone();
+        app.global::<CueNames>()
+            .on_rename(move |deck, number, name| {
+                let name = name.trim().to_string();
+                let (Ok(deck), Ok(number)) = (usize::try_from(deck), usize::try_from(number))
+                else {
+                    return;
+                };
+                w(&|b| {
+                    if deck < NUM_DECKS {
+                        b.change_cues(deck, |cues| {
+                            if let Some(c) = cues.iter_mut().find(|c| c.number == number) {
+                                c.name = name.clone();
+                            }
+                        })
+                    }
+                })
+            });
         let w = with.clone();
         ui.on_rename(move |row, name| {
             let name = name.trim().to_string();
@@ -256,6 +294,16 @@ impl Browser {
         ui.on_mix_pad(move |which, clear| w(&|b| b.press_mix_pad(which, clear)));
         let w = with.clone();
         ui.on_memory_pad(move |slot, clear| w(&|b| b.press_memory_pad(slot, clear)));
+        // The Smart Cues bank menu, and Save Smart Cues on list rows.
+        let smart = app.global::<SmartCuesUi>();
+        let w = with.clone();
+        smart.on_bank(move |deck, action| {
+            if let Ok(deck) = usize::try_from(deck) {
+                w(&|b| b.smart_bank(deck, action))
+            }
+        });
+        let w = with.clone();
+        smart.on_save_rows(move |first, last| w(&|b| b.save_smart_rows(first, last)));
     }
 
     /// The deck the tab follows: deck 1 in Prep.
@@ -309,13 +357,10 @@ impl Browser {
 
     /// The cues of the deck's track, as the deck has them now: the saved
     /// ones and the Smart cues shown beside them.
-    fn deck_cues(&self, deck: usize) -> Vec<Hotcue> {
+    pub(super) fn deck_cues(&self, deck: usize) -> Vec<Hotcue> {
         match (self.loaded[deck], self.watch[deck].track) {
             (Some(id), Some((watched, _))) if id == watched => {
-                let w = &self.watch[deck];
-                let mut cues = w.saved.clone();
-                cues.extend(w.smart.iter().cloned());
-                cues
+                super::smart_cues::shown(&self.watch[deck])
             }
             _ => self
                 .cue_track(deck)
@@ -329,6 +374,7 @@ impl Browser {
         let Some(app) = self.app.upgrade() else {
             return;
         };
+        self.refresh_pad_names(&app);
         let deck = self.cue_deck();
         let prep = app.get_layout() == PREP_LAYOUT;
         if prep {
@@ -430,17 +476,50 @@ impl Browser {
         self.cues.shown = Some(key);
     }
 
+    /// Gives the decks' hot cue pads their cues' names (Smart cues' section
+    /// names among them), when they change.
+    fn refresh_pad_names(&mut self, app: &AppWindow) {
+        let names: Vec<String> = (0..NUM_DECKS)
+            .flat_map(|d| {
+                let cues = if self.loaded[d].is_some() {
+                    self.deck_cues(d)
+                } else {
+                    Vec::new()
+                };
+                (0..NUM_HOTCUES).map(move |n| {
+                    cues.iter()
+                        .find(|c| c.number == n)
+                        .map(|c| c.name.clone())
+                        .unwrap_or_default()
+                })
+            })
+            .collect();
+        if names == self.cues.names_shown {
+            return;
+        }
+        let model: Vec<SharedString> = names.iter().map(|n| n.as_str().into()).collect();
+        app.global::<CueNames>()
+            .set_names(ModelRc::new(VecModel::from(model)));
+        self.cues.names_shown = names;
+    }
+
     /// Changes the deck's cues with `change`, saves them and sets the pads
     /// whose cue changed.
-    fn change_cues(&mut self, deck: usize, change: impl FnOnce(&mut Vec<Hotcue>)) {
+    pub(super) fn change_cues(&mut self, deck: usize, change: impl FnOnce(&mut Vec<Hotcue>)) {
         let Some(id) = self.loaded[deck] else {
             return;
         };
         let before = self.deck_cues(deck);
         let mut cues = before.clone();
         change(&mut cues);
-        if cues == before {
+        let watched = self.watch[deck].track.map(|(t, _)| t) == Some(id);
+        // An unchanged list still keeps a Smart set shown (Save Smart Cues).
+        if cues == before && !(watched && !self.watch[deck].smart.is_empty()) {
             return;
+        }
+        if watched {
+            // Own cues the kept Smart cues covered become memory cues.
+            super::smart_cues::keep_hidden(&self.watch[deck], &mut cues);
         }
         // The pads first, so the deck's next look at them finds these cues.
         let d = &self.cues.decks[deck];
@@ -561,7 +640,12 @@ impl Browser {
 
     /// A memory cue at the playhead, or the playing loop as a memory loop.
     fn add_memory_cue(&mut self) {
-        let deck = self.cue_deck();
+        self.add_memory_cue_on(self.cue_deck());
+    }
+
+    /// A memory cue at deck `deck`'s playhead, or its playing loop as a
+    /// memory loop.
+    pub(super) fn add_memory_cue_on(&mut self, deck: usize) {
         let d = &self.cues.decks[deck];
         let duration = d.duration.get();
         if self.loaded[deck].is_none() || duration <= 0.0 {

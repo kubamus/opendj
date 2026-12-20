@@ -8,36 +8,48 @@
 // is a cell of two rows; in 4-Deck each deck's three are stacked in
 // one-line rows. The controls carry no labels: each names itself in a
 // tooltip. The FX button in the top bar shows and hides the bar.
+import { SkinPicture } from "skin_picture.slint";
 import { Theme } from "theme.slint";
 import { TourMark } from "tourmark.slint";
-import { ControlButton, Controls, HoverTip, PickupDot, PickupGhost, TipWatch } from "controls.slint";
+import { ControlButton, Controls, PickupDot, PickupGhost, TipWatch } from "controls.slint";
 import { EffectList, EffectMenu } from "deck.slint";
 import { MapMark } from "mapmark.slint";
 import { FxDisplay } from "plugin_display.slint";
 import { ArcKnob, BandIcon, ListRow, PillCaret, PowerButton, StepperPill, TitledList } from "pills.slint";
+import { Icons } from "icons.slint";
 
 // ‹ 1/8 › in a stepper pill: an effect's length, halved and doubled from
-// 1/16 to 4 beats.
+// 1/16 to 4 beats. On the sweeps (`signed`) a click on the length turns
+// the sweep around, shown as a minus: −4 sweeps down first.
 component BeatChooser inherits StepperPill {
     in property <int> index;
-    property <float> beats: Controls.value(index, Controls.tick);
+    in property <bool> signed;
+    property <float> raw: Controls.value(index, Controls.tick);
+    property <float> beats: abs(raw);
     prev-enabled: beats > 1 / 16;
     next-enabled: beats > 0 && beats < 4;
-    prev => { Controls.set-value(index, beats / 2); }
-    next => { Controls.set-value(index, beats * 2); }
+    prev => { Controls.set-value(index, raw / 2); }
+    next => { Controls.set-value(index, raw * 2); }
     Rectangle {
         min-width: 22px;
         horizontal-stretch: 1;
         Text {
-            text: root.beats <= 0 ? "–" : root.beats < 1 ? "1/" + round(1 / root.beats) : round(root.beats);
+            text: root.beats <= 0 ? "–" : (root.raw < 0 ? "−" : "") + (root.beats < 1 ? "1/" + round(1 / root.beats) : round(root.beats));
             color: Theme.text;
             font-size: 12.5px;
             font-weight: 500;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        beat-hover := TouchArea { }
-        TipWatch { hovered: beat-hover.has-hover; title: "Beats"; body: "How long the effect's beat is"; }
+        beat-hover := TouchArea {
+            mouse-cursor: root.signed ? pointer : default;
+            clicked => {
+                if root.signed && root.raw != 0 {
+                    Controls.set-value(root.index, -root.raw);
+                }
+            }
+        }
+        TipWatch { hovered: beat-hover.has-hover; pressed: beat-hover.pressed; title: root.signed ? "Beat length · click: direction" : "Beat length"; }
     }
 }
 
@@ -57,28 +69,28 @@ component ParamSlider inherits Rectangle {
         x: thumb / 2;
         width: travel;
         height: 5px;
-        border-radius: 2.5px;
+        border-radius: Theme.corner(2.5px);
         background: Theme.n-2c2c31;
     }
     Rectangle {
         x: 0px;
         width: pos * travel + thumb / 2;
         height: 5px;
-        border-radius: 2.5px;
+        border-radius: Theme.corner(2.5px);
         background: Theme.accent;
     }
     if hardware >= 0: PickupGhost {
         x: hardware * travel;
         width: thumb;
         height: 16px;
-        border-radius: 3px;
+        border-radius: Theme.corner(3px);
         arrow: false;
     }
     Rectangle {
         x: pos * travel;
         width: thumb;
         height: 16px;
-        border-radius: 3px;
+        border-radius: Theme.corner(3px);
         background: touch.pressed ? Theme.n-e4e4e8 : touch.has-hover ? Theme.thumb-hover : Theme.thumb;
         drop-shadow-blur: 3px;
         drop-shadow-color: Theme.s-00000080;
@@ -108,7 +120,7 @@ component ParamSlider inherits Rectangle {
             accept
         }
     }
-    TipWatch { hovered: touch.has-hover && !touch.pressed; title: root.name; }
+    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: root.name; }
 }
 
 // D/W as an arc: a thick ring, filled in the tint as far as it is turned.
@@ -139,7 +151,7 @@ component DwKnob inherits Rectangle {
             accept
         }
     }
-    TipWatch { hovered: ta.has-hover && !ta.pressed; title: "D/W"; body: "Dry/wet: how much of the effect you hear"; }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: "Dry/wet"; }
 }
 
 // One effect: the effect chooser on top, ON, beats or slider and D/W under it.
@@ -157,7 +169,7 @@ component BandBars inherits Rectangle {
     property <bool> whole: mask == 0 || mask == 7;
     width: 26px;
     height: 22px;
-    border-radius: 5px;
+    border-radius: Theme.corner(5px);
     background: ta.has-hover ? Theme.pill-hover : transparent;
     for i in 3: Rectangle {
         property <int> bit: i == 0 ? 4 : i == 1 ? 2 : 1;
@@ -166,7 +178,7 @@ component BandBars inherits Rectangle {
         y: (root.height - 15px) / 2 + i * 6px;
         width: 18px;
         height: 3px;
-        border-radius: 1px;
+        border-radius: Theme.corner(1px);
         background: root.whole ? (ta.has-hover ? Theme.n-8e8e93 : Theme.n-48484c)
             : !lit ? Theme.n-2e2e33
             : i == 0 ? Theme.band-high : i == 1 ? Theme.band-mid : Theme.band-low;
@@ -175,7 +187,7 @@ component BandBars inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { list.show(); }
     }
-    TipWatch { hovered: ta.has-hover; title: "Band"; body: "The bands the effect works on"; }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: "Effect bands"; }
     MapMark { key: root.fx + ",band"; }
     list := PopupWindow {
         x: 0px;
@@ -276,7 +288,7 @@ component EffectPicker inherits Rectangle {
         close-policy: no-auto-close;
         Rectangle {
             background: Theme.pill-list;
-            border-radius: 9px;
+            border-radius: Theme.corner(9px);
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 14px;
@@ -300,7 +312,7 @@ component EffectPicker inherits Rectangle {
                 y: (parent.height - self.height) / 2;
                 height: 18px;
                 width: current-name.preferred-width + 12px;
-                border-radius: 3px;
+                border-radius: Theme.corner(3px);
                 background: tint.with-alpha(0.35);
                 current-name := Text {
                     text: has-effect ? EffectList.names[loaded - 1] : "";
@@ -362,7 +374,7 @@ component EffectPicker inherits Rectangle {
         close-policy: close-on-click-outside;
         Rectangle {
             background: Theme.pill-list;
-            border-radius: 9px;
+            border-radius: Theme.corner(9px);
             border-width: 1px;
             border-color: Theme.border;
             drop-shadow-blur: 14px;
@@ -448,6 +460,50 @@ component ViewButton inherits Rectangle {
     }
 }
 
+// LC · HC · FZ: an echo's Low Cut and Hi Cut on its repeats, and Freeze,
+// which loops what it holds and takes in nothing (`button_parameter1..3`).
+// Shown only for effects that have them (`num_button_parameters`).
+component FxSwitch inherits Rectangle {
+    in property <string> fx;
+    in property <int> number;
+    in property <string> label;
+    in property <string> tip;
+    in property <color> tint;
+    property <int> index: Controls.resolve(fx, "button_parameter" + number);
+    property <bool> lit: Controls.value(index, Controls.tick) > 0;
+    // Quiet until on: dim text, no box; on, the text lights in the tint
+    // over a faint tint wash.
+    width: label-text.preferred-width + 6px;
+    height: 20px;
+    border-radius: Theme.radius;
+    background: lit ? root.tint.with-alpha(0.16) : stouch.has-hover ? Theme.n-1d1d20 : transparent;
+    label-text := Text {
+        text: root.label;
+        font-size: 9.5px;
+        font-weight: 700;
+        color: root.lit ? root.tint : stouch.has-hover ? Theme.text : Theme.text-dim;
+    }
+    stouch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Controls.toggle(root.index); }
+    }
+    TipWatch { hovered: stouch.has-hover; pressed: stouch.pressed; title: root.tip; }
+    MapMark { key: root.fx + ",button_parameter" + root.number; }
+}
+
+component FxSwitches inherits HorizontalLayout {
+    in property <string> fx;
+    in property <color> tint;
+    property <int> count: Controls.value(Controls.resolve(fx, "num_button_parameters"), Controls.tick);
+    visible: count > 0;
+    width: count > 0 ? 54px : 0px;
+    spacing: 0px;
+    alignment: end;
+    FxSwitch { fx: root.fx; tint: root.tint; number: 1; label: "LC"; tip: "Low Cut on echoes"; }
+    FxSwitch { fx: root.fx; tint: root.tint; number: 2; label: "HC"; tip: "Hi Cut on echoes"; }
+    FxSwitch { fx: root.fx; tint: root.tint; number: 3; label: "FZ"; tip: "Freeze echoes"; }
+}
+
 // An effect's second row: its bands under the power button, its beats or
 // slider, then D/W (anything placed in it goes just before D/W). With
 // `with-name` (4-Deck's one-line rows) the power button and name come
@@ -457,11 +513,17 @@ component FxControls inherits HorizontalLayout {
     in property <string> title;
     in property <color> tint;
     in property <bool> with-name;
+    // Room for an echo's LC · HC · FZ before D/W (the deck units' 2-Deck
+    // cells).
+    in property <bool> switches;
     property <int> loaded-index: Controls.resolve(fx, "loaded_effect");
     property <int> beats-index: Controls.resolve(fx, "beats");
     property <int> loaded: Controls.value(loaded-index, Controls.tick);
-    property <float> beats: Controls.value(beats-index, Controls.tick);
+    property <float> beats: abs(Controls.value(beats-index, Controls.tick));
     property <bool> has-effect: loaded > 0 && loaded <= EffectList.names.length;
+    // The sweeps take a direction on their beat switch.
+    property <string> effect-name: has-effect ? EffectList.names[loaded - 1] : "";
+    property <bool> signed: effect-name == "Flanger" || effect-name == "Phaser" || effect-name == "Shepard";
     property <int> param: !has-effect ? -1 : loaded > EffectList.builtin-count ? 0 : loaded <= EffectList.slider-params.length ? EffectList.slider-params[loaded - 1] : -1;
     property <bool> plugin: has-effect && loaded > EffectList.builtin-count;
     // What the slider sets, by `loaded_effect`.
@@ -496,12 +558,14 @@ component FxControls inherits HorizontalLayout {
     Rectangle {
         horizontal-stretch: 1;
         min-width: 50px;
-        if beats > 0: BeatChooser { x: 0px; width: min(parent.width, 84px); y: (parent.height - self.height) / 2; index: beats-index; }
+        if beats > 0: BeatChooser { x: 0px; width: min(parent.width, 84px); y: (parent.height - self.height) / 2; index: beats-index; signed: root.signed; }
         if beats > 0: TourMark { width: parent.width; height: parent.height; id: root.fx + ",beats"; }
         if beats <= 0 && param >= 0: ParamSlider { x: 0px; width: min(parent.width, 110px); height: parent.height; index: Controls.resolve(fx, "parameter" + (param + 1)); name: root.param-name != "" ? root.param-name : "Amount"; }
         if beats <= 0 && param >= 0: MapMark { width: parent.width; height: parent.height; key: root.fx + ",parameter" + (param + 1); }
     }
     if with-name: VerticalLayout { alignment: center; horizontal-stretch: 0; BandBars { fx: root.fx; } }
+    // An echo's LC · HC · FZ, between its beats and D/W.
+    if switches: VerticalLayout { alignment: center; horizontal-stretch: 0; FxSwitches { fx: root.fx; tint: root.tint; } }
     @children
     VerticalLayout {
         alignment: center;
@@ -522,6 +586,28 @@ component FxControls inherits HorizontalLayout {
     }
 }
 
+// Takes an effect dragged from the Jam tree into slot `fx`, switched on,
+// and rings the slot while one is over it.
+component FxDrop inherits DropArea {
+    in property <string> fx;
+    property <int> loaded-index: Controls.resolve(fx, "loaded_effect");
+    property <int> enabled-index: Controls.resolve(fx, "enabled");
+    can-drop(e) => { EffectList.dragged-effect(e.data) > 0 ? DragAction.copy : DragAction.none }
+    dropped(e) => {
+        if EffectList.dragged-effect(e.data) > 0 {
+            Controls.set-value(loaded-index, EffectList.dragged-effect(e.data));
+            Controls.set-value(enabled-index, 1);
+        }
+        DragAction.copy
+    }
+    if root.has-drag: Rectangle {
+        border-width: 2px;
+        border-radius: Theme.corner(4px);
+        border-color: Theme.accent;
+        background: Theme.accent.with-alpha(0.08);
+    }
+}
+
 // 2-Deck: one effect as a cell of two rows: the power button and the
 // name pill, then its bands, its controls and D/W.
 component FxCell inherits Rectangle {
@@ -530,10 +616,15 @@ component FxCell inherits Rectangle {
     in property <int> slot;
     in property <color> tint;
     property <string> fx: "[EffectRack1_EffectUnit" + (unit + 1) + "_Effect" + (slot + 1) + "]";
-    background: Theme.panel;
+    // A near-solid plate over a skin's picture.
+    background: SkinPicture.plate;
+    border-width: SkinPicture.plate-edge-width;
+    border-color: SkinPicture.plate-edge;
     horizontal-stretch: 1;
     min-width: 0px;
     preferred-width: 0px;
+    // Under the controls, which let drags through to it.
+    FxDrop { fx: root.fx; }
     VerticalLayout {
         padding-top: 6px;
         padding-bottom: 4px;
@@ -546,7 +637,7 @@ component FxCell inherits Rectangle {
             VerticalLayout { alignment: center; FxPower { fx: root.fx; } }
             VerticalLayout { alignment: center; NamePill { fx: root.fx; title: "Deck " + (root.unit + 1) + " · FX " + (root.slot + 1); tint: root.tint; } }
         }
-        FxControls { height: 31px; fx: fx; tint: tint; }
+        FxControls { height: 31px; fx: fx; tint: tint; switches: true; }
     }
     // The name, for the step that picks another effect.
     TourMark { id: root.fx; y: 6px; height: 31px; }
@@ -562,12 +653,15 @@ component FxStack inherits Rectangle {
     VerticalLayout {
         padding-top: 2px;
         padding-bottom: 2px;
-        for i in 3: FxControls {
+        for i in 3: Rectangle {
             vertical-stretch: 1;
-            fx: "[EffectRack1_EffectUnit" + (deck + 1) + "_Effect" + (i + 1) + "]";
-            title: "Deck " + (root.deck + 1) + " · FX " + (i + 1);
-            tint: Theme.accent;
-            with-name: true;
+            FxDrop { fx: "[EffectRack1_EffectUnit" + (deck + 1) + "_Effect" + (i + 1) + "]"; }
+            FxControls {
+                fx: "[EffectRack1_EffectUnit" + (deck + 1) + "_Effect" + (i + 1) + "]";
+                title: "Deck " + (root.deck + 1) + " · FX " + (i + 1);
+                tint: Theme.accent;
+                with-name: true;
+            }
         }
     }
 }
@@ -587,7 +681,7 @@ component ReleaseButton inherits Rectangle {
     // As tall as the beat stepper beside it.
     height: 24px;
     width: row.preferred-width;
-    border-radius: 7px;
+    border-radius: Theme.corner(7px);
     // A grey pill like the others; lilac only while held.
     background: held ? Theme.accent : ta.has-hover ? Theme.pill-hover : Theme.pill;
     border-width: 1px;
@@ -598,16 +692,11 @@ component ReleaseButton inherits Rectangle {
         spacing: 5px;
         VerticalLayout {
             alignment: center;
-            Path {
+            Image {
                 width: 10px;
                 height: 11px;
-                viewbox-width: 10;
-                viewbox-height: 11;
-                commands: "M 5 1 L 5 7 M 2 4.5 L 5 7.5 L 8 4.5 M 1.5 10 L 8.5 10";
-                stroke: held ? Theme.automix-ink : Theme.n-8e8e93;
-                stroke-width: 1.5px;
-                stroke-line-cap: round;
-                fill: transparent;
+                source: Icons.release;
+                colorize: held ? Theme.automix-ink : Theme.n-8e8e93;
             }
         }
         Text {
@@ -632,7 +721,7 @@ component ReleaseButton inherits Rectangle {
             }
         }
     }
-    TipWatch { hovered: ta.has-hover && !root.firing; title: "Release · " + (mode == 1 ? "Brake" : mode == 2 ? "Spin" : mode == 3 ? "Cut" : "Echo"); body: "Hold to let go of every effect. Right-click: how it lets go"; }
+    TipWatch { hovered: ta.has-hover && !root.firing; title: "Release all FX"; key: mode == 1 ? "Brake" : mode == 2 ? "Spin" : mode == 3 ? "Cut" : "Echo"; }
     MapMark { key: "[Master],fx_release"; }
     list := PopupWindow {
         x: 0px;
@@ -669,13 +758,16 @@ component ReleaseButton inherits Rectangle {
 // FX sections of Pioneer controllers drive the same controls.
 component BeatFxSection inherits Rectangle {
     in property <bool> four;
+    // The BEAT FX tab, across the line over the bar: only right under the
+    // mixer (a skin layout can put the bar elsewhere).
+    in property <bool> tab: true;
     property <string> unit: "[EffectRack1_EffectUnit5]";
     property <string> fx: "[EffectRack1_EffectUnit5_Effect1]";
     // No box of its own: the same hairlines as the deck effects part it
     // from them, and in 2-Deck the BEAT FX tab sits across the hairline
     // over the bar.
     property <length> edge: four ? 2px : -1px;
-    background: Theme.panel;
+    background: SkinPicture.plate;
     width: 254px;
     VerticalLayout {
         alignment: center;
@@ -697,12 +789,12 @@ component BeatFxSection inherits Rectangle {
             VerticalLayout { alignment: center; horizontal-stretch: 0; ReleaseButton { } }
         }
     }
-    if !four: Rectangle {
+    if !four && tab: Rectangle {
         x: (root.width - self.width) / 2;
         y: root.edge - self.height / 2;
         width: tab-text.preferred-width + 12px;
         height: 12px;
-        border-radius: 3px;
+        border-radius: Theme.corner(3px);
         background: Theme.panel;
         tab-text := Text {
             text: "BEAT FX";
@@ -720,6 +812,9 @@ export component FxBar inherits Rectangle {
     // 4-Deck: decks 3 and 1 left of the Beat FX, 2 and 4 right of it, each
     // deck's effects stacked.
     in property <bool> four;
+    // Right under the decks and mixer, where the BEAT FX tab hangs from
+    // the mixer.
+    in property <bool> under-mixer: true;
     background: Theme.n-000000;
     height: four ? 96px : 72px;
     if !four: HorizontalLayout {
@@ -732,7 +827,7 @@ export component FxBar inherits Rectangle {
             preferred-width: 400px;
             for i in 3: FxCell { unit: 0; slot: i; tint: Theme.accent; }
         }
-        BeatFxSection { }
+        BeatFxSection { tab: root.under-mixer; }
         HorizontalLayout {
             spacing: 1px;
             horizontal-stretch: 1;

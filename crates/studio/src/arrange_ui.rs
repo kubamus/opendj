@@ -8,7 +8,9 @@ use opendj_studio_engine::control::{fader_text, Controls};
 use slint::{Color, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, SharedString, VecModel};
 
 use crate::peaks;
-use crate::{AppWindow, ArrClip, ArrLane, ArrMark, ArrTick, ArrTrack, TrackData};
+use crate::{
+    AppWindow, ArrClip, ArrLane, ArrMark, ArrTake, ArrTakeClip, ArrTick, ArrTrack, TrackData,
+};
 use slint::{ComponentHandle, Model};
 
 /// The snap grids, by name and in beats (0 off).
@@ -24,6 +26,10 @@ pub const SNAPS: [(&str, f64); 5] = [
 /// a few tracks grow (up to `GROW` times) to fill the view's height.
 const CLIP_H: f32 = 64.0;
 const LANE_H: f32 = 30.0;
+/// A take lane's height, at the least.
+const TAKE_H: f32 = 40.0;
+/// A take clip's title bar.
+const TAKE_TITLE_H: f32 = 12.0;
 const GROW: f32 = 2.2;
 /// Room kept below the last track, for the note on dropping files.
 const BELOW: f32 = 70.0;
@@ -429,20 +435,25 @@ pub fn refresh(
     let mut rows = Vec::with_capacity(n);
     let mut clips = Vec::new();
     let mut lanes_out = Vec::new();
+    let mut takes_out = Vec::new();
+    let mut take_clips = Vec::new();
     let mut overview = Vec::with_capacity(n);
     // The heights: grown to fill the view when the tracks are few.
     let natural: f32 = (0..n)
         .map(|t| {
-            let lanes = if v.folded.contains(&t) {
-                0
-            } else {
-                moving(&c.automation(t)).len()
-            };
-            CLIP_H + lanes as f32 * LANE_H
+            if v.folded.contains(&t) {
+                return CLIP_H;
+            }
+            let lanes = moving(&c.automation(t)).len();
+            CLIP_H + lanes as f32 * LANE_H + c.takes(t).len() as f32 * TAKE_H
         })
         .sum();
     let grow = ((w.get_arr_body_height() - BELOW) / natural.max(1.0)).clamp(1.0, GROW);
-    let (clip_h, lane_h) = ((CLIP_H * grow).floor(), (LANE_H * grow).floor());
+    let (clip_h, lane_h, take_h) = (
+        (CLIP_H * grow).floor(),
+        (LANE_H * grow).floor(),
+        (TAKE_H * grow).floor(),
+    );
     let mut y = 0.0f32;
     for t in 0..n {
         let td: TrackData = tracks_model.row_data(t).unwrap_or_default();
@@ -451,6 +462,12 @@ pub fn refresh(
         let automation = c.automation(t);
         let shown = moving(&automation);
         let folded = v.folded.contains(&t);
+        let takes = c.takes(t);
+        let takes_h = if folded {
+            0.0
+        } else {
+            takes.len() as f32 * take_h
+        };
         let lanes_h = if folded {
             0.0
         } else {
@@ -506,8 +523,56 @@ pub fn refresh(
             });
         }
         if !folded {
+            for (k, take) in takes.iter().enumerate() {
+                takes_out.push(ArrTake {
+                    track: t as i32,
+                    take: k as i32,
+                    y: y + clip_h + k as f32 * take_h,
+                    h: take_h,
+                    name: take.name.as_str().into(),
+                    color: td.color,
+                });
+                for p in &take.clips {
+                    if p.end() < b0 || p.start > b1 {
+                        continue;
+                    }
+                    let x = x_of(p.start);
+                    let cw = (p.length * ppb) as f32;
+                    let vx0 = (-x).max(0.0);
+                    let vx1 = (width - x).min(cw).max(vx0);
+                    let (pw, ph) = (
+                        ((vx1 - vx0) * scale).round() as usize,
+                        ((take_h - 2.0 - TAKE_TITLE_H) * scale) as usize,
+                    );
+                    let wave = if pw > 0 {
+                        draw_clip(
+                            p,
+                            p.start + vx0 as f64 / ppb,
+                            p.start + vx1 as f64 / ppb,
+                            pw,
+                            ph,
+                            color,
+                            tempo,
+                        )
+                    } else {
+                        Image::default()
+                    };
+                    take_clips.push(ArrTakeClip {
+                        track: t as i32,
+                        take: k as i32,
+                        x,
+                        w: cw,
+                        h: take_h - 2.0,
+                        name: p.clip.name.as_str().into(),
+                        color: td.color,
+                        wave,
+                        vx: vx0,
+                        vw: vx1 - vx0,
+                    });
+                }
+            }
             for (k, lane) in shown.iter().enumerate() {
-                let ly = y + clip_h + k as f32 * lane_h;
+                let ly = y + clip_h + takes_h + k as f32 * lane_h;
                 let (pw, ph) = ((width * scale) as usize, (lane_h * scale) as usize);
                 let value = lane.value_at(playhead).unwrap_or(0.0);
                 lanes_out.push(ArrLane {
@@ -524,7 +589,7 @@ pub fn refresh(
         rows.push(ArrTrack {
             index: t as i32,
             y,
-            h: clip_h + lanes_h,
+            h: clip_h + takes_h + lanes_h,
             clip_h,
             name: td.name.clone(),
             color: td.color,
@@ -534,11 +599,13 @@ pub fn refresh(
             volume: td.volume,
             volume_text: td.volume_text.clone(),
             folded,
-            lanes: shown.len() as i32,
+            lanes: (shown.len() + takes.len()) as i32,
             off,
+            frozen: c.frozen(t),
+            freezing: crate::freeze::freezing().is_some_and(|n| n == td.name.as_str()),
         });
         overview.push((placed, color));
-        y += clip_h + lanes_h;
+        y += clip_h + takes_h + lanes_h;
     }
 
     let song = c
@@ -579,6 +646,29 @@ pub fn refresh(
     sync(w.get_arr_tracks(), rows, |m| w.set_arr_tracks(m));
     sync(w.get_arr_clips(), clips, |m| w.set_arr_clips(m));
     sync(w.get_arr_lanes(), lanes_out, |m| w.set_arr_lanes(m));
+    sync(w.get_arr_takes(), takes_out, |m| w.set_arr_takes(m));
+    sync(w.get_arr_take_clips(), take_clips, |m| {
+        w.set_arr_take_clips(m)
+    });
+}
+
+/// Plays take `take` from song beat `a` to `b` in `track`'s comp; a
+/// click (`a == b`) picks the whole of the take's clip there. Whether
+/// anything changed.
+pub fn pick_take(c: &Controls, track: usize, take: usize, a: f64, b: f64) -> bool {
+    let (a, b) = if (b - a).abs() < 1e-9 {
+        let takes = c.takes(track);
+        let Some(p) = takes
+            .get(take)
+            .and_then(|k| k.clips.iter().find(|p| p.start <= a && p.end() > a))
+        else {
+            return false;
+        };
+        (p.start, p.end())
+    } else {
+        (a.min(b), a.max(b))
+    };
+    c.pick_take(track, take, a, b)
 }
 
 /// The ruler: a numbered line every few bars (at least 60 pixels apart)

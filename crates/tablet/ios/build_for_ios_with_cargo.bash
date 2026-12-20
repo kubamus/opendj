@@ -16,6 +16,15 @@ fi
 # Symbols, for a dSYM and readable crash reports.
 export CARGO_PROFILE_RELEASE_DEBUG="${CARGO_PROFILE_RELEASE_DEBUG:-1}"
 export CARGO_PROFILE_FAST_DEBUG="${CARGO_PROFILE_FAST_DEBUG:-1}"
+# OPENDJ_STORE=1 makes an App Store build: only openDJ's own controller
+# mappings (../controllers-store.txt), none from Mixxx.
+if [[ "${OPENDJ_STORE:-}" == "1" ]]; then
+    STORE=(--features store)
+    CONTROLLERS="$SRCROOT/../controllers-store.txt"
+else
+    STORE=()
+    CONTROLLERS="$SRCROOT/../controllers.txt"
+fi
 # Keep Xcode's builds apart from the desktop ones in target/.
 export CARGO_TARGET_DIR="$DERIVED_FILE_DIR/cargo"
 
@@ -32,22 +41,34 @@ for ARCH in $ARCHS; do
         x86_64) TARGET=x86_64-apple-ios ;;
         *) echo "unsupported architecture $ARCH" >&2; exit 1 ;;
     esac
-    cargo build --profile "$PROFILE" --target "$TARGET" --bin "$1" "${@:2}"
+    cargo build --profile "$PROFILE" --target "$TARGET" --bin "$1" ${STORE[@]+"${STORE[@]}"} "${@:2}"
     EXECUTABLES+=("$CARGO_TARGET_DIR/$TARGET/$PROFILE/$1")
 done
 
 lipo -create -output "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" "${EXECUTABLES[@]}"
 
-# The supported controllers' mappings (../controllers.txt), in a
-# "controllers" folder beside the executable, where openDJ looks for them.
+# The supported controllers' mappings ($CONTROLLERS), in a "controllers"
+# folder beside the executable, where openDJ looks for them. A file in
+# res/macos/lite/ (openDJ Lite's own) wins over res/controllers/.
 MAPPINGS="$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/controllers"
+RES="$SRCROOT/../../../res"
 rm -rf "$MAPPINGS"
 mkdir -p "$MAPPINGS"
-grep -v '^#' "$SRCROOT/../controllers.txt" | while IFS= read -r FILE; do
+grep -v '^#' "$CONTROLLERS" | while IFS= read -r FILE; do
     if [[ -n "$FILE" ]]; then
-        cp "$SRCROOT/../../../res/controllers/$FILE" "$MAPPINGS/"
+        # Keeping its folder, if it has one.
+        mkdir -p "$(dirname "$MAPPINGS/$FILE")"
+        if [[ -n "${STORE[*]:-}" && "$FILE" == "common-controller-scripts.js" ]]; then
+            cp "$RES/macos/lite-common-controller-scripts.js" "$MAPPINGS/$FILE"
+        elif [[ -f "$RES/macos/lite/$FILE" ]]; then
+            cp "$RES/macos/lite/$FILE" "$MAPPINGS/$FILE"
+        else
+            cp "$RES/controllers/$FILE" "$MAPPINGS/$FILE"
+        fi
     fi
 done
+# Every device file: a version 2 mapping finds the one it names here.
+cp -R "$SRCROOT/../../../res/controllers/devices" "$MAPPINGS/devices"
 
 if [[ -n "${DWARF_DSYM_FOLDER_PATH:-}" && -n "${DWARF_DSYM_FILE_NAME:-}" ]]; then
     dsymutil "$TARGET_BUILD_DIR/$EXECUTABLE_PATH" -o "$DWARF_DSYM_FOLDER_PATH/$DWARF_DSYM_FILE_NAME"

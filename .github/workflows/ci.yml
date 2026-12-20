@@ -31,6 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       code: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') || steps.filter.outputs.code == 'true' }}
+      waveform: ${{ steps.filter.outputs.waveform == 'true' }}
     steps:
       # The merge queue has no pull request to ask for its files, so it
       # compares the queued commit with the main it was rebased on.
@@ -51,6 +52,8 @@ jobs:
               - "!docs/**"
               - "!openspec/**"
               - "!**/*.md"
+            waveform:
+              - "crates/waveform/**"
 
   test:
     needs: changes
@@ -109,7 +112,15 @@ jobs:
         run: |
           echo $$ | sudo tee /sys/fs/cgroup/app-build/cgroup.procs
           cargo clippy -p opendj --all-targets -j1 -- -D warnings
-      - run: cargo test --workspace --exclude opendj --exclude opendj-ui
+      # Also inside the memory fence: building and running the other crates'
+      # tests at full parallelism can push the runner's agent out to swap
+      # too ("lost communication", no log). In the fence the overflow swaps
+      # inside the cgroup, and a test that runs away with memory is killed
+      # there with its log kept.
+      - name: cargo test --workspace --exclude opendj --exclude opendj-ui
+        run: |
+          echo $$ | sudo tee /sys/fs/cgroup/app-build/cgroup.procs
+          cargo test --workspace --exclude opendj --exclude opendj-ui
       # Pure Data patches in the plugin helper (experimental, off by default):
       # libpd builds from source with CMake.
       - run: cargo clippy -p opendj-plugin-host --features pd --all-targets -- -D warnings
@@ -130,6 +141,54 @@ jobs:
           free -h
           grep -H . /sys/fs/cgroup/app-build/memory.peak /sys/fs/cgroup/app-build/memory.events /sys/fs/cgroup/app-build/memory.swap.peak 2>/dev/null || true
 
+  waveform-bench:
+    # Times whole frames of waveforms (crates/waveform/examples/frame_bench.rs)
+    # on lavapipe, a software Vulkan driver, for main and for the pull
+    # request on the same machine, three runs each taken in turn, and fails
+    # if a layout draws more than 15% slower. Software drawing is what
+    # computers without a working GPU get, where slow shaders hurt most.
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.waveform == 'true'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install lavapipe
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y mesa-vulkan-drivers
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: Build the bench for main and for this pull request
+        run: |
+          head=$(git rev-parse HEAD)
+          git checkout -q ${{ github.event.pull_request.base.sha }}
+          if [ -f crates/waveform/examples/frame_bench.rs ]; then
+            cargo build --release -p opendj-waveform --example frame_bench
+            cp target/release/examples/frame_bench "$RUNNER_TEMP/bench-main"
+          fi
+          git checkout -q "$head"
+          cargo build --release -p opendj-waveform --example frame_bench
+          cp target/release/examples/frame_bench "$RUNNER_TEMP/bench-pr"
+      - name: Time main and this pull request
+        run: |
+          cd "$RUNNER_TEMP"
+          for i in 1 2 3; do
+            if [ -x bench-main ]; then ./bench-main --json main-$i.json; fi
+            ./bench-pr --json pr-$i.json
+          done
+      - name: Compare
+        run: |
+          if [ ! -f "$RUNNER_TEMP/main-1.json" ]; then
+            echo "main has no frame bench yet: nothing to compare."
+            exit 0
+          fi
+          python3 scripts/waveform-bench-compare.py \
+            --base "$RUNNER_TEMP"/main-*.json --head "$RUNNER_TEMP"/pr-*.json
+
   windows:
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
     # Windows ships as a preview: the app must build and its tests pass there
@@ -140,24 +199,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
-      # cpal's ASIO support needs Steinberg's ASIO SDK. Its build script
-      # downloads the SDK itself but expects the zip's old folder layout;
-      # find the folder with common/ and host/pc/ and point it there.
+      # cpal's ASIO support needs Steinberg's ASIO SDK, in the folder layout
+      # asio-sys expects (see the script).
       - name: ASIO SDK
         shell: pwsh
-        run: |
-          $zip = "$env:RUNNER_TEMP\asiosdk.zip"
-          $dir = "$env:RUNNER_TEMP\asiosdk"
-          Invoke-WebRequest https://www.steinberg.net/asiosdk -OutFile $zip
-          Expand-Archive $zip -DestinationPath $dir
-          $common = Get-ChildItem $dir -Recurse -Directory -Filter common |
-            Where-Object { Test-Path (Join-Path $_.Parent.FullName 'host\pc') } |
-            Select-Object -First 1
-          if (-not $common) {
-            Get-ChildItem $dir -Recurse -Depth 3 | ForEach-Object FullName
-            throw "No common\ next to host\pc\ in the ASIO SDK"
-          }
-          "CPAL_ASIO_DIR=$($common.Parent.FullName)" >> $env:GITHUB_ENV
+        run: scripts/asio-sdk.ps1
       # The runner image version (an environment variable expressions can't read).
       - run: echo "IMAGE_VERSION=$env:ImageVersion" >> $env:GITHUB_ENV
         shell: pwsh
@@ -184,7 +230,15 @@ jobs:
       - run: cargo test --workspace --exclude opendj --exclude opendj-ui
       # Pure Data in the plugin helper, as the Windows download has it.
       - run: cargo test -p opendj-plugin-host --features pd
-      - run: cargo test -p opendj
+      # The app's test binary needs more memory to compile than the runner
+      # has (rustc ran out of memory there): a larger page file to overflow
+      # into, and one crate at a time so nothing compiles beside it.
+      - uses: al-cheb/configure-pagefile-action@v1.4
+        with:
+          minimum-size: 16GB
+          maximum-size: 32GB
+          disk-root: "D:"
+      - run: cargo test -p opendj -j1
 
   dependencies:
     # Known vulnerabilities in dependencies, and licences that can't ship in a
@@ -232,8 +286,13 @@ jobs:
           '
 
   macos-app:
-    # Builds an unsigned openDJ.app for Apple Silicon and attaches it to the run,
-    # so the app can be tried without installing Rust.
+    # Builds openDJ.app for Apple Silicon and attaches it to the run, so the
+    # app can be tried without installing Rust. Signed with the project's
+    # Developer ID where the secret is there (not on forks' pull requests),
+    # not notarized: macOS remembers privacy permissions (Downloads, external
+    # drives, Apple Music…) by that signature, so they carry over from one
+    # test build to the next and to releases; an ad-hoc signature is new in
+    # every build and asks for them all again.
     needs: changes
     if: needs.changes.outputs.code == 'true' && github.event_name != 'merge_group'
     runs-on: macos-15
@@ -242,6 +301,9 @@ jobs:
     # which failed the whole run on main. The job still shows red when it
     # fails, but no longer fails the run; release.yml builds the shipped app.
     continue-on-error: true
+    env:
+      MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+      MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -256,11 +318,27 @@ jobs:
       - run: cargo check --release -p opendj --features lite
       # The version in Cargo.toml (what the app reports in Settings), with
       # the commit as the build, so About openDJ says which build this is.
+      - name: Import signing certificate
+        if: env.MACOS_CERTIFICATE != ''
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password=$(openssl rand -base64 24)
+          echo "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          security import "$RUNNER_TEMP/cert.p12" -k "$keychain" \
+            -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          rm "$RUNNER_TEMP/cert.p12"
+          echo "MACOS_SIGN_IDENTITY=Developer ID Application" >> "$GITHUB_ENV"
       - run: scripts/bundle-macos.sh target/release/opendj "" "test build $(git rev-parse --short HEAD)"
       - uses: actions/upload-artifact@v7
         with:
           name: opendj-macos
           path: dist/opendj-macos.zip
+          retention-days: 7
 
   windows-app:
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
@@ -270,24 +348,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      # cpal's ASIO support needs Steinberg's ASIO SDK. Its build script
-      # downloads the SDK itself but expects the zip's old folder layout;
-      # find the folder with common/ and host/pc/ and point it there.
+      # cpal's ASIO support needs Steinberg's ASIO SDK, in the folder layout
+      # asio-sys expects (see the script).
       - name: ASIO SDK
         shell: pwsh
-        run: |
-          $zip = "$env:RUNNER_TEMP\asiosdk.zip"
-          $dir = "$env:RUNNER_TEMP\asiosdk"
-          Invoke-WebRequest https://www.steinberg.net/asiosdk -OutFile $zip
-          Expand-Archive $zip -DestinationPath $dir
-          $common = Get-ChildItem $dir -Recurse -Directory -Filter common |
-            Where-Object { Test-Path (Join-Path $_.Parent.FullName 'host\pc') } |
-            Select-Object -First 1
-          if (-not $common) {
-            Get-ChildItem $dir -Recurse -Depth 3 | ForEach-Object FullName
-            throw "No common\ next to host\pc\ in the ASIO SDK"
-          }
-          "CPAL_ASIO_DIR=$($common.Parent.FullName)" >> $env:GITHUB_ENV
+        run: scripts/asio-sdk.ps1
       # The runner image version (an environment variable expressions can't read).
       - run: echo "IMAGE_VERSION=$env:ImageVersion" >> $env:GITHUB_ENV
         shell: pwsh
@@ -310,3 +375,4 @@ jobs:
           path: |
             dist/*.zip
             dist/*-setup.exe
+          retention-days: 7

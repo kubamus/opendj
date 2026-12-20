@@ -30,7 +30,7 @@ pub struct LiveSet {
 }
 
 /// Live's 70 clip and track colours, by index.
-const PALETTE: [u32; 70] = [
+pub const PALETTE: [u32; 70] = [
     0xFF94A6, 0xFFA529, 0xCC9927, 0xF7F47C, 0xBFFB00, 0x1AFF2F, 0x25FFA8, 0x5CFFE8, 0x8BC5FF,
     0x5480E4, 0x92A7FF, 0xD86CE4, 0xE553A0, 0xFFFFFF, 0xFF3636, 0xF66C03, 0x99724B, 0xFFF034,
     0x87FF67, 0x3DC300, 0x00BFAF, 0x19E9FF, 0x10A4EE, 0x007DC0, 0x886CE4, 0xB677C6, 0xFF39D4,
@@ -259,13 +259,14 @@ fn read_track(
 }
 
 /// A device's name and kind.
-/// The devices a chain's device node stands for: itself, or, for a rack
-/// with a single chain, the devices in that chain (a rack used only to
-/// group effects).
+/// The devices a chain's device node stands for: itself, or, for an
+/// audio effect or instrument rack with a single chain, the devices in
+/// that chain (a rack used only to group effects). A MIDI Effect Rack
+/// stays a rack, with its macros.
 fn devices(d: Node) -> Vec<DeviceInfo> {
     let rack = matches!(
         d.tag_name().name(),
-        "AudioEffectGroupDevice" | "InstrumentGroupDevice" | "MidiEffectGroupDevice"
+        "AudioEffectGroupDevice" | "InstrumentGroupDevice"
     );
     if rack {
         let branches: Vec<Node> = child(d, "Branches")
@@ -409,23 +410,6 @@ fn device(d: Node) -> DeviceInfo {
             builtin: None,
         };
     }
-    if tag == "InstrumentVector" {
-        // Wavetable has no open equivalent: Vital plays in its place, from
-        // its first sound.
-        return DeviceInfo {
-            name: "Vital".into(),
-            kind: "for Wavetable".into(),
-            on,
-            plugin: Some(PluginRef {
-                name: "Vital".into(),
-                vendor: "Vital Audio".into(),
-                format: PluginFormat::Named,
-                instrument: true,
-                state: None,
-            }),
-            builtin: None,
-        };
-    }
     let builtin = builtin(d);
     let user = value(d, "UserName").filter(|n| !n.is_empty());
     let live = match tag {
@@ -445,6 +429,7 @@ fn device(d: Node) -> DeviceInfo {
         "MidiChord" => "Chord",
         "DrumBuss" => "Drum Buss",
         "OriginalSimpler" => "Simpler",
+        "InstrumentVector" => "Wavetable",
         "MultiSampler" => "Sampler",
         "ProxyInstrumentDevice" => "External Instrument",
         "AutoFilter" | "AutoFilter2" => "Auto Filter",
@@ -718,9 +703,11 @@ fn builtin(d: Node) -> Option<crate::devices::Settings> {
             soft_clip: flag("PostClip"),
         }),
         "OriginalSimpler" => Settings::Simpler(simpler(d)?),
+        "InstrumentVector" => Settings::Wavetable(wavetable(d)),
         // A rack with one chain came in as its devices (see `devices`).
         "AudioEffectGroupDevice" => Settings::Rack(rack(d, crate::rack::Kind::Audio)),
         "InstrumentGroupDevice" => Settings::Rack(rack(d, crate::rack::Kind::Instrument)),
+        "MidiEffectGroupDevice" => Settings::Rack(rack(d, crate::rack::Kind::Midi)),
         // Its pads come in with the kit, once their samples are decoded
         // (`load_kits`).
         "DrumGroupDevice" => Settings::Rack(rack(d, crate::rack::Kind::Drum)),
@@ -795,6 +782,110 @@ fn builtin(d: Node) -> Option<crate::devices::Settings> {
         }
         _ => return None,
     })
+}
+
+/// Live's Wavetable on the built-in one: each oscillator's table is the
+/// AKWF table nearest its category and name (Live's own tables don't come
+/// with openDJ), with its position, pitch and level; then the sub, the
+/// first filter, the amp envelope and unison. Anything a set lacks keeps
+/// the device's default.
+fn wavetable(d: Node) -> crate::wavetable::WavetableSettings {
+    use crate::wavetable::{table_for, WavetableSettings};
+    let num = |p: &str| number(d, &format!("{p}/Manual")).map(|v| v as f32);
+    let flag = |p: &str| value(d, &format!("{p}/Manual")).map(|v| v == "true");
+    let mut w = WavetableSettings::default();
+    for (k, o) in w.osc.iter_mut().enumerate() {
+        let n = k + 1;
+        let osc = format!("Voice_Oscillator{n}");
+        if let Some(on) = flag(&format!("{osc}_On")) {
+            o.on = on;
+        }
+        // The wavetable's name and category: Live keeps them in the
+        // oscillator's sprite fields (a name, a browser URI, or a user
+        // sample's file).
+        let words: Vec<&str> = d
+            .descendants()
+            .filter(|e| {
+                let t = e.tag_name().name();
+                t.contains("Sprite") && t.ends_with(&n.to_string())
+            })
+            .flat_map(|e| e.descendants())
+            .filter_map(|e| e.attribute("Value"))
+            .collect();
+        o.table = table_for(&words.join(" "), o.table as usize) as u16;
+        if let Some(v) = num(&format!("{osc}_Wavetables_WavePosition")) {
+            o.position = fraction(v);
+        }
+        if let Some(v) = num(&format!("{osc}_Pitch_Transpose")) {
+            o.transpose = v.round().clamp(-48.0, 48.0);
+        }
+        if let Some(v) = num(&format!("{osc}_Pitch_Detune")) {
+            // Semitones in some sets, cents in others.
+            o.detune = if v.abs() <= 1.0 { v * 100.0 } else { v }.clamp(-50.0, 50.0);
+        }
+        if let Some(v) = num(&format!("{osc}_Gain")) {
+            o.gain = v.clamp(0.0, 1.0);
+        }
+    }
+    if let Some(on) = flag("Voice_SubOscillator_On") {
+        w.sub_on = on;
+    }
+    if let Some(v) = num("Voice_SubOscillator_Gain") {
+        w.sub_gain = v.clamp(0.0, 1.0);
+    }
+    if let Some(v) = num("Voice_SubOscillator_Octave") {
+        w.sub_octave = (v.round().abs() >= 2.0) as u8;
+    }
+    if let Some(on) = flag("Voice_Filter1_On") {
+        w.filter = on;
+    }
+    if let Some(v) = num("Voice_Filter1_Type") {
+        // Live: low, high, band, notch, morph; the last two play low-pass.
+        w.filter_type = match v.round() as i32 {
+            1 => 1,
+            2 => 2,
+            _ => 0,
+        };
+    }
+    if let Some(v) = num("Voice_Filter1_Frequency") {
+        w.cutoff = v.clamp(30.0, 20_000.0);
+    }
+    if let Some(v) = num("Voice_Filter1_Resonance") {
+        w.resonance = fraction(v);
+    }
+    let env = "Voice_Modulators_AmpEnvelope";
+    if let Some(v) = num(&format!("{env}_Times_Attack")) {
+        w.attack_ms = v.clamp(0.1, 20_000.0);
+    }
+    if let Some(v) = num(&format!("{env}_Times_Decay")) {
+        w.decay_ms = v.clamp(1.0, 60_000.0);
+    }
+    if let Some(v) = num(&format!("{env}_Sustain")) {
+        w.sustain = fraction(v);
+    }
+    if let Some(v) = num(&format!("{env}_Times_Release")) {
+        w.release_ms = v.clamp(1.0, 60_000.0);
+    }
+    // Unison: none (mode 0) is one voice.
+    if num("Voice_Unison_Mode").is_some_and(|m| m >= 1.0) {
+        w.unison = num("Voice_Unison_VoiceCount")
+            .unwrap_or(4.0)
+            .round()
+            .clamp(2.0, crate::wavetable::MAX_UNISON as f32) as u8;
+        if let Some(v) = num("Voice_Unison_Amount") {
+            w.unison_amount = fraction(v);
+        }
+    }
+    if let Some(v) = num("Volume") {
+        // A gain in some sets, dB in others.
+        w.volume_db = if (0.0..=1.5).contains(&v) {
+            20.0 * v.max(1e-4).log10()
+        } else {
+            v
+        }
+        .clamp(-36.0, 12.0);
+    }
+    w
 }
 
 /// A fraction that a set keeps as 0..1 or as a percentage.
@@ -1167,7 +1258,8 @@ fn simpler(d: Node) -> Option<crate::simpler::SimplerSettings> {
     Some(s)
 }
 
-/// Decodes every Simpler's sample at `rate`; returns those not found.
+/// Decodes every Simpler's sample at `rate`, and reads every Amp's capture
+/// and Cab's impulse response; returns the files not found.
 pub fn load_simplers(tracks: &mut [Track], rate: f64) -> Vec<String> {
     let mut missing = Vec::new();
     for t in tracks.iter_mut() {
@@ -1186,6 +1278,17 @@ fn simplers(devices: &mut [DeviceInfo], rate: f64, missing: &mut Vec<String>) {
                 match opendj_engine::sampler::Sample::load(&path, rate) {
                     Ok(x) => s.sample = Some(Arc::new(x)),
                     Err(_) => missing.push(path.display().to_string()),
+                }
+            }
+            // Amps' captures and Cabs' impulse responses, the same way.
+            Some(crate::devices::Settings::Amp(a)) => {
+                if a.load().is_err() {
+                    missing.extend(a.path.as_ref().map(|p| p.display().to_string()));
+                }
+            }
+            Some(crate::devices::Settings::Cab(c)) => {
+                if c.load().is_err() {
+                    missing.extend(c.path.as_ref().map(|p| p.display().to_string()));
                 }
             }
             Some(crate::devices::Settings::Rack(r)) => {
@@ -1543,6 +1646,56 @@ pub fn decode_audio(tracks: &mut [Track]) -> Vec<String> {
             session.chain(arranged)
         })
         .collect();
+    let mut missing = decode_jobs(&mut jobs);
+    drop(jobs);
+    // Take lanes mostly hold the same files as the comp: share what's
+    // read, and read the rest.
+    let mut read: std::collections::HashMap<PathBuf, AudioClip> = std::collections::HashMap::new();
+    for t in tracks.iter() {
+        let clips = t
+            .slots
+            .iter()
+            .flatten()
+            .chain(t.arrangement.iter().map(|p| &p.clip));
+        for a in clips.filter_map(|c| c.audio.as_ref()) {
+            if a.data.is_some() || a.stream.is_some() {
+                read.entry(a.path.clone()).or_insert_with(|| a.clone());
+            }
+        }
+    }
+    let mut jobs: Vec<(&mut AudioClip, Option<f64>)> = Vec::new();
+    for t in tracks.iter_mut() {
+        for p in t.takes.iter_mut().flat_map(|k| k.clips.iter_mut()) {
+            let beat = if p.looped {
+                p.offset
+            } else {
+                p.offset - p.clip.audio.as_ref().map_or(0.0, |a| a.start)
+            };
+            let Some(a) = p.clip.audio.as_mut() else {
+                continue;
+            };
+            if let Some(r) = read.get(&a.path) {
+                a.data = r.data.clone();
+                a.stream = r.stream.clone();
+            } else {
+                let entry = a.seconds(a.start + beat, 120.0).0;
+                jobs.push((a, Some(entry)));
+            }
+        }
+    }
+    missing.extend(decode_jobs(&mut jobs));
+    missing.sort();
+    missing.dedup();
+    missing
+}
+
+/// Reads each clip's file, a few at a time: from disk as it plays when
+/// it's long and has an entry point, else whole. The files that couldn't
+/// be read.
+fn decode_jobs(jobs: &mut [(&mut AudioClip, Option<f64>)]) -> Vec<String> {
+    if jobs.is_empty() {
+        return Vec::new();
+    }
     let threads = std::thread::available_parallelism().map_or(2, |n| n.get().min(6));
     let chunk = jobs.len().div_ceil(threads).max(1);
     let mut missing = Vec::new();
@@ -1572,8 +1725,6 @@ pub fn decode_audio(tracks: &mut [Track]) -> Vec<String> {
             missing.extend(h.join().unwrap_or_default());
         }
     });
-    missing.sort();
-    missing.dedup();
     missing
 }
 
@@ -1704,6 +1855,45 @@ mod tests {
         assert_eq!(without_number("1 Mic", 2), "1 Mic");
         assert_eq!(without_number("808", 8), "808");
         assert_eq!(without_number("10 Pad", 1), "10 Pad");
+    }
+
+    #[test]
+    fn wavetable_plays_on_the_built_in_one() {
+        use super::{device, Document};
+        let xml = r#"<InstrumentVector Id="3">
+          <On><Manual Value="true" /></On>
+          <SpriteName1 Value="Retro" /><SpriteName2 Value="Vowels" />
+          <Voice_Oscillator1_On><Manual Value="true" /></Voice_Oscillator1_On>
+          <Voice_Oscillator1_Wavetables_WavePosition><Manual Value="0.4" /></Voice_Oscillator1_Wavetables_WavePosition>
+          <Voice_Oscillator1_Pitch_Transpose><Manual Value="-12" /></Voice_Oscillator1_Pitch_Transpose>
+          <Voice_Oscillator2_On><Manual Value="true" /></Voice_Oscillator2_On>
+          <Voice_Filter1_Type><Manual Value="1" /></Voice_Filter1_Type>
+          <Voice_Filter1_Frequency><Manual Value="900" /></Voice_Filter1_Frequency>
+          <Voice_Modulators_AmpEnvelope_Times_Attack><Manual Value="25" /></Voice_Modulators_AmpEnvelope_Times_Attack>
+          <Voice_Modulators_AmpEnvelope_Sustain><Manual Value="0.5" /></Voice_Modulators_AmpEnvelope_Sustain>
+          <Voice_Unison_Mode><Manual Value="1" /></Voice_Unison_Mode>
+          <Voice_Unison_VoiceCount><Manual Value="3" /></Voice_Unison_VoiceCount>
+        </InstrumentVector>"#;
+        let doc = Document::parse(xml).unwrap();
+        let d = device(doc.root_element());
+        assert_eq!(d.name, "Wavetable");
+        let Some(crate::devices::Settings::Wavetable(w)) = d.builtin else {
+            panic!("no Wavetable: {d:?}");
+        };
+        let table = |i: usize| crate::wavetable::TABLES[w.osc[i].table as usize].1;
+        assert_eq!((table(0), table(1)), ("Chip", "Voice"));
+        assert!(w.osc[1].on);
+        assert_eq!((w.osc[0].position, w.osc[0].transpose), (0.4, -12.0));
+        assert_eq!((w.filter_type, w.cutoff), (1, 900.0));
+        assert_eq!((w.attack_ms, w.sustain), (25.0, 0.5));
+        assert_eq!(w.unison, 3);
+        // An empty one still plays, on a saw.
+        let doc = Document::parse(r#"<InstrumentVector Id="1" />"#).unwrap();
+        let d = device(doc.root_element());
+        assert!(matches!(
+            d.builtin,
+            Some(crate::devices::Settings::Wavetable(_))
+        ));
     }
 
     use super::*;
@@ -2043,13 +2233,14 @@ mod tests {
             tone.state.as_deref().map(Vec::as_slice),
             Some(&opendj_plugin_host::presets::pack_states(&[1, 2], &[])[..])
         );
-        // Wavetable: Vital plays in its place.
-        let vital = kit.devices[2].plugin.as_ref().expect("Vital");
-        assert_eq!(
-            (vital.name.as_str(), &vital.format),
-            ("Vital", &PluginFormat::Named)
-        );
-        assert!(vital.instrument);
+        // Wavetable: the built-in one plays it.
+        let wt = &kit.devices[2];
+        assert_eq!(wt.name, "Wavetable");
+        assert!(wt.plugin.is_none());
+        assert!(matches!(
+            wt.builtin,
+            Some(crate::devices::Settings::Wavetable(_))
+        ));
         let clip = kit.slots[0].as_ref().unwrap();
         assert_eq!(
             (clip.name.as_str(), clip.beats, clip.notes.len()),

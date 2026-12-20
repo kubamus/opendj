@@ -32,6 +32,11 @@ use crate::engine::{Engine, MIX_CHANNELS, OUTPUT_CHANNELS};
 use crate::inputs::{
     InputFeed, AUXILIARIES, GROOVE_BOX, INSTRUMENT, MICROPHONE, NUM_AUXILIARIES, NUM_INPUTS,
 };
+use crate::NUM_DECKS;
+
+/// The engine's inputs and then the decks' timecode inputs: every
+/// [`InputRole::index`].
+const NUM_SLOTS: usize = NUM_INPUTS + NUM_DECKS;
 
 /// What an output plays, each a stereo pair of the buffer the engine
 /// renders: the mixes, or one deck or the sampler on its own (for a DAW or
@@ -125,12 +130,20 @@ pub enum InputRole {
     Auxiliary8,
     /// A hardware synth the instrument deck plays (see
     /// [`crate::hardware_synth`]): its sound comes back here. Mono or a
-    /// pair, as the auxiliary inputs. Last, so the others keep their place.
+    /// pair, as the auxiliary inputs. After the others, so they keep their
+    /// place.
     Instrument,
+    /// A turntable or CDJ playing timecode for deck 1 to 4 (DVS, see
+    /// [`crate::vinyl`]): stereo, always. Last, so the others keep their
+    /// place.
+    Vinyl1,
+    Vinyl2,
+    Vinyl3,
+    Vinyl4,
 }
 
 impl InputRole {
-    pub const ALL: [InputRole; 10] = [
+    pub const ALL: [InputRole; 14] = [
         InputRole::Microphone,
         InputRole::Auxiliary,
         InputRole::Auxiliary2,
@@ -141,6 +154,18 @@ impl InputRole {
         InputRole::Auxiliary7,
         InputRole::Auxiliary8,
         InputRole::Instrument,
+        InputRole::Vinyl1,
+        InputRole::Vinyl2,
+        InputRole::Vinyl3,
+        InputRole::Vinyl4,
+    ];
+
+    /// The timecode inputs, by deck.
+    pub const VINYLS: [InputRole; NUM_DECKS] = [
+        InputRole::Vinyl1,
+        InputRole::Vinyl2,
+        InputRole::Vinyl3,
+        InputRole::Vinyl4,
     ];
 
     /// The auxiliary inputs, in order.
@@ -167,6 +192,10 @@ impl InputRole {
             InputRole::Auxiliary7 => "auxiliary7",
             InputRole::Auxiliary8 => "auxiliary8",
             InputRole::Instrument => "instrument",
+            InputRole::Vinyl1 => "vinyl1",
+            InputRole::Vinyl2 => "vinyl2",
+            InputRole::Vinyl3 => "vinyl3",
+            InputRole::Vinyl4 => "vinyl4",
         }
     }
 
@@ -174,13 +203,23 @@ impl InputRole {
         InputRole::ALL.into_iter().find(|r| r.name() == name)
     }
 
-    /// Its input in the engine (see [`crate::inputs`]).
+    /// Its input in the engine (see [`crate::inputs`]); a timecode input,
+    /// which feeds its deck's decoder rather than an input channel, comes
+    /// after them: [`NUM_INPUTS`] plus its deck.
     pub fn index(self) -> usize {
+        if let Some(d) = self.vinyl_deck() {
+            return NUM_INPUTS + d;
+        }
         match self.aux_number() {
             Some(n) => AUXILIARIES[n - 1],
             None if self == InputRole::Instrument => INSTRUMENT,
             None => MICROPHONE,
         }
+    }
+
+    /// The deck (0 to 3) a timecode input drives.
+    pub fn vinyl_deck(self) -> Option<usize> {
+        InputRole::VINYLS.iter().position(|r| *r == self)
     }
 
     /// 1 for the first auxiliary input to 8 for the last; none for the
@@ -195,6 +234,11 @@ impl InputRole {
     /// Whether it can take one channel or two (the auxiliary inputs).
     pub fn can_be_stereo(self) -> bool {
         self != InputRole::Microphone
+    }
+
+    /// Whether it always takes two channels (timecode needs both).
+    pub fn must_be_stereo(self) -> bool {
+        self.vinyl_deck().is_some()
     }
 }
 
@@ -213,7 +257,9 @@ pub struct InputRoute {
 impl InputRoute {
     /// Channels it takes from the device.
     pub fn channels(&self) -> u16 {
-        if self.mono || !self.role.can_be_stereo() {
+        if self.role.must_be_stereo() {
+            2
+        } else if self.mono || !self.role.can_be_stereo() {
             1
         } else {
             2
@@ -321,22 +367,33 @@ impl Health {
         self.overload.set_bool(true);
     }
 
-    /// An output stream's error callback.
+    /// An output stream's error callback. It can run inside a system
+    /// callback (iPadOS's route-change notification when a controller is
+    /// unplugged), where a panic can't unwind and aborts the app, so it
+    /// never panics: `eprintln!` would, if stderr or the error's text
+    /// fails.
     fn stream_error(&self, err: &cpal::Error) {
         match err.kind() {
             // Counted, not logged: this can come from the audio thread.
             ErrorKind::Xrun => self.count_overload(),
             ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated => {
                 self.lost.store(true, Ordering::Release);
-                eprintln!("audio output lost: {err}");
+                log_quietly(format_args!("audio output lost: {err}"));
             }
             ErrorKind::RealtimeDenied => {
                 self.realtime_denied.store(true, Ordering::Relaxed);
-                eprintln!("audio output: {err}");
+                log_quietly(format_args!("audio output: {err}"));
             }
-            _ => eprintln!("audio output error: {err}"),
+            _ => log_quietly(format_args!("audio output error: {err}")),
         }
     }
+}
+
+/// Writes a line to stderr, ignoring any failure (see
+/// [`Health::stream_error`]).
+fn log_quietly(line: std::fmt::Arguments) {
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "{line}");
 }
 
 /// Times the clock device's callbacks for [`Health`]. Lives in the callback.
@@ -411,8 +468,10 @@ pub struct OutputDevice {
 const ASIO_PREFIX: &str = "ASIO: ";
 
 mod devices;
+mod open_guard;
 use devices::{asio_guard, forget, keep, kept};
 pub use devices::{devices_generation, devices_scanning, rescan_devices, scan_devices, DeviceScan};
+pub use open_guard::{crashed_opening, recover as recover_crashed, set_guard_file};
 
 /// Whether the device listed as `name` is an ASIO driver's.
 #[cfg(windows)]
@@ -670,9 +729,25 @@ fn config_at(
         .filter(|r| r.channels() >= channels)
         .collect();
     ranges.sort_by_key(|r| (r.sample_format() != SampleFormat::F32, r.channels()));
-    ranges
-        .into_iter()
-        .find_map(|r| r.try_with_sample_rate(rate as u32))
+    let exact = ranges
+        .iter()
+        .find_map(|r| r.try_with_sample_rate(rate as u32));
+    // iPadOS lists only the route's own rate (44.1 kHz for a DDJ-FLX4), but
+    // its output unit converts from any rate: the engine keeps its own
+    // rather than going silent when a controller at another rate is
+    // plugged in after it started.
+    #[cfg(target_os = "ios")]
+    let exact = exact.or_else(|| {
+        ranges.first().map(|r| {
+            cpal::SupportedStreamConfig::new(
+                r.channels(),
+                rate as u32,
+                *r.buffer_size(),
+                r.sample_format(),
+            )
+        })
+    });
+    exact
 }
 
 /// The routes going to one device: (engine pair, device pair, route index).
@@ -727,13 +802,13 @@ pub(crate) struct Outputs {
     watched: Option<(String, Option<Opened>)>,
     /// Each input's state, by [`InputRole::index`]: its device and format,
     /// what is wrong, or empty when it has no device.
-    input_status: [String; NUM_INPUTS],
+    input_status: [String; NUM_SLOTS],
     /// Whether each open input has sent anything but silence yet. macOS
     /// sends silence to an app not allowed to use the microphone.
-    heard: [Option<Arc<AtomicBool>>; NUM_INPUTS],
+    heard: [Option<Arc<AtomicBool>>; NUM_SLOTS],
     /// Each open input's queue and callback size, in frames (see
     /// [`InputFeed`]): how far behind it is heard.
-    delays: [Option<(Arc<AtomicUsize>, Arc<AtomicUsize>)>; NUM_INPUTS],
+    delays: [Option<(Arc<AtomicUsize>, Arc<AtomicUsize>)>; NUM_SLOTS],
     health: Arc<Health>,
     /// The setup the outputs were last opened with, to reopen a lost device.
     setup: AudioSetup,
@@ -754,6 +829,9 @@ pub(crate) struct Outputs {
     fell_back: Option<String>,
     /// When the outputs were last opened.
     opened_at: Instant,
+    /// When an ASIO device last started opening, while the guard file
+    /// names it (see [`open_guard`]).
+    guarded_since: Option<Instant>,
     /// Closed for quitting (see [`Outputs::close`]): nothing opens again.
     closed: bool,
 }
@@ -784,6 +862,7 @@ impl Outputs {
             lost_reported: false,
             fell_back: None,
             opened_at: Instant::now(),
+            guarded_since: None,
             closed: false,
         };
         o.configure(setup);
@@ -800,6 +879,8 @@ impl Outputs {
     /// drivers after 2 s is left behind.
     pub(crate) fn close(&mut self) -> bool {
         self.closed = true;
+        // Quitting on its own: the devices opened didn't take openDJ down.
+        open_guard::disarm();
         self.streams.clear();
         self.inputs.clear();
         self.drop_watched();
@@ -836,6 +917,7 @@ impl Outputs {
             .iter()
             .any(|r| is_asio(&r.device))
             .then(asio_guard);
+        self.guard(setup.inputs.iter().map(|r| r.device.as_str()));
         // Stop the old streams before taking their queues from the engine.
         self.inputs.clear();
         self.levels.clear();
@@ -844,11 +926,15 @@ impl Outputs {
         self.input_lost.store(false, Ordering::Release);
         // Kept for reopening them after their device resets.
         self.setup.inputs = setup.inputs.clone();
-        let mut feeds: [Option<InputFeed>; NUM_INPUTS] = Default::default();
+        let mut feeds: [Option<InputFeed>; NUM_SLOTS] = Default::default();
         self.input_status = Default::default();
         // Strips playing the Mixer deck's Groove Box open no device.
-        let mut grooves = [false; NUM_INPUTS];
-        for r in setup.inputs.iter().filter(|r| r.device == GROOVE_BOX) {
+        let mut grooves = [false; NUM_SLOTS];
+        for r in setup
+            .inputs
+            .iter()
+            .filter(|r| r.device == GROOVE_BOX && r.role.vinyl_deck().is_none())
+        {
             grooves[r.role.index()] = true;
             self.input_status[r.role.index()] = GROOVE_BOX.to_string();
         }
@@ -874,8 +960,12 @@ impl Outputs {
         let mut old = Vec::new();
         if let Ok(mut engine) = self.engine.lock() {
             for (i, feed) in feeds.into_iter().enumerate() {
-                engine.set_input_groove(i, grooves[i]);
-                old.push(engine.set_input(i, feed));
+                if i < NUM_INPUTS {
+                    engine.set_input_groove(i, grooves[i]);
+                    old.push(engine.set_input(i, feed));
+                } else {
+                    old.push(engine.set_vinyl_feed(i - NUM_INPUTS, feed));
+                }
             }
         }
         drop(old);
@@ -952,6 +1042,7 @@ impl Outputs {
             None
         } else {
             let _asio = is_asio(device).then(asio_guard);
+            self.guard([device]);
             self.open_meter(device)
         };
         self.watched = Some((device.to_string(), stream));
@@ -1083,6 +1174,13 @@ impl Outputs {
     pub(crate) fn recover(&mut self) -> Option<String> {
         if self.closed {
             return None;
+        }
+        if self
+            .guarded_since
+            .is_some_and(|t| t.elapsed() >= open_guard::HOLD)
+        {
+            self.guarded_since = None;
+            open_guard::disarm();
         }
         if !self.health.lost.load(Ordering::Acquire) {
             return self.recover_inputs();
@@ -1276,8 +1374,45 @@ impl Outputs {
         self.engine.lock().ok()?.set_session(source)
     }
 
+    /// Deck `deck` reads timecode as `setup` says, or not at all (see
+    /// [`crate::vinyl`]). The decoder is made here, off the audio thread,
+    /// and the old one dropped here too.
+    pub(crate) fn set_vinyl(
+        &self,
+        deck: usize,
+        setup: Option<&crate::vinyl::VinylSetup>,
+    ) -> Result<(), String> {
+        if deck >= NUM_DECKS {
+            return Err(format!("No deck {}", deck + 1));
+        }
+        let decoder = setup
+            .map(|s| crate::vinyl::build_decoder(s, self.rate))
+            .transpose()?;
+        let old = self
+            .engine
+            .lock()
+            .map_err(|_| "The engine stopped".to_string())?
+            .set_vinyl_decoder(deck, decoder, setup.map_or(0.0, |s| s.lead_in));
+        drop(old);
+        Ok(())
+    }
+
     pub(crate) fn realtime_denied(&self) -> bool {
         self.health.realtime_denied.load(Ordering::Relaxed)
+    }
+
+    /// Names the ASIO devices among `devices` in the guard file before
+    /// they open, until they have played a few seconds (see
+    /// [`open_guard`]).
+    fn guard<'a>(&mut self, devices: impl IntoIterator<Item = &'a str>) {
+        let asio: Vec<&str> = devices.into_iter().filter(|d| is_asio(d)).collect();
+        if asio.is_empty() {
+            return;
+        }
+        open_guard::arm(asio);
+        if open_guard::is_armed() {
+            self.guarded_since = Some(Instant::now());
+        }
     }
 
     fn configure_outputs(&mut self, setup: &AudioSetup) {
@@ -1288,6 +1423,13 @@ impl Outputs {
             .iter()
             .any(|r| is_asio(&r.device))
             .then(asio_guard);
+        self.guard(
+            setup
+                .routes
+                .iter()
+                .filter(|r| setup.in_use(r))
+                .map(|r| r.device.as_str()),
+        );
         self.streams.clear();
         self.timer = None;
         self.setup = setup.clone();
@@ -1757,9 +1899,9 @@ fn input_stream(
             ErrorKind::Xrun => {}
             ErrorKind::DeviceNotAvailable | ErrorKind::StreamInvalidated => {
                 lost.store(true, Ordering::Release);
-                eprintln!("audio input lost: {err}");
+                log_quietly(format_args!("audio input lost: {err}"));
             }
-            _ => eprintln!("audio input error: {err}"),
+            _ => log_quietly(format_args!("audio input error: {err}")),
         };
         match config.sample_format() {
             SampleFormat::F32 => build_input::<f32>(device, config, size, take, error),

@@ -99,6 +99,16 @@ def main():
     out = dist / "gear"
     (out / "photos").mkdir(parents=True, exist_ok=True)
     (out / "drawings").mkdir(exist_ok=True)
+    # The official mapping files and Controller Editor layouts, for the
+    # community mapping pages' "changes" list and picture.
+    (out / "official").mkdir(exist_ok=True)
+    (out / "layouts").mkdir(exist_ok=True)
+    layouts = {}
+    for f in sorted((root / "crates/controllers/layouts").glob("*.json")):
+        lay = json.loads(f.read_text())
+        for name in [lay.get("file")] + lay.get("also", []):
+            if name:
+                layouts.setdefault(name, lay)
 
     support = json.loads((root / "crates/controllers/support.json").read_text())["controllers"]
     status = {c["file"]: c["status"] for c in support if c["file"]}
@@ -116,15 +126,29 @@ def main():
     for m in mappings:
         s = slug(m.path)
         brand, model = brand_and_model(m.name)
-        pic = ""
+        pic = drawing = ""
+        if (figures / f"{s}.svg").exists():
+            svg = TEXT.sub("", BADGE.sub("", (figures / f"{s}.svg").read_text()))
+            (out / "drawings" / f"{s}.svg").write_text(svg)
+            pic = drawing = f"/gear/drawings/{s}.svg"
         if (photos / f"{s}.webp").exists():
             shutil.copyfile(photos / f"{s}.webp", out / "photos" / f"{s}.webp")
             pic = f"/gear/photos/{s}.webp"
-        elif (figures / f"{s}.svg").exists():
-            svg = TEXT.sub("", BADGE.sub("", (figures / f"{s}.svg").read_text()))
-            (out / "drawings" / f"{s}.svg").write_text(svg)
-            pic = f"/gear/drawings/{s}.svg"
+        official = ""
+        if not m.hid:
+            suffix = ".midi.xml" if m.path.name.endswith(".midi.xml") else ".opendj-mapping"
+            official = f"/gear/official/{s}{suffix}"
+            shutil.copyfile(m.path, out / "official" / f"{s}{suffix}")
+        layout = ""
+        if m.path.name in layouts:
+            lay = layouts[m.path.name]
+            keep = ("label", "round", "x", "y", "w", "h", "midi")
+            small = {"width": lay["width"], "height": lay["height"],
+                     "controls": [{k: c[k] for k in keep if k in c} for c in lay["controls"]]}
+            (out / "layouts" / f"{s}.json").write_text(json.dumps(small, separators=(",", ":")))
+            layout = f"/gear/layouts/{s}.json"
         entries.append({
+            "slug": s, "official": official, "layout": layout, "drawing": drawing,
             "name": model, "brand": brand, "status": status.get(m.path.name, "community"),
             "type": category(m.path, m.name), "hid": m.hid, "page": f"/docs/controllers/{s}.html",
             "pic": pic, "guide": (figures / f"{s}.svg").exists(),
@@ -134,17 +158,22 @@ def main():
         if c["file"]:
             continue
         brand, model = brand_and_model(c["name"])
-        entries.append({"name": model, "brand": brand, "status": "planned",
+        entries.append({"slug": slug(Path(c["name"])), "official": "", "layout": "",
+                        "name": model, "brand": brand, "status": "planned",
                         "type": c.get("category") or guess(c["name"]),
                         "hid": False, "page": "", "pic": "", "guide": False, "featured": ""})
 
     # Hardware synths openDJ plays as an instrument deck source.
     for f in sorted((root / "crates/studio-engine/synths").glob("*.json")):
         p = json.loads(f.read_text())
-        entries.append({"name": p["name"], "brand": p["maker"], "status": "beta", "type": "synths",
+        entries.append({"slug": slug(Path(f"{p['maker']} {p['name']}")), "official": "", "layout": "",
+                        "name": p["name"], "brand": p["maker"], "status": "beta", "type": "synths",
                         "hid": False, "page": "", "pic": "", "guide": False, "featured": ""})
 
     (out / "gear.json").write_text(json.dumps(entries, separators=(",", ":"), ensure_ascii=False))
+    # openDJ's version, for marking community mappings not checked lately.
+    version = re.search(r'^version = "([^"]+)"', (root / "Cargo.toml").read_text(), re.M).group(1)
+    (out / "version.json").write_text(json.dumps({"version": version.split("-")[0]}))
     print(f"gear: {len(entries)} controllers, {sum(bool(e['pic']) for e in entries)} with a picture")
 
 

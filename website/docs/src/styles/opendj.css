@@ -37,3 +37,10 @@
 
 .sl-markdown-content img { border-radius: 12px; border: 1px solid var(--sl-color-gray-5); }
 .sl-markdown-content kbd { font-family: var(--__sl-font-mono, ui-monospace, monospace); font-size: 0.85em; border: 1px solid var(--sl-color-gray-5); border-bottom-width: 2px; border-radius: 6px; padding: 1px 7px; }
+
+/* Skin icons reference: each icon on a dark tile, as in the app. */
+.skin-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 1rem 0.5rem; }
+.sl-markdown-content .skin-icons > * { margin: 0; }
+.skin-icons figure.skin-icon { display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+.skin-icons img { box-sizing: content-box; width: 1.75rem; height: 1.75rem; padding: 0.7rem; border-radius: 6px; background: #161819; object-fit: contain; }
+.skin-icons figcaption { font-size: 0.7rem; line-height: 1.5; text-align: center; overflow-wrap: anywhere; }

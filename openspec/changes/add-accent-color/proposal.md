@@ -4,7 +4,7 @@ Planned for: **v0.9.7 · More test releases before 1.0** (a user request, issue 
 
 ## Why
 
-Most DJs who want openDJ to look like their own only want a different accent colour. Today the accent, Electric Lilac, is about 30 separate shades in `theme.slint` (selections, lit pills, hover, the deeper text lilac in Light, key marks, the dark ink on lilac fills), so there is no single value to change. File-based colour schemes (add-color-schemes, v1.0) are a bigger job; an accent choice gives most of the benefit first and is the base those schemes build on.
+Most DJs who want openDJ to look like their own only want a different accent colour. Today the accent, Electric Lilac, is about 30 separate shades in `theme.slint` (selections, lit pills, hover, the deeper text lilac in Light, key marks, the dark ink on lilac fills), so there is no single value to change. File-based colour schemes (add-skin-format, v1.0) are a bigger job; an accent choice gives most of the benefit first and is the base those schemes build on.
 
 ## What Changes
 
@@ -25,8 +25,8 @@ None.
 
 - The logo artwork, which stays lilac.
 - Waveform colours, which keep their own setting; cue, track and crate colour palettes.
-- openDJ Studio's own theme, which joins the shared tokens with add-color-schemes.
-- Colour scheme files (add-color-schemes).
+- openDJ Studio's own theme, which gets its own skins in the same format (add-skin-format).
+- Colour scheme files (add-skin-format).
 
 ## Difficulty
 

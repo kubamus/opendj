@@ -405,9 +405,16 @@ where
                     let buf = &mut stereo[..frames];
                     studio.process(buf);
                     let ext = studio.engine.ext(frames);
+                    // The cued tracks play on outputs 3 and 4 (headphones),
+                    // when the device has them.
+                    let cue = studio.engine.cue(frames);
                     for (f, (frame, s)) in chunk.chunks_mut(channels).zip(buf.iter()).enumerate() {
                         for (c, d) in frame.iter_mut().enumerate() {
-                            let main = if c < 2 { s[c] } else { 0.0 };
+                            let main = match c {
+                                0 | 1 => s[c],
+                                2 | 3 => cue.get(f).map_or(0.0, |x| x[c - 2]),
+                                _ => 0.0,
+                            };
                             let e = ext.get(f * channels + c).copied().unwrap_or(0.0);
                             *d = T::from_sample((main + e).clamp(-1.0, 1.0));
                         }

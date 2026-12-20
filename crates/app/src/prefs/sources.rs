@@ -91,42 +91,30 @@ impl Prefs {
                 } else {
                     (0, "Not signed in".to_string())
                 };
-                items.push(row(source, name, status, &detail, fold(source)));
-                if open(source) && addon {
-                    items.push(item(
-                        "",
-                        NOTE,
-                        "",
-                        &format!(
-                            "An add-on signs in to {name} for you: sign in from {name} in \
-                             the rail. Your playlists and search show there, and a \
-                             double-click, a drag onto a deck or Download fetches a track \
-                             into your Inbox."
-                        ),
-                    ));
-                } else if open(source) {
-                    items.push(item(
-                        "",
-                        NOTE,
-                        "",
-                        &format!(
-                            "Sign in from {name} in the rail. Its playlists show there, and \
-                             tracks also in your library can be played. {name} is browse \
-                             only: nothing downloads and nothing is cached."
-                        ),
-                    ));
-                    if signed_in {
-                        items.push(PrefItem {
-                            action: "Sign out".into(),
-                            ..item(
-                                &format!("stream_sign_out:{source}"),
-                                BUTTON,
-                                &format!("Sign out of {name}"),
-                                "Your playlists there are forgotten here until you sign in again.",
-                            )
-                        });
-                    }
-                }
+                // Nothing to open: the help sits behind ⓘ and Sign out on
+                // the row.
+                let help = if addon {
+                    format!(
+                        "An add-on signs in to {name} for you: sign in from {name} in the \
+                         rail. Your playlists and search show there, and a double-click, a \
+                         drag onto a deck or Download fetches a track into your Inbox."
+                    )
+                } else {
+                    format!(
+                        "Sign in from {name} in the rail. Its playlists show there, and \
+                         tracks also in your library can be played. {name} is browse only: \
+                         nothing downloads and nothing is cached."
+                    )
+                };
+                items.push(PrefItem {
+                    choices: strings(&[help]),
+                    choices2: if signed_in && !addon {
+                        strings(&["Sign out"])
+                    } else {
+                        Default::default()
+                    },
+                    ..row(source, name, status, &detail, "")
+                });
             }
         }
 

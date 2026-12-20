@@ -13,11 +13,12 @@ pub(super) struct PluginView {
 }
 
 /// The formats Settings › Plugins › Instruments offers to prefer: AU only
-/// on a Mac.
+/// on a Mac, and nothing but AU in openDJ Lite.
 pub(super) fn offered_formats() -> Vec<&'static str> {
     crate::instruments::FORMATS
         .into_iter()
         .filter(|f| cfg!(target_os = "macos") || *f != "AU")
+        .filter(|f| !crate::edition::LITE || *f == "AU")
         .collect()
 }
 
@@ -197,7 +198,8 @@ impl Prefs {
                     .sum(),
                 ..item(FORMATS_ON, FILTER_BAR, "Formats", "")
             });
-            items.push(folder_list(
+            if !crate::edition::LITE {
+                items.push(folder_list(
                 PLUGIN_FOLDERS_LIST,
                 "Plugin folders",
                 "Where openDJ looks for .clap and .vst3 plugins, besides the system's own plugin \
@@ -206,6 +208,7 @@ impl Prefs {
                 false,
                 false,
             ));
+            }
             items.push(scan.clone());
             items.push(PrefItem {
                 on: settings::load()[SCAN_ON_START].as_bool().unwrap_or(false),

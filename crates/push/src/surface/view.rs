@@ -23,7 +23,7 @@ impl Surface {
                     return;
                 }
                 let (track, scene) = (bank(c) + col, 7 - row);
-                if track >= c.tracks.len() || scene >= SCENES {
+                if track >= c.tracks().len() || scene >= SCENES {
                     return;
                 }
                 // Duplicate held: the first pad picks the clip, the next
@@ -103,7 +103,7 @@ impl Surface {
 
     /// The note pad (`row` from the bottom, `col`) plays on `track`.
     fn note_pitch(&self, c: &Controls, track: usize, row: usize, col: usize) -> Option<u8> {
-        let sound = c.tracks.get(track)?.sound;
+        let sound = c.tracks().get(track)?.sound;
         if let Sound::Drums(_) = sound {
             // A 4x4 block in the bottom left.
             if row >= 4 || col >= 4 {
@@ -128,7 +128,7 @@ impl Surface {
         match self.view {
             View::Session => {
                 let (t, s) = (bank(c) + col, 7 - row);
-                if t >= c.tracks.len() {
+                if t >= c.tracks().len() {
                     return Led::OFF;
                 }
                 if c.recording() == Some((t, s)) {
@@ -156,7 +156,7 @@ impl Surface {
                     return Led::OFF;
                 };
                 let key = c.key();
-                if c.tracks[t].drums() || key.is_root(pitch as i32) {
+                if c.tracks()[t].drums() || key.is_root(pitch as i32) {
                     Led::solid(track_color(t))
                 } else if key.in_scale(pitch as i32) {
                     Led::solid(SOFT)

@@ -444,6 +444,8 @@ struct Timer {
 pub(crate) struct Host {
     pub(crate) registry: Arc<ControlRegistry>,
     pub(crate) name: String,
+    /// [`Host::start_browsing`] set the browse target (none was kept).
+    fresh_browsing: std::cell::Cell<bool>,
     /// Script errors, kept for the UI and tests.
     pub(crate) errors: Vec<String>,
     /// MIDI messages waiting to be sent.
@@ -481,11 +483,16 @@ pub(crate) struct Host {
     route: Option<(Arc<std::sync::atomic::AtomicU8>, crate::routing::DeckWatch)>,
     /// How many decks along this device's decks are moved now.
     pub(crate) shift: usize,
+    /// The instrument, 0 for `[Instrument1]`, the device plays: its
+    /// mapping's `[Instrument1]` is moved there.
+    instrument: usize,
     /// While set, every control a script writes and the value, by the name
     /// it acts on (`[Channel1],pregain_set_default` stays as written; layers
     /// and `[Main]` are resolved). Writes soft takeover drops still count.
     /// For the Controller Editor, which wants to know what a script does.
     pub(crate) trace: Option<Vec<(ConfigKey, f64)>>,
+    /// While set, every control a script reads (see [`crate::lift`]).
+    pub(crate) reads: Option<Vec<ConfigKey>>,
     /// openDJ: notes a script moved with `midi.routeNote`, by MIDI channel:
     /// a pad pressed on the device acts as the note it is routed to, and that
     /// note's lights show on it. For pad mode buttons that open a pad page
@@ -505,8 +512,9 @@ pub(crate) struct HidLink {
     pub(crate) out: crate::hid::Outputs,
 }
 
-/// The deck 3 and 4 switches and the deck shift (see [`Host::route_state`]).
-pub(crate) type RouteState = ([bool; 2], usize);
+/// The deck 3 and 4 switches, the deck shift and the instrument (see
+/// [`Host::route_state`]).
+pub(crate) type RouteState = ([bool; 2], usize, usize);
 
 /// The shortest timer a script can ask for, with `engine.beginFastTimer`:
 /// what a jog screen fed 200 times a second needs (the DDJ-FLX10's).
@@ -521,6 +529,7 @@ impl Host {
         Self {
             registry,
             name,
+            fresh_browsing: Default::default(),
             errors: Vec::new(),
             sent: Vec::new(),
             note_routes: HashMap::new(),
@@ -540,10 +549,12 @@ impl Host {
             scratch: (0..=MAX_DECKS).map(|_| Scratch::default()).collect(),
             scratch_tick: Instant::now(),
             layers: None,
-            layers_seen: ([false; 2], 0),
+            layers_seen: ([false; 2], 0, 0),
             route: None,
             shift: 0,
+            instrument: 0,
             trace: None,
+            reads: None,
         }
     }
 
@@ -570,32 +581,40 @@ impl Host {
     /// Works out again how far this device's decks move: the instrument it
     /// follows may have moved to another deck.
     pub(crate) fn refresh_shift(&mut self) {
-        self.shift = match &self.route {
+        (self.shift, self.instrument) = match &self.route {
             Some((route, watch)) => {
                 let choice = crate::routing::DeckChoice::from_u8(
                     route.load(std::sync::atomic::Ordering::Relaxed),
                 );
-                watch.shift(choice, false)
+                (
+                    watch.shift(choice, false),
+                    watch.target(choice.resolved(true)).unwrap_or(0),
+                )
             }
-            None => 0,
+            None => (0, 0),
         };
     }
 
-    /// The deck 3 and 4 switches and the deck shift: what moves this
-    /// device's controls to other decks.
+    /// The deck 3 and 4 switches, the deck shift and the instrument played:
+    /// what moves this device's controls to other decks.
     pub(crate) fn route_state(&self) -> RouteState {
-        (self.layer_state(), self.shift)
+        (self.layer_state(), self.shift, self.instrument)
     }
 
     /// `group` with deck 1 or 2 swapped for 3 or 4 when that side is
     /// switched over (`[Channel1]`, its EQ and filter racks and its stems),
-    /// then moved along to the deck the device follows.
+    /// then moved along to the deck the device follows, and `[Instrument1]`
+    /// moved to the instrument it plays.
     pub(crate) fn layered<'a>(&self, group: &'a str) -> std::borrow::Cow<'a, str> {
         let out = self.switched(group);
-        if let std::borrow::Cow::Owned(s) = crate::routing::shift_group(&out, self.shift) {
-            return std::borrow::Cow::Owned(s);
+        let out = match crate::routing::shift_group(&out, self.shift) {
+            std::borrow::Cow::Owned(s) => std::borrow::Cow::Owned(s),
+            std::borrow::Cow::Borrowed(_) => out,
+        };
+        match crate::routing::instrument_group(&out, self.instrument) {
+            std::borrow::Cow::Owned(s) => std::borrow::Cow::Owned(s),
+            std::borrow::Cow::Borrowed(_) => out,
         }
-        out
     }
 
     fn switched<'a>(&self, group: &'a str) -> std::borrow::Cow<'a, str> {
@@ -638,6 +657,13 @@ impl Host {
             "[Main]" => "[Master]",
             g => g,
         };
+        if let Some(k) = crate::macros::key(&self.registry, group, key) {
+            return Target::Control(
+                self.registry
+                    .get(group, &k)
+                    .unwrap_or_else(|| self.registry.free(group, &k)),
+            );
+        }
         if let Some((g, k)) = self.mixer_knob(group, key) {
             if let Some(h) = self.registry.get(&g, k) {
                 return Target::Control(h);
@@ -674,9 +700,33 @@ impl Host {
         let target = self
             .registry
             .free(&crate::browse::device_group(&self.name), "target");
-        if crate::browse::Target::from_value(target.get()).is_none() {
+        let fresh = crate::browse::Target::from_value(target.get()).is_none();
+        if fresh {
             target.set(category.browse_target() as i32 as f64);
         }
+        self.fresh_browsing.set(fresh);
+    }
+
+    /// Whether [`Self::start_browsing`] set the target, rather than finding
+    /// one kept from before.
+    pub(crate) fn fresh_browsing(&self) -> bool {
+        self.fresh_browsing.get()
+    }
+
+    /// What this device browses now.
+    pub(crate) fn browse_target(&self) -> crate::browse::Target {
+        crate::browse::Target::from_value(
+            self.registry
+                .free(&crate::browse::device_group(&self.name), "target")
+                .get(),
+        )
+        .unwrap_or(crate::browse::Target::Library)
+    }
+
+    pub(crate) fn set_browse_target(&self, target: crate::browse::Target) {
+        self.registry
+            .free(&crate::browse::device_group(&self.name), "target")
+            .set(target as i32 as f64);
     }
 
     /// `engine.getText("[Browse]", key)`: `target` names what this device
@@ -782,6 +832,16 @@ impl Host {
         }
     }
 
+    /// Notes a script read while [`Self::reads`] is on.
+    pub(crate) fn note_read(&mut self, group: &str, key: &str) {
+        if let Some(r) = &mut self.reads {
+            let k = ConfigKey::new(group, key);
+            if !r.contains(&k) {
+                r.push(k);
+            }
+        }
+    }
+
     /// Notes a script write while tracing; `key` as the script named it.
     pub(crate) fn record(&mut self, key: &str, t: &Target, value: f64) {
         if let Some(trace) = &mut self.trace {
@@ -796,6 +856,22 @@ impl Host {
                 None => trace.push((k, value)),
             }
         }
+    }
+
+    /// While the knob or fader on `group`,`key` hasn't caught its control:
+    /// "Raise to 64%" or "Lower to 12%".
+    pub(crate) fn pickup_hint(&self, group: &str, key: &str) -> Option<String> {
+        let st = self.soft.get(&(group.to_string(), key.to_string()))?;
+        let hardware = st.hardware()?;
+        let current = self.resolve(group, key).parameter();
+        if (hardware - current).abs() <= 0.02 {
+            return None;
+        }
+        let to = crate::screen::value_of(group, key, current);
+        Some(match hardware < current {
+            true => format!("Raise to {to}"),
+            false => format!("Lower to {to}"),
+        })
     }
 
     pub(crate) fn soft_has(&self, group: &str, key: &str) -> bool {

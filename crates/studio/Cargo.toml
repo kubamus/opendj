@@ -20,6 +20,7 @@ opendj-engine = { path = "../engine", default-features = false }
 opendj-plugin-host = { path = "../plugin-host", default-features = false }
 # openDJ's music library, for the Tracklist's Collection pane.
 opendj-library = { path = "../library" }
+opendj-skin = { path = "../skin" }
 cpal = "0.18"
 rtrb = "0.4"
 rusty_link = "0.4"

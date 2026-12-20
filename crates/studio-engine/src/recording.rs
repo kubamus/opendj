@@ -15,6 +15,7 @@ use opendj_engine::set_timeline::{CueTrack, LoadedTrack, Recording, SetTimeline}
 
 use crate::arrangement::{Lane, Locator, Placed, Point, Target, Timeline};
 use crate::clip::{AudioClip, Clip, DeviceInfo, Sound, Track};
+use crate::dj_fx::{self, DjFxSettings};
 use crate::dj_mixer::{self, DjMixerSettings};
 use crate::tracklist::REFERENCE;
 
@@ -22,6 +23,8 @@ use crate::tracklist::REFERENCE;
 pub const DECK_COLORS: [u32; 4] = [0x5d8cc9, 0xff8a65, 0x81c784, 0xba68c8];
 /// The Reference track's.
 const REFERENCE_COLOR: u32 = 0x9e9e9e;
+/// The take lane holding each deck as the set played it.
+pub const AS_PLAYED: &str = "As played";
 /// The song's tempo when the log doesn't give one.
 const FALLBACK_TEMPO: f64 = 120.0;
 /// Log changes closer than this are thinned to one lane point.
@@ -123,6 +126,23 @@ pub fn from_timeline(t: &SetTimeline, audio: &Path, scratches: bool, slots: usiz
             builtin: Some(crate::devices::Settings::DjMixer(mixer)),
         });
         track.automation = lanes;
+        // The FX units heard on this deck, a DJ FX each.
+        for (n, (fx, lanes)) in fx_devices(t, deck, &beat).into_iter().enumerate() {
+            let device = track.devices.len();
+            track.devices.push(DeviceInfo {
+                name: format!("DJ FX {}", n + 1),
+                kind: "Built-in".into(),
+                on: true,
+                plugin: None,
+                builtin: Some(crate::devices::Settings::DjFx(fx)),
+            });
+            track
+                .automation
+                .extend(lanes.into_iter().map(|(index, points)| Lane {
+                    target: Target::Device { device, index },
+                    points,
+                }));
+        }
         // The crossfader, through its curve, as the track's volume.
         let xf = crossfader_lane(t, deck, &beat);
         if let Some(first) = xf.points.first() {
@@ -137,6 +157,9 @@ pub fn from_timeline(t: &SetTimeline, audio: &Path, scratches: bool, slots: usiz
             }
         }
         crate::arrangement::tidy(&mut track.arrangement);
+        // The set as it was played, to comp back from after editing.
+        let played = crate::takes::Take::new(AS_PLAYED, track.arrangement.clone());
+        crate::takes::keep(&mut track.takes, played);
         tracks.push(track);
     }
     tracks.push(reference(audio, length, tempo, slots));
@@ -540,6 +563,99 @@ fn mixer_lanes(
     lanes
 }
 
+/// A device setting's lane: its index and points.
+type SettingLane = (usize, Vec<Point>);
+
+/// The effect units heard on `deck` during the set, each as a DJ FX with
+/// its settings at the start and its lanes (setting index, points) for the
+/// settings that moved. A slot counts as on while its unit is on, sent to
+/// the deck and the slot itself is on.
+fn fx_devices(
+    t: &SetTimeline,
+    deck: usize,
+    beat: &dyn Fn(f64) -> f64,
+) -> Vec<(DjFxSettings, Vec<SettingLane>)> {
+    use opendj_engine::{
+        deck_group, effect_group, effect_unit_group, EFFECTS_PER_UNIT, MAX_PARAMETERS, MIC_FX_UNIT,
+        NUM_EFFECT_UNITS,
+    };
+    let value = |name: &str, s: f64, default: f64| logged(t, name, s).unwrap_or(default);
+    let route = format!("group_{}_enable", deck_group(deck));
+    let mut out = Vec::new();
+    for u in (0..NUM_EFFECT_UNITS).filter(|&u| u != MIC_FX_UNIT) {
+        let ug = effect_unit_group(u);
+        let (enabled, routed, mix) = (
+            format!("{ug},enabled"),
+            format!("{ug},{route}"),
+            format!("{ug},mix"),
+        );
+        type Of<'a> = Box<dyn Fn(f64) -> f32 + 'a>;
+        let mut settings: Vec<(usize, Vec<String>, Of)> = Vec::new();
+        for slot in 0..EFFECTS_PER_UNIT.min(dj_fx::SLOTS) {
+            let eg = effect_group(u, slot);
+            let (loaded, on) = (format!("{eg},loaded_effect"), format!("{eg},enabled"));
+            settings.push((
+                dj_fx::effect(slot),
+                vec![loaded.clone()],
+                Box::new(move |s| value(&loaded, s, 0.0).round().max(0.0) as f32),
+            ));
+            let (enabled, routed) = (enabled.clone(), routed.clone());
+            settings.push((
+                dj_fx::on(slot),
+                vec![on.clone(), enabled.clone(), routed.clone()],
+                Box::new(move |s| {
+                    let lit = |c: &str, d: f64| value(c, s, d) > 0.5;
+                    (lit(&enabled, 1.0) && lit(&routed, 0.0) && lit(&on, 0.0)) as u8 as f32
+                }),
+            ));
+            for k in 0..MAX_PARAMETERS {
+                let name = format!("{eg},parameter{}", k + 1);
+                settings.push((
+                    dj_fx::parameter(slot, k),
+                    vec![name.clone()],
+                    Box::new(move |s| value(&name, s, 0.0).clamp(0.0, 1.0) as f32),
+                ));
+            }
+        }
+        settings.push((
+            dj_fx::MIX,
+            vec![mix.clone()],
+            Box::new(move |s| value(&mix, s, 1.0).clamp(0.0, 1.0) as f32),
+        ));
+        let series: Vec<(usize, Vec<(f64, f32)>)> = settings
+            .into_iter()
+            .map(|(index, controls, of)| {
+                let series = change_times(t, &controls)
+                    .into_iter()
+                    .map(|s| (s, of(s)))
+                    .collect();
+                (index, series)
+            })
+            .collect();
+        // Heard on this deck: a slot with an effect on at some point.
+        let heard = (0..dj_fx::SLOTS).any(|slot| {
+            let of = |i: usize| series.iter().find(|(x, _)| *x == i).map(|(_, v)| v);
+            of(dj_fx::on(slot)).is_some_and(|on| on.iter().any(|(_, v)| *v > 0.5))
+        });
+        if !heard {
+            continue;
+        }
+        let mut fx = DjFxSettings::default();
+        let mut lanes = Vec::new();
+        for (index, series) in series {
+            if let Some(first) = series.first() {
+                fx.set(index, first.1);
+            }
+            let points = lane_points(&series, beat);
+            if points.len() > 1 {
+                lanes.push((index, points));
+            }
+        }
+        out.push((fx, lanes));
+    }
+    out
+}
+
 /// The track's volume lane: the crossfader's gain for the deck, as fader
 /// positions.
 fn crossfader_lane(t: &SetTimeline, deck: usize, beat: &dyn Fn(f64) -> f64) -> Lane {
@@ -601,6 +717,8 @@ mod tests {
         // pitch move at 30 s (4% faster after).
         let d1 = &o.tracks[0];
         assert_eq!(d1.arrangement.len(), 1);
+        assert_eq!(d1.takes.len(), 1);
+        assert_eq!(d1.takes[0].name, AS_PLAYED);
         let p = &d1.arrangement[0];
         assert_eq!(p.clip.name, "A – One");
         assert!((p.length - 70.0 * 125.0 / 60.0).abs() < 1e-6);
@@ -650,6 +768,45 @@ mod tests {
         assert_eq!(locs.len(), 2);
         assert_eq!(locs[0].0, "A – One");
         assert!((locs[1].1 - 55.0 * 125.0 / 60.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn deck_effects_open_as_a_dj_fx_with_an_on_lane() {
+        // Unit 1 sent to deck 2, its echo on from 80 to 90 s.
+        let fx = [
+            r#"{"t":0,"snapshot":{"[EffectRack1_EffectUnit1],enabled":1,"[EffectRack1_EffectUnit1],group_[Channel2]_enable":1,"[EffectRack1_EffectUnit1_Effect1],loaded_effect":1,"[EffectRack1_EffectUnit1_Effect1],parameter2":0.4}}"#,
+            r#"{"t":80,"c":"[EffectRack1_EffectUnit1_Effect1],enabled","v":1}"#,
+            r#"{"t":90,"c":"[EffectRack1_EffectUnit1_Effect1],enabled","v":0}"#,
+        ];
+        let mut lines: Vec<String> = log().lines().map(String::from).collect();
+        let end = lines.len() - 1;
+        lines.splice(end..end, fx.iter().map(|l| l.to_string()));
+        let t = SetTimeline::parse(&lines.join("\n")).expect("log reads");
+        let o = from_timeline(&t, Path::new("/rec/set.wav"), true, 8);
+        assert_eq!(o.tracks[0].devices.len(), 1, "deck 1 had no effects");
+        let d2 = &o.tracks[1];
+        assert_eq!(d2.devices.len(), 2);
+        assert_eq!(d2.devices[1].name, "DJ FX 1");
+        let Some(crate::devices::Settings::DjFx(s)) = &d2.devices[1].builtin else {
+            panic!("a DJ FX");
+        };
+        assert_eq!(s.slots[0].effect, 1);
+        assert!(!s.slots[0].on);
+        assert!((s.slots[0].params[1] - 0.4).abs() < 1e-6);
+        let on = d2
+            .automation
+            .iter()
+            .find(|l| {
+                l.target
+                    == (Target::Device {
+                        device: 1,
+                        index: dj_fx::on(0),
+                    })
+            })
+            .expect("an on lane");
+        let at = |s: f64| on.points.iter().rev().find(|p| p.beat <= s * 125.0 / 60.0);
+        assert_eq!(at(85.0).map(|p| p.value), Some(1.0));
+        assert_eq!(at(95.0).map(|p| p.value), Some(0.0));
     }
 
     #[test]

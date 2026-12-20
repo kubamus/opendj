@@ -1,0 +1,18 @@
+#:schema https://opendj.app/schema/skin/1/skin.json
+# A sample skin that comes with openDJ and shows every kind of asset: its
+# own icons (icons/), a knob face (knobs/face.svg) and a font for readouts
+# (fonts/, with the font's licence). Copy it (Settings › Appearance › Skins
+# › Show) and change anything: a copy in your Skins folder wins.
+id = "opendj.circuit"
+name = "Circuit"
+version = "1.0.0"
+author = "openDJ"
+description = "Graphite and lime, squared-off icons, notched knobs and Share Tech Mono readouts."
+# The skin's own files; the font keeps its licence, fonts/OFL.txt.
+license = "CC0-1.0"
+skin_api = 1
+base = "dark"
+schemes = ["schemes/circuit.toml", "schemes/circuit-light.toml"]
+
+[fonts]
+numbers = "Share Tech Mono"

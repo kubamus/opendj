@@ -127,7 +127,7 @@ export component MapMark inherits Rectangle {
         property <bool> mapped: MapMode.mapped(root.key, MapMode.tick);
         // Its row in the table is under the pointer.
         property <bool> spotted: MapMode.hovered == root.key && !ta.has-hover;
-        border-radius: 4px;
+        border-radius: Theme.corner(4px);
         background: armed ? Theme.lilac.with-alpha(0.5)
             : spotted ? Theme.lilac.with-alpha(0.7)
             : ta.has-hover ? Theme.lilac.with-alpha(0.35)

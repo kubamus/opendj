@@ -3,8 +3,8 @@
 ## 0. Categories
 
 - [x] 0.1 Controller category (Keys, Pads, Assignable, Surfaces, Decks, Mixers, Standalone, Sequencers, Grooveboxes, Synths, Pedals, Wind) from the mapping's `category` attribute or a guess, with tests
-- [ ] 0.2 Settings › Controllers: list grouped by category, category menu per device (saved)
-- [ ] 0.3 Bundled mappings state their category
+- [x] 0.2 Settings › Controllers: list grouped by category; the kind is changed in the Controller Editor (Kind menu, kept per mapping in settings)
+- [x] 0.3 Bundled mappings state their category
 
 ## 1. Browse actions
 
@@ -15,10 +15,10 @@
 
 ## 2. Feedback
 
-- [ ] 2.1 Cursor item and target name as controller texts; target change shown in the status line
+- [x] 2.1 Cursor item and target name as controller texts; target change shown in the status line (the window's notice: "DDJ-FLX4 now browses the instrument's presets.")
 
 ## 3. Mappings and docs
 
 - [x] 3.1 DDJ-FLX4 uses `[Browse]` (the Komplete Kontrol M32 keeps its own screen browser, which already shows names on a turn and loads on a press, and its preset buttons); controls list and catalog names
 - [x] 3.2 User guide: browsing from controllers
-- [ ] 3.3 Check on a DDJ-FLX4 and the M32 together
+- [x] 3.3 Check on a DDJ-FLX4 and the M32 together (both browse knobs, each its own target, at once)

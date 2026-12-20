@@ -75,14 +75,14 @@ component WaveSlider inherits HorizontalLayout {
         property <length> span: self.width - 16px;
         property <float> at: (at-level - 1) / (steps - 1);
         // A thin track, filled in lilac up to a small lilac thumb.
-        Rectangle { x: 8px; y: 13px; width: track.span; height: 2px; border-radius: 1px; background: Theme.panel-raised.brighter(0.3); }
-        Rectangle { x: 8px; y: 13px; width: track.span * track.at; height: 2px; border-radius: 1px; background: Theme.accent; }
+        Rectangle { x: 8px; y: 13px; width: track.span; height: 2px; border-radius: Theme.corner(1px); background: Theme.panel-raised.brighter(0.3); }
+        Rectangle { x: 8px; y: 13px; width: track.span * track.at; height: 2px; border-radius: Theme.corner(1px); background: Theme.accent; }
         Rectangle {
             x: 8px + track.span * track.at - 6px;
             y: 8px;
             width: 12px;
             height: 12px;
-            border-radius: 6px;
+            border-radius: Theme.corner(6px);
             background: Theme.accent;
         }
         keys := FocusScope {
@@ -130,7 +130,7 @@ component WaveSlider inherits HorizontalLayout {
         width: 40px;
         text: root.readout;
         color: Theme.text;
-        font-family: "Inter Tabular";
+        font-family: Theme.number-font;
         font-size: 12.5px;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -147,7 +147,7 @@ component WaveSegments inherits Rectangle {
     callback picked(index: int);
     height: 34px;
     horizontal-stretch: 1;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     background: Theme.segment-track;
     HorizontalLayout {
         padding: 2px;
@@ -157,7 +157,7 @@ component WaveSegments inherits Rectangle {
             horizontal-stretch: 1;
             min-width: 0px;
             preferred-width: 0px;
-            border-radius: 6px;
+            border-radius: Theme.corner(6px);
             background: on ? Theme.segment-pick : sta.has-hover ? Theme.n-ffffff10 : transparent;
             HorizontalLayout {
                 alignment: center;
@@ -167,7 +167,7 @@ component WaveSegments inherits Rectangle {
                     spacing: 3px;
                     padding-top: 10px;
                     padding-bottom: 10px;
-                    for sw in swatches[i]: Rectangle { width: 6px; border-radius: 1.5px; background: sw; }
+                    for sw in swatches[i]: Rectangle { width: 6px; border-radius: Theme.corner(1.5px); background: sw; }
                 }
                 if i >= swatches.length: Text {
                     text: c;
@@ -199,14 +199,14 @@ component TintDots inherits HorizontalLayout {
         height: 26px;
         y: 4px;
         Rectangle {
-            border-radius: 13px;
+            border-radius: Theme.corner(13px);
             border-width: 2px;
             border-color: i == root.chosen ? Theme.text : ta.has-hover ? Theme.border : transparent;
         }
         Rectangle {
             width: 16px;
             height: 16px;
-            border-radius: 8px;
+            border-radius: Theme.corner(8px);
             background: c;
         }
         ta := TouchArea {
@@ -227,7 +227,7 @@ component WaveRow inherits HorizontalLayout {
 
 // The waveforms button's drop-down: the height and zoom as sliders, then
 // how the waveforms look, each a title with its choices side by side, and
-// phrases and lyrics as switches. No lists to open: every choice is one click. Dragging the height slider resizes the waveforms
+// phrases, lyrics and Follow EQ as switches. No lists to open: every choice is one click. Dragging the height slider resizes the waveforms
 // as it moves and settles on the nearest of the ten steps when let go;
 // arrow keys move a step. `fits` is the highest step the window has room for now; a
 // higher one can still be chosen and shows once there is room.
@@ -305,8 +305,10 @@ export component WaveHeightList inherits VerticalLayout {
     if WaveLook.color == 0: WaveRow {
         title: "COLOR";
         WaveSegments {
-            choices: ["Red-Amber", "Red-Green-Blue"];
-            swatches: [[Theme.f-c8372d, Theme.f-f0a830, Theme.f-b4e4ff], [Theme.f-e8322a, Theme.f-3cd25a, Theme.f-3c82ff]];
+            choices: WaveLook.skin-colors.length > 0 ? ["Red-Amber", "Red-Green-Blue", "Skin"] : ["Red-Amber", "Red-Green-Blue"];
+            swatches: WaveLook.skin-colors.length > 0
+                ? [[Theme.f-c8372d, Theme.f-f0a830, Theme.f-b4e4ff], [Theme.f-e8322a, Theme.f-3cd25a, Theme.f-3c82ff], WaveLook.skin-colors]
+                : [[Theme.f-c8372d, Theme.f-f0a830, Theme.f-b4e4ff], [Theme.f-e8322a, Theme.f-3cd25a, Theme.f-3c82ff]];
             chosen: WaveLook.rgb-palette;
             picked(i) => {
                 WaveLook.pick-rgb-palette(i);
@@ -318,8 +320,10 @@ export component WaveHeightList inherits VerticalLayout {
     if WaveLook.color == 1: WaveRow {
         title: "COLOR";
         WaveSegments {
-            choices: ["Blue-Orange", "Lilac-Cyan"];
-            swatches: [[Theme.f-0050e0, Theme.f-f8a000, Theme.f-f0e8d0], [Theme.f-b69cff, Theme.f-22c7e0, Theme.f-f4fbff]];
+            choices: WaveLook.skin-colors.length > 0 ? ["Blue-Orange", "Lilac-Cyan", "Skin"] : ["Blue-Orange", "Lilac-Cyan"];
+            swatches: WaveLook.skin-colors.length > 0
+                ? [[Theme.f-0050e0, Theme.f-f8a000, Theme.f-f0e8d0], [Theme.f-b69cff, Theme.f-22c7e0, Theme.f-f4fbff], WaveLook.skin-colors]
+                : [[Theme.f-0050e0, Theme.f-f8a000, Theme.f-f0e8d0], [Theme.f-b69cff, Theme.f-22c7e0, Theme.f-f4fbff]];
             chosen: WaveLook.palette;
             picked(i) => {
                 WaveLook.pick-palette(i);
@@ -400,6 +404,21 @@ export component WaveHeightList inherits VerticalLayout {
             }
         }
     }
+    // Follow EQ: the large waveforms lose what the EQ knobs turn down.
+    WaveRow {
+        title: "EQ";
+        VerticalLayout {
+            alignment: center;
+            Switch {
+                on: WaveLook.follows-eq;
+                toggled(on) => {
+                    WaveLook.pick-follows-eq(on);
+                    root.picked();
+                }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
 }
 
 // The grip on the line under the waveforms. Dragging it stretches the
@@ -459,7 +478,7 @@ export component WaveHeightGrip inherits Rectangle {
         y: strip-top + (strip-height - self.height) / 2;
         width: max(self.height, number.preferred-width + 20px);
         height: 26px;
-        border-radius: 13px;
+        border-radius: Theme.corner(13px);
         background: Theme.s-000000c0;
         border-width: 1px;
         border-color: dragging ? Theme.accent : Theme.border;
@@ -468,7 +487,7 @@ export component WaveHeightGrip inherits Rectangle {
         number := Text {
             text: dragging ? nearest(drag-height) : shown;
             color: Theme.text;
-            font-family: "Inter Tabular";
+            font-family: Theme.number-font;
             font-size: 14px;
             font-weight: 700;
         }
@@ -480,7 +499,7 @@ export component WaveHeightGrip inherits Rectangle {
         y: strip-top + strip-height - 3px;
         width: 40px;
         height: 5px;
-        border-radius: 2.5px;
+        border-radius: Theme.corner(2.5px);
         background: Theme.accent;
         opacity: grip.has-hover || dragging ? 1 : 0;
         animate opacity { duration: 120ms; }

@@ -1,0 +1,392 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opendj.app/schema/skin/1/layout.json",
+  "title": "openDJ skin layout (layouts/*.toml), skin API 1",
+  "description": "A layout in a skin's layouts/ folder: starts from a built-in layout and changes only what it names. Guide: https://opendj.app/docs/guide/skins/. Licence: CC0-1.0.",
+  "type": "object",
+  "required": [
+    "name",
+    "base"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Its name in the layout menu."
+    },
+    "base": {
+      "enum": [
+        "2-deck",
+        "player",
+        "4-deck",
+        "lite"
+      ],
+      "description": "The built-in layout it starts from."
+    },
+    "bands": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "top-bar",
+          "waveforms",
+          "decks",
+          "fx-bar",
+          "tools",
+          "sampler",
+          "mic",
+          "library"
+        ]
+      },
+      "uniqueItems": true,
+      "description": "The window's bands, top to bottom. The library takes the room left."
+    },
+    "band": {
+      "type": "object",
+      "properties": {
+        "top-bar": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        },
+        "waveforms": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        },
+        "decks": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        },
+        "fx-bar": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        },
+        "tools": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        },
+        "sampler": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        },
+        "mic": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        },
+        "library": {
+          "type": "object",
+          "properties": {
+            "show": {
+              "type": "boolean",
+              "description": "Shown when the layout is picked; the DJ can still switch it."
+            },
+            "height": {
+              "enum": [
+                "small",
+                "medium",
+                "large",
+                "xl"
+              ],
+              "description": "Waveforms only so far."
+            },
+            "slots": {
+              "enum": [
+                8,
+                16
+              ],
+              "description": "Sampler only: its pads."
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "deck": {
+      "type": "object",
+      "properties": {
+        "pads": {
+          "enum": [
+            "tiles",
+            "bars"
+          ]
+        },
+        "transport": {
+          "enum": [
+            "buttons",
+            "rings"
+          ]
+        },
+        "tempo": {
+          "enum": [
+            "edge",
+            "beside-jog",
+            "hidden"
+          ]
+        },
+        "pad-times": {
+          "type": "boolean"
+        },
+        "jog-bpm": {
+          "type": "boolean"
+        },
+        "header": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "key-sync",
+              "beat-sync",
+              "master"
+            ]
+          },
+          "uniqueItems": true,
+          "description": "Labelled sync buttons in each deck's header."
+        }
+      },
+      "additionalProperties": false
+    },
+    "mixer": {
+      "type": "object",
+      "properties": {
+        "knobs": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "trim",
+              "high",
+              "mid",
+              "low",
+              "filter"
+            ]
+          },
+          "uniqueItems": true,
+          "description": "The mixer's knob rows, top to bottom."
+        }
+      },
+      "additionalProperties": false
+    },
+    "option": {
+      "type": "array",
+      "description": "Options shown in Settings \u203a Appearance while the layout shows.",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label",
+          "controls"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "switch",
+              "choice"
+            ],
+            "default": "switch"
+          },
+          "choices": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "integer"
+              ]
+            }
+          },
+          "default": {
+            "type": [
+              "boolean",
+              "string",
+              "integer"
+            ]
+          },
+          "controls": {
+            "enum": [
+              "band.top-bar.show",
+              "band.waveforms.show",
+              "band.decks.show",
+              "band.fx-bar.show",
+              "band.tools.show",
+              "band.sampler.show",
+              "band.mic.show",
+              "band.library.show",
+              "band.top-bar.height",
+              "band.waveforms.height",
+              "band.decks.height",
+              "band.fx-bar.height",
+              "band.tools.height",
+              "band.sampler.height",
+              "band.mic.height",
+              "band.library.height",
+              "band.sampler.slots",
+              "deck.pads",
+              "deck.transport",
+              "deck.tempo",
+              "deck.pad-times",
+              "deck.jog-bpm"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

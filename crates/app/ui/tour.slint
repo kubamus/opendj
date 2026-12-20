@@ -6,6 +6,7 @@
 import { Theme } from "theme.slint";
 import { Tour } from "tourmark.slint";
 import { PrefItem, PrefRow, Button, CloseButton, ImportWizard, ImportWizardDialog } from "preferences.slint";
+import { Icons } from "icons.slint";
 
 export { Tour }
 
@@ -33,19 +34,15 @@ component PartRow inherits Rectangle {
             Rectangle {
                 width: 18px;
                 height: 18px;
-                border-radius: 9px;
+                border-radius: Theme.corner(9px);
                 border-width: current || passed ? 0px : 1.5px;
                 border-color: Theme.text-dim;
                 background: current ? Theme.lilac : passed ? Theme.lilac.with-alpha(0.35) : transparent;
-                if passed: Path {
+                if passed: Image {
                     width: 10px;
                     height: 8px;
-                    viewbox-width: 10;
-                    viewbox-height: 8;
-                    commands: "M 1 4 L 4 7 L 9 1";
-                    stroke: Theme.text;
-                    stroke-width: 1.6px;
-                    fill: transparent;
+                    source: Icons.tick-step;
+                    colorize: Theme.text;
                 }
             }
         }
@@ -68,7 +65,7 @@ export component TourSetupDialog inherits Rectangle {
     Rectangle {
         width: min(820px, root.width - 64px);
         height: min(580px, root.height - 64px);
-        border-radius: 12px;
+        border-radius: Theme.corner(12px);
         background: Theme.panel;
         border-width: 1px;
         border-color: Theme.border;
@@ -168,7 +165,7 @@ component LinkButton inherits Rectangle {
     callback clicked();
     height: 26px;
     width: label.preferred-width + 12px;
-    border-radius: 4px;
+    border-radius: Theme.corner(4px);
     background: ta.has-hover ? Theme.n-ffffff10 : transparent;
     label := Text {
         text: root.text;
@@ -199,7 +196,7 @@ export component TourTip inherits Rectangle {
             : (root.width - self.width) / 2;
         y: pointing ? (fits-below ? below : max(12px, above)) : 96px;
         background: Theme.panel-raised;
-        border-radius: 10px;
+        border-radius: Theme.corner(10px);
         border-width: 1px;
         border-color: Tour.done ? Theme.f-4cd07d : Theme.lilac;
         drop-shadow-blur: 20px;
@@ -261,7 +258,7 @@ export component TourOffer inherits Rectangle {
                 width: take-text.preferred-width + 22px;
                 height: 26px;
                 background: take.has-hover ? Theme.lilac.brighter(0.15) : Theme.lilac;
-                border-radius: 13px;
+                border-radius: Theme.corner(13px);
                 take-text := Text { text: "Take the tour"; color: Theme.f-000000; font-size: 12px; font-weight: 600; }
                 take := TouchArea { mouse-cursor: pointer; clicked => { Tour.start(-1); } }
             }

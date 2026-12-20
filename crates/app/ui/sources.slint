@@ -1,9 +1,10 @@
 // Sources that come from add-ons (see sources.rs): saved searches on the
 // left, a search box over the list, and results with a download for each.
-import { LineEdit } from "std-widgets.slint";
+import { LineEdit } from "line_edit.slint";
 import { ListView } from "scroll.slint";
 import { Theme, EdgeLine, CloseIcon } from "theme.slint";
 import { PlainButton } from "pills.slint";
+import { Icons } from "icons.slint";
 
 // A plugin source in the rail.
 export struct SourceTab {
@@ -134,6 +135,9 @@ export global SourceUi {
     // The source shown is the DJ's own music server: files play from a
     // cache, and Download keeps them there; Add to Library keeps them.
     in property <bool> plays;
+    // The source shown lends its tracks to be heard only (a streaming
+    // service): double-click streams one onto a free deck; no downloads.
+    in property <bool> streams;
     // The source shown lets the DJ hear a file before downloading it.
     in property <bool> previews;
     // The search bar's options, kept while the app runs: what to search
@@ -179,7 +183,7 @@ component Line inherits Rectangle {
     in property <color> text-color: Theme.text;
     callback clicked();
     height: 30px;
-    border-radius: 5px;
+    border-radius: Theme.corner(5px);
     background: ta.has-hover ? Theme.n-38373d : transparent;
     Text { x: 10px; text: root.text; color: root.text-color; font-size: 13px; vertical-alignment: center; }
     ta := TouchArea { clicked => { root.clicked(); } }
@@ -187,7 +191,7 @@ component Line inherits Rectangle {
 
 component Menu inherits Rectangle {
     background: Theme.n-2a2a2d;
-    border-radius: 8px;
+    border-radius: Theme.corner(8px);
     border-width: 1px;
     border-color: Theme.border;
     drop-shadow-blur: 12px;
@@ -195,20 +199,13 @@ component Menu inherits Rectangle {
 }
 
 // What a search looks for, drawn: a magnifier, a record, or a list.
-component KindIcon inherits Path {
+component KindIcon inherits Image {
     in property <int> kind;
     in property <color> color: Theme.text-dim;
     width: 16px;
     height: 16px;
-    viewbox-width: 16;
-    viewbox-height: 16;
-    stroke: color;
-    stroke-width: 1.5px;
-    stroke-line-cap: round;
-    fill: transparent;
-    commands: kind == 2 ? "M 8 2 A 6 6 0 1 1 7.99 2 Z M 8 6.5 A 1.5 1.5 0 1 1 7.99 6.5 Z"
-        : kind == 4 ? "M 2.5 4 L 13.5 4 M 2.5 8 L 13.5 8 M 2.5 12 L 9.5 12"
-        : "M 7 2.5 A 4.5 4.5 0 1 1 6.99 2.5 Z M 10.3 10.3 L 14 14";
+    source: kind == 2 ? Icons.result-album : kind == 4 ? Icons.result-playlist : Icons.result-search;
+    colorize: color;
 }
 
 // A chip to pick one of a few: a soft lilac tint while picked, grey while
@@ -219,7 +216,7 @@ component Pill inherits Rectangle {
     callback clicked();
     height: 24px;
     width: label.preferred-width + 20px;
-    border-radius: 6px;
+    border-radius: Theme.corner(6px);
     background: on ? (ta.has-hover ? Theme.accent.with-alpha(0.24) : Theme.accent.with-alpha(0.18))
         : ta.has-hover ? Theme.segment-pick : Theme.segment-on;
     label := Text { text: root.text; color: on ? Theme.lilac-text : Theme.text-dim; font-size: 12px; font-weight: 500; }
@@ -229,13 +226,13 @@ component Pill inherits Rectangle {
 component Bar inherits Rectangle {
     in property <float> progress;
     height: 4px;
-    border-radius: 2px;
+    border-radius: Theme.corner(2px);
     background: Theme.n-3a3a3d;
     Rectangle {
         x: 0;
         width: parent.width * clamp(progress, 0, 1);
         height: parent.height;
-        border-radius: 2px;
+        border-radius: Theme.corner(2px);
         background: Theme.accent;
     }
 }
@@ -272,29 +269,19 @@ component NavRow inherits Rectangle {
 }
 
 // An arrow into a tray.
-component DownloadIcon inherits Path {
+component DownloadIcon inherits Image {
     width: 16px;
     height: 16px;
-    viewbox-width: 16;
-    viewbox-height: 16;
-    stroke: Theme.text-dim;
-    stroke-width: 1.5px;
-    stroke-line-cap: round;
-    fill: transparent;
-    commands: "M 8 2 L 8 10 M 4.5 6.5 L 8 10 L 11.5 6.5 M 2.5 11 L 2.5 13.5 L 13.5 13.5 L 13.5 11";
+    source: Icons.download;
+    colorize: Theme.text-dim;
 }
 
 // An arrow out of a tray: sharing.
-component ShareIcon inherits Path {
+component ShareIcon inherits Image {
     width: 16px;
     height: 16px;
-    viewbox-width: 16;
-    viewbox-height: 16;
-    stroke: Theme.text-dim;
-    stroke-width: 1.5px;
-    stroke-line-cap: round;
-    fill: transparent;
-    commands: "M 8 10 L 8 2 M 4.5 5.5 L 8 2 L 11.5 5.5 M 2.5 11 L 2.5 13.5 L 13.5 13.5 L 13.5 11";
+    source: Icons.share;
+    colorize: Theme.text-dim;
 }
 
 // Left of the results: the source's saved searches, a + for a new one,
@@ -354,7 +341,7 @@ export component SearchesPanel inherits Rectangle {
             Text { text: "Searches"; color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
             if SourceUi.searches.length > 0: Rectangle {
                 width: clear-text.preferred-width + 12px;
-                border-radius: 5px;
+                border-radius: Theme.corner(5px);
                 background: cta.has-hover ? Theme.n-232326 : transparent;
                 clear-text := Text { text: "Clear all"; color: cta.has-hover ? Theme.c-ff6b5e : Theme.text-dim; font-size: 12px; vertical-alignment: center; }
                 cta := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.clear-searches(); } }
@@ -393,7 +380,7 @@ export component SearchesPanel inherits Rectangle {
                         if s.busy: Rectangle {
                             width: 8px;
                             height: 8px;
-                            border-radius: 4px;
+                            border-radius: Theme.corner(4px);
                             background: Theme.accent;
                             opacity: 0.35 + 0.65 * abs(sin(animation-tick() / 1ms * 0.25deg));
                         }
@@ -448,12 +435,12 @@ component RowButton inherits Rectangle {
             Rectangle {
                 height: 22px;
                 width: label.preferred-width + 20px;
-                border-radius: 11px;
+                border-radius: Theme.corner(11px);
                 border-width: r.state == 0 ? 0px : 1px;
                 border-color: r.state == 3 ? Theme.f-2d6a43 : r.state == 4 ? Theme.f-6a2d2d : Theme.n-48484c;
                 background: r.state == 0 ? (ta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : transparent;
                 label := Text {
-                    text: r.state == 0 ? (SourceUi.plays ? (r.kind == 1 ? "+ Album" : "+ Library") : r.kind == 1 ? "↓ Album" : "↓")
+                    text: r.state == 0 ? (SourceUi.streams ? "▶ Play" : SourceUi.plays ? (r.kind == 1 ? "+ Album" : "+ Library") : r.kind == 1 ? "↓ Album" : "↓")
                         : r.state == 1 ? (r.going != "" ? r.going : "Queued") : r.state == 3 ? (r.to-cache ? "✓ Cached" : "✓ Added") : "Retry";
                     color: r.state == 0 ? Theme.on-selection : r.state == 3 ? Theme.c-30d158 : r.state == 4 ? Theme.c-ff6b5e : Theme.text-dim;
                     font-size: 11px;
@@ -469,16 +456,12 @@ component RowButton inherits Rectangle {
 }
 
 // A cloud: filled when the file is in the cache.
-component Cloud inherits Path {
+component Cloud inherits Image {
     in property <bool> filled;
     width: 16px;
     height: 12px;
-    viewbox-width: 16;
-    viewbox-height: 12;
-    stroke-width: 1.3px;
-    stroke: filled ? Theme.accent : Theme.text-dim;
-    fill: filled ? Theme.accent : transparent;
-    commands: "M 4.5 11 L 12 11 A 3 3 0 0 0 12.3 5 A 4.2 4.2 0 0 0 4.3 4.6 A 3.2 3.2 0 0 0 4.5 11 Z";
+    source: filled ? Icons.cloud-cache-filled : Icons.cloud-cache;
+    colorize: filled ? Theme.accent : Theme.text-dim;
 }
 
 // On a file a source can let the DJ hear before downloading: play it in
@@ -488,19 +471,17 @@ component PreviewButton inherits Rectangle {
     callback clicked();
     width: 26px;
     height: 22px;
-    border-radius: 11px;
+    border-radius: Theme.corner(11px);
     background: ta.has-hover ? Theme.n-38373d : transparent;
     property <color> ink: state == 1 || state == 2 ? Theme.accent : ta.has-hover ? Theme.text : Theme.text-dim;
-    if state == 0 || state == 3: Path {
+    if state == 0 || state == 3: Image {
         width: 9px;
         height: 10px;
-        viewbox-width: 9;
-        viewbox-height: 10;
-        fill: ink;
-        commands: "M 0 0 L 9 5 L 0 10 Z";
+        source: Icons.play-mini;
+        colorize: ink;
     }
     if state == 1: Text { text: "···"; color: ink; font-size: 13px; font-weight: 800; }
-    if state == 2: Rectangle { width: 9px; height: 9px; background: ink; border-radius: 1px; }
+    if state == 2: Rectangle { width: 9px; height: 9px; background: ink; border-radius: Theme.corner(1px); }
     ta := TouchArea { mouse-cursor: pointer; clicked => { clicked(); } }
 }
 
@@ -517,15 +498,13 @@ component CacheButtons inherits HorizontalLayout {
         width: 26px;
         height: 22px;
         y: (parent.height - self.height) / 2;
-        border-radius: 11px;
+        border-radius: Theme.corner(11px);
         background: pta.has-hover ? Theme.n-38373d : transparent;
-        Path {
+        Image {
             width: 9px;
             height: 10px;
-            viewbox-width: 9;
-            viewbox-height: 10;
-            fill: pta.has-hover ? Theme.text : Theme.text-dim;
-            commands: "M 0 0 L 9 5 L 0 10 Z";
+            source: Icons.play-mini;
+            colorize: pta.has-hover ? Theme.text : Theme.text-dim;
         }
         pta := TouchArea { mouse-cursor: pointer; clicked => { play(); } }
     }
@@ -533,7 +512,7 @@ component CacheButtons inherits HorizontalLayout {
         width: 28px;
         height: 22px;
         y: (parent.height - self.height) / 2;
-        border-radius: 11px;
+        border-radius: Theme.corner(11px);
         background: cta.has-hover && !r.cached && !r.caching ? Theme.n-3a3a3d : transparent;
         if r.caching: Text { text: round(r.cache-progress * 100) + "%"; color: Theme.text-dim; font-size: 10px; }
         if !r.caching: Cloud { filled: r.cached; }
@@ -554,7 +533,7 @@ component Check inherits Rectangle {
     Rectangle {
         width: 15px;
         height: 15px;
-        border-radius: 3px;
+        border-radius: Theme.corner(3px);
         border-width: 1.5px;
         border-color: on ? Theme.accent : Theme.n-6a6a72;
         background: on ? Theme.accent : transparent;
@@ -668,18 +647,13 @@ export component SourceResults inherits Rectangle {
             }
             Rectangle {
                 width: 34px;
-                border-radius: 6px;
+                border-radius: Theme.corner(6px);
                 background: cog.has-hover ? Theme.n-333336 : Theme.n-2a2a2d;
-                Path {
+                Image {
                     width: 16px;
                     height: 16px;
-                    viewbox-width: 16;
-                    viewbox-height: 16;
-                    // Lilac while an option is off its default.
-                    stroke: SourceUi.auto-download || SourceUi.kind != 0 ? Theme.accent : cog.has-hover ? Theme.text : Theme.text-dim;
-                    stroke-width: 1.4px;
-                    fill: transparent;
-                    commands: "M 8 5.5 A 2.5 2.5 0 1 1 7.99 5.5 Z M 8 1.5 L 8 3.5 M 8 12.5 L 8 14.5 M 1.5 8 L 3.5 8 M 12.5 8 L 14.5 8 M 3.4 3.4 L 4.8 4.8 M 11.2 11.2 L 12.6 12.6 M 3.4 12.6 L 4.8 11.2 M 11.2 4.8 L 12.6 3.4 M 8 3.5 A 4.5 4.5 0 1 1 7.99 3.5 Z";
+                    source: Icons.settings;
+                    colorize: SourceUi.auto-download || SourceUi.kind != 0 ? Theme.accent : cog.has-hover ? Theme.text : Theme.text-dim;
                 }
                 cog := TouchArea { mouse-cursor: pointer; clicked => { options.show(); } }
             }
@@ -758,7 +732,7 @@ export component SourceResults inherits Rectangle {
             vertical-stretch: 1;
             for l[i] in SourceUi.status-lines: Rectangle {
                 height: l.heading ? 40px : 32px;
-                border-radius: 4px;
+                border-radius: Theme.corner(4px);
                 background: l.heading ? transparent : mod(i, 2) == 1 ? Theme.row-alt : Theme.row;
                 if l.heading: Text {
                     x: 12px;
@@ -783,7 +757,7 @@ export component SourceResults inherits Rectangle {
             visible: SourceUi.notice == "";
             for r[i] in SourceUi.rows: Rectangle {
                 height: r.kind == 0 ? 30px : r.kind == 1 ? 48px : 32px;
-                border-radius: 4px;
+                border-radius: Theme.corner(4px);
                 background: r.kind == 1 ? (ta.has-hover ? Theme.n-2e2e33 : Theme.n-26262a)
                     : r.kind == 0 ? transparent
                     : r.checked ? Theme.f-4a3f6e
@@ -793,9 +767,9 @@ export component SourceResults inherits Rectangle {
                         if r.kind == 1 || (r.kind == 0 && r.note != "") { SourceUi.toggle-open(i); }
                     }
                     double-clicked => {
-                        if r.kind == 2 && SourceUi.plays && SourceUi.current-search >= 0 {
+                        if r.kind == 2 && (SourceUi.plays || SourceUi.streams) && SourceUi.current-search >= 0 {
                             SourceUi.play(i);
-                        } else if r.kind == 2 && r.state == 0 {
+                        } else if r.kind == 2 && r.state == 0 && !SourceUi.streams {
                             SourceUi.download(i);
                         }
                     }
@@ -805,17 +779,12 @@ export component SourceResults inherits Rectangle {
                     padding-left: 8px;
                     padding-right: 12px;
                     spacing: 8px;
-                    Path {
+                    Image {
                         width: 10px;
                         height: 10px;
                         y: (parent.height - self.height) / 2;
-                        viewbox-width: 10;
-                        viewbox-height: 10;
-                        stroke: Theme.text-dim;
-                        stroke-width: 1.6px;
-                        stroke-line-cap: round;
-                        fill: transparent;
-                        commands: r.open ? "M 2 3.5 L 5 6.5 L 8 3.5" : "M 3.5 2 L 6.5 5 L 3.5 8";
+                        source: r.open ? Icons.chevron-down-small : Icons.chevron-right-small;
+                        colorize: Theme.text-dim;
                     }
                     Text { text: r.title; color: Theme.text-dim; font-size: 12px; font-weight: 600; letter-spacing: 0.5px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                     Text { text: r.note; color: ta.has-hover ? Theme.text : Theme.text-dim; font-size: 12px; vertical-alignment: center; }
@@ -842,16 +811,11 @@ export component SourceResults inherits Rectangle {
                     Rectangle {
                         width: 16px;
                         // A folder's disclosure arrow; a file's number in its folder.
-                        if r.kind == 1: Path {
+                        if r.kind == 1: Image {
                             width: 10px;
                             height: 10px;
-                            viewbox-width: 10;
-                            viewbox-height: 10;
-                            stroke: Theme.text-dim;
-                            stroke-width: 1.6px;
-                            stroke-line-cap: round;
-                            fill: transparent;
-                            commands: r.open ? "M 2 3.5 L 5 6.5 L 8 3.5" : "M 3.5 2 L 6.5 5 L 3.5 8";
+                            source: r.open ? Icons.chevron-down-small : Icons.chevron-right-small;
+                            colorize: Theme.text-dim;
                         }
                         if r.kind == 2: Text { text: r.depth > 0 ? r.number : "♪"; color: Theme.text-dim; font-size: 12px; }
                     }
@@ -859,7 +823,7 @@ export component SourceResults inherits Rectangle {
                         width: 40px;
                         height: 40px;
                         y: (parent.height - self.height) / 2;
-                        border-radius: 3px;
+                        border-radius: Theme.corner(3px);
                         clip: true;
                         Image { width: 100%; height: 100%; source: r.cover; image-fit: cover; }
                     }
@@ -885,7 +849,7 @@ export component SourceResults inherits Rectangle {
                             x: 0;
                             width: ft.preferred-width + 12px;
                             height: 18px;
-                            border-radius: 4px;
+                            border-radius: Theme.corner(4px);
                             background: Theme.n-2d2d33;
                             ft := Text { text: r.format; color: r.format == "FLAC" || r.format == "WAV" || r.format == "AIFF" || r.format == "ALAC" ? Theme.c-cfc4ff : Theme.n-bbbbbb; font-size: 11px; font-weight: 700; }
                         }
@@ -907,13 +871,19 @@ export component SourceResults inherits Rectangle {
                             clicked => { SourceUi.preview-row(i); }
                         }
                     }
-                    RowButton { r: r; clicked => { SourceUi.download(i); } }
+                    // A streaming service's track plays; it can't be downloaded.
+                    RowButton {
+                        r: r;
+                        clicked => {
+                            if SourceUi.streams { SourceUi.play(i); } else { SourceUi.download(i); }
+                        }
+                    }
                     // On the Downloads list: take it off, stopping it if it's going.
                     if SourceUi.current-search == -1: Rectangle {
                         width: 22px;
                         height: 22px;
                         y: (parent.height - self.height) / 2;
-                        border-radius: 11px;
+                        border-radius: Theme.corner(11px);
                         background: xta.has-hover ? Theme.n-38373d : transparent;
                         CloseIcon { size: 9px; color: xta.has-hover ? Theme.c-ff6b5e : Theme.text-dim; }
                         xta := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.remove-download(i); } }
@@ -924,7 +894,7 @@ export component SourceResults inherits Rectangle {
         // Ticked rows download together.
         if SourceUi.selected-count > 0: Rectangle {
             height: 44px;
-            border-radius: 6px;
+            border-radius: Theme.corner(6px);
             background: Theme.f-2a2533;
             border-width: 1px;
             border-color: Theme.f-4a3f6e;
@@ -938,12 +908,12 @@ export component SourceResults inherits Rectangle {
                     alignment: center;
                     PlainButton { text: "Download"; clicked => { SourceUi.cache-selected(); } }
                 }
-                VerticalLayout {
+                if !SourceUi.streams: VerticalLayout {
                     alignment: center;
                     Rectangle {
                         height: 28px;
                         width: dl.preferred-width + 28px;
-                        border-radius: 14px;
+                        border-radius: Theme.corner(14px);
                         background: dta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent;
                         dl := Text { text: SourceUi.plays ? "+ Add to Library" : "↓ Download selected"; color: Theme.on-selection; font-size: 13px; font-weight: 700; }
                         dta := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.download-selected(); } }
@@ -984,7 +954,7 @@ export component SourceSetup inherits Rectangle {
                 }
                 Rectangle {
                     height: 32px;
-                    border-radius: 16px;
+                    border-radius: Theme.corner(16px);
                     background: connect.pressed ? Theme.lilac-dim : Theme.lilac;
                     Text { text: "Connect"; color: Theme.f-000000; font-size: 13px; font-weight: 700; }
                     connect := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.setup-connect(); } }

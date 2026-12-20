@@ -31,7 +31,7 @@ use crate::{settings, AppWindow, HardwareUi, HwPreset};
 const KEY: &str = "hardware_synths";
 
 /// How often the Jam column checks which synths are plugged in.
-const WATCH: Duration = Duration::from_secs(3);
+const WATCH: Duration = Duration::from_millis(500);
 
 /// How often a background read of preset names shows its progress.
 const READ_TICK: Duration = Duration::from_millis(200);
@@ -100,13 +100,13 @@ impl Setup {
 }
 
 /// An audio input channel to pick: "M4 · In 4".
-fn input_label(device: &str, channel: u16) -> String {
+pub(crate) fn input_label(device: &str, channel: u16) -> String {
     format!("{} · In {}", short_device(device), channel + 1)
 }
 
 /// A device's name without its maker's long prefix: "MOTU M4" stays, a
 /// name like "Focusrite USB (Scarlett 2i2)" keeps what is in brackets.
-fn short_device(name: &str) -> &str {
+pub(crate) fn short_device(name: &str) -> &str {
     match (name.find('('), name.rfind(')')) {
         (Some(a), Some(b)) if b > a + 1 => &name[a + 1..b],
         _ => name,
@@ -417,11 +417,13 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
     });
     let (weak, st) = (app.as_weak(), state.clone());
     let timer = slint::Timer::default();
-    let mut last: Vec<String> = Vec::new();
+    // The engine's own thread looks at the ports (asking the system can
+    // take seconds); this only notices that its list changed.
+    let mut last = 0;
     timer.start(slint::TimerMode::Repeated, WATCH, move || {
-        let ports = opendj_engine::hardware_synth::HardwareSynth::ports();
-        if ports != last {
-            last = ports;
+        let generation = opendj_engine::hardware_synth::HardwareSynth::ports_generation();
+        if generation != last {
+            last = generation;
             PORTS_GENERATION.fetch_add(1, Ordering::Relaxed);
             if let Some(app) = weak.upgrade() {
                 relist(&app, &st.borrow());
@@ -549,7 +551,7 @@ fn read_names(app: &AppWindow, engine: &AudioEngine, s: &State) {
     let r = s.reading.clone();
     r.done.store(0, Ordering::Relaxed);
     r.total.store(total, Ordering::Relaxed);
-    let synth = engine.hardware_synth().clone();
+    let synth = engine.hardware_synth(0).clone();
     let id = profile.id.clone();
     std::thread::spawn(move || {
         // The MIDI thread opens the synth's port when it loads.
@@ -693,7 +695,7 @@ fn restore_sound(engine: &AudioEngine, s: &mut State) {
     else {
         return;
     };
-    let synth = engine.hardware_synth().clone();
+    let synth = engine.hardware_synth(0).clone();
     synth.program(p.bank_msb, p.program);
     let knobs: Vec<(usize, f64)> = s
         .setup
@@ -752,7 +754,7 @@ fn apply(engine: &AudioEngine, s: &State) {
     let Some(profile) = s.current.as_ref() else {
         return;
     };
-    engine.hardware_synth().set(Some(
+    engine.hardware_synth(0).set(Some(
         profile.hardware_config(&s.setup.port, s.setup.channel),
     ));
 }
@@ -782,7 +784,7 @@ fn pick(app: &AppWindow, engine: &AudioEngine, s: &mut State, at: i32) {
     let Some(p) = s.presets.get(at.max(0) as usize) else {
         return;
     };
-    engine.hardware_synth().program(p.bank_msb, p.program);
+    engine.hardware_synth(0).program(p.bank_msb, p.program);
     s.setup.preset = at;
     // A new sound: no knob moved on it yet.
     s.setup.knobs.clear();

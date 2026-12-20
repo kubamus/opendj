@@ -29,11 +29,15 @@ const FIELDS = [
 const oneOf = (list, v) => list.includes(v);
 const listOf = (list, v) =>
   Array.isArray(v) && v.length <= list.length && v.every((x) => list.includes(x));
-// Names of openDJ's own controller mappings, or "other".
+// Names of openDJ's own controller mappings, or "other". Bundled names
+// carry colons and commas too ("Allen & Heath Xone:K2 - Mixer").
 const controllerName = (v) =>
-  typeof v === "string" && v.length > 0 && v.length <= 80 && /^[A-Za-z0-9 .+\-&()/']+$/.test(v);
+  typeof v === "string" && v.length > 0 && v.length <= 80 && /^[A-Za-z0-9 .,:_+\-&()/'!]+$/.test(v);
 
-// The payload, checked, or null if anything in it is off.
+// The payload, checked, or null if its shape is off. Setup details a
+// computer may report outside the lists (a 480-frame buffer, a 32 kHz
+// card, a controller name with other characters) are cleared, not turned
+// away, so one odd value doesn't lose the whole week.
 export function check(p) {
   if (!p || typeof p !== "object" || Array.isArray(p)) return null;
   if (Object.keys(p).some((k) => !FIELDS.includes(k))) return null;
@@ -44,12 +48,15 @@ export function check(p) {
   for (const [k, list] of Object.entries(BUCKETS)) if (!oneOf(list, p[k])) return null;
   if (!Number.isInteger(p.long_sets) || p.long_sets < 0 || p.long_sets > 20) return null;
   if (!listOf(LAYOUTS, p.layouts) || !listOf(FEATURES, p.features)) return null;
-  if (!Array.isArray(p.controllers) || p.controllers.length > 8 || !p.controllers.every(controllerName))
-    return null;
-  if (p.buffer !== null && !oneOf(BUFFERS, p.buffer)) return null;
-  if (p.sample_rate !== null && !oneOf(RATES, p.sample_rate)) return null;
-  if (p.graphics !== null && !oneOf(GRAPHICS, p.graphics)) return null;
-  return p;
+  if (!Array.isArray(p.controllers) || p.controllers.length > 8) return null;
+  const controllers = [...new Set(p.controllers.map((c) => (controllerName(c) ? c : "other")))];
+  return {
+    ...p,
+    controllers,
+    buffer: oneOf(BUFFERS, p.buffer) ? p.buffer : null,
+    sample_rate: oneOf(RATES, p.sample_rate) ? p.sample_rate : null,
+    graphics: oneOf(GRAPHICS, p.graphics) ? p.graphics : null,
+  };
 }
 
 // The Monday (UTC) of the week a time falls in, as YYYY-MM-DD.

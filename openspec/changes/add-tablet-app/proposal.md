@@ -2,6 +2,10 @@
 
 Planned for: **v0.9 · In the club**
 
+## openDJ Mobile
+
+This change is openDJ Mobile: one touch app for tablets and phones, built on openDJ's shared engine and the desktop's UI parts. It has two layouts, Tablet and Phone, and runs on two platforms, iOS/iPadOS and Android, which are versions of the same app rather than separate ones. Shared code lives in `crates/tablet/src` and `crates/tablet/ui`; platform code stays behind `cfg(target_os = ...)` and in `crates/tablet/ios` and `crates/tablet/android`. The iPad version came first and is described below; the Android version and the Phone layout are planned in `tasks.md`. The crate keeps the name `crates/tablet` for now.
+
 ## Why
 
 A DJ with an iPad and a class-compliant controller such as the DDJ-FLX4 has everything needed to play a set except software that runs there. The research in 2026-11 (iPad and iPhone review; Pi, Engine hardware and tablets review) found the engine, decoding, analysis and Mixxx controller scripts port to iPadOS with little change, and that the hard parts are a touch UI and the App Store's terms, which conflict with the GPL. A very small app installed from Xcode for personal use sidesteps the licence question and tests the port before any larger tablet work. Android tablets can reuse the same crate later.
@@ -18,7 +22,7 @@ A DJ with an iPad and a class-compliant controller such as the DDJ-FLX4 has ever
 - **Shared crates build for iPadOS**: Whisper word timing becomes an engine feature (`word-timing`, on by default) the tablet leaves out; HID controllers are off on iPadOS (no HID access for apps); QuickJS makes its bindings at build time there; stems use plain wgpu (cubecl's Metal path is macOS only); thread priority, MIDI device watching and the settings and cache folders follow macOS.
 - It also runs on the desktop (`cargo run -p opendj-tablet`) to try changes without an iPad.
 
-Not in this change: the library database, lists, effects UI, stems on screen, recording, add-ons, the plugin host, folders outside the app (iCloud Drive, USB drives), an iPhone layout, App Store or TestFlight distribution, and Android.
+Not in the first iPad version: changing the library on the device, recording, add-ons, the plugin host, and App Store or TestFlight distribution. The Phone layout (iPhone and Android phones), the Android version (built with an outside contributor's Android port) and Google Play and F-Droid listings are later steps in `tasks.md`.
 
 ## Impact
 
