@@ -156,7 +156,7 @@
                 Number(alpha) || 0, Number(beta) || 0, ramp === undefined ? true : !!ramp);
         },
         scratchTick: (deck, interval) => native.scratchTick(Number(deck), Number(interval)),
-        // openDJ: followWheel defers the release ramp while a let-go platter still sends ticks.
+        // openDJ: followWheel follows a let-go platter while it still spins, then ends scratch promptly.
         scratchDisable: (deck, ramp, followWheel) =>
             native.scratchDisable(Number(deck), ramp === undefined ? true : !!ramp, !!followWheel),
         isScratching: deck => native.isScratching(Number(deck)),

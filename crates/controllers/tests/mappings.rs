@@ -213,14 +213,16 @@ fn ddj_400_backspin_follows_the_wheel_without_slip() {
         assert_eq!(get(&reg, &group, "jog_bend"), 0.0);
 
         // Between the last movement and the idle deadline, the deck still
-        // follows the slowing platter instead of ramping up to playback.
+        // follows the slowing platter instead of releasing to playback.
         settle(&mut c, 60);
-        assert!(get(&reg, &group, "scratch2") < 0.25);
-        settle(&mut c, 100);
         assert_eq!(get(&reg, &group, "scratch2_enable"), 1.0);
+        assert!(get(&reg, &group, "scratch2") < 0.25);
+        // Once still past the 80 ms coast deadline, DDJ-400 ends scratch
+        // ownership promptly without a slow alpha-beta ramp.
+        settle(&mut c, 90);
+        assert_eq!(get(&reg, &group, "scratch2_enable"), 0.0);
         c.receive(&[0xB0 + channel, 0x21, 65]);
         assert_eq!(get(&reg, &group, "jog_bend"), 1.0);
-        settle(&mut c, 500);
         assert_eq!(get(&reg, &group, "scratch2_enable"), 0.0);
         assert_eq!(get(&reg, &group, "play"), 1.0);
         assert!(c.errors().is_empty());
@@ -244,10 +246,153 @@ fn ddj_400_stopped_release_resumes_playback_and_allows_rim_bend() {
         c.receive(&[0xB0, 0x21, 64]); // A neutral message never confirms a coast.
         std::thread::sleep(Duration::from_millis(wait_after_release));
 
+        // Even before the next timer poll, a rim bend after release must
+        // find scratch2_enable cleared so the engine applies the nudge.
         c.receive(&[0xB0, 0x21, 67]);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
         assert_eq!(get(&reg, group, "jog_bend"), 3.0);
-        settle(&mut c, 65);
+        assert_eq!(get(&reg, group, "play"), 1.0);
+    }
+}
+
+#[test]
+fn ddj_400_stationary_release_ends_scratch_immediately() {
+    for slip in [0.0, 1.0] {
+        for play in [0.0, 1.0] {
+            let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+            let group = "[Channel1]";
+            reg.get(group, "vinyl_mode").unwrap().set(1.0);
+            reg.get(group, "track_loaded").unwrap().set(1.0);
+            reg.get(group, "play").unwrap().set(play);
+            reg.get(group, "slip_enabled").unwrap().set(slip);
+
+            // Stationary touch and lift (no motion at all).
+            c.receive(&[0x90, 0x36, 127]);
+            assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+            c.receive(&[0x90, 0x36, 0]);
+            assert_eq!(
+                get(&reg, group, "scratch2_enable"),
+                0.0,
+                "stationary lift must end scratch immediately (slip={slip}, play={play})"
+            );
+            c.receive(&[0xB0, 0x21, 67]);
+            assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+            assert_eq!(get(&reg, group, "jog_bend"), 3.0);
+
+            // Retouch after release still scratches, and after >12 ms stillness
+            // a lift also ends scratch immediately.
+            c.receive(&[0x90, 0x36, 127]);
+            assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+            c.receive(&[0xB0, 0x22, 63]);
+            std::thread::sleep(Duration::from_millis(20));
+            c.poll(Instant::now());
+            c.receive(&[0x90, 0x36, 0]);
+            assert_eq!(
+                get(&reg, group, "scratch2_enable"),
+                0.0,
+                "still lift after earlier motion must end scratch immediately (slip={slip}, play={play})"
+            );
+            assert_eq!(get(&reg, group, "play"), play);
+            assert!(c.errors().is_empty());
+        }
+    }
+}
+
+#[test]
+fn ddj_400_stray_rim_tick_does_not_confirm_long_coast() {
+    for slip in [0.0, 1.0] {
+        let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+        let group = "[Channel1]";
+        for key in ["vinyl_mode", "track_loaded", "play"] {
+            reg.get(group, key).unwrap().set(1.0);
+        }
+        reg.get(group, "slip_enabled").unwrap().set(slip);
+
+        c.receive(&[0x90, 0x36, 127]);
+        c.receive(&[0xB0, 0x22, 63]);
+        c.receive(&[0x90, 0x36, 0]);
+        // A tiny stray +/-1 rim tick right after lift must not promote to an 80 ms coast.
+        c.receive(&[0xB0, 0x21, 65]);
+        // Past the 12 ms handoff window (well before 80 ms), scratch ownership is over.
+        settle(&mut c, 20);
+        assert_eq!(
+            get(&reg, group, "scratch2_enable"),
+            0.0,
+            "stray rim tick must not extend coast past 12 ms (slip={slip})"
+        );
+        c.receive(&[0xB0, 0x21, 67]);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+        assert_eq!(get(&reg, group, "jog_bend"), 3.0);
+        assert!(c.errors().is_empty());
+    }
+}
+
+#[test]
+fn ddj_400_rim_nudge_between_polls_releases_expired_coast() {
+    let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+    let group = "[Channel1]";
+    for key in ["vinyl_mode", "track_loaded", "play"] {
+        reg.get(group, key).unwrap().set(1.0);
+    }
+    reg.get(group, "slip_enabled").unwrap().set(0.0);
+
+    // Case 1: AwaitingMotion expires without a poll, then a rim nudge arrives.
+    c.receive(&[0x90, 0x36, 127]);
+    c.receive(&[0xB0, 0x22, 60]);
+    c.receive(&[0x90, 0x36, 0]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+    std::thread::sleep(Duration::from_millis(20));
+    c.receive(&[0xB0, 0x21, 66]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+    assert_eq!(get(&reg, group, "jog_bend"), 2.0);
+
+    // Case 2: Confirmed spin stops and 80 ms elapses without a poll, then a rim nudge arrives.
+    reg.get(group, "jog_bend").unwrap().set(0.0);
+    c.receive(&[0x90, 0x36, 127]);
+    c.receive(&[0xB0, 0x22, 48]);
+    c.receive(&[0x90, 0x36, 0]);
+    c.receive(&[0xB0, 0x21, 44]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+    std::thread::sleep(Duration::from_millis(95));
+    c.receive(&[0xB0, 0x21, 66]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+    assert_eq!(get(&reg, group, "jog_bend"), 2.0);
+    assert!(c.errors().is_empty());
+}
+
+#[test]
+fn ddj_400_forward_spin_follows_wheel_and_ends_promptly() {
+    for slip in [0.0, 1.0] {
+        let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+        let group = "[Channel1]";
+        for key in ["vinyl_mode", "track_loaded", "play"] {
+            reg.get(group, key).unwrap().set(1.0);
+        }
+        reg.get(group, "slip_enabled").unwrap().set(slip);
+
+        c.receive(&[0x90, 0x36, 127]);
+        c.receive(&[0xB0, 0x22, 80]);
+        c.receive(&[0x90, 0x36, 0]);
+        c.receive(&[0xB0, 0x21, 84]);
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(10));
+            c.receive(&[0xB0, 0x21, 84]);
+            c.poll(Instant::now());
+            assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+        }
         assert!(get(&reg, group, "scratch2") > 0.5);
+        assert_eq!(get(&reg, group, "jog_bend"), 0.0);
+
+        // Still coasting before the 80 ms stillness deadline.
+        settle(&mut c, 55);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+        // Released promptly once still past 80 ms.
+        settle(&mut c, 90);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+        c.receive(&[0xB0, 0x21, 65]);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+        assert_eq!(get(&reg, group, "jog_bend"), 1.0);
+        assert!(c.errors().is_empty());
     }
 }
 
