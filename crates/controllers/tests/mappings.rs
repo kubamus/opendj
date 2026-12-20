@@ -2679,6 +2679,38 @@ fn ddj_1000_decks_buttons_and_jog_displays() {
 }
 
 #[test]
+fn ddj_400_mode_buttons_open_the_matching_panel_on_press() {
+    let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+    for (status, group, other) in [
+        (0x90, "[Channel1]", "[Channel2]"),
+        (0x91, "[Channel2]", "[Channel1]"),
+    ] {
+        let request = reg.get(group, "pad_panel").unwrap();
+        for (note, panel) in [
+            (0x1b, 0),
+            (0x6d, 5),
+            (0x20, 2),
+            (0x22, 3),
+            (0x69, 7),
+            (0x1e, 1),
+            (0x6b, 6),
+            (0x6f, 8),
+        ] {
+            // Tempo and jog CCs share numbers with the mode notes.
+            c.receive(&[status + 0x20, note, 0x40]);
+            assert_eq!(request.get(), -1.0, "{group} CC {note:x}");
+            c.receive(&[status, note, 0x7f]);
+            assert_eq!(request.get(), f64::from(panel), "{group} note {note:x}");
+            assert_eq!(get(&reg, other, "pad_panel"), -1.0);
+            request.set(-1.0);
+            c.receive(&[status, note, 0]);
+            assert_eq!(request.get(), -1.0);
+        }
+    }
+    assert!(c.errors().is_empty());
+}
+
+#[test]
 fn ddj_400_secondary_pad_modes() {
     let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
     for (deck, status) in [(1, 0x97), (2, 0x99)] {

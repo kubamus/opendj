@@ -22,8 +22,12 @@ the right, each with its own tabs. Right-click a tab on the right to put
 
 **Right-click** a tab to put another page in it. There are twelve pages in all;
 **STEMS**, **LOOP ROLL**, **SLICER** and **FREEZE** are only there this way. For example, put STEMS
-in place of the sampler. A controller's pad mode button then opens whatever
+in place of the sampler. On the DDJ-FLX4, each mode button opens whatever
 page is in its tab. The menu's last row turns to the other four tabs.
+
+On the DDJ-400, pressing a pad mode button opens the matching page on
+that deck. Hold **SHIFT** and press **HOT CUE**, **BEAT LOOP**, **BEAT JUMP**
+or **SAMPLER** for Keyboard, Pad FX 1, Pad FX 2 or Key shift, respectively.
 
 A page's own setting sits under the pads, on the right: the bank on SAMPLER,
 **×1**, **×½** or **×¼** on BEAT JUMP, **Match** on KEY SHIFT and **Roll**
