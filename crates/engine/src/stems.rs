@@ -341,9 +341,11 @@ impl Stems {
     }
 
     /// The mix of frame `i` with each stem scaled by its gain. Separated
-    /// stems play as `original() − Σ (1 − gain) × stem`: the track itself
-    /// at full gains, and the original where the stems aren't separated
-    /// yet. Stems from an NI file play as their sum.
+    /// stems play as the weighted sum plus the difference between the
+    /// original and the stem sum, scaled by the loudest gain up to unity.
+    /// This preserves the original at unity and fades the difference out
+    /// with the last stem. Unseparated frames still play the original.
+    /// Stems from an NI file play as their sum.
     #[inline]
     pub fn mix(
         &self,
@@ -395,12 +397,21 @@ impl Stems {
             _ => (None, 0.0),
         };
         if self.separated {
-            let mut out = original();
             let a = self.frame_at(i);
             let b = up.filter(|u| u.separated).and_then(|u| u.frame_at(i));
+            if a.is_none() && b.is_none() {
+                return original();
+            }
+            // Only real stems count. An unused fifth fader stays at unity.
+            let gains = &gains[..self.count()];
+            let base = gains.iter().copied().fold(0.0_f32, f32::max).min(1.0);
+            if base == 0.0 {
+                return [0.0; 2];
+            }
+            let mut out = original().map(|sample| sample * base);
             let (wa, wb) = ((1.0 - w) / 32_768.0, w / 32_768.0);
-            for k in 0..MAX_STEMS {
-                let cut = 1.0 - gains[k];
+            for (k, &gain) in gains.iter().enumerate() {
+                let cut = base - gain;
                 if cut == 0.0 {
                     continue;
                 }
@@ -1624,6 +1635,22 @@ mod tests {
         let none = stems.mix(20_000, &[0.0; 5], || [0.9, -0.7]);
         assert!(none[0].abs() < 1e-3 && none[1].abs() < 1e-3, "{none:?}");
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn muting_the_last_stem_fades_out_separation_error() {
+        // The stems don't reconstruct the original exactly. Even with the
+        // unused fifth control at unity, the four pads must silence both sides.
+        let stems = Stems::separated(default_info(), 44_100, 1, Quality::High);
+        let mut frame = [[0; 2]; MAX_STEMS];
+        frame[0] = [8192, -8192];
+        frame[3] = [4096, 4096];
+        stems.fill(0, Box::new([frame]));
+        let original = || [0.4, -0.1];
+        let mix = |g| stems.mix(0, &[0.0, 0.0, 0.0, g, 1.0], original);
+        assert_eq!(mix(0.0), [0.0; 2]);
+        assert_eq!(mix(0.5), mix(1.0).map(|v| v * 0.5));
+        assert_eq!(stems.mix(0, &[1.0; MAX_STEMS], original), original());
     }
 
     #[test]

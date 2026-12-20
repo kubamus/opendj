@@ -348,6 +348,17 @@ fn muting_the_drums_stem_also_mutes_the_hi_hats_split_from_it() {
     // Hi-hats alone muted: kick and bass are left, two of three.
     let hats = level(&|reg| reg.get("[Channel1_Stem5]", "mute").unwrap().set_bool(true));
     assert!((hats - 0.816).abs() < 0.06, "kick and bass left: {hats}");
+
+    // The four visible pads must also silence the split hi-hats and any
+    // rounding error left by converting the tones to 16-bit stems.
+    let muted = level(&|reg| {
+        for k in 1..=4 {
+            reg.get(&format!("[Channel1_Stem{k}]"), "mute")
+                .unwrap()
+                .set_bool(true);
+        }
+    });
+    assert_eq!(muted, 0.0);
 }
 
 /// A track whose only sound is a 440 Hz tone in the vocal stem (stem

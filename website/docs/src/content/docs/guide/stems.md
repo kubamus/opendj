@@ -41,7 +41,8 @@ Open the **STEMS** pad page (right-click a pad tab to put it there):
 | **Acapella** | **Instrumental** | **Vocal Echo** | **Drum Echo** |
 
 - **Vocals**, **Melody**, **Bass** and **Drums** mute and unmute their
-  stem. A pad is lit while its stem plays.
+  stem. A pad is lit while its stem plays. Muting all four silences the
+  separated audio. An echo already playing can still ring out.
 - **Acapella** plays the vocals alone; press it again for every stem.
 - **Instrumental** plays everything but the vocals; press it again for every
   stem.
