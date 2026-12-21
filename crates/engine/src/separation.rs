@@ -339,11 +339,11 @@ fn stem_frames(
             continue;
         }
         let mut f: StemFrame = [[0; 2]; MAX_STEMS];
-        f[0] = k.map(to_i16);
+        f[0] = k;
         for s in 1..4 {
             f[s] = at(s).map(to_i16);
         }
-        f[4] = h.map(to_i16);
+        f[4] = h;
         out.push(f);
     }
     out.into_boxed_slice()
@@ -1133,7 +1133,7 @@ mod tests {
         let mut worst = 0.0f32;
         for i in (0..audio.len()).step_by(331) {
             // The cache's 16-bit files clip at full scale where a stem goes
-            // past it; the stems kept in memory clip each part of the drums.
+            // past it; the drums, split in memory, clip whole like the cache's.
             let loud = (0..MAX_STEMS).any(|k| stem(&cached, k, i).abs() > 0.97);
             if loud {
                 continue;
@@ -1172,6 +1172,51 @@ mod tests {
                 sums.lines().any(|l| l == format!("{sha}  {name}")),
                 "{name}"
             );
+        }
+    }
+
+    #[test]
+    fn live_split_drums_add_up_to_the_clipped_drums() {
+        // Float drums, some past full scale: kick and hats add up to the
+        // drums quantized once, whatever the filter does in between.
+        let n = 5000;
+        let drums: Vec<[f32; 2]> = (0..n)
+            .map(|i| {
+                let v = match (i / 400) % 3 {
+                    0 => 1.4 * (i as f32 * 0.9).sin(),
+                    1 => {
+                        if i % 2 == 0 {
+                            0.999
+                        } else {
+                            -1.0
+                        }
+                    }
+                    _ => 0.3 * (i as f32 * 0.013).sin(),
+                };
+                [v, -v * 0.7]
+            })
+            .collect();
+        let l: Vec<f32> = drums.iter().map(|d| d[0]).collect();
+        let r: Vec<f32> = drums.iter().map(|d| d[1]).collect();
+        let silence = vec![0.0f32; n];
+        let part = |l: &[f32], r: &[f32]| -> [Vec<f32>; 2] { [l.to_vec(), r.to_vec()] };
+        let owned = [
+            part(&l, &r),
+            part(&silence, &silence),
+            part(&silence, &silence),
+            part(&silence, &silence),
+        ];
+        let views: Vec<[&[f32]; 2]> = owned.iter().map(|[a, b]| [&a[..], &b[..]]).collect();
+        let frames = stem_frames(&views, [0, 1, 2, 3], 0, 44_100);
+        assert_eq!(frames.len(), n);
+        for (i, f) in frames.iter().enumerate() {
+            for c in 0..2 {
+                assert_eq!(
+                    i32::from(f[0][c]) + i32::from(f[4][c]),
+                    i32::from(to_i16(drums[i][c])),
+                    "channel {c} at {i}"
+                );
+            }
         }
     }
 

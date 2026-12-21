@@ -716,12 +716,30 @@ pub struct Decode {
     split: Option<crate::dsp::Lr4>,
 }
 
-/// Splits a drums frame into kick (through `low`) and hi-hats, the rest: the
-/// two add up to the drums exactly, so taking both out of a separated track
-/// takes out the drums and nothing else.
-pub(crate) fn split(low: &mut crate::dsp::Lr4, drums: [f32; 2]) -> ([f32; 2], [f32; 2]) {
+/// Splits a drums frame into kick (through `low`) and hi-hats, the rest, as
+/// 16-bit samples that add up to the drums exactly, so taking both out of a
+/// separated track takes out the drums and nothing else.
+///
+/// `low` runs on `drums` as given, past full scale or not, so its history
+/// doesn't depend on the 16 bits. The drums are then clipped to 16 bits once
+/// (as the cache's files clip them), and the kick, the filter's output
+/// rounded, is held to the range where the hi-hats, drums less kick, still
+/// fit in 16 bits too. Drums a 16-bit file could hold are therefore split
+/// without losing a bit; where the filter overshoots at the edges of the
+/// range, the kick gives way and the hi-hats take the rest.
+pub(crate) fn split(low: &mut crate::dsp::Lr4, drums: [f32; 2]) -> ([i16; 2], [i16; 2]) {
     let kick = low.process(drums);
-    (kick, [drums[0] - kick[0], drums[1] - kick[1]])
+    let (min, max) = (i32::from(i16::MIN), i32::from(i16::MAX));
+    let mut parts = ([0; 2], [0; 2]);
+    for c in 0..2 {
+        let whole = i32::from(to_i16(drums[c]));
+        // Widened, so `whole - kick` can't overflow 16 bits unnoticed.
+        let kick =
+            ((kick[c] * 32_768.0).round() as i32).clamp(min.max(whole - max), max.min(whole - min));
+        parts.0[c] = kick as i16;
+        parts.1[c] = (whole - kick) as i16;
+    }
+    parts
 }
 
 /// With the usual four stems, the drums stem (first) becomes a kick stem and
@@ -859,9 +877,7 @@ impl Decode {
                 at += 1;
                 if let Some(low) = &mut self.split {
                     let drums = frame[0].map(|v| v as f32 / 32_768.0);
-                    let (kick, hats) = split(low, drums);
-                    frame[0] = kick.map(to_i16);
-                    frame[FILE_STEMS] = hats.map(to_i16);
+                    (frame[0], frame[FILE_STEMS]) = split(low, drums);
                 }
                 buf.push(frame);
                 if buf.len() == CHUNK {
@@ -1688,6 +1704,151 @@ mod tests {
         assert!(up.is_complete() && up.has_around(0, CHUNK));
         assert!((cut(10) - 2000.0).abs() < 0.5);
         assert!(std::ptr::eq(fast.current(), &*up));
+    }
+
+    /// Drums as 16-bit samples with loud, extreme and quiet stretches, to
+    /// split: a noisy kit, full-scale hits and silence.
+    fn rough_drums(n: usize) -> Vec<i16> {
+        let mut x = 12_345u32;
+        (0..n)
+            .map(|i| {
+                x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let noise = (x >> 16) as i16;
+                match (i / 500) % 4 {
+                    0 => noise,
+                    1 => {
+                        if i % 2 == 0 {
+                            i16::MAX
+                        } else {
+                            i16::MIN
+                        }
+                    }
+                    2 => noise / 64,
+                    _ => 0,
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn split_drums_add_up_to_the_drums_sample_for_sample() {
+        let dir = std::env::temp_dir().join(format!("opendj-drum-sum-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let n = 6000;
+        let drums = rough_drums(n);
+        let files: Vec<PathBuf> = (0..4)
+            .map(|k| {
+                let p = dir.join(format!("{k}.wav"));
+                let samples: Vec<i16> = if k == 0 {
+                    drums
+                        .iter()
+                        .flat_map(|&v| [v, v.saturating_neg()])
+                        .collect()
+                } else {
+                    vec![0; 2 * n]
+                };
+                write_wav(&p, 44_100, 2, &samples);
+                p
+            })
+            .collect();
+        let stems = Decode::open(&StemSource::Files(files))
+            .unwrap()
+            .run(|| true)
+            .unwrap();
+        for (i, &d) in drums.iter().enumerate() {
+            let f = stems.frame_at(i).unwrap();
+            let sum = |c: usize| i32::from(f[0][c]) + i32::from(f[HIHAT_STEM][c]);
+            assert_eq!(sum(0), i32::from(d), "left at {i}");
+            assert_eq!(sum(1), i32::from(d.saturating_neg()), "right at {i}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn split_sounds_as_the_filter_makes_it() {
+        // Ordinary drums: the kick is the low-pass rounded to 16 bits and
+        // the hi-hats are the rest, so the split sounds as it did before
+        // the parts were made to add up.
+        let rate = 44_100;
+        let mut low = crate::dsp::Lr4::lowpass(rate as f64, KICK_SPLIT_HZ);
+        let mut reference = low;
+        for i in 0..rate {
+            let t = i as f32 / rate as f32;
+            let v = 0.5 * (std::f32::consts::TAU * 60.0 * t).sin()
+                + 0.3 * (std::f32::consts::TAU * 6000.0 * t).sin();
+            let drums = [v, -0.5 * v];
+            let want = reference.process(drums);
+            let (k, h) = split(&mut low, drums);
+            for c in 0..2 {
+                assert_eq!(k[c], to_i16(want[c]), "kick {c} at {i}");
+                let hats = (drums[c] - want[c]) * 32_768.0;
+                assert!((f32::from(h[c]) - hats).abs() <= 1.0, "hats {c} at {i}");
+            }
+        }
+    }
+
+    #[test]
+    fn split_holds_the_kick_where_the_hats_would_overflow() {
+        // Drums swing from full negative to full positive: the kick still
+        // lags below zero, and drums less kick would be past 16 bits, so
+        // the kick is held at zero, which leaves the hats at full scale.
+        let mut low = crate::dsp::Lr4::lowpass(44_100.0, KICK_SPLIT_HZ);
+        for _ in 0..2000 {
+            split(&mut low, [-1.0, 1.0]);
+        }
+        let mut held = 0;
+        for i in 0..200 {
+            let (k, h) = split(&mut low, [32_767.0 / 32_768.0, -1.0]);
+            assert_eq!(i32::from(k[0]) + i32::from(h[0]), 32_767, "left at {i}");
+            assert_eq!(i32::from(k[1]) + i32::from(h[1]), -32_768, "right at {i}");
+            held += usize::from(k[0] == 0 && h[0] == i16::MAX);
+        }
+        assert!(held > 10, "{held}");
+    }
+
+    #[test]
+    fn split_clips_drums_past_full_scale_once() {
+        // Out-of-range drums (the live separation's floats can pass 1.0)
+        // clip as a whole to the 16 bits the cache would hold, and the
+        // parts still add up to that.
+        let mut low = crate::dsp::Lr4::lowpass(44_100.0, KICK_SPLIT_HZ);
+        for i in 0..2000 {
+            let d = [1.6, -1.6 * (i % 7) as f32 / 3.0];
+            let (k, h) = split(&mut low, d);
+            for c in 0..2 {
+                assert_eq!(
+                    i32::from(k[c]) + i32::from(h[c]),
+                    i32::from(to_i16(d[c])),
+                    "{c} at {i}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn split_filters_the_unclipped_drums() {
+        // The filter keeps running on what it was given: after drums past
+        // full scale stop, its ringing is that of the float input, not of
+        // the same drums clipped first.
+        let mut low = crate::dsp::Lr4::lowpass(44_100.0, KICK_SPLIT_HZ);
+        let mut reference = low;
+        let mut clipped = low;
+        let mut rings = 0;
+        for i in 0..4000 {
+            let d = if i < 1500 { [1.8, 1.8] } else { [0.0, 0.0] };
+            let want = reference.process(d);
+            let (k, h) = split(&mut low, d);
+            let clipped_kick = clipped.process(d.map(|v| to_i16(v) as f32 / 32_768.0));
+            if i >= 1500 {
+                // Nothing is held back: drums are silent, so the kick is
+                // the filter's output and the hats cancel it.
+                assert_eq!(k[0], to_i16(want[0]), "kick at {i}");
+                assert_eq!(i32::from(k[0]) + i32::from(h[0]), 0, "sum at {i}");
+                rings += usize::from(k[0] != to_i16(clipped_kick[0]));
+            }
+        }
+        assert!(rings > 100, "{rings}");
     }
 
     #[test]
