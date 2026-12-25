@@ -36,6 +36,11 @@ body:
     attributes:
       label: Audio output
       placeholder: e.g. built-in speakers, or the controller's sound card
+  - type: textarea
+    id: plugins
+    attributes:
+      label: Plug-in check
+      description: Only for a problem with a plug-in. Run `opendj plugins check --only <its name>` in a terminal and paste the table (results.md). Not in openDJ Lite.
   - type: input
     id: controller
     attributes:

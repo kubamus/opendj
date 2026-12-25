@@ -50,7 +50,7 @@ impl Task {
 /// What background work does while a deck plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WhilePlaying {
-    /// One core, resting between tracks (the default).
+    /// One track at a time, resting between tracks (the default).
     SlowDown = 0,
     /// Waits until the decks stop.
     Pause = 1,
@@ -127,12 +127,21 @@ thread_local! {
     static LOW: Cell<bool> = const { Cell::new(false) };
 }
 
-/// How many threads Beat This! (on rten's thread pool) runs on: a quarter
-/// of the cores, between 2 and 4, rather than every fast core.
+/// How many threads Beat This! (on rten's thread pool) runs on: half of
+/// the physical cores, between 2 and 4, rather than every fast core. One
+/// track at a time goes through it, so it sets how fast a library is
+/// analysed: on two threads an eight-core laptop spent most of Analyze
+/// All waiting for it with six cores idle. Hyper-threads aren't counted,
+/// so a four-core laptop keeps two cores free for the UI. Its threads run
+/// at low priority behind the audio and the UI (see
+/// [`lower_rten_priority`]), and the pool can't shrink while a deck
+/// plays: the queue rests between tracks instead.
 pub fn beat_threads() -> usize {
-    std::thread::available_parallelism()
-        .map_or(2, |n| n.get() / 4)
-        .clamp(2, 4)
+    beat_threads_of(num_cpus::get_physical())
+}
+
+fn beat_threads_of(cores: usize) -> usize {
+    (cores / 2).clamp(2, 4)
 }
 
 /// Sizes rten's thread pool (Beat This! runs on it) with [`beat_threads`],
@@ -179,8 +188,8 @@ pub fn is_low() -> bool {
 }
 
 /// Puts each of rten's threads (Beat This! runs on them) at low priority,
-/// once. Called from a low-priority thread: Beat This! on a deck's track
-/// then waits a little more too, which the DSP grid covers meanwhile.
+/// once, before the pool's first run: Beat This! on a deck's track waits
+/// a little more too, which the DSP grid covers meanwhile.
 pub fn lower_rten_priority() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
@@ -196,8 +205,9 @@ pub fn set_playing(on: bool) {
     PLAYING.store(on, Ordering::Relaxed);
 }
 
-/// Whether a deck is playing: background work then takes one core and
-/// rests between tracks.
+/// Whether a deck is playing: background work then takes one track at a
+/// time (Beat This! still on its few low-priority threads) and rests
+/// between tracks.
 pub fn playing() -> bool {
     PLAYING.load(Ordering::Relaxed)
 }
@@ -304,5 +314,9 @@ mod tests {
     #[test]
     fn beat_this_takes_a_few_cores() {
         assert!((2..=4).contains(&beat_threads()));
+        // Half of an eight-core laptop's physical cores, never fewer than
+        // two nor more than four.
+        let threads = [2, 4, 6, 8, 16, 32].map(beat_threads_of);
+        assert_eq!(threads, [2, 2, 3, 4, 4, 4]);
     }
 }

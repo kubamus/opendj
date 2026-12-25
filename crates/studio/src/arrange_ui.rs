@@ -243,7 +243,7 @@ fn draw_clip(
             }
             let t0 = a.seconds(c0.max(0.0), tempo).0;
             let t1 = if c1 >= c0 { a.seconds(c1, tempo).0 } else { t0 };
-            let v = pk.max(t0, t1) * a.gain.max(0.0);
+            let v = pk.max(t0.min(t1), t0.max(t1)) * a.gain.max(0.0);
             let half = (v.min(1.0) * (mid - 1.0)).max(0.5);
             cv.column(
                 x,
@@ -474,6 +474,8 @@ pub fn refresh(
             shown.len() as f32 * lane_h
         };
         let off = !following(t);
+        let beside = td.name.as_str() == opendj_studio_engine::tracklist::REFERENCE
+            || placed.iter().any(opendj_studio_engine::tracklist::is_input);
         for (i, p) in placed.iter().enumerate() {
             if p.end() < b0 || p.start > b1 {
                 continue;
@@ -517,8 +519,7 @@ pub fn refresh(
                 fade_out: p.fade_out as f32,
                 selected: v.selected == Some((t, i)),
                 audio: p.clip.audio.is_some(),
-                song: p.clip.audio.is_some()
-                    && td.name.as_str() != opendj_studio_engine::tracklist::REFERENCE,
+                song: p.clip.audio.is_some() && !beside,
                 off,
             });
         }

@@ -1,0 +1,10 @@
+[package]
+name = "opendj-i18n"
+description = "openDJ's interface languages: the gettext files in crates/app/translations, read for the text made in Rust"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sys-locale = "0.3"

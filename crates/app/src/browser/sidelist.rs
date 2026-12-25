@@ -5,6 +5,7 @@
 //! their own tab numbers, so the code can tell them apart; the tab bar
 //! shows one Lists tab with a picker that names which one is open.
 
+use opendj_i18n::tr;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use super::{Browser, COLLECTION};
@@ -151,7 +152,7 @@ impl Browser {
             .map(|p| p.name)
             .collect();
         let taken: Vec<&str> = taken.iter().map(String::as_str).collect();
-        let name = super::untaken_name("Picks", &taken);
+        let name = super::untaken_name(&opendj_i18n::tr!("Picks"), &taken);
         let made = db
             .create_top_playlist(&name)
             .and_then(|list| db.add_to_playlist(list, &ids).map(|_| list));
@@ -181,7 +182,7 @@ impl Browser {
         // The DJ's lists are only known while the collection's tree is up.
         if self.tree == COLLECTION {
             let mut choices = vec![
-                choice("Picks".into(), false, 0),
+                choice(opendj_i18n::tr!("Picks"), false, 0),
                 choice("PLAYLISTS".into(), true, -1),
             ];
             for (i, l) in self.menu_lists.iter().enumerate() {
@@ -206,7 +207,7 @@ impl Browser {
                 });
                 (name.unwrap_or_default(), at.map_or(-1, |i| i as i32 + 1))
             }
-            None => ("Pick a Playlist".to_string(), -1),
+            None => (tr!("Pick a Playlist"), -1),
         };
         ui.set_name(SharedString::from(name));
         ui.set_current(current);

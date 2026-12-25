@@ -3,6 +3,7 @@
 //! written on a thread of its own into a folder the DJ picks (see
 //! [`opendj_engine::stem_file`]).
 
+use opendj_i18n::tr;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -65,7 +66,7 @@ impl Browser {
         };
         if self.stem_files.running.is_some() {
             self.engine
-                .alert("Still saving stem files from the last export.".into());
+                .alert(tr!("Still saving stem files from the last export."));
             return;
         }
         let mut jobs = Vec::new();
@@ -90,15 +91,16 @@ impl Browser {
             }
         }
         if jobs.is_empty() {
-            self.engine
-                .alert("No tracks here have HQ stems yet. Prepare HQ Stems for All first.".into());
+            self.engine.alert(tr!(
+                "No tracks here have HQ stems yet. Prepare HQ Stems for All first."
+            ));
             return;
         }
         self.stem_files.next += 1;
         let ticket = self.stem_files.next;
         self.stem_files.waiting = Some((ticket, jobs, missing));
         let tx = self.stem_files.picked_tx.clone();
-        let prompt = format!(
+        let prompt = tr!(
             "Choose where to save the stem files of \"{}\"",
             self.node_title(node)
         );
@@ -123,7 +125,7 @@ impl Browser {
                 .spawn(move || write_all(&dir, jobs, &tx));
             match spawned {
                 Ok(_) => self.stem_files.running = Some((rx, missing)),
-                Err(e) => self.engine.alert(format!("Couldn't save stem files: {e}")),
+                Err(e) => self.engine.alert(tr!("Couldn't save stem files: {}", e)),
             }
         }
         let Some((rx, missing)) = &self.stem_files.running else {
@@ -140,7 +142,7 @@ impl Browser {
         }
         if let Some((done, of)) = progress.filter(|_| finished.is_none()) {
             self.engine
-                .alert(format!("Saving stem files… {done} of {of}"));
+                .alert(tr!("Saving stem files… {} of {}", done, of));
         }
         let Some((files, errors)) = finished else {
             return;
@@ -150,8 +152,8 @@ impl Browser {
             crate::files::reveal(first);
         }
         let mut note = match files.len() {
-            1 => "Saved 1 stem file.".to_string(),
-            n => format!("Saved {n} stem files."),
+            1 => tr!("Saved 1 stem file."),
+            n => tr!("Saved {} stem files.", n),
         };
         if missing > 0 {
             note.push_str(&match missing {

@@ -1,5 +1,6 @@
-//! Waveform overviews of audio files for the Arrangement: how loud each
-//! hundredth of a second is, read once per file on a thread of its own.
+//! Waveform overviews of audio files for the Arrangement and the sample
+//! editor: how loud each hundredth of a second is, read once per file on a
+//! thread of its own.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};

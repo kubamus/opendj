@@ -15,7 +15,7 @@
 //! A clear winner among the places the downbeats split between gets them
 //! all. This is the usual novelty measure from music structure analysis.
 
-use crate::beatphase::LowPass;
+use crate::beatphase::{Frames, LowPass};
 use crate::beats::BeatGrid;
 use crate::track::Audio;
 
@@ -28,37 +28,42 @@ const HIGH_HZ: f32 = 1500.0;
 /// A place in the bar takes part when it has at least this share of the
 /// votes of the place most downbeats land on.
 const SPLIT: f64 = 0.5;
-/// Beats either side of a beat compared to find how much the sound changes
-/// there (two bars).
-const SPAN: usize = 8;
 /// A change counts when it is the largest within this many beats either
 /// side, and this many times the median change.
 const PEAK_REACH: usize = 4;
 const PEAK_OVER_MEDIAN: f64 = 2.0;
 /// The winning place's changes must sum to this many times the next one's.
 const WIN: f64 = 2.0;
+/// Downbeats closer than this after phase settlement are one detection.
+const DUPLICATE_DOWNBEAT: f64 = 0.05;
+
+/// The beat meter of `grid`, clamped to a usable whole number of beats.
+fn meter_of(grid: &BeatGrid) -> usize {
+    (grid.beats_per_bar().round() as i64).clamp(1, 16) as usize
+}
 
 /// Moves `downbeats` (seconds, sorted) onto one place in the bar of `grid`
 /// when they split between places and the changes in `audio` clearly pick
-/// one of them. Returns whether they moved.
-pub fn settle(audio: &Audio, grid: &BeatGrid, downbeats: &mut [f64]) -> bool {
+/// one of them, then drops near-identical duplicates. Returns whether they
+/// changed.
+pub fn settle(audio: &Audio, grid: &BeatGrid, downbeats: &mut Vec<f64>) -> bool {
     if grid.is_empty() || downbeats.is_empty() {
         return false;
     }
-    let place = |t: f64| grid.beat_at(t).round().rem_euclid(4.0) as usize;
-    let mut votes = [0usize; 4];
+    let meter = meter_of(grid);
+    let place = |t: f64| grid.beat_at(t).round().rem_euclid(meter as f64) as usize;
+    let mut votes = vec![0usize; meter];
     for &d in downbeats.iter() {
         votes[place(d)] += 1;
     }
     let most = *votes.iter().max().unwrap_or(&0) as f64;
-    let split: Vec<usize> = (0..4)
+    let split: Vec<usize> = (0..meter)
         .filter(|&k| votes[k] > 0 && votes[k] as f64 >= SPLIT * most)
         .collect();
     if split.len() < 2 {
         return false;
     }
-    let change = changes(audio, grid);
-    let score = peak_places(&change);
+    let score = phase_scores(audio, grid, meter);
     let mut ranked = split.clone();
     ranked.sort_by(|&a, &b| score[b].total_cmp(&score[a]));
     let (win, next) = (ranked[0], ranked[1]);
@@ -70,29 +75,41 @@ pub fn settle(audio: &Audio, grid: &BeatGrid, downbeats: &mut [f64]) -> bool {
         return false;
     }
     let mut moved = false;
+    let half = (meter / 2) as i64;
     for d in downbeats.iter_mut() {
         let k = place(*d);
         if k == win || !split.contains(&k) {
             continue;
         }
-        // The nearest beat at the winning place: -2..=1 beats away.
-        let by = ((win as i64 - k as i64 + 2).rem_euclid(4) - 2) as f64;
+        // The nearest beat at the winning place, centred on the bar.
+        let by = ((win as i64 - k as i64 + half).rem_euclid(meter as i64) - half) as f64;
         *d = grid.seconds_at(grid.beat_at(*d).round() + by);
         moved = true;
     }
     if moved {
         downbeats.sort_by(f64::total_cmp);
     }
+    let before = downbeats.len();
+    downbeats.dedup_by(|a, b| (*a - *b).abs() < DUPLICATE_DOWNBEAT);
+    let changed = moved || downbeats.len() != before;
     if debug {
-        eprintln!("barphase: bar 1 on place {win}, moved {moved}");
+        eprintln!("barphase: bar 1 on place {win}, moved {moved}, changed {changed}");
     }
-    moved
+    changed
+}
+
+/// How much the sound changes at each beat of `grid`, from two bars before
+/// to two bars after, summed by that beat's place in a `meter`-beat bar.
+pub(crate) fn phase_scores(audio: &Audio, grid: &BeatGrid, meter: usize) -> Vec<f64> {
+    let meter = meter.clamp(1, 16);
+    let change = changes(audio, grid, 2 * meter);
+    peak_places(&change, meter)
 }
 
 /// How much the sound changes at each beat of `grid` (numbered from the
-/// grid's first marker, which is a bar line), from the bars before to the
-/// bars after.
-fn changes(audio: &Audio, grid: &BeatGrid) -> Vec<(i64, f64)> {
+/// grid's first marker, which is a bar line), from `span` beats before to
+/// `span` beats after.
+fn changes(audio: &Audio, grid: &BeatGrid, span: usize) -> Vec<(i64, f64)> {
     let levels = band_levels(audio);
     let frames = levels.len();
     if frames == 0 {
@@ -123,21 +140,21 @@ fn changes(audio: &Audio, grid: &BeatGrid) -> Vec<(i64, f64)> {
             )
         })
         .collect();
-    if feats.len() <= 2 * SPAN {
+    if feats.len() <= 2 * span {
         return Vec::new();
     }
-    (SPAN..feats.len() - SPAN)
+    (span..feats.len() - span)
         .map(|i| {
             let mean = |r: std::ops::Range<usize>| {
                 let mut m = [0f64; 4];
                 for (_, f) in &feats[r] {
                     for (m, v) in m.iter_mut().zip(f) {
-                        *m += v / SPAN as f64;
+                        *m += v / span as f64;
                     }
                 }
                 m
             };
-            let (before, after) = (mean(i - SPAN..i), mean(i..i + SPAN));
+            let (before, after) = (mean(i - span..i), mean(i..i + span));
             let d = before
                 .iter()
                 .zip(after)
@@ -150,8 +167,9 @@ fn changes(audio: &Audio, grid: &BeatGrid) -> Vec<(i64, f64)> {
 }
 
 /// The size of the largest changes summed by their place in the bar.
-fn peak_places(change: &[(i64, f64)]) -> [f64; 4] {
-    let mut score = [0f64; 4];
+fn peak_places(change: &[(i64, f64)], meter: usize) -> Vec<f64> {
+    let meter = meter.clamp(1, 16);
+    let mut score = vec![0f64; meter];
     if change.is_empty() {
         return score;
     }
@@ -163,44 +181,10 @@ fn peak_places(change: &[(i64, f64)]) -> [f64; 4] {
         let hi = (i + PEAK_REACH + 1).min(change.len());
         let top = change[lo..hi].iter().all(|o| o.1 <= c);
         if top && c > floor {
-            score[n.rem_euclid(4) as usize] += c;
+            score[n.rem_euclid(meter as i64) as usize] += c;
         }
     }
     score
-}
-
-/// Counts samples into frames of `rate` a second on average. A frame
-/// isn't always the same whole number of samples (44 100 / 200 isn't
-/// whole), so frame `k` still starts at `k / rate` seconds over a long
-/// track.
-struct Frames {
-    per_frame: f64,
-    samples: u64,
-    frames: u64,
-    in_frame: usize,
-}
-
-impl Frames {
-    fn new(sample_rate: u32, rate: f64) -> Self {
-        Self {
-            per_frame: f64::from(sample_rate) / rate,
-            samples: 0,
-            frames: 0,
-            in_frame: 0,
-        }
-    }
-
-    /// Counts one sample; at the end of a frame, the frame's length.
-    fn tick(&mut self) -> Option<usize> {
-        self.samples += 1;
-        self.in_frame += 1;
-        let end = ((self.frames + 1) as f64 * self.per_frame).round() as u64;
-        if self.samples < end {
-            return None;
-        }
-        self.frames += 1;
-        Some(std::mem::take(&mut self.in_frame))
-    }
 }
 
 /// Mean square level of the low band, the high band and the whole signal,
@@ -308,5 +292,63 @@ mod tests {
         let before = downbeats.clone();
         assert!(!settle(&audio, &grid, &mut downbeats));
         assert_eq!(downbeats, before);
+    }
+
+    /// 24 bars of a five-beat pulse with bass entering and leaving every
+    /// eight bars, starting on bar lines.
+    fn five_beat_sections() -> Audio {
+        const SR: u32 = 22050;
+        const PERIOD: f64 = 60.0 / 174.0;
+        const BARS: usize = 24;
+        const BEATS: usize = BARS * 5;
+        let len = (BEATS as f64 * PERIOD * f64::from(SR)) as usize + SR as usize;
+        let mut frames = vec![[0f32; 2]; len];
+        for i in 0..BEATS {
+            let start = (i as f64 * PERIOD * f64::from(SR)) as usize;
+            for j in 0..(SR as usize / 20) {
+                let t = j as f32 / SR as f32;
+                let noise = ((start + j) as f32 * 12.9898).sin() * 43758.547;
+                let v = 0.2 * (noise - noise.floor() - 0.5) * (-t * 60.0).exp();
+                if let Some(f) = frames.get_mut(start + j) {
+                    f[0] += v;
+                    f[1] += v;
+                }
+            }
+        }
+        let beat_len = PERIOD * f64::from(SR);
+        for (k, f) in frames.iter_mut().enumerate() {
+            let bar = (k as f64 / beat_len / 5.0) as usize;
+            if (bar / 8) % 2 == 1 {
+                let v = 0.5 * (TAU * 50.0 * k as f32 / SR as f32).sin();
+                f[0] += v;
+                f[1] += v;
+            }
+        }
+        Audio::from_frames(SR, frames)
+    }
+
+    #[test]
+    fn settle_uses_the_five_beat_meter_and_drops_duplicates() {
+        let audio = five_beat_sections();
+        let period = 60.0 / 174.0;
+        let grid = BeatGrid::constant(174.0, 0.0).with_beats_per_bar(5.0);
+        let mut downbeats = Vec::new();
+        for bar in 0..24 {
+            let at = bar as f64 * 5.0 * period;
+            let phase = if bar % 2 == 0 { 3 } else { 0 };
+            downbeats.push(at + phase as f64 * period);
+            if bar % 4 == 0 {
+                downbeats.push(at + 0.01);
+            }
+        }
+        assert!(settle(&audio, &grid, &mut downbeats));
+        for d in &downbeats {
+            let n = grid.beat_at(*d).round() as i64;
+            assert_eq!(n.rem_euclid(5), 0, "{d}");
+        }
+        assert!(
+            downbeats.windows(2).all(|w| w[1] - w[0] >= 0.05),
+            "near-identical duplicates left: {downbeats:?}"
+        );
     }
 }

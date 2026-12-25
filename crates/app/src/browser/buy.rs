@@ -6,6 +6,7 @@
 //! as being bought there, and the purchase inbox matches the files that
 //! arrive back to them. openDJ never takes payment.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -124,12 +125,12 @@ impl Browser {
             )
         };
         let note = match (&self.inbox.dir, settings.on) {
-            (None, _) => "There's no Downloads folder to watch.".to_string(),
-            (Some(d), true) => format!(
+            (None, _) => tr!("There's no Downloads folder to watch."),
+            (Some(d), true) => tr!(
                 "Tracks you download into {} go to Inbox and come off Wanted.",
                 folder(d)
             ),
-            (Some(d), false) => format!(
+            (Some(d), false) => tr!(
                 "Off: tracks you download stay in {} and you add them yourself.",
                 folder(d)
             ),
@@ -343,7 +344,7 @@ fn offer_label(o: &Offer) -> String {
     let name = if o.found {
         o.name().to_string()
     } else {
-        format!("Try {}", o.name())
+        tr!("Try {}", o.name())
     };
     if o.price.is_empty() {
         name

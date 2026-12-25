@@ -113,15 +113,53 @@ pub fn sample_library() -> Vec<Arc<Track>> {
 }
 
 /// Uniform noise in -1..1.
-struct Noise(u64);
+pub(crate) struct Noise(pub(crate) u64);
 
 impl Noise {
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         self.0 = self
             .0
             .wrapping_mul(6364136223846793005)
             .wrapping_add(1442695040888963407);
         ((self.0 >> 40) as f32 / (1u64 << 23) as f32) - 1.0
+    }
+}
+
+/// An oscillator as a rotating phasor: one complex multiply per sample
+/// instead of a sin().
+pub(crate) struct Osc {
+    c: f32,
+    s: f32,
+    dc: f32,
+    ds: f32,
+}
+
+impl Osc {
+    pub(crate) fn new(freq: f32, sr: f32) -> Self {
+        let w = std::f32::consts::TAU * freq / sr;
+        Self {
+            c: 1.0,
+            s: 0.0,
+            dc: w.cos(),
+            ds: w.sin(),
+        }
+    }
+
+    pub(crate) fn set(&mut self, freq: f32, sr: f32) {
+        let w = std::f32::consts::TAU * freq / sr;
+        (self.dc, self.ds) = (w.cos(), w.sin());
+    }
+
+    #[inline]
+    pub(crate) fn step(&mut self) -> (f32, f32) {
+        let (c, s) = (
+            self.c * self.dc - self.s * self.ds,
+            self.s * self.dc + self.c * self.ds,
+        );
+        // Keep the amplitude at 1 despite rounding.
+        let k = 1.5 - 0.5 * (c * c + s * s);
+        (self.c, self.s) = (c * k, s * k);
+        (self.c, self.s)
     }
 }
 
@@ -175,39 +213,6 @@ pub fn render_with(bpm: f64, first_beat: f64, duration: f64, seed: u64) -> Audio
         })
         .collect();
 
-    // Oscillators as rotating phasors: one complex multiply per sample instead of a sin().
-    struct Osc {
-        c: f32,
-        s: f32,
-        dc: f32,
-        ds: f32,
-    }
-    impl Osc {
-        fn new(freq: f32, sr: f32) -> Self {
-            let w = std::f32::consts::TAU * freq / sr;
-            Self {
-                c: 1.0,
-                s: 0.0,
-                dc: w.cos(),
-                ds: w.sin(),
-            }
-        }
-        fn set(&mut self, freq: f32, sr: f32) {
-            let w = std::f32::consts::TAU * freq / sr;
-            (self.dc, self.ds) = (w.cos(), w.sin());
-        }
-        #[inline]
-        fn step(&mut self) -> (f32, f32) {
-            let (c, s) = (
-                self.c * self.dc - self.s * self.ds,
-                self.s * self.dc + self.c * self.ds,
-            );
-            // Keep the amplitude at 1 despite rounding.
-            let k = 1.5 - 0.5 * (c * c + s * s);
-            (self.c, self.s) = (c * k, s * k);
-            (self.c, self.s)
-        }
-    }
     let srf = sr as f32;
     let mut pads = [root, root * 1.189, root * 1.498].map(|f| Osc::new(f, srf));
     let mut bass = Osc::new(bass_line[0], srf);

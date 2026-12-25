@@ -32,21 +32,21 @@ export component SidePanel inherits Rectangle {
     in-out property <string> automix-order-note;
     // The mix lengths for the Length list.
     property <[Choice]> length-choices: [
-        { text: "Time", header: true, value: -1 },
+        { text: @tr("Time"), header: true, value: -1 },
         // No mix: each track plays to its end and the next starts at once.
-        { text: "0 seconds (gapless)", value: 0 },
-        { text: "12 seconds", value: 1 },
-        { text: "15 seconds", value: 2 },
-        { text: "30 seconds", value: 3 },
-        { text: "Bars", header: true, value: -1 },
-        { text: "16 bars", value: 4 },
-        { text: "32 bars", value: 5 },
-        { text: "Phrases", header: true, value: -1 },
+        { text: @tr("0 seconds (gapless)"), value: 0 },
+        { text: @tr("12 seconds"), value: 1 },
+        { text: @tr("15 seconds"), value: 2 },
+        { text: @tr("30 seconds"), value: 3 },
+        { text: @tr("Bars"), header: true, value: -1 },
+        { text: @tr("16 bars"), value: 4 },
+        { text: @tr("32 bars"), value: 5 },
+        { text: @tr("Phrases"), header: true, value: -1 },
         // Intro over outro: from the outgoing outro, as long as the incoming intro.
-        { text: "Intro over outro", value: 6 },
+        { text: @tr("Intro over outro"), value: 6 },
     ];
     // The mix styles, in the Style menu.
-    property <[string]> style-names: ["Smooth", "Bass swap", "Filter", "Cut"];
+    property <[string]> style-names: [@tr("Smooth"), @tr("Bass swap"), @tr("Filter"), @tr("Cut")];
     in property <int> automix-length;
     in property <int> automix-style;
     // Played tracks go back to the end of the list instead of leaving it.
@@ -235,7 +235,7 @@ export component SidePanel inherits Rectangle {
         menu-list := VerticalLayout {
             padding: 8px;
             spacing: 2px;
-            SourceMenuTitle { text: "SIDE PANEL TABS"; }
+            SourceMenuTitle { text: @tr("SIDE PANEL TABS"); }
             rows-box := Rectangle {
                 height: n * row-h;
                 for t in SideTabs.tabs: Rectangle {
@@ -333,7 +333,7 @@ export component SidePanel inherits Rectangle {
                 height: 32px;
                 border-radius: Theme.corner(8px);
                 background: rta.has-hover ? Theme.n-ffffff0d : transparent;
-                Text { x: 6px; text: "Reset to default"; color: rta.has-hover ? Theme.text : Theme.text-dim; font-size: 13px; vertical-alignment: center; }
+                Text { x: 6px; text: @tr("Reset to default"); color: rta.has-hover ? Theme.text : Theme.text-dim; font-size: 13px; vertical-alignment: center; }
                 rta := TouchArea { mouse-cursor: pointer; clicked => { SideTabs.reset(); } }
             }
         }
@@ -406,7 +406,7 @@ export component SidePanel inherits Rectangle {
                 if tab == 1 || tab == 7: VerticalLayout {
                     alignment: center;
                     SmallButton {
-                        text: (tab == 1 ? "Picks" : SidelistUi.name) + " ▾";
+                        text: (tab == 1 ? @tr("Picks") : SidelistUi.name) + " ▾";
                         clicked => { sidelist-menu.show(); }
                     }
                 }
@@ -415,7 +415,7 @@ export component SidePanel inherits Rectangle {
                     alignment: center;
                     MixChips {
                         width: 150px;
-                        names: ["Playing", "Selected"];
+                        names: [@tr("Playing"), @tr("Selected")];
                         current: MatchUi.selection ? 1 : 0;
                         picked(v) => { MatchUi.set-selection(v == 1); }
                     }
@@ -424,14 +424,14 @@ export component SidePanel inherits Rectangle {
                 if tab == 1 && rows.length > 0: VerticalLayout {
                     alignment: center;
                     SmallButton {
-                        text: "Save";
+                        text: @tr("Save");
                         clicked => { SidelistUi.save(); }
                     }
                 }
                 if tab == 1 && rows.length > 0: VerticalLayout {
                     alignment: center;
                     SmallButton {
-                        text: "Clear";
+                        text: @tr("Clear");
                         clicked => { SidelistUi.clear(); }
                     }
                 }
@@ -440,7 +440,7 @@ export component SidePanel inherits Rectangle {
                 spacing: 4px;
                 HorizontalLayout {
                     spacing: 6px;
-                    Text { text: "Length"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Length"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
                     Rectangle {
                       width: 150px;
                       StepperPill {
@@ -451,7 +451,7 @@ export component SidePanel inherits Rectangle {
                         next => { automix-set-length(automix-length + 1); }
                         Text {
                             horizontal-stretch: 1;
-                            text: ["0 s", "12 s", "15 s", "30 s", "16 bars", "32 bars", "Intro over outro"][automix-length];
+                            text: ["0 s", "12 s", "15 s", "30 s", @tr("16 bars"), @tr("32 bars"), @tr("Intro over outro")][automix-length];
                             color: len-ta.has-hover ? Theme.n-ffffff : Theme.text;
                             font-size: 12px;
                             font-weight: 500;
@@ -463,7 +463,7 @@ export component SidePanel inherits Rectangle {
                       TourMark { id: "ui,automix_length"; }
                     }
                     Rectangle { width: 4px; }
-                    Text { text: "Style"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Style"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
                     // Opens the list of styles.
                     ValuePill {
                         open: false;
@@ -492,7 +492,7 @@ export component SidePanel inherits Rectangle {
                         vertical-alignment: center;
                         overflow: elide;
                     }
-                    if automix-order-note != "": SmallButton { text: "Undo"; clicked => { automix-order-undo(); automix-order-note = ""; } }
+                    if automix-order-note != "": SmallButton { text: @tr("Undo"); clicked => { automix-order-undo(); automix-order-note = ""; } }
                     // The note and its Undo go after a few seconds.
                     Timer {
                         interval: 8s;
@@ -500,29 +500,29 @@ export component SidePanel inherits Rectangle {
                         triggered => { automix-order-note = ""; }
                     }
                     if rows.length > 2: SmallButton {
-                        text: "Order ▾";
+                        text: @tr("Order ▾");
                         clicked => { order-menu.show(); }
                     }
                     // The list keeps going round: played tracks go back to its end.
                     SwitchPill {
-                        text: "Repeat";
+                        text: @tr("Repeat");
                         on: automix-repeat;
                         clicked => { automix-set-repeat(!automix-repeat); }
                     }
-                    if automix-on: SmallButton { text: "Mix now"; tour-id: "ui,automix_mix_now"; clicked => { automix-mix-now(); } }
-                    if automix-on: SmallButton { text: "Skip"; clicked => { automix-skip(); } }
+                    if automix-on: SmallButton { text: @tr("Mix now"); tour-id: "ui,automix_mix_now"; clicked => { automix-mix-now(); } }
+                    if automix-on: SmallButton { text: @tr("Skip"); clicked => { automix-skip(); } }
                 }
                 // Player mode's cruise control: when the list runs out, tracks
                 // that mix follow, from the pool picked here.
                 if KeepGoingUi.player: HorizontalLayout {
                     spacing: 6px;
                     SwitchPill {
-                        text: "Keep Going";
+                        text: @tr("Keep Going");
                         on: KeepGoingUi.on;
                         clicked => { KeepGoingUi.set-on(!KeepGoingUi.on); }
                     }
                     Rectangle { width: 4px; }
-                    Text { text: "From"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("From"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
                     // Where its tracks come from: everything, or the open list.
                     ValuePill {
                         open: false;
@@ -539,8 +539,8 @@ export component SidePanel inherits Rectangle {
                             width: 180px;
                             close-policy: close-on-click-outside;
                             TitledList {
-                                title: "From";
-                                for name[i] in (KeepGoingUi.list-name != "" ? ["Everything", KeepGoingUi.list-name] : ["Everything"]): ListRow {
+                                title: @tr("From");
+                                for name[i] in (KeepGoingUi.list-name != "" ? [@tr("Everything"), KeepGoingUi.list-name] : [@tr("Everything")]): ListRow {
                                     selected: name == KeepGoingUi.pool;
                                     clicked => {
                                         KeepGoingUi.pick-pool(i);
@@ -569,12 +569,12 @@ export component SidePanel inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     spacing: 2px;
-                    Text { text: "NOW PLAYING"; color: Theme.lilac-text; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
+                    Text { text: @tr("NOW PLAYING"); color: Theme.lilac-text; font-size: 10px; font-weight: 700; letter-spacing: 0.5px; }
                     Text { text: UpNextUi.now-title; color: Theme.text; font-size: 14px; font-weight: 600; overflow: elide; }
                     Text { text: UpNextUi.now-artist; color: Theme.text-dim; font-size: 13px; overflow: elide; }
                 }
             }
-            if tab == 0 && KeepGoingUi.player && UpNextUi.now-loaded: Text { x: 8px; height: 20px; text: "UP NEXT"; color: Theme.label; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; vertical-alignment: center; }
+            if tab == 0 && KeepGoingUi.player && UpNextUi.now-loaded: Text { x: 8px; height: 20px; text: @tr("UP NEXT"); color: Theme.label; font-size: 12px; font-weight: 700; letter-spacing: 0.4px; vertical-alignment: center; }
             EdgeLine { left: 6px; right: 6px; }
             // Which playlist the Playlist tab shows.
             sidelist-menu := PopupWindow {
@@ -614,9 +614,9 @@ export component SidePanel inherits Rectangle {
                 width: 230px;
                 close-policy: close-on-click-outside;
                 TitledList {
-                    title: "Put the list in order";
+                    title: @tr("Put the list in order");
                     // In automix_order::ORDERS order.
-                    for name[i] in ["Shuffle", "BPM low to high", "BPM high to low", "Harmonic path", "Smooth flow (key and BPM)", "Reverse"]: ListRow {
+                    for name[i] in [@tr("Shuffle"), @tr("BPM low to high"), @tr("BPM high to low"), @tr("Harmonic path"), @tr("Smooth flow (key and BPM)"), @tr("Reverse")]: ListRow {
                         clicked => {
                             automix-order(i);
                             order-menu.close();
@@ -627,7 +627,7 @@ export component SidePanel inherits Rectangle {
                     Text {
                         x: 8px;
                         width: parent.width - 16px;
-                        text: "The first track, and the ones Automix is playing or has waiting, stay where they are.";
+                        text: @tr("The first track, and the ones Automix is playing or has waiting, stay where they are.");
                         color: Theme.text-dim;
                         font-size: 11px;
                         wrap: word-wrap;
@@ -641,7 +641,7 @@ export component SidePanel inherits Rectangle {
                 width: 160px;
                 close-policy: close-on-click-outside;
                 TitledList {
-                    title: "Style";
+                    title: @tr("Style");
                     for name[i] in root.style-names: ListRow {
                         selected: i == automix-style;
                         clicked => {
@@ -659,7 +659,7 @@ export component SidePanel inherits Rectangle {
                 width: 200px;
                 close-policy: close-on-click-outside;
                 TitledList {
-                    title: "Length";
+                    title: @tr("Length");
                     for c in root.length-choices: Rectangle {
                         height: c.header ? 22px : 28px;
                         if c.header: Text { x: 10px; text: c.text; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: bottom; }
@@ -786,12 +786,12 @@ export component SidePanel inherits Rectangle {
                 if rows.length == 0: Text {
                     x: 8px;
                     width: parent.width - 16px;
-                    text: tab == 0 ? "Empty. Drag tracks here, or right-click a track and choose Add to Queue."
-                        : tab == 1 ? "Empty. Drag tracks here or onto the Lists tab, or pick tracks and press S. Save keeps them as a playlist."
-                        : tab == 7 ? (SidelistUi.shows-list ? "Empty. Drag tracks here or onto the Lists tab to add them to this playlist." : "Pick a playlist with the button above, or drag one here from the sidebar, to change it here.")
-                        : tab == 11 ? "Nothing played yet in this session."
-                        : total == "" ? (MatchUi.selection ? "Select a track in the browser to see what mixes with it." : "Load a track, or select one, to see what mixes with it.")
-                        : "Nothing found. Drag tracks here to link them to this one as versions.";
+                    text: tab == 0 ? @tr("Empty. Drag tracks here, or right-click a track and choose Add to Queue.")
+                        : tab == 1 ? @tr("Empty. Drag tracks here or onto the Lists tab, or pick tracks and press S. Save keeps them as a playlist.")
+                        : tab == 7 ? (SidelistUi.shows-list ? @tr("Empty. Drag tracks here or onto the Lists tab to add them to this playlist.") : @tr("Pick a playlist with the button above, or drag one here from the sidebar, to change it here."))
+                        : tab == 11 ? @tr("Nothing played yet in this session.")
+                        : total == "" ? (MatchUi.selection ? @tr("Select a track in the browser to see what mixes with it.") : @tr("Load a track, or select one, to see what mixes with it."))
+                        : @tr("Nothing found. Drag tracks here to link them to this one as versions.");
                     color: Theme.text-dim;
                     font-size: 12px;
                     wrap: word-wrap;
@@ -831,28 +831,28 @@ export component SidePanel inherits Rectangle {
             if tab == 0 && selected >= 0 && selected < rows.length && rows[selected].heading == "" && !rows[selected].suggested: VerticalLayout {
                 spacing: 4px;
                 padding-bottom: 4px;
-                Text { x: 6px; height: 20px; text: "MIX INTO IT"; color: Theme.text-dim; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; vertical-alignment: center; }
+                Text { x: 6px; height: 20px; text: @tr("MIX INTO IT"); color: Theme.text-dim; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; vertical-alignment: center; }
                 MixChips {
-                    names: ["Panel", "0 s", "12 s", "15 s", "30 s", "16 b", "32 b", "Phr"];
+                    names: [@tr("Panel"), "0 s", "12 s", "15 s", "30 s", "16 b", "32 b", @tr("Phr")];
                     current: rows[selected].mix-length;
                     picked(v) => { UpNextUi.set-mix(selected, v, rows[selected].mix-style); row-menu.close(); }
                 }
                 MixChips {
-                    names: ["Panel", "Smooth", "Bass", "Filter", "Cut"];
+                    names: [@tr("Panel"), @tr("Smooth"), @tr("Bass"), @tr("Filter"), @tr("Cut")];
                     current: rows[selected].mix-style;
                     picked(v) => { UpNextUi.set-mix(selected, rows[selected].mix-length, v); row-menu.close(); }
                 }
                 MenuSeparator {}
             }
             MenuLine {
-                text: "Load on a free deck";
+                text: @tr("Load on a free deck");
                 clicked => {
                     activate(selected);
                     row-menu.close();
                 }
             }
             if tab != 11: MenuLine {
-                text: tab == 2 ? "Unlink" : "Remove";
+                text: tab == 2 ? @tr("Unlink") : @tr("Remove");
                 text-color: Theme.c-ff6961;
                 clicked => {
                     ask-remove();
@@ -879,14 +879,14 @@ export component SidePanel inherits Rectangle {
             padding: 16px;
             spacing: 10px;
             Text {
-                text: "Remove all " + rows.length + " tracks from \"" + SidelistUi.name + "\"?";
+                text: @tr("Remove all {} tracks from \"{}\"?", rows.length, SidelistUi.name);
                 color: Theme.text;
                 font-size: 15px;
                 font-weight: 700;
                 wrap: word-wrap;
             }
             Text {
-                text: "The playlist stays, empty. The tracks stay in your library.";
+                text: @tr("The playlist stays, empty. The tracks stay in your library.");
                 color: Theme.text-dim;
                 font-size: 13px;
                 wrap: word-wrap;
@@ -895,7 +895,7 @@ export component SidePanel inherits Rectangle {
                 height: 34px;
                 border-radius: Theme.corner(8px);
                 background: era.has-hover ? Theme.c-ff6b5e.darker(0.15) : Theme.c-ff6b5e;
-                Text { text: "Remove All"; color: white; font-size: 14px; font-weight: 600; }
+                Text { text: @tr("Remove All"); color: white; font-size: 14px; font-weight: 600; }
                 era := TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
@@ -908,7 +908,7 @@ export component SidePanel inherits Rectangle {
                 height: 34px;
                 border-radius: Theme.corner(8px);
                 background: eca.has-hover ? Theme.n-3a3a3d : Theme.control;
-                Text { text: "Cancel"; color: Theme.text; font-size: 14px; }
+                Text { text: @tr("Cancel"); color: Theme.text; font-size: 14px; }
                 eca := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { empty-popup.close(); }

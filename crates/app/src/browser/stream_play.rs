@@ -6,6 +6,7 @@
 //! collection in the Inbox, takes the streamed track's place in the lists
 //! it stood in, and shows as in the collection wherever the track is listed.
 
+use opendj_i18n::tr;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -90,7 +91,7 @@ impl Browser {
             self.fetches[d] = Some(DeckFetch {
                 title: t.title.clone(),
                 artist: t.artist(),
-                note: "Finding it…".into(),
+                note: tr!("Finding it…"),
                 progress: 0.0,
                 failed: false,
                 link: t.page.clone(),
@@ -187,7 +188,7 @@ impl Browser {
             return if p > 0.0 {
                 format!("{label} {:.0}%", p * 100.0)
             } else {
-                format!("Looking on {label}…")
+                tr!("Looking on {}…", label)
             };
         }
         match self.row_fetches.missing.get(page) {
@@ -221,7 +222,7 @@ impl Browser {
                     (0.0, true, Some(Instant::now() + FAILED_SHOWN)),
                 );
                 if let Some(w) = &u.play.want {
-                    let why = if why.starts_with("Not on ") {
+                    let why = if *why == tr!("Not on {}", w.label) {
                         why.clone()
                     } else {
                         format!("{}: {why}", w.label)
@@ -242,7 +243,7 @@ impl Browser {
             }
             FetchState::Failed(why) => {
                 if let Some(f) = deck.and_then(|d| self.fetches[d].as_mut()) {
-                    f.note = format!("Couldn't download: {why}");
+                    f.note = tr!("Couldn't download: {}", why);
                     f.failed = true;
                     f.until = Some(Instant::now() + FAILED_SHOWN);
                 }

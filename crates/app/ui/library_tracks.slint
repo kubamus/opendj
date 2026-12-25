@@ -75,7 +75,7 @@ component CatalogResults inherits Rectangle {
                     if i == 0 || CatalogSearch.rows[i - 1].kind != r.kind: Text {
                         height: 24px;
                         x: 10px;
-                        text: r.kind == 1 ? "ARTISTS" : r.kind == 2 ? "ALBUMS" : CatalogSearch.artist != "" ? "TOP TRACKS" : "TRACKS";
+                        text: r.kind == 1 ? @tr("ARTISTS") : r.kind == 2 ? @tr("ALBUMS") : CatalogSearch.artist != "" ? @tr("TOP TRACKS") : @tr("TRACKS");
                         color: Theme.text-dim;
                         font-size: 10px;
                         font-weight: 700;
@@ -143,7 +143,7 @@ component CatalogResults inherits Rectangle {
                 if CatalogSearch.rows.length == 0: Text {
                     height: 40px;
                     x: 10px;
-                    text: CatalogSearch.note != "" ? CatalogSearch.note : "Nothing found.";
+                    text: CatalogSearch.note != "" ? CatalogSearch.note : @tr("Nothing found.");
                     color: Theme.text-dim;
                     font-size: 13px;
                     vertical-alignment: center;
@@ -155,9 +155,9 @@ component CatalogResults inherits Rectangle {
             height: 26px;
             x: 10px;
             width: parent.width - 20px;
-            text: CatalogSearch.rows.length == 0 ? "Esc closes"
-                : CatalogSearch.artist != "" ? "↵ all their tracks · click an album to list it · right-click a track to download · Esc closes"
-                : "↵ all tracks · click a track to play it · right-click to download · Esc closes";
+            text: CatalogSearch.rows.length == 0 ? @tr("Esc closes")
+                : CatalogSearch.artist != "" ? @tr("↵ all their tracks · click an album to list it · right-click a track to download · Esc closes")
+                : @tr("↵ all tracks · click a track to play it · right-click to download · Esc closes");
             color: Theme.text-dim;
             font-size: 11px;
             vertical-alignment: center;
@@ -178,8 +178,8 @@ component CatalogResults inherits Rectangle {
         }
         VerticalLayout {
             padding: 5px;
-            CatalogChoice { text: "Play"; clicked => { CatalogSearch.act(root.menu-row, 0); } }
-            CatalogChoice { text: "Download"; clicked => { CatalogSearch.act(root.menu-row, 1); } }
+            CatalogChoice { text: @tr("Play"); clicked => { CatalogSearch.act(root.menu-row, 0); } }
+            CatalogChoice { text: @tr("Download"); clicked => { CatalogSearch.act(root.menu-row, 1); } }
         }
     }
 }
@@ -239,7 +239,7 @@ component PlayedCheck inherits Rectangle {
     cta := TouchArea {
         clicked => { root.clicked(); }
     }
-    TipWatch { hovered: cta.has-hover; pressed: cta.pressed; title: "Played " + played; }
+    TipWatch { hovered: cta.has-hover; pressed: cta.pressed; title: @tr("Played {}", played); }
 }
 
 component HeaderCell inherits Rectangle {
@@ -448,14 +448,14 @@ component AlbumGrid inherits Rectangle {
         VerticalLayout {
             padding: 6px;
             MenuLine {
-                text: "Play Album";
+                text: @tr("Play Album");
                 clicked => {
                     AlbumsUi.play(menu-index, false);
                     menu.close();
                 }
             }
             MenuLine {
-                text: "Add Album to Automix";
+                text: @tr("Add Album to Automix");
                 clicked => {
                     AlbumsUi.play(menu-index, true);
                     menu.close();
@@ -594,21 +594,21 @@ export component TrackList inherits Rectangle {
         VerticalLayout {
             padding: 6px;
             MenuLine {
-                text: menu-count > 1 ? "Buy " + menu-count + " Tracks" : "Buy Track";
+                text: menu-count > 1 ? @tr("Buy {} Tracks", menu-count) : @tr("Buy Track");
                 clicked => {
                     BuyUi.start(menu-row, menu-row);
                     wanted-menu.close();
                 }
             }
             if WantedUi.downloads-service != "": MenuLine {
-                text: menu-count > 1 ? "Download " + menu-count + " from " + WantedUi.downloads-service : "Download from " + WantedUi.downloads-service;
+                text: menu-count > 1 ? @tr("Download {} from {}", menu-count, WantedUi.downloads-service) : @tr("Download from {}", WantedUi.downloads-service);
                 clicked => {
                     WantedUi.download-from(menu-row, menu-row);
                     wanted-menu.close();
                 }
             }
             if StoreUi.downloads-to != "": MenuLine {
-                text: menu-count > 1 ? "Download " + menu-count + " from " + StoreUi.downloads-to : "Download from " + StoreUi.downloads-to;
+                text: menu-count > 1 ? @tr("Download {} from {}", menu-count, StoreUi.downloads-to) : @tr("Download from {}", StoreUi.downloads-to);
                 clicked => {
                     StoreUi.download-tracks(menu-row, menu-row);
                     wanted-menu.close();
@@ -622,7 +622,7 @@ export component TrackList inherits Rectangle {
                 }
             }
             MenuLine {
-                text: menu-count > 1 ? "Remove " + menu-count + " from Wanted" : "Remove from Wanted";
+                text: menu-count > 1 ? @tr("Remove {} from Wanted", menu-count) : @tr("Remove from Wanted");
                 text-color: Theme.c-ff6b5e;
                 clicked => {
                     WantedUi.remove(menu-row, menu-row);
@@ -726,7 +726,7 @@ export component TrackList inherits Rectangle {
     // result's button.
     property <length> w-art: 26px;
     property <length> w-deck: 22px;
-    property <length> w-action: 58px;
+    property <length> w-action: 70px;
     // The list's width: the panel's, or more when the columns need it
     // (then it scrolls sideways).
     property <length> list-width: max(lv.visible-width, ColumnUi.min-width + (results ? w-action + 8px : 0px));
@@ -758,7 +758,7 @@ export component TrackList inherits Rectangle {
                             Text {
                                 x: 10px;
                                 height: 24px;
-                                text: g == 0 ? "TRACK" : g == 1 ? "MUSIC" : g == 2 ? "MY TAGS" : g == 3 ? "PREP" : g == 4 ? "HISTORY" : "HEALTH";
+                                text: g == 0 ? @tr("TRACK") : g == 1 ? @tr("MUSIC") : g == 2 ? @tr("MY TAGS") : g == 3 ? @tr("PREP") : g == 4 ? @tr("HISTORY") : @tr("HEALTH");
                                 color: Theme.text-dim;
                                 font-size: 10px;
                                 font-weight: 700;
@@ -772,7 +772,7 @@ export component TrackList inherits Rectangle {
                                 border-radius: Theme.corner(4px);
                                 background: cta.has-hover ? Theme.n-38373d : transparent;
                                 Text { x: 10px; width: 18px; text: i < ColumnUi.all-shown.length && ColumnUi.all-shown[i] ? "✓" : ""; color: Theme.lilac-text; font-size: 13px; vertical-alignment: center; }
-                                Text { x: 30px; width: parent.width - 36px; text: name; color: name == "Title" ? Theme.text-dim : Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
+                                Text { x: 30px; width: parent.width - 36px; text: name; color: name == @tr("Title") ? Theme.text-dim : Theme.text; font-size: 13px; vertical-alignment: center; overflow: elide; }
                                 cta := TouchArea { enabled: here; clicked => { ColumnUi.toggle(i); } }
                             }
                         }
@@ -785,11 +785,11 @@ export component TrackList inherits Rectangle {
                 border-radius: Theme.corner(4px);
                 background: art-ta.has-hover ? Theme.n-38373d : transparent;
                 Text { x: 10px; width: 18px; text: ColumnUi.show-art ? "✓" : ""; color: Theme.lilac-text; font-size: 13px; vertical-alignment: center; }
-                Text { x: 30px; text: "Show Artwork"; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                Text { x: 30px; text: @tr("Show Artwork"); color: Theme.text; font-size: 13px; vertical-alignment: center; }
                 art-ta := TouchArea { clicked => { ColumnUi.set-show-art(!ColumnUi.show-art); } }
             }
             MenuLine {
-                text: "Reset columns";
+                text: @tr("Reset columns");
                 clicked => {
                     ColumnUi.reset();
                     column-menu.close();
@@ -858,12 +858,12 @@ export component TrackList inherits Rectangle {
                         max-width: self.preferred-width;
                         horizontal-stretch: 1;
                     }
-                    if empty-title == "" && AlbumsUi.grid: Text { text: AlbumsUi.tiles.length + (AlbumsUi.tiles.length == 1 ? " Album" : " Albums"); color: Theme.text-dim; font-size: 14px; vertical-alignment: center; }
-                    if empty-title == "" && !AlbumsUi.grid: Text { text: rows.length + (results ? (rows.length == 1 ? " Result" : " Results") : LibraryEdit.close-matches ? (rows.length == 1 ? " Close Match" : " Close Matches") : (rows.length == 1 ? " Song" : " Songs")); color: Theme.text-dim; font-size: 14px; vertical-alignment: center; }
+                    if empty-title == "" && AlbumsUi.grid: Text { text: @tr("{n} Album" | "{n} Albums" % AlbumsUi.tiles.length); color: Theme.text-dim; font-size: 14px; vertical-alignment: center; }
+                    if empty-title == "" && !AlbumsUi.grid: Text { text: results ? @tr("{n} Result" | "{n} Results" % rows.length) : LibraryEdit.close-matches ? @tr("{n} Close Match" | "{n} Close Matches" % rows.length) : @tr("{n} Song" | "{n} Songs" % rows.length); color: Theme.text-dim; font-size: 14px; vertical-alignment: center; }
                     // The list's time, or how many are picked and their time.
                     if LibraryEdit.picked-count < 2: Text { text: duration; color: Theme.text-dim; font-size: 14px; vertical-alignment: center; overflow: elide; }
                     if LibraryEdit.picked-count > 1 && empty-title == "" && !AlbumsUi.grid: Text {
-                        text: LibraryEdit.picked-count + " selected · " + LibraryEdit.picked-time;
+                        text: @tr("{} selected · {}", LibraryEdit.picked-count, LibraryEdit.picked-time);
                         color: Theme.lilac-text;
                         font-size: 14px;
                         vertical-alignment: center;
@@ -872,7 +872,7 @@ export component TrackList inherits Rectangle {
                     // on the filter bar, not here).
                     Rectangle { horizontal-stretch: 1; }
                     if LibraryEdit.making-smart && search-text == "" && !FilterUi.any-active: Text {
-                        text: "Add filters for the smart playlist, then Save";
+                        text: @tr("Add filters for the smart playlist, then Save");
                         color: Theme.lilac-text;
                         font-size: 13px;
                         vertical-alignment: center;
@@ -887,7 +887,7 @@ export component TrackList inherits Rectangle {
                 width: search-w;
                 height: parent.height;
                 // Short: the list's name is already on the left.
-                placeholder-text: AlbumsUi.opened ? "Search album" : folder-name != "" && folder-name.character-count <= 20 ? "Search " + folder-name : "Search";
+                placeholder-text: AlbumsUi.opened ? @tr("Search album") : folder-name != "" && folder-name.character-count <= 20 ? @tr("Search {}", folder-name) : @tr("Search");
                 text <=> search-text;
                 clearable: true;
                 edited(t) => {
@@ -969,7 +969,7 @@ export component TrackList inherits Rectangle {
                 if (search-text != "" || FilterUi.any-active) && LibraryEdit.can-save-search && !FilterUi.rules-mode: Rectangle {
                     width: LibraryEdit.making-smart ? 136px : 44px;
                     Text {
-                        text: LibraryEdit.making-smart ? "Save Smart Playlist" : "Save";
+                        text: LibraryEdit.making-smart ? @tr("Save Smart Playlist") : @tr("Save");
                         color: sta.has-hover ? Theme.text : Theme.lilac-text;
                         font-size: 13px;
                         font-weight: 600;
@@ -1249,7 +1249,11 @@ export component TrackList inherits Rectangle {
                             width: 16px;
                             height: 16px;
                             border-radius: Theme.corner(4px);
-                            background: selected ? Theme.s-00000040 : Theme.deck-color(r.deck);
+                            // On the selection the deck's color stays, ringed
+                            // to stand off the lilac.
+                            background: Theme.deck-color(r.deck);
+                            border-width: selected ? 1.5px : 0px;
+                            border-color: Theme.on-row-selection;
                             Text { text: r.deck + 1; color: Theme.f-ffffff; font-size: 10px; font-weight: 700; }
                         }
                     }
@@ -1260,10 +1264,10 @@ export component TrackList inherits Rectangle {
                             alignment: center;
                             Rectangle {
                                 height: 20px;
-                                width: 54px;
+                                width: 66px;
                                 border-radius: Theme.corner(10px);
                                 background: ata.has-hover ? Theme.accent.brighter(0.15) : Theme.accent;
-                                Text { text: r.action; color: Theme.f-000000; font-size: 11px; font-weight: 700; }
+                                Text { width: 60px; horizontal-alignment: center; overflow: elide; text: r.action; color: Theme.f-000000; font-size: 11px; font-weight: 700; }
                                 ata := TouchArea { mouse-cursor: pointer; clicked => { current = i; activate(i); } }
                             }
                         }
@@ -1473,13 +1477,13 @@ export component TrackList inherits Rectangle {
                 overflow: elide;
             }
             if LibraryEdit.note-again: NoteButton {
-                text: "Add them again";
+                text: @tr("Add them again");
                 clicked => {
                     LibraryEdit.add-again();
                 }
             }
             if LibraryEdit.undo-text != "": NoteButton {
-                text: "Undo";
+                text: @tr("Undo");
                 clicked => {
                     LibraryEdit.undo-stage();
                 }

@@ -9,6 +9,7 @@
 //! What is typed also filters the track list, so Player needs no second
 //! search box over the list.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -218,7 +219,7 @@ impl Quick {
             let note = match action {
                 Action::PlayNext => format!("{title} plays next"),
                 Action::AddToQueue => format!("{title} added to Up Next"),
-                Action::PlayNow => format!("Mixing into {title}…"),
+                Action::PlayNow => tr!("Mixing into {}…", title),
             };
             app.global::<QuickSearch>().set_note(note.into());
             if action == Action::PlayNow {
@@ -351,7 +352,7 @@ fn rows_for(b: &Browser, found: &[Arc<Track>], text: &str) -> (Vec<QuickRow>, Ve
             id: group_id(groups.len()),
             kind: ALBUM,
             title: name.as_str().into(),
-            artist: format!("Album · {by}").into(),
+            artist: tr!("Album · {}", by).into(),
             detail: format!("{count} track{}", if count == 1 { "" } else { "s" }).into(),
             has_cover: cover.is_some(),
             cover: cover.unwrap_or_default(),

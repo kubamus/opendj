@@ -13,6 +13,7 @@ mod karaoke;
 mod timing;
 pub(super) mod wave;
 
+use opendj_i18n::{tr, tr_str};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::Arc;
 
@@ -140,9 +141,9 @@ fn clock(seconds: f64) -> String {
 /// What the tab says about where the lyrics came from.
 fn describe(l: &Lyrics) -> String {
     let timing = match l.timing() {
-        Timing::Words => "Timed by word",
-        Timing::Lines => "Timed by line",
-        Timing::Plain => "Not timed",
+        Timing::Words => tr_str!("Timed by word"),
+        Timing::Lines => tr_str!("Timed by line"),
+        Timing::Plain => tr_str!("Not timed"),
     };
     let from = match &l.origin {
         Origin::Lrc(p) => p
@@ -153,7 +154,7 @@ fn describe(l: &Lyrics) -> String {
         Origin::Saved(_) => "saved by openDJ".into(),
     };
     if l.auto {
-        format!("Transcribed by openDJ · {from}")
+        tr!("Transcribed by openDJ · {}", from)
     } else {
         format!("{timing} · {from}")
     }
@@ -380,10 +381,12 @@ impl Browser {
         ui.set_lookup_off(!lrclib::enabled());
         if !lrclib::enabled() {
             ui.set_find_note(
-                "Finding lyrics online is off. Turning it on sends the track's title, artist, \
+                tr!(
+                    "Finding lyrics online is off. Turning it on sends the track's title, artist, \
                  album and length to LRCLIB (lrclib.net) when you press Find. It's also in \
                  Settings › Library › Health."
-                    .into(),
+                )
+                .into(),
             );
             return;
         }
@@ -397,7 +400,7 @@ impl Browser {
             album: t.album.clone(),
             duration: t.duration,
         };
-        ui.set_find_note("Looking on LRCLIB…".into());
+        ui.set_find_note(tr_str!("Looking on LRCLIB…").into());
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let _ = tx.send(lrclib::find(&q));
@@ -426,8 +429,9 @@ impl Browser {
                 self.lyrics.found = found;
             }
             Err(Miss::None) => ui.set_find_note("LRCLIB has no lyrics for this track.".into()),
-            Err(Miss::Offline) => ui
-                .set_find_note("Couldn't reach LRCLIB. Check the connection and try again.".into()),
+            Err(Miss::Offline) => ui.set_find_note(
+                tr!("Couldn't reach LRCLIB. Check the connection and try again.").into(),
+            ),
         }
     }
 
@@ -461,7 +465,7 @@ impl Browser {
             return;
         };
         if f.instrumental || f.text().trim().is_empty() {
-            ui.set_find_note("That one is marked instrumental: no words to save.".into());
+            ui.set_find_note(tr!("That one is marked instrumental: no words to save.").into());
             return;
         }
         match lyrics::save(&path, store().as_deref(), f.text()) {
@@ -472,7 +476,7 @@ impl Browser {
                 self.lyrics.shown = None;
                 self.poll_lyrics(&app, LYRICS_TAB);
             }
-            Err(e) => ui.set_find_note(format!("Couldn't save the lyrics: {e}").into()),
+            Err(e) => ui.set_find_note(tr!("Couldn't save the lyrics: {}", e).into()),
         }
     }
 

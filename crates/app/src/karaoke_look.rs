@@ -3,6 +3,7 @@
 //! the lyrics (its own button and key).
 //! Color indexes are saved and sent to the web page; append colors rather
 //! than reorder them.
+use opendj_i18n::tr_static;
 use serde_json::Value;
 use std::cell::Cell;
 
@@ -12,9 +13,9 @@ pub(crate) const LINES_KEY: &str = "karaoke_lines";
 pub(crate) const FILL_KEY: &str = "karaoke_fill";
 /// Lines shown without the cover: the four around the line to sing, or a
 /// scrolling column of the whole song.
-pub(crate) const LINES: [&str; 2] = ["Few", "Many"];
+pub(crate) const LINES: [&str; 2] = [tr_static!("Few"), tr_static!("Many")];
 /// How the line being sung lights up.
-pub(crate) const FILLS: [&str; 2] = ["Word by word", "Whole line"];
+pub(crate) const FILLS: [&str; 2] = [tr_static!("Word by word"), tr_static!("Whole line")];
 pub(crate) const COLORS: [(&str, u32); 6] = [
     ("Lilac", 0xb69cff),
     ("Ocean", 0x66cfff),

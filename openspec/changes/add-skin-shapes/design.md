@@ -49,7 +49,7 @@ A frame or button file declares its unscaled border in its root element, `data-s
 ```toml
 [deck.canvas]
 size = [600, 360]          # design units; scales to the deck's box, keeping aspect
-background = "frames/deck-canvas.svg"
+background = "canvas/deck.svg"   # optional; its colours can name tokens
 
 [[deck.canvas.place]]
 part = "jog"
@@ -62,7 +62,7 @@ at = [400, 270]
 size = [70, 70]
 ```
 
-Parts are named from a fixed list (`jog`, `play`, `cue`, `sync`, `tempo`, `pads`, `loop`, `header`, `overview`, `key`, `bpm`, `time`). A part placed twice is a warning; a part not placed shows in the deck's usual layout beside the canvas only if the layout asks with `fill = true`. The deck's 4-Deck and 2-Deck mirrors flip the canvas for the right-hand decks unless `mirror = false`.
+Parts are named from a fixed list: `jog`, `play`, `cue`, `sync`, `tempo`, `pads`, `loop`, `bpm`, `key` and `time`. The deck's header and its overview keep their row above the canvas, so `header` and `overview` are warned about and skipped. A part placed twice is a warning (the first one shows), and so is a part reaching past the canvas (it is cut off there). A part that isn't placed is left off the deck; controllers still reach it. The canvas sits in the middle of the deck's box at the largest size that fits, and the parts lay their own contents out in the boxes they get. Right-hand decks draw the canvas flipped left to right unless `mirror = false`; the background's pixels flip too, so words in it read backwards there. The canvas is for layouts with `base = "2-deck"` (others warn and skip it); 4-Deck, Lite and the compact decks keep their own. The deck bar's hot cue bank switch and stem buttons are left out of the first part list on purpose: the pads' own tabs reach the banks, and a `bar` part can be added later without renaming any. `[deck]` styles such as `tempo` and `transport` do nothing under a canvas.
 
 ## Shaped window (later stage)
 

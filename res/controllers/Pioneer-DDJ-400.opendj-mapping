@@ -502,6 +502,70 @@
       "description": "BEAT FX ON/OFF +SHIFT - press - Release Beat FX"
     },
     {
+      "control": "deck1.padmode.hotcue",
+      "script": "set '[Channel1],pad_panel' 0"
+    },
+    {
+      "control": "deck1.padmode.hotcue.shift",
+      "script": "set '[Channel1],pad_panel' 7"
+    },
+    {
+      "control": "deck1.padmode.beatloop",
+      "script": "set '[Channel1],pad_panel' 5"
+    },
+    {
+      "control": "deck1.padmode.beatloop.shift",
+      "script": "set '[Channel1],pad_panel' 1"
+    },
+    {
+      "control": "deck1.padmode.beatjump",
+      "script": "set '[Channel1],pad_panel' 2"
+    },
+    {
+      "control": "deck1.padmode.beatjump.shift",
+      "script": "set '[Channel1],pad_panel' 6"
+    },
+    {
+      "control": "deck1.padmode.sampler",
+      "script": "set '[Channel1],pad_panel' 3"
+    },
+    {
+      "control": "deck1.padmode.sampler.shift",
+      "script": "set '[Channel1],pad_panel' 8"
+    },
+    {
+      "control": "deck2.padmode.hotcue",
+      "script": "set '[Channel2],pad_panel' 0"
+    },
+    {
+      "control": "deck2.padmode.hotcue.shift",
+      "script": "set '[Channel2],pad_panel' 7"
+    },
+    {
+      "control": "deck2.padmode.beatloop",
+      "script": "set '[Channel2],pad_panel' 5"
+    },
+    {
+      "control": "deck2.padmode.beatloop.shift",
+      "script": "set '[Channel2],pad_panel' 1"
+    },
+    {
+      "control": "deck2.padmode.beatjump",
+      "script": "set '[Channel2],pad_panel' 2"
+    },
+    {
+      "control": "deck2.padmode.beatjump.shift",
+      "script": "set '[Channel2],pad_panel' 6"
+    },
+    {
+      "control": "deck2.padmode.sampler",
+      "script": "set '[Channel2],pad_panel' 3"
+    },
+    {
+      "control": "deck2.padmode.sampler.shift",
+      "script": "set '[Channel2],pad_panel' 8"
+    },
+    {
       "control": "deck1.pad1",
       "bind": "[Channel1],hotcue_1_activate",
       "description": "PAD 1 (DECK1) HOT CUE MODE - press - set hotcue"

@@ -1,0 +1,1893 @@
+{
+  "format": "opendj-device",
+  "version": 2,
+  "name": "Roland DJ-707M",
+  "generated": false,
+  "category": "decks",
+  "mapping": "Roland_DJ-707M.opendj-mapping",
+  "controls": {
+    "deck1.play": {
+      "kind": "button",
+      "label": "PLAY/PAUSE",
+      "midi": "90 00",
+      "light": {
+        "midi": "90 00"
+      }
+    },
+    "deck1.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "90 01",
+      "light": {
+        "midi": "90 01"
+      }
+    },
+    "deck1.cue.shift": {
+      "kind": "button",
+      "midi": "90 05",
+      "of": "deck1.cue",
+      "mode": "SHIFT"
+    },
+    "deck1.sync": {
+      "kind": "button",
+      "label": "SYNC",
+      "midi": "90 02",
+      "light": {
+        "midi": "90 02"
+      }
+    },
+    "deck1.sync.off": {
+      "kind": "button",
+      "midi": "90 03",
+      "light": {
+        "midi": "90 03"
+      },
+      "of": "deck1.sync",
+      "mode": "SYNC OFF"
+    },
+    "deck1.jog.touch": {
+      "kind": "touch",
+      "label": "PLATTER TOUCH",
+      "midi": "90 06"
+    },
+    "deck1.jog": {
+      "kind": "jog",
+      "label": "PLATTER",
+      "midi": "B0 06"
+    },
+    "deck1.vinyl": {
+      "kind": "button",
+      "label": "VINYL",
+      "midi": "90 07",
+      "light": {
+        "midi": "90 07"
+      }
+    },
+    "deck1.select": {
+      "kind": "button",
+      "label": "DECK",
+      "midi": "90 08",
+      "light": {
+        "midi": "90 08"
+      }
+    },
+    "deck1.keylock": {
+      "kind": "button",
+      "label": "KEY",
+      "midi": "90 0D",
+      "light": {
+        "midi": "90 0D"
+      }
+    },
+    "deck1.tempo_range": {
+      "kind": "button",
+      "label": "RANGE",
+      "midi": "90 0E",
+      "light": {
+        "midi": "90 0E"
+      }
+    },
+    "deck1.tempo": {
+      "kind": "fader",
+      "label": "TEMPO",
+      "midi": "B0 09+B0 3B"
+    },
+    "deck1.padmode.hotcue": {
+      "kind": "button",
+      "label": "HOT CUE",
+      "midi": "94 00"
+    },
+    "deck1.padmode.cue_loop": {
+      "kind": "button",
+      "label": "CUE LOOP",
+      "midi": "94 01"
+    },
+    "deck1.padmode.saved_flip": {
+      "kind": "button",
+      "label": "SAVED FLIP",
+      "midi": "94 02"
+    },
+    "deck1.padmode.auto_loop": {
+      "kind": "button",
+      "label": "AUTO LOOP",
+      "midi": "94 03"
+    },
+    "deck1.padmode.loop_roll": {
+      "kind": "button",
+      "label": "LOOP ROLL",
+      "midi": "94 04"
+    },
+    "deck1.padmode.manual_loop": {
+      "kind": "button",
+      "label": "MANUAL LOOP",
+      "midi": "94 05"
+    },
+    "deck1.padmode.saved_loop": {
+      "kind": "button",
+      "label": "SAVED LOOP",
+      "midi": "94 06"
+    },
+    "deck1.padmode.slicer": {
+      "kind": "button",
+      "label": "SLICER",
+      "midi": "94 07"
+    },
+    "deck1.padmode.slicer_loop": {
+      "kind": "button",
+      "label": "SLICER LOOP",
+      "midi": "94 08"
+    },
+    "deck1.padmode.sampler": {
+      "kind": "button",
+      "label": "SAMPLER",
+      "midi": "94 09"
+    },
+    "deck1.padmode.pitch_play": {
+      "kind": "button",
+      "label": "PITCH PLAY",
+      "midi": "94 0A"
+    },
+    "deck1.padmode.velocity_sampler": {
+      "kind": "button",
+      "label": "VELOCITY SAMPLER",
+      "midi": "94 0B"
+    },
+    "deck1.pad1": {
+      "kind": "pad",
+      "label": "PAD 1",
+      "midi": "94 14",
+      "light": {
+        "midi": "94 14"
+      }
+    },
+    "deck1.pad1.shift": {
+      "kind": "pad",
+      "midi": "94 1C",
+      "light": {
+        "midi": "94 1C"
+      },
+      "of": "deck1.pad1",
+      "mode": "SHIFT"
+    },
+    "deck1.pad2": {
+      "kind": "pad",
+      "label": "PAD 2",
+      "midi": "94 15",
+      "light": {
+        "midi": "94 15"
+      }
+    },
+    "deck1.pad2.shift": {
+      "kind": "pad",
+      "midi": "94 1D",
+      "light": {
+        "midi": "94 1D"
+      },
+      "of": "deck1.pad2",
+      "mode": "SHIFT"
+    },
+    "deck1.pad3": {
+      "kind": "pad",
+      "label": "PAD 3",
+      "midi": "94 16",
+      "light": {
+        "midi": "94 16"
+      }
+    },
+    "deck1.pad3.shift": {
+      "kind": "pad",
+      "midi": "94 1E",
+      "light": {
+        "midi": "94 1E"
+      },
+      "of": "deck1.pad3",
+      "mode": "SHIFT"
+    },
+    "deck1.pad4": {
+      "kind": "pad",
+      "label": "PAD 4",
+      "midi": "94 17",
+      "light": {
+        "midi": "94 17"
+      }
+    },
+    "deck1.pad4.shift": {
+      "kind": "pad",
+      "midi": "94 1F",
+      "light": {
+        "midi": "94 1F"
+      },
+      "of": "deck1.pad4",
+      "mode": "SHIFT"
+    },
+    "deck1.pad5": {
+      "kind": "pad",
+      "label": "PAD 5",
+      "midi": "94 18",
+      "light": {
+        "midi": "94 18"
+      }
+    },
+    "deck1.pad5.shift": {
+      "kind": "pad",
+      "midi": "94 20",
+      "light": {
+        "midi": "94 20"
+      },
+      "of": "deck1.pad5",
+      "mode": "SHIFT"
+    },
+    "deck1.pad6": {
+      "kind": "pad",
+      "label": "PAD 6",
+      "midi": "94 19",
+      "light": {
+        "midi": "94 19"
+      }
+    },
+    "deck1.pad6.shift": {
+      "kind": "pad",
+      "midi": "94 21",
+      "light": {
+        "midi": "94 21"
+      },
+      "of": "deck1.pad6",
+      "mode": "SHIFT"
+    },
+    "deck1.pad7": {
+      "kind": "pad",
+      "label": "PAD 7",
+      "midi": "94 1A",
+      "light": {
+        "midi": "94 1A"
+      }
+    },
+    "deck1.pad7.shift": {
+      "kind": "pad",
+      "midi": "94 22",
+      "light": {
+        "midi": "94 22"
+      },
+      "of": "deck1.pad7",
+      "mode": "SHIFT"
+    },
+    "deck1.pad8": {
+      "kind": "pad",
+      "label": "PAD 8",
+      "midi": "94 1B",
+      "light": {
+        "midi": "94 1B"
+      }
+    },
+    "deck1.pad8.shift": {
+      "kind": "pad",
+      "midi": "94 23",
+      "light": {
+        "midi": "94 23"
+      },
+      "of": "deck1.pad8",
+      "mode": "SHIFT"
+    },
+    "deck1.param1.minus": {
+      "kind": "button",
+      "label": "PARAMETER -",
+      "midi": "94 28",
+      "light": {
+        "midi": "94 28"
+      }
+    },
+    "deck1.param1.plus": {
+      "kind": "button",
+      "label": "PARAMETER +",
+      "midi": "94 29",
+      "light": {
+        "midi": "94 29"
+      }
+    },
+    "deck1.param2.minus": {
+      "kind": "button",
+      "label": "PARAMETER 2 -",
+      "midi": "94 2A",
+      "light": {
+        "midi": "94 2A"
+      }
+    },
+    "deck1.param2.plus": {
+      "kind": "button",
+      "label": "PARAMETER 2 +",
+      "midi": "94 2B",
+      "light": {
+        "midi": "94 2B"
+      }
+    },
+    "mixer.ch1.trim": {
+      "kind": "knob",
+      "label": "TRIM",
+      "midi": "B0 16+B0 34"
+    },
+    "mixer.ch1.eq.high": {
+      "kind": "knob",
+      "label": "HI",
+      "midi": "B0 17+B0 35"
+    },
+    "mixer.ch1.eq.mid": {
+      "kind": "knob",
+      "label": "MID",
+      "midi": "B0 18+B0 36"
+    },
+    "mixer.ch1.eq.low": {
+      "kind": "knob",
+      "label": "LOW",
+      "midi": "B0 19+B0 37"
+    },
+    "mixer.ch1.filter": {
+      "kind": "knob",
+      "label": "FILTER/FX",
+      "midi": "B0 1A"
+    },
+    "mixer.ch1.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "90 1B",
+      "light": {
+        "midi": "90 1B"
+      }
+    },
+    "mixer.ch1.volume": {
+      "kind": "fader",
+      "label": "CH FADER",
+      "midi": "B0 1C+B0 3A"
+    },
+    "mixer.ch1.xfader_assign": {
+      "kind": "switch",
+      "label": "CROSS FADER",
+      "midi": "B0 1E"
+    },
+    "mixer.ch1.input": {
+      "kind": "switch",
+      "label": "INPUT SELECT",
+      "midi": "B0 22"
+    },
+    "mixer.ch1.meter": {
+      "kind": "meter",
+      "label": "LEVEL",
+      "light": {
+        "midi": "B0 1F"
+      }
+    },
+    "deck2.play": {
+      "kind": "button",
+      "label": "PLAY/PAUSE",
+      "midi": "91 00",
+      "light": {
+        "midi": "91 00"
+      }
+    },
+    "deck2.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "91 01",
+      "light": {
+        "midi": "91 01"
+      }
+    },
+    "deck2.cue.shift": {
+      "kind": "button",
+      "midi": "91 05",
+      "of": "deck2.cue",
+      "mode": "SHIFT"
+    },
+    "deck2.sync": {
+      "kind": "button",
+      "label": "SYNC",
+      "midi": "91 02",
+      "light": {
+        "midi": "91 02"
+      }
+    },
+    "deck2.sync.off": {
+      "kind": "button",
+      "midi": "91 03",
+      "light": {
+        "midi": "91 03"
+      },
+      "of": "deck2.sync",
+      "mode": "SYNC OFF"
+    },
+    "deck2.jog.touch": {
+      "kind": "touch",
+      "label": "PLATTER TOUCH",
+      "midi": "91 06"
+    },
+    "deck2.jog": {
+      "kind": "jog",
+      "label": "PLATTER",
+      "midi": "B1 06"
+    },
+    "deck2.vinyl": {
+      "kind": "button",
+      "label": "VINYL",
+      "midi": "91 07",
+      "light": {
+        "midi": "91 07"
+      }
+    },
+    "deck2.select": {
+      "kind": "button",
+      "label": "DECK",
+      "midi": "91 08",
+      "light": {
+        "midi": "91 08"
+      }
+    },
+    "deck2.keylock": {
+      "kind": "button",
+      "label": "KEY",
+      "midi": "91 0D",
+      "light": {
+        "midi": "91 0D"
+      }
+    },
+    "deck2.tempo_range": {
+      "kind": "button",
+      "label": "RANGE",
+      "midi": "91 0E",
+      "light": {
+        "midi": "91 0E"
+      }
+    },
+    "deck2.tempo": {
+      "kind": "fader",
+      "label": "TEMPO",
+      "midi": "B1 09+B1 3B"
+    },
+    "deck2.padmode.hotcue": {
+      "kind": "button",
+      "label": "HOT CUE",
+      "midi": "95 00"
+    },
+    "deck2.padmode.cue_loop": {
+      "kind": "button",
+      "label": "CUE LOOP",
+      "midi": "95 01"
+    },
+    "deck2.padmode.saved_flip": {
+      "kind": "button",
+      "label": "SAVED FLIP",
+      "midi": "95 02"
+    },
+    "deck2.padmode.auto_loop": {
+      "kind": "button",
+      "label": "AUTO LOOP",
+      "midi": "95 03"
+    },
+    "deck2.padmode.loop_roll": {
+      "kind": "button",
+      "label": "LOOP ROLL",
+      "midi": "95 04"
+    },
+    "deck2.padmode.manual_loop": {
+      "kind": "button",
+      "label": "MANUAL LOOP",
+      "midi": "95 05"
+    },
+    "deck2.padmode.saved_loop": {
+      "kind": "button",
+      "label": "SAVED LOOP",
+      "midi": "95 06"
+    },
+    "deck2.padmode.slicer": {
+      "kind": "button",
+      "label": "SLICER",
+      "midi": "95 07"
+    },
+    "deck2.padmode.slicer_loop": {
+      "kind": "button",
+      "label": "SLICER LOOP",
+      "midi": "95 08"
+    },
+    "deck2.padmode.sampler": {
+      "kind": "button",
+      "label": "SAMPLER",
+      "midi": "95 09"
+    },
+    "deck2.padmode.pitch_play": {
+      "kind": "button",
+      "label": "PITCH PLAY",
+      "midi": "95 0A"
+    },
+    "deck2.padmode.velocity_sampler": {
+      "kind": "button",
+      "label": "VELOCITY SAMPLER",
+      "midi": "95 0B"
+    },
+    "deck2.pad1": {
+      "kind": "pad",
+      "label": "PAD 1",
+      "midi": "95 14",
+      "light": {
+        "midi": "95 14"
+      }
+    },
+    "deck2.pad1.shift": {
+      "kind": "pad",
+      "midi": "95 1C",
+      "light": {
+        "midi": "95 1C"
+      },
+      "of": "deck2.pad1",
+      "mode": "SHIFT"
+    },
+    "deck2.pad2": {
+      "kind": "pad",
+      "label": "PAD 2",
+      "midi": "95 15",
+      "light": {
+        "midi": "95 15"
+      }
+    },
+    "deck2.pad2.shift": {
+      "kind": "pad",
+      "midi": "95 1D",
+      "light": {
+        "midi": "95 1D"
+      },
+      "of": "deck2.pad2",
+      "mode": "SHIFT"
+    },
+    "deck2.pad3": {
+      "kind": "pad",
+      "label": "PAD 3",
+      "midi": "95 16",
+      "light": {
+        "midi": "95 16"
+      }
+    },
+    "deck2.pad3.shift": {
+      "kind": "pad",
+      "midi": "95 1E",
+      "light": {
+        "midi": "95 1E"
+      },
+      "of": "deck2.pad3",
+      "mode": "SHIFT"
+    },
+    "deck2.pad4": {
+      "kind": "pad",
+      "label": "PAD 4",
+      "midi": "95 17",
+      "light": {
+        "midi": "95 17"
+      }
+    },
+    "deck2.pad4.shift": {
+      "kind": "pad",
+      "midi": "95 1F",
+      "light": {
+        "midi": "95 1F"
+      },
+      "of": "deck2.pad4",
+      "mode": "SHIFT"
+    },
+    "deck2.pad5": {
+      "kind": "pad",
+      "label": "PAD 5",
+      "midi": "95 18",
+      "light": {
+        "midi": "95 18"
+      }
+    },
+    "deck2.pad5.shift": {
+      "kind": "pad",
+      "midi": "95 20",
+      "light": {
+        "midi": "95 20"
+      },
+      "of": "deck2.pad5",
+      "mode": "SHIFT"
+    },
+    "deck2.pad6": {
+      "kind": "pad",
+      "label": "PAD 6",
+      "midi": "95 19",
+      "light": {
+        "midi": "95 19"
+      }
+    },
+    "deck2.pad6.shift": {
+      "kind": "pad",
+      "midi": "95 21",
+      "light": {
+        "midi": "95 21"
+      },
+      "of": "deck2.pad6",
+      "mode": "SHIFT"
+    },
+    "deck2.pad7": {
+      "kind": "pad",
+      "label": "PAD 7",
+      "midi": "95 1A",
+      "light": {
+        "midi": "95 1A"
+      }
+    },
+    "deck2.pad7.shift": {
+      "kind": "pad",
+      "midi": "95 22",
+      "light": {
+        "midi": "95 22"
+      },
+      "of": "deck2.pad7",
+      "mode": "SHIFT"
+    },
+    "deck2.pad8": {
+      "kind": "pad",
+      "label": "PAD 8",
+      "midi": "95 1B",
+      "light": {
+        "midi": "95 1B"
+      }
+    },
+    "deck2.pad8.shift": {
+      "kind": "pad",
+      "midi": "95 23",
+      "light": {
+        "midi": "95 23"
+      },
+      "of": "deck2.pad8",
+      "mode": "SHIFT"
+    },
+    "deck2.param1.minus": {
+      "kind": "button",
+      "label": "PARAMETER -",
+      "midi": "95 28",
+      "light": {
+        "midi": "95 28"
+      }
+    },
+    "deck2.param1.plus": {
+      "kind": "button",
+      "label": "PARAMETER +",
+      "midi": "95 29",
+      "light": {
+        "midi": "95 29"
+      }
+    },
+    "deck2.param2.minus": {
+      "kind": "button",
+      "label": "PARAMETER 2 -",
+      "midi": "95 2A",
+      "light": {
+        "midi": "95 2A"
+      }
+    },
+    "deck2.param2.plus": {
+      "kind": "button",
+      "label": "PARAMETER 2 +",
+      "midi": "95 2B",
+      "light": {
+        "midi": "95 2B"
+      }
+    },
+    "mixer.ch2.trim": {
+      "kind": "knob",
+      "label": "TRIM",
+      "midi": "B1 16+B1 34"
+    },
+    "mixer.ch2.eq.high": {
+      "kind": "knob",
+      "label": "HI",
+      "midi": "B1 17+B1 35"
+    },
+    "mixer.ch2.eq.mid": {
+      "kind": "knob",
+      "label": "MID",
+      "midi": "B1 18+B1 36"
+    },
+    "mixer.ch2.eq.low": {
+      "kind": "knob",
+      "label": "LOW",
+      "midi": "B1 19+B1 37"
+    },
+    "mixer.ch2.filter": {
+      "kind": "knob",
+      "label": "FILTER/FX",
+      "midi": "B1 1A"
+    },
+    "mixer.ch2.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "91 1B",
+      "light": {
+        "midi": "91 1B"
+      }
+    },
+    "mixer.ch2.volume": {
+      "kind": "fader",
+      "label": "CH FADER",
+      "midi": "B1 1C+B1 3A"
+    },
+    "mixer.ch2.xfader_assign": {
+      "kind": "switch",
+      "label": "CROSS FADER",
+      "midi": "B1 1E"
+    },
+    "mixer.ch2.input": {
+      "kind": "switch",
+      "label": "INPUT SELECT",
+      "midi": "B1 22"
+    },
+    "mixer.ch2.meter": {
+      "kind": "meter",
+      "label": "LEVEL",
+      "light": {
+        "midi": "B1 1F"
+      }
+    },
+    "deck3.play": {
+      "kind": "button",
+      "label": "PLAY/PAUSE",
+      "midi": "92 00",
+      "light": {
+        "midi": "92 00"
+      }
+    },
+    "deck3.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "92 01",
+      "light": {
+        "midi": "92 01"
+      }
+    },
+    "deck3.cue.shift": {
+      "kind": "button",
+      "midi": "92 05",
+      "of": "deck3.cue",
+      "mode": "SHIFT"
+    },
+    "deck3.sync": {
+      "kind": "button",
+      "label": "SYNC",
+      "midi": "92 02",
+      "light": {
+        "midi": "92 02"
+      }
+    },
+    "deck3.sync.off": {
+      "kind": "button",
+      "midi": "92 03",
+      "light": {
+        "midi": "92 03"
+      },
+      "of": "deck3.sync",
+      "mode": "SYNC OFF"
+    },
+    "deck3.jog.touch": {
+      "kind": "touch",
+      "label": "PLATTER TOUCH",
+      "midi": "92 06"
+    },
+    "deck3.jog": {
+      "kind": "jog",
+      "label": "PLATTER",
+      "midi": "B2 06"
+    },
+    "deck3.vinyl": {
+      "kind": "button",
+      "label": "VINYL",
+      "midi": "92 07",
+      "light": {
+        "midi": "92 07"
+      }
+    },
+    "deck3.select": {
+      "kind": "button",
+      "label": "DECK",
+      "midi": "92 08",
+      "light": {
+        "midi": "92 08"
+      }
+    },
+    "deck3.keylock": {
+      "kind": "button",
+      "label": "KEY",
+      "midi": "92 0D",
+      "light": {
+        "midi": "92 0D"
+      }
+    },
+    "deck3.tempo_range": {
+      "kind": "button",
+      "label": "RANGE",
+      "midi": "92 0E",
+      "light": {
+        "midi": "92 0E"
+      }
+    },
+    "deck3.tempo": {
+      "kind": "fader",
+      "label": "TEMPO",
+      "midi": "B2 09+B2 3B"
+    },
+    "deck3.padmode.hotcue": {
+      "kind": "button",
+      "label": "HOT CUE",
+      "midi": "96 00"
+    },
+    "deck3.padmode.cue_loop": {
+      "kind": "button",
+      "label": "CUE LOOP",
+      "midi": "96 01"
+    },
+    "deck3.padmode.saved_flip": {
+      "kind": "button",
+      "label": "SAVED FLIP",
+      "midi": "96 02"
+    },
+    "deck3.padmode.auto_loop": {
+      "kind": "button",
+      "label": "AUTO LOOP",
+      "midi": "96 03"
+    },
+    "deck3.padmode.loop_roll": {
+      "kind": "button",
+      "label": "LOOP ROLL",
+      "midi": "96 04"
+    },
+    "deck3.padmode.manual_loop": {
+      "kind": "button",
+      "label": "MANUAL LOOP",
+      "midi": "96 05"
+    },
+    "deck3.padmode.saved_loop": {
+      "kind": "button",
+      "label": "SAVED LOOP",
+      "midi": "96 06"
+    },
+    "deck3.padmode.slicer": {
+      "kind": "button",
+      "label": "SLICER",
+      "midi": "96 07"
+    },
+    "deck3.padmode.slicer_loop": {
+      "kind": "button",
+      "label": "SLICER LOOP",
+      "midi": "96 08"
+    },
+    "deck3.padmode.sampler": {
+      "kind": "button",
+      "label": "SAMPLER",
+      "midi": "96 09"
+    },
+    "deck3.padmode.pitch_play": {
+      "kind": "button",
+      "label": "PITCH PLAY",
+      "midi": "96 0A"
+    },
+    "deck3.padmode.velocity_sampler": {
+      "kind": "button",
+      "label": "VELOCITY SAMPLER",
+      "midi": "96 0B"
+    },
+    "deck3.pad1": {
+      "kind": "pad",
+      "label": "PAD 1",
+      "midi": "96 14",
+      "light": {
+        "midi": "96 14"
+      }
+    },
+    "deck3.pad1.shift": {
+      "kind": "pad",
+      "midi": "96 1C",
+      "light": {
+        "midi": "96 1C"
+      },
+      "of": "deck3.pad1",
+      "mode": "SHIFT"
+    },
+    "deck3.pad2": {
+      "kind": "pad",
+      "label": "PAD 2",
+      "midi": "96 15",
+      "light": {
+        "midi": "96 15"
+      }
+    },
+    "deck3.pad2.shift": {
+      "kind": "pad",
+      "midi": "96 1D",
+      "light": {
+        "midi": "96 1D"
+      },
+      "of": "deck3.pad2",
+      "mode": "SHIFT"
+    },
+    "deck3.pad3": {
+      "kind": "pad",
+      "label": "PAD 3",
+      "midi": "96 16",
+      "light": {
+        "midi": "96 16"
+      }
+    },
+    "deck3.pad3.shift": {
+      "kind": "pad",
+      "midi": "96 1E",
+      "light": {
+        "midi": "96 1E"
+      },
+      "of": "deck3.pad3",
+      "mode": "SHIFT"
+    },
+    "deck3.pad4": {
+      "kind": "pad",
+      "label": "PAD 4",
+      "midi": "96 17",
+      "light": {
+        "midi": "96 17"
+      }
+    },
+    "deck3.pad4.shift": {
+      "kind": "pad",
+      "midi": "96 1F",
+      "light": {
+        "midi": "96 1F"
+      },
+      "of": "deck3.pad4",
+      "mode": "SHIFT"
+    },
+    "deck3.pad5": {
+      "kind": "pad",
+      "label": "PAD 5",
+      "midi": "96 18",
+      "light": {
+        "midi": "96 18"
+      }
+    },
+    "deck3.pad5.shift": {
+      "kind": "pad",
+      "midi": "96 20",
+      "light": {
+        "midi": "96 20"
+      },
+      "of": "deck3.pad5",
+      "mode": "SHIFT"
+    },
+    "deck3.pad6": {
+      "kind": "pad",
+      "label": "PAD 6",
+      "midi": "96 19",
+      "light": {
+        "midi": "96 19"
+      }
+    },
+    "deck3.pad6.shift": {
+      "kind": "pad",
+      "midi": "96 21",
+      "light": {
+        "midi": "96 21"
+      },
+      "of": "deck3.pad6",
+      "mode": "SHIFT"
+    },
+    "deck3.pad7": {
+      "kind": "pad",
+      "label": "PAD 7",
+      "midi": "96 1A",
+      "light": {
+        "midi": "96 1A"
+      }
+    },
+    "deck3.pad7.shift": {
+      "kind": "pad",
+      "midi": "96 22",
+      "light": {
+        "midi": "96 22"
+      },
+      "of": "deck3.pad7",
+      "mode": "SHIFT"
+    },
+    "deck3.pad8": {
+      "kind": "pad",
+      "label": "PAD 8",
+      "midi": "96 1B",
+      "light": {
+        "midi": "96 1B"
+      }
+    },
+    "deck3.pad8.shift": {
+      "kind": "pad",
+      "midi": "96 23",
+      "light": {
+        "midi": "96 23"
+      },
+      "of": "deck3.pad8",
+      "mode": "SHIFT"
+    },
+    "deck3.param1.minus": {
+      "kind": "button",
+      "label": "PARAMETER -",
+      "midi": "96 28",
+      "light": {
+        "midi": "96 28"
+      }
+    },
+    "deck3.param1.plus": {
+      "kind": "button",
+      "label": "PARAMETER +",
+      "midi": "96 29",
+      "light": {
+        "midi": "96 29"
+      }
+    },
+    "deck3.param2.minus": {
+      "kind": "button",
+      "label": "PARAMETER 2 -",
+      "midi": "96 2A",
+      "light": {
+        "midi": "96 2A"
+      }
+    },
+    "deck3.param2.plus": {
+      "kind": "button",
+      "label": "PARAMETER 2 +",
+      "midi": "96 2B",
+      "light": {
+        "midi": "96 2B"
+      }
+    },
+    "mixer.ch3.trim": {
+      "kind": "knob",
+      "label": "TRIM",
+      "midi": "B2 16+B2 34"
+    },
+    "mixer.ch3.eq.high": {
+      "kind": "knob",
+      "label": "HI",
+      "midi": "B2 17+B2 35"
+    },
+    "mixer.ch3.eq.mid": {
+      "kind": "knob",
+      "label": "MID",
+      "midi": "B2 18+B2 36"
+    },
+    "mixer.ch3.eq.low": {
+      "kind": "knob",
+      "label": "LOW",
+      "midi": "B2 19+B2 37"
+    },
+    "mixer.ch3.filter": {
+      "kind": "knob",
+      "label": "FILTER/FX",
+      "midi": "B2 1A"
+    },
+    "mixer.ch3.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "92 1B",
+      "light": {
+        "midi": "92 1B"
+      }
+    },
+    "mixer.ch3.volume": {
+      "kind": "fader",
+      "label": "CH FADER",
+      "midi": "B2 1C+B2 3A"
+    },
+    "mixer.ch3.xfader_assign": {
+      "kind": "switch",
+      "label": "CROSS FADER",
+      "midi": "B2 1E"
+    },
+    "mixer.ch3.input": {
+      "kind": "switch",
+      "label": "INPUT SELECT",
+      "midi": "B2 22"
+    },
+    "mixer.ch3.meter": {
+      "kind": "meter",
+      "label": "LEVEL",
+      "light": {
+        "midi": "B2 1F"
+      }
+    },
+    "deck4.play": {
+      "kind": "button",
+      "label": "PLAY/PAUSE",
+      "midi": "93 00",
+      "light": {
+        "midi": "93 00"
+      }
+    },
+    "deck4.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "93 01",
+      "light": {
+        "midi": "93 01"
+      }
+    },
+    "deck4.cue.shift": {
+      "kind": "button",
+      "midi": "93 05",
+      "of": "deck4.cue",
+      "mode": "SHIFT"
+    },
+    "deck4.sync": {
+      "kind": "button",
+      "label": "SYNC",
+      "midi": "93 02",
+      "light": {
+        "midi": "93 02"
+      }
+    },
+    "deck4.sync.off": {
+      "kind": "button",
+      "midi": "93 03",
+      "light": {
+        "midi": "93 03"
+      },
+      "of": "deck4.sync",
+      "mode": "SYNC OFF"
+    },
+    "deck4.jog.touch": {
+      "kind": "touch",
+      "label": "PLATTER TOUCH",
+      "midi": "93 06"
+    },
+    "deck4.jog": {
+      "kind": "jog",
+      "label": "PLATTER",
+      "midi": "B3 06"
+    },
+    "deck4.vinyl": {
+      "kind": "button",
+      "label": "VINYL",
+      "midi": "93 07",
+      "light": {
+        "midi": "93 07"
+      }
+    },
+    "deck4.select": {
+      "kind": "button",
+      "label": "DECK",
+      "midi": "93 08",
+      "light": {
+        "midi": "93 08"
+      }
+    },
+    "deck4.keylock": {
+      "kind": "button",
+      "label": "KEY",
+      "midi": "93 0D",
+      "light": {
+        "midi": "93 0D"
+      }
+    },
+    "deck4.tempo_range": {
+      "kind": "button",
+      "label": "RANGE",
+      "midi": "93 0E",
+      "light": {
+        "midi": "93 0E"
+      }
+    },
+    "deck4.tempo": {
+      "kind": "fader",
+      "label": "TEMPO",
+      "midi": "B3 09+B3 3B"
+    },
+    "deck4.padmode.hotcue": {
+      "kind": "button",
+      "label": "HOT CUE",
+      "midi": "97 00"
+    },
+    "deck4.padmode.cue_loop": {
+      "kind": "button",
+      "label": "CUE LOOP",
+      "midi": "97 01"
+    },
+    "deck4.padmode.saved_flip": {
+      "kind": "button",
+      "label": "SAVED FLIP",
+      "midi": "97 02"
+    },
+    "deck4.padmode.auto_loop": {
+      "kind": "button",
+      "label": "AUTO LOOP",
+      "midi": "97 03"
+    },
+    "deck4.padmode.loop_roll": {
+      "kind": "button",
+      "label": "LOOP ROLL",
+      "midi": "97 04"
+    },
+    "deck4.padmode.manual_loop": {
+      "kind": "button",
+      "label": "MANUAL LOOP",
+      "midi": "97 05"
+    },
+    "deck4.padmode.saved_loop": {
+      "kind": "button",
+      "label": "SAVED LOOP",
+      "midi": "97 06"
+    },
+    "deck4.padmode.slicer": {
+      "kind": "button",
+      "label": "SLICER",
+      "midi": "97 07"
+    },
+    "deck4.padmode.slicer_loop": {
+      "kind": "button",
+      "label": "SLICER LOOP",
+      "midi": "97 08"
+    },
+    "deck4.padmode.sampler": {
+      "kind": "button",
+      "label": "SAMPLER",
+      "midi": "97 09"
+    },
+    "deck4.padmode.pitch_play": {
+      "kind": "button",
+      "label": "PITCH PLAY",
+      "midi": "97 0A"
+    },
+    "deck4.padmode.velocity_sampler": {
+      "kind": "button",
+      "label": "VELOCITY SAMPLER",
+      "midi": "97 0B"
+    },
+    "deck4.pad1": {
+      "kind": "pad",
+      "label": "PAD 1",
+      "midi": "97 14",
+      "light": {
+        "midi": "97 14"
+      }
+    },
+    "deck4.pad1.shift": {
+      "kind": "pad",
+      "midi": "97 1C",
+      "light": {
+        "midi": "97 1C"
+      },
+      "of": "deck4.pad1",
+      "mode": "SHIFT"
+    },
+    "deck4.pad2": {
+      "kind": "pad",
+      "label": "PAD 2",
+      "midi": "97 15",
+      "light": {
+        "midi": "97 15"
+      }
+    },
+    "deck4.pad2.shift": {
+      "kind": "pad",
+      "midi": "97 1D",
+      "light": {
+        "midi": "97 1D"
+      },
+      "of": "deck4.pad2",
+      "mode": "SHIFT"
+    },
+    "deck4.pad3": {
+      "kind": "pad",
+      "label": "PAD 3",
+      "midi": "97 16",
+      "light": {
+        "midi": "97 16"
+      }
+    },
+    "deck4.pad3.shift": {
+      "kind": "pad",
+      "midi": "97 1E",
+      "light": {
+        "midi": "97 1E"
+      },
+      "of": "deck4.pad3",
+      "mode": "SHIFT"
+    },
+    "deck4.pad4": {
+      "kind": "pad",
+      "label": "PAD 4",
+      "midi": "97 17",
+      "light": {
+        "midi": "97 17"
+      }
+    },
+    "deck4.pad4.shift": {
+      "kind": "pad",
+      "midi": "97 1F",
+      "light": {
+        "midi": "97 1F"
+      },
+      "of": "deck4.pad4",
+      "mode": "SHIFT"
+    },
+    "deck4.pad5": {
+      "kind": "pad",
+      "label": "PAD 5",
+      "midi": "97 18",
+      "light": {
+        "midi": "97 18"
+      }
+    },
+    "deck4.pad5.shift": {
+      "kind": "pad",
+      "midi": "97 20",
+      "light": {
+        "midi": "97 20"
+      },
+      "of": "deck4.pad5",
+      "mode": "SHIFT"
+    },
+    "deck4.pad6": {
+      "kind": "pad",
+      "label": "PAD 6",
+      "midi": "97 19",
+      "light": {
+        "midi": "97 19"
+      }
+    },
+    "deck4.pad6.shift": {
+      "kind": "pad",
+      "midi": "97 21",
+      "light": {
+        "midi": "97 21"
+      },
+      "of": "deck4.pad6",
+      "mode": "SHIFT"
+    },
+    "deck4.pad7": {
+      "kind": "pad",
+      "label": "PAD 7",
+      "midi": "97 1A",
+      "light": {
+        "midi": "97 1A"
+      }
+    },
+    "deck4.pad7.shift": {
+      "kind": "pad",
+      "midi": "97 22",
+      "light": {
+        "midi": "97 22"
+      },
+      "of": "deck4.pad7",
+      "mode": "SHIFT"
+    },
+    "deck4.pad8": {
+      "kind": "pad",
+      "label": "PAD 8",
+      "midi": "97 1B",
+      "light": {
+        "midi": "97 1B"
+      }
+    },
+    "deck4.pad8.shift": {
+      "kind": "pad",
+      "midi": "97 23",
+      "light": {
+        "midi": "97 23"
+      },
+      "of": "deck4.pad8",
+      "mode": "SHIFT"
+    },
+    "deck4.param1.minus": {
+      "kind": "button",
+      "label": "PARAMETER -",
+      "midi": "97 28",
+      "light": {
+        "midi": "97 28"
+      }
+    },
+    "deck4.param1.plus": {
+      "kind": "button",
+      "label": "PARAMETER +",
+      "midi": "97 29",
+      "light": {
+        "midi": "97 29"
+      }
+    },
+    "deck4.param2.minus": {
+      "kind": "button",
+      "label": "PARAMETER 2 -",
+      "midi": "97 2A",
+      "light": {
+        "midi": "97 2A"
+      }
+    },
+    "deck4.param2.plus": {
+      "kind": "button",
+      "label": "PARAMETER 2 +",
+      "midi": "97 2B",
+      "light": {
+        "midi": "97 2B"
+      }
+    },
+    "mixer.ch4.trim": {
+      "kind": "knob",
+      "label": "TRIM",
+      "midi": "B3 16+B3 34"
+    },
+    "mixer.ch4.eq.high": {
+      "kind": "knob",
+      "label": "HI",
+      "midi": "B3 17+B3 35"
+    },
+    "mixer.ch4.eq.mid": {
+      "kind": "knob",
+      "label": "MID",
+      "midi": "B3 18+B3 36"
+    },
+    "mixer.ch4.eq.low": {
+      "kind": "knob",
+      "label": "LOW",
+      "midi": "B3 19+B3 37"
+    },
+    "mixer.ch4.filter": {
+      "kind": "knob",
+      "label": "FILTER/FX",
+      "midi": "B3 1A"
+    },
+    "mixer.ch4.cue": {
+      "kind": "button",
+      "label": "CUE",
+      "midi": "93 1B",
+      "light": {
+        "midi": "93 1B"
+      }
+    },
+    "mixer.ch4.volume": {
+      "kind": "fader",
+      "label": "CH FADER",
+      "midi": "B3 1C+B3 3A"
+    },
+    "mixer.ch4.xfader_assign": {
+      "kind": "switch",
+      "label": "CROSS FADER",
+      "midi": "B3 1E"
+    },
+    "mixer.ch4.input": {
+      "kind": "switch",
+      "label": "INPUT SELECT",
+      "midi": "B3 22"
+    },
+    "mixer.ch4.meter": {
+      "kind": "meter",
+      "label": "LEVEL",
+      "light": {
+        "midi": "B3 1F"
+      }
+    },
+    "fx1.on1": {
+      "kind": "button",
+      "label": "EFFECT 1",
+      "midi": "98 00",
+      "light": {
+        "midi": "98 00"
+      }
+    },
+    "fx1.on2": {
+      "kind": "button",
+      "label": "EFFECT 2",
+      "midi": "98 01",
+      "light": {
+        "midi": "98 01"
+      }
+    },
+    "fx1.on3": {
+      "kind": "button",
+      "label": "EFFECT 3",
+      "midi": "98 02",
+      "light": {
+        "midi": "98 02"
+      }
+    },
+    "fx1.assign.ch1": {
+      "kind": "button",
+      "label": "CH 1",
+      "midi": "98 05",
+      "light": {
+        "midi": "98 05"
+      }
+    },
+    "fx1.assign.ch2": {
+      "kind": "button",
+      "label": "CH 2",
+      "midi": "98 06",
+      "light": {
+        "midi": "98 06"
+      }
+    },
+    "fx1.assign.ch3": {
+      "kind": "button",
+      "label": "CH 3",
+      "midi": "98 07",
+      "light": {
+        "midi": "98 07"
+      }
+    },
+    "fx1.assign.ch4": {
+      "kind": "button",
+      "label": "CH 4",
+      "midi": "98 08",
+      "light": {
+        "midi": "98 08"
+      }
+    },
+    "fx1.assign.aux": {
+      "kind": "button",
+      "label": "AUX",
+      "midi": "98 09",
+      "light": {
+        "midi": "98 09"
+      }
+    },
+    "fx1.select1": {
+      "kind": "button",
+      "label": "FX SELECT 1",
+      "midi": "98 0B",
+      "light": {
+        "midi": "98 0B"
+      }
+    },
+    "fx1.select2": {
+      "kind": "button",
+      "label": "FX SELECT 2",
+      "midi": "98 0C",
+      "light": {
+        "midi": "98 0C"
+      }
+    },
+    "fx1.select3": {
+      "kind": "button",
+      "label": "FX SELECT 3",
+      "midi": "98 0D",
+      "light": {
+        "midi": "98 0D"
+      }
+    },
+    "fx1.level1": {
+      "kind": "knob",
+      "label": "FX LEVEL 1",
+      "midi": "B8 00"
+    },
+    "fx1.level2": {
+      "kind": "knob",
+      "label": "FX LEVEL 2",
+      "midi": "B8 01"
+    },
+    "fx1.level3": {
+      "kind": "knob",
+      "label": "FX LEVEL 3",
+      "midi": "B8 02"
+    },
+    "fx1.beats": {
+      "kind": "encoder",
+      "label": "BEATS",
+      "midi": "B8 03"
+    },
+    "fx2.on1": {
+      "kind": "button",
+      "label": "EFFECT 1",
+      "midi": "99 00",
+      "light": {
+        "midi": "99 00"
+      }
+    },
+    "fx2.on2": {
+      "kind": "button",
+      "label": "EFFECT 2",
+      "midi": "99 01",
+      "light": {
+        "midi": "99 01"
+      }
+    },
+    "fx2.on3": {
+      "kind": "button",
+      "label": "EFFECT 3",
+      "midi": "99 02",
+      "light": {
+        "midi": "99 02"
+      }
+    },
+    "fx2.assign.ch1": {
+      "kind": "button",
+      "label": "CH 1",
+      "midi": "99 05",
+      "light": {
+        "midi": "99 05"
+      }
+    },
+    "fx2.assign.ch2": {
+      "kind": "button",
+      "label": "CH 2",
+      "midi": "99 06",
+      "light": {
+        "midi": "99 06"
+      }
+    },
+    "fx2.assign.ch3": {
+      "kind": "button",
+      "label": "CH 3",
+      "midi": "99 07",
+      "light": {
+        "midi": "99 07"
+      }
+    },
+    "fx2.assign.ch4": {
+      "kind": "button",
+      "label": "CH 4",
+      "midi": "99 08",
+      "light": {
+        "midi": "99 08"
+      }
+    },
+    "fx2.assign.aux": {
+      "kind": "button",
+      "label": "AUX",
+      "midi": "99 09",
+      "light": {
+        "midi": "99 09"
+      }
+    },
+    "fx2.select1": {
+      "kind": "button",
+      "label": "FX SELECT 1",
+      "midi": "99 0B",
+      "light": {
+        "midi": "99 0B"
+      }
+    },
+    "fx2.select2": {
+      "kind": "button",
+      "label": "FX SELECT 2",
+      "midi": "99 0C",
+      "light": {
+        "midi": "99 0C"
+      }
+    },
+    "fx2.select3": {
+      "kind": "button",
+      "label": "FX SELECT 3",
+      "midi": "99 0D",
+      "light": {
+        "midi": "99 0D"
+      }
+    },
+    "fx2.level1": {
+      "kind": "knob",
+      "label": "FX LEVEL 1",
+      "midi": "B9 00"
+    },
+    "fx2.level2": {
+      "kind": "knob",
+      "label": "FX LEVEL 2",
+      "midi": "B9 01"
+    },
+    "fx2.level3": {
+      "kind": "knob",
+      "label": "FX LEVEL 3",
+      "midi": "B9 02"
+    },
+    "fx2.beats": {
+      "kind": "encoder",
+      "label": "BEATS",
+      "midi": "B9 03"
+    },
+    "mixer.mic1.on": {
+      "kind": "button",
+      "label": "MIC 1 ON",
+      "midi": "9E 00"
+    },
+    "mixer.mic.duck": {
+      "kind": "button",
+      "label": "DUCK",
+      "midi": "9E 01"
+    },
+    "mixer.mic2.on": {
+      "kind": "button",
+      "label": "MIC 2 ON",
+      "midi": "9E 02"
+    },
+    "mixer.mic.fx": {
+      "kind": "button",
+      "label": "MIC FX",
+      "midi": "9E 03"
+    },
+    "mixer.mic1.level": {
+      "kind": "knob",
+      "label": "MIC 1 LEVEL",
+      "midi": "BE 00"
+    },
+    "mixer.mic1.eq.high": {
+      "kind": "knob",
+      "label": "MIC 1 HI",
+      "midi": "BE 01"
+    },
+    "mixer.mic1.eq.mid": {
+      "kind": "knob",
+      "label": "MIC 1 MID",
+      "midi": "BE 02"
+    },
+    "mixer.mic1.eq.low": {
+      "kind": "knob",
+      "label": "MIC 1 LOW",
+      "midi": "BE 03"
+    },
+    "mixer.mic1.vocal_fx": {
+      "kind": "knob",
+      "label": "MIC 1 VOCAL FX",
+      "midi": "BE 04"
+    },
+    "mixer.mic2.level": {
+      "kind": "knob",
+      "label": "MIC 2 LEVEL",
+      "midi": "BE 05"
+    },
+    "mixer.mic2.eq.high": {
+      "kind": "knob",
+      "label": "MIC 2 HI",
+      "midi": "BE 06"
+    },
+    "mixer.mic2.eq.mid": {
+      "kind": "knob",
+      "label": "MIC 2 MID",
+      "midi": "BE 07"
+    },
+    "mixer.mic2.eq.low": {
+      "kind": "knob",
+      "label": "MIC 2 LOW",
+      "midi": "BE 08"
+    },
+    "mixer.mic2.vocal_fx": {
+      "kind": "knob",
+      "label": "MIC 2 VOCAL FX",
+      "midi": "BE 09"
+    },
+    "mixer.booth": {
+      "kind": "knob",
+      "label": "BOOTH",
+      "midi": "BE 10"
+    },
+    "mixer.zone": {
+      "kind": "knob",
+      "label": "ZONE",
+      "midi": "BE 11"
+    },
+    "mixer.aux.level": {
+      "kind": "knob",
+      "label": "AUX IN LEVEL",
+      "midi": "BE 12"
+    },
+    "mixer.aux.input": {
+      "kind": "switch",
+      "label": "AUX IN SELECT",
+      "midi": "BE 13"
+    },
+    "shift": {
+      "kind": "button",
+      "label": "SHIFT",
+      "midi": "9F 00"
+    },
+    "deck1.load": {
+      "kind": "button",
+      "label": "LOAD",
+      "midi": "9F 02"
+    },
+    "deck2.load": {
+      "kind": "button",
+      "label": "LOAD",
+      "midi": "9F 03"
+    },
+    "deck3.load": {
+      "kind": "button",
+      "label": "LOAD",
+      "midi": "9F 04"
+    },
+    "deck4.load": {
+      "kind": "button",
+      "label": "LOAD",
+      "midi": "9F 05"
+    },
+    "browse.back": {
+      "kind": "button",
+      "label": "BACK",
+      "midi": "9F 07"
+    },
+    "browse.view": {
+      "kind": "button",
+      "label": "VIEW",
+      "midi": "9F 0E"
+    },
+    "browse.open": {
+      "kind": "button",
+      "label": "OPEN / PREP",
+      "midi": "9F 10"
+    },
+    "browse.area": {
+      "kind": "button",
+      "label": "AREA",
+      "midi": "9F 11"
+    },
+    "browse.prepare": {
+      "kind": "button",
+      "label": "A. PREP",
+      "midi": "9F 1B"
+    },
+    "pc_a": {
+      "kind": "button",
+      "label": "PC A",
+      "midi": "9F 46"
+    },
+    "pc_b": {
+      "kind": "button",
+      "label": "PC B",
+      "midi": "9F 47"
+    },
+    "browse.knob": {
+      "kind": "encoder",
+      "label": "SELECT",
+      "midi": "BF 00"
+    },
+    "browse.knob.shift": {
+      "kind": "encoder",
+      "midi": "BF 01",
+      "of": "browse.knob",
+      "mode": "SHIFT"
+    },
+    "mixer.xfader": {
+      "kind": "fader",
+      "label": "CROSS FADER",
+      "midi": "BF 08+BF 58"
+    },
+    "mixer.xfader_curve": {
+      "kind": "knob",
+      "label": "CROSS FADER CURVE",
+      "midi": "BF 09"
+    },
+    "mixer.master": {
+      "kind": "knob",
+      "label": "MASTER",
+      "midi": "BF 0A"
+    },
+    "mixer.phones.mix": {
+      "kind": "knob",
+      "label": "MIXING",
+      "midi": "BF 0D"
+    },
+    "mixer.sampler": {
+      "kind": "knob",
+      "label": "SAMPLER",
+      "midi": "BF 1A"
+    },
+    "mixer.phones.split": {
+      "kind": "switch",
+      "label": "SPLIT",
+      "midi": "BF 1C"
+    }
+  }
+}

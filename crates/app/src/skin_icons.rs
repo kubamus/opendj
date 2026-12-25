@@ -31,11 +31,31 @@ thread_local! {
 
 /// Uses these control faces (`[]` for none) on the main window: each name
 /// the skin has gets its picture, every other an empty one (built-in look).
-pub fn set_faces(faces: &Faces, given: &[(String, Vec<u8>)]) {
-    if FACES.with_borrow(|f| f == given) {
+/// `var(--token)` colours in them are filled in from `colors`, the Theme
+/// colours showing, in `opendj_skin::NAMES` order, and `accent`
+/// (add-skin-shapes 2.1).
+pub fn set_faces(
+    faces: &Faces,
+    given: &[(String, Vec<u8>)],
+    colors: &[slint::Color],
+    accent: slint::Color,
+) {
+    // The accent is its own Theme colour, not one of the tokens.
+    let names: Vec<&str> = opendj_skin::NAMES
+        .iter()
+        .copied()
+        .chain(["accent"])
+        .collect();
+    let colors: Vec<slint::Color> = colors.iter().copied().chain([accent]).collect();
+    let filled: Vec<(String, Vec<u8>)> = given
+        .iter()
+        .map(|(n, svg)| (n.clone(), opendj_skin::fill_tokens(svg, &names, &colors)))
+        .collect();
+    if FACES.with_borrow(|f| *f == filled) {
         return;
     }
-    FACES.with_borrow_mut(|f| *f = given.to_vec());
+    FACES.with_borrow_mut(|f| f.clone_from(&filled));
+    let given = &filled;
     let picture = |name: &str| {
         let (_, svg) = given.iter().find(|(n, _)| n == name)?;
         slint::Image::load_from_svg_data(svg)

@@ -164,7 +164,7 @@ component PackMenu inherits Rectangle {
         spacing: 2px;
         HorizontalLayout {
             height: 32px;
-            Text { text: "Sample Packs"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: @tr("Sample Packs"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
             Rectangle {
                 width: 28px;
                 border-radius: Theme.corner(6px);
@@ -198,14 +198,14 @@ component PackMenu inherits Rectangle {
         }
         Rectangle { height: 4px; Rectangle { y: 2px; height: 1px; background: Theme.separator; } }
         HorizontalLayout {
-            PackAction { text: "Import…"; clicked => { SamplerUi.import-pack(); root.picked(); } }
-            PackAction { text: "Export"; clicked => { SamplerUi.export-pack(); root.picked(); } }
-            PackAction { text: "Rename…"; enabled: own; clicked => { root.rename(); } }
+            PackAction { text: @tr("Import…"); clicked => { SamplerUi.import-pack(); root.picked(); } }
+            PackAction { text: @tr("Export"); clicked => { SamplerUi.export-pack(); root.picked(); } }
+            PackAction { text: @tr("Rename…"); enabled: own; clicked => { root.rename(); } }
         }
         HorizontalLayout {
-            PackAction { text: "Show Folder"; clicked => { SamplerUi.show-pack(); root.picked(); } }
+            PackAction { text: @tr("Show Folder"); clicked => { SamplerUi.show-pack(); root.picked(); } }
             PackAction {
-                text: confirm-delete ? "Click to delete" : "Delete Pack";
+                text: confirm-delete ? @tr("Click to delete") : @tr("Delete Pack");
                 enabled: own;
                 danger: confirm-delete;
                 clicked => {
@@ -224,7 +224,7 @@ component PackMenu inherits Rectangle {
             height: 32px;
             border-radius: Theme.corner(7px);
             background: more.has-hover ? Theme.n-38373d : Theme.n-3a3a3d;
-            Text { text: "Get more Packs"; color: Theme.text; font-size: 13px; font-weight: 600; }
+            Text { text: @tr("Get more Packs"); color: Theme.text; font-size: 13px; font-weight: 600; }
             more := TouchArea { clicked => { root.store = true; } }
         }
     }
@@ -243,10 +243,10 @@ component PackMenu inherits Rectangle {
                 Text { text: "‹"; color: Theme.text; font-size: 20px; }
                 back := TouchArea { clicked => { root.store = false; } }
             }
-            Text { text: "Get more Packs"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: @tr("Get more Packs"); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
         }
         Text {
-            text: "Free to play anywhere: every sound is public domain (CC0).";
+            text: @tr("Free to play anywhere: every sound is public domain (CC0).");
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -279,7 +279,7 @@ component PackMenu inherits Rectangle {
                         background: Theme.accent.with-alpha(0.6);
                     }
                     Text {
-                        text: p.busy ? Math.round(p.progress * 100) + "%" : p.installed ? "✓ Got it" : "Get";
+                        text: p.busy ? Math.round(p.progress * 100) + "%" : p.installed ? @tr("✓ Got it") : @tr("Get");
                         color: p.installed && !p.busy ? Theme.text-dim : get.has-hover && !p.busy ? Theme.on-row-selection : Theme.text;
                         font-size: 11px;
                         font-weight: 600;
@@ -374,7 +374,7 @@ component SamplerPadCell inherits Rectangle {
         VerticalLayout {
             padding: 5px;
             MenuItem {
-                text: "Choose Sample…";
+                text: @tr("Choose Sample…");
                 clicked => {
                     menu.close();
                     SamplerUi.browse(SamplerUi.pack);
@@ -382,14 +382,14 @@ component SamplerPadCell inherits Rectangle {
                 }
             }
             MenuItem {
-                text: pad.missing ? "Locate File…" : "Load File…";
+                text: pad.missing ? @tr("Locate File…") : @tr("Load File…");
                 clicked => {
                     menu.close();
                     SamplerUi.load-file(slot);
                 }
             }
             MenuItem {
-                text: "Rename…";
+                text: @tr("Rename…");
                 enabled: !pad.empty;
                 clicked => {
                     menu.close();
@@ -398,7 +398,7 @@ component SamplerPadCell inherits Rectangle {
                 }
             }
             MenuSeparator {}
-            for name[m] in ["One shot", "Hold", "On/Off", "Loop"]: MenuItem {
+            for name[m] in [@tr("One shot"), @tr("Hold"), "On/Off", "Loop"]: MenuItem {
                 text: name;
                 checked: mode == m;
                 clicked => {
@@ -412,7 +412,7 @@ component SamplerPadCell inherits Rectangle {
                 height: 28px;
                 padding-left: 22px;
                 padding-right: 8px;
-                Text { text: "Level"; color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: @tr("Level"); color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
                 ControlKnob {
                     group: root.group;
                     key: "pregain";
@@ -423,7 +423,7 @@ component SamplerPadCell inherits Rectangle {
             }
             MenuSeparator {}
             MenuItem {
-                text: "Sample Pack…";
+                text: @tr("Sample Pack…");
                 clicked => {
                     menu.close();
                     packs.show();
@@ -431,14 +431,14 @@ component SamplerPadCell inherits Rectangle {
             }
             MenuSeparator {}
             MenuItem {
-                text: "Reset to Pack Sample";
+                text: @tr("Reset to Pack Sample");
                 clicked => {
                     menu.close();
                     SamplerUi.reset(slot);
                 }
             }
             MenuItem {
-                text: "Clear";
+                text: @tr("Clear");
                 enabled: !pad.empty;
                 clicked => {
                     menu.close();
@@ -475,7 +475,7 @@ component SamplerPadCell inherits Rectangle {
         VerticalLayout {
             padding: 10px;
             spacing: 6px;
-            Text { text: "Rename sample pack"; color: Theme.text; font-size: 13px; font-weight: 600; }
+            Text { text: @tr("Rename sample pack"); color: Theme.text; font-size: 13px; font-weight: 600; }
             LineEdit {
                 text: SamplerUi.pack >= 0 && SamplerUi.pack < SamplerUi.packs.length ? SamplerUi.packs[SamplerUi.pack].name : "";
                 accepted(t) => {
@@ -500,9 +500,9 @@ component SamplerPadCell inherits Rectangle {
         VerticalLayout {
             padding: 10px;
             spacing: 6px;
-            Text { text: "New sample pack"; color: Theme.text; font-size: 13px; font-weight: 600; }
+            Text { text: @tr("New sample pack"); color: Theme.text; font-size: 13px; font-weight: 600; }
             LineEdit {
-                placeholder-text: "Name";
+                placeholder-text: @tr("Name");
                 accepted(t) => {
                     if t != "" {
                         SamplerUi.new-pack(t);
@@ -522,7 +522,7 @@ component SamplerPadCell inherits Rectangle {
         VerticalLayout {
             padding: 10px;
             spacing: 6px;
-            Text { text: "Pad name"; color: Theme.text-dim; font-size: 12px; }
+            Text { text: @tr("Pad name"); color: Theme.text-dim; font-size: 12px; }
             LineEdit {
                 text <=> rename-text;
                 accepted(t) => {
@@ -550,7 +550,7 @@ component SamplerPadCell inherits Rectangle {
         VerticalLayout {
             padding: 12px;
             spacing: 8px;
-            Text { text: "Choose Sample"; color: Theme.text; font-size: 15px; font-weight: 700; height: 22px; }
+            Text { text: @tr("Choose Sample"); color: Theme.text; font-size: 15px; font-weight: 700; height: 22px; }
             Rectangle {
                 height: 28px;
                 border-radius: Theme.corner(6px);
@@ -631,7 +631,7 @@ component SamplerPadCell inherits Rectangle {
                     }
                     if SamplerUi.choices.length == 0: Text {
                         height: 40px;
-                        text: "This pack is empty.";
+                        text: @tr("This pack is empty.");
                         color: Theme.text-dim;
                         font-size: 12px;
                         horizontal-alignment: center;
@@ -643,7 +643,7 @@ component SamplerPadCell inherits Rectangle {
                 height: 28px;
                 border-radius: Theme.corner(6px);
                 background: file-ta.has-hover ? Theme.n-48484c : Theme.n-3a3a3d;
-                Text { text: "From File…"; color: Theme.text; font-size: 13px; font-weight: 600; }
+                Text { text: @tr("From File…"); color: Theme.text; font-size: 13px; font-weight: 600; }
                 file-ta := TouchArea {
                     clicked => {
                         choose.close();

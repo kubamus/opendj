@@ -10,6 +10,7 @@
 //! their own, each to a temporary file that is then renamed over the old
 //! one, so a reader never sees half a file.
 
+use opendj_i18n::tr;
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -237,7 +238,7 @@ impl NowPlaying {
                 }
                 Err(e) => {
                     if config.enabled {
-                        set_status(format!("The overlay page can't start: {e}"));
+                        set_status(tr!("The overlay page can't start: {}", e));
                     }
                 }
             }

@@ -16,6 +16,7 @@ use crate::beatthis;
 use crate::cache;
 use crate::cover::{self, Cover};
 use crate::decode::{decode, Decoder};
+use crate::energy;
 use crate::engine::{Command, EngineInput, Returned};
 use crate::gridfit::GridMode;
 use crate::key;
@@ -202,6 +203,13 @@ fn with_analysis(track: &Track, analysis: &Analysis, detected: bool) -> Track {
             track.key.clone()
         }
     };
+    if let Some(e) = &analysis.energy {
+        info.energy = Some(e.score);
+        info.loudness_range = e.range;
+    }
+    if let Some(l) = &analysis.loudness {
+        info.lufs = Some(l.lufs);
+    }
     let mut t = Track {
         key,
         info,
@@ -239,14 +247,23 @@ pub fn analyse_file(track: &Track, fresh: bool) -> Result<Track, String> {
     };
     let cached = if fresh { None } else { cache::load(path) };
     let mut audio = None;
+    // A cached analysis from before energy was measured gets it now, from
+    // the audio, as a key found by another detector does.
+    let redetect = |c: &Analysis| detected && c.key_detector != detector;
+    let unmeasured = |c: &Analysis| energy::enabled() && c.energy.is_none() && c.loudness.is_some();
     let mut analysis = match cached {
-        Some(c) if !(detected && c.key_detector != detector) => c,
+        Some(c) if !redetect(&c) && !unmeasured(&c) => c,
         cached => {
             let decoded = audio.insert(decode(path)?);
             match cached {
                 Some(mut c) => {
-                    c.key = detect_key(decoded, detector).or(c.key);
-                    c.key_detector = detector;
+                    if redetect(&c) {
+                        c.key = detect_key(decoded, detector).or(c.key);
+                        c.key_detector = detector;
+                    }
+                    if unmeasured(&c) {
+                        c.energy = energy::measure(decoded);
+                    }
                     c
                 }
                 None => analyse(decoded, hint.clone()),
@@ -897,8 +914,15 @@ fn load(shared: &Arc<Shared>, deck: usize, generation: u64, base: &Track) -> Res
                     c.key = detect_key(&audio, detector).or(c.key);
                     c.key_detector = detector;
                 }
+                // Analyses from before energy was measured get it now.
+                let measure =
+                    energy::enabled() && c.energy.is_none() && c.loudness.is_some() && latest();
+                if measure {
+                    c.energy = energy::measure(&audio);
+                }
                 if let Some(path) = path.filter(|_| {
-                    latest() && (redetect || (detailed && !cache::compact_analysis_enabled()))
+                    latest()
+                        && (redetect || measure || (detailed && !cache::compact_analysis_enabled()))
                 }) {
                     cache::store(path, &c);
                 }

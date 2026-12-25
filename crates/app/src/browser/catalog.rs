@@ -5,6 +5,7 @@
 //! the list; a track loads onto a free deck through the add-on that plays
 //! the service's tracks, or downloads on its right-click.
 
+use opendj_i18n::tr_str;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -104,7 +105,7 @@ fn artist_rows(artists: Vec<Hit>) -> Vec<Row> {
             let row = CatalogRow {
                 kind: 1,
                 title: a.name.as_str().into(),
-                detail: "Artist".into(),
+                detail: tr_str!("Artist").into(),
                 initials: initials(&a.name).into(),
                 ..Default::default()
             };
@@ -233,7 +234,7 @@ impl Browser {
         // What the last words found stays up while the DJ types on, until
         // the new answer replaces it.
         let note = if was_artist || self.catalog.picks.is_empty() {
-            "Searching…"
+            tr_str!("Searching…")
         } else {
             ""
         };
@@ -393,7 +394,7 @@ impl Browser {
         if let Some(st) = self.shown_stream() {
             st.service.send(Request::Artist(key));
         }
-        self.show_catalog(true, "Loading…");
+        self.show_catalog(true, tr_str!("Loading…"));
         if let Some(app) = self.app.upgrade() {
             app.global::<CatalogSearch>().set_artist(name.into());
         }
@@ -410,7 +411,7 @@ impl Browser {
         if let Some(st) = self.shown_stream() {
             st.service.send(Request::Search(words));
         }
-        self.show_catalog(true, "Searching…");
+        self.show_catalog(true, tr_str!("Searching…"));
     }
 
     /// Forgets the artist page shown, if any.

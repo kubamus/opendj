@@ -5,6 +5,7 @@
 //! runs on its own thread and reports covers as it finds them. Analyze
 //! Track also takes the first online cover on its own, see [`first_online`].
 
+use opendj_i18n::tr;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
@@ -170,10 +171,10 @@ fn send(tx: &Sender<Event>, source: &str, data: Vec<u8>) {
 /// down to [`BATCH_SIZE`] when bigger, so it doesn't bloat every track it
 /// goes into; Err says why it can't be one.
 pub fn from_file(path: &Path) -> Result<Found, String> {
-    let data = std::fs::read(path).map_err(|e| format!("Couldn't read the file: {e}"))?;
+    let data = std::fs::read(path).map_err(|e| tr!("Couldn't read the file: {}", e))?;
     largest(vec![data])
         .and_then(|data| found("File", data))
-        .ok_or_else(|| "That file isn't a JPEG or PNG picture.".to_string())
+        .ok_or_else(|| tr!("That file isn't a JPEG or PNG picture."))
 }
 
 /// `data` (an image file's bytes) as a cover found at `source`, with its

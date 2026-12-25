@@ -2,6 +2,7 @@
 //! timecode input, the record, and how the record drives the deck.
 
 use opendj_engine::AudioEngine;
+use opendj_i18n::{tr, tr_str};
 
 use super::*;
 use crate::vinyl;
@@ -23,10 +24,12 @@ pub(super) fn boost_gain(db: f64) -> f64 {
 /// What `vinylcontrol_status` says, for the row under the settings.
 fn status_text(status: f64) -> &'static str {
     match status.round() as i32 {
-        1 => "Reading timecode.",
-        2 => "Speed only: no position read yet, or the needle is near the record's end.",
-        3 => "No signal: the needle is up, or the input is too quiet (try Phono or a boost).",
-        _ => "Off.",
+        1 => tr_str!("Reading timecode."),
+        2 => tr_str!("Speed only: no position read yet, or the needle is near the record's end."),
+        3 => tr_str!(
+            "No signal: the needle is up, or the input is too quiet (try Phono or a boost)."
+        ),
+        _ => tr_str!("Off."),
     }
 }
 
@@ -50,7 +53,7 @@ impl Prefs {
             .inputs
             .iter()
             .find(|r| r.role == InputRole::VINYLS[deck]);
-        let mut shown = vec!["None".to_string()];
+        let mut shown = vec![tr!("None")];
         let mut picks = vec![(String::new(), 0)];
         for d in input_devices().iter().filter(|d| d.channels >= 2) {
             for first in (0..d.channels - 1).step_by(2) {
@@ -67,12 +70,13 @@ impl Prefs {
                 Some(i) => i,
                 None => {
                     let name = if r.device.is_empty() {
-                        "System default"
+                        tr_str!("System default")
                     } else {
                         &r.device
                     };
-                    shown.push(format!(
-                        "{name} · {} (not connected)",
+                    shown.push(tr!(
+                        "{} · {} (not connected)",
+                        name,
                         channel_names(r.channel, 2)
                     ));
                     picks.push((r.device.clone(), r.channel));
@@ -90,7 +94,7 @@ impl Prefs {
                 "",
                 NOTE,
                 "",
-                "Timecode vinyl isn't part of this edition of openDJ.",
+                &tr!("Timecode vinyl isn't part of this edition of openDJ."),
             )];
         }
         let deck = self.vinyl_deck.min(NUM_DECKS - 1);
@@ -99,18 +103,20 @@ impl Prefs {
         let wired = input > 0;
         let status = self.vinyl_statuses()[deck];
         let boost = settings::number(BOOST_KEY, 0.0);
-        let mut items = vec![
+        let mut items =
+            vec![
             item(
                 "",
                 NOTE,
                 "",
-                "Play tracks from a turntable or CDJ with a timecode record or CD \
-                 (DVS). Connect it to an audio interface with phono or line inputs.",
+                &tr!("Beta. Play tracks from a turntable or CDJ with a timecode record or \
+                 CD (DVS). Connect it to a DVS mixer or an audio interface with phono or \
+                 line inputs."),
             ),
             PrefItem {
                 choices: strings(&(1..=NUM_DECKS).map(|d| d.to_string()).collect::<Vec<_>>()),
                 chosen: deck as i32,
-                ..item("vinyl_deck", SEGMENTED, "Deck", "")
+                ..item("vinyl_deck", SEGMENTED, &tr!("Deck"), "")
             },
             PrefItem {
                 choices: strings(&inputs),
@@ -118,8 +124,8 @@ impl Prefs {
                 ..item(
                     "vinyl_input",
                     MENU,
-                    "Input",
-                    "The pair of input channels the turntable or CDJ is on.",
+                    &tr!("Input"),
+                    &tr!("The pair of input channels the turntable or CDJ is on."),
                 )
             },
             PrefItem {
@@ -127,8 +133,8 @@ impl Prefs {
                 ..item(
                     "vinyl_enabled",
                     SWITCH,
-                    "Vinyl control",
-                    "The record drives the deck: speed, direction and where the needle is.",
+                    &tr!("Vinyl control"),
+                    &tr!("The record drives the deck: speed, direction and where the needle is."),
                 )
             },
             PrefItem {
@@ -140,46 +146,46 @@ impl Prefs {
                 ..item(
                     "vinyl_timecode",
                     MENU,
-                    "Timecode",
-                    "The control record or CD.",
+                    &tr!("Timecode"),
+                    &tr!("The control record or CD."),
                 )
             },
             PrefItem {
                 choices: strings(&["33", "45"]),
                 chosen: i32::from(v.rpm45),
-                ..item("vinyl_speed", SEGMENTED, "Record speed", "")
+                ..item("vinyl_speed", SEGMENTED, &tr!("Record speed"), "")
             },
             PrefItem {
-                choices: strings(&["Line", "Phono"]),
+                choices: strings(&[tr!("Line"), tr!("Phono")]),
                 chosen: i32::from(v.phono),
                 ..item(
                     "vinyl_level",
                     SEGMENTED,
-                    "Input level",
-                    "Phono: the turntable goes straight into the interface. Line: a CDJ, \
-                     or a mixer's or interface's phono preamp in between.",
+                    &tr!("Input level"),
+                    &tr!("Phono: the turntable goes straight into the interface. Line: a CDJ, \
+                     or a mixer's or interface's phono preamp in between."),
                 )
             },
             PrefItem {
-                choices: strings(&["Absolute", "Relative", "Constant"]),
+                choices: strings(&[tr!("Absolute"), tr!("Relative"), tr!("Constant")]),
                 chosen: v.mode as i32,
                 ..item(
                     "vinyl_mode",
                     MENU,
-                    "Mode",
-                    "Absolute: the deck plays where the needle is. Relative: it follows the \
+                    &tr!("Mode"),
+                    &tr!("Absolute: the deck plays where the needle is. Relative: it follows the \
                      record's speed only, so loops and hot cues work. Constant: it keeps \
-                     the record's speed; the needle can be lifted.",
+                     the record's speed; the needle can be lifted."),
                 )
             },
             PrefItem {
-                choices: strings(&["Off", "Cue point", "Nearest hot cue"]),
+                choices: strings(&[tr!("Off"), tr!("Cue point"), tr!("Nearest hot cue")]),
                 chosen: v.cueing as i32,
                 ..item(
                     "vinyl_cueing",
                     MENU,
-                    "Needle drop",
-                    "In relative mode, where dropping the needle takes the deck.",
+                    &tr!("Needle drop"),
+                    &tr!("In relative mode, where dropping the needle takes the deck."),
                 )
             },
             PrefItem {
@@ -188,7 +194,7 @@ impl Prefs {
                         .iter()
                         .map(|&s| {
                             if s == 0.0 {
-                                "None".to_string()
+                                tr!("None")
                             } else {
                                 format!("{s:.0} s")
                             }
@@ -202,19 +208,33 @@ impl Prefs {
                 ..item(
                     "vinyl_lead_in",
                     MENU,
-                    "Lead-in",
-                    "Record before the track starts: the needle there waits at the \
-                     track's start.",
+                    &tr!("Lead-in"),
+                    &tr!("Record before the track starts: the needle there waits at the \
+                     track's start."),
                 )
             },
-            item("", HEADING, "All decks", ""),
+            item("", HEADING, &tr!("All decks"), ""),
+            PrefItem {
+                choices: strings(
+                    &std::iter::once(tr_str!("Choose…"))
+                        .chain(vinyl::MIXERS.iter().map(|m| m.name))
+                        .collect::<Vec<_>>(),
+                ),
+                chosen: 0,
+                ..item(
+                    "vinyl_mixer",
+                    MENU,
+                    &tr!("Set up for"),
+                    &tr!("Picks each deck's input and level for a DVS mixer or interface."),
+                )
+            },
             PrefItem {
                 choices: strings(
                     &BOOSTS
                         .iter()
                         .map(|&db| {
                             if db == 0.0 {
-                                "None".to_string()
+                                tr!("None")
                             } else {
                                 format!("+{db:.0} dB")
                             }
@@ -228,13 +248,13 @@ impl Prefs {
                 ..item(
                     "vinyl_boost",
                     MENU,
-                    "Input boost",
-                    "Raises quiet timecode before it is read.",
+                    &tr!("Input boost"),
+                    &tr!("Raises quiet timecode before it is read."),
                 )
             },
         ];
         let state = if !wired {
-            "Pick an input to use vinyl control on this deck."
+            tr_str!("Pick an input to use vinyl control on this deck.")
         } else {
             status_text(status)
         };
@@ -292,6 +312,12 @@ impl Prefs {
             "vinyl_mode" => v.mode = index.min(2) as u8,
             "vinyl_cueing" => v.cueing = index.min(2) as u8,
             "vinyl_lead_in" => v.lead_in = LEAD_INS.get(index).copied().unwrap_or(0.0),
+            "vinyl_mixer" => {
+                if let Some(preset) = index.checked_sub(1).and_then(|i| vinyl::MIXERS.get(i)) {
+                    self.vinyl_set_up_for(preset);
+                }
+                return true;
+            }
             "vinyl_boost" => {
                 let db = BOOSTS.get(index).copied().unwrap_or(0.0);
                 settings::set(BOOST_KEY, json!(db));
@@ -317,6 +343,52 @@ impl Prefs {
         vinyl::save(deck, &v);
         self.vinyl_apply(deck);
         true
+    }
+
+    /// Points each deck the mixer has at its timecode input and turns
+    /// vinyl control on there.
+    fn vinyl_set_up_for(&mut self, preset: &vinyl::MixerPreset) {
+        let devices: Vec<String> = input_devices().into_iter().map(|d| d.name).collect();
+        let Some(device) = vinyl::preset_device(preset, &devices).map(str::to_string) else {
+            self.vinyl_note = tr!("Connect the {} first.", preset.name);
+            self.refresh();
+            return;
+        };
+        let mut setup = settings::audio_setup();
+        for (deck, &first) in preset.firsts.iter().enumerate() {
+            let role = InputRole::VINYLS[deck];
+            setup.inputs.retain(|r| r.role != role);
+            setup.inputs.push(InputRoute {
+                role,
+                device: device.clone(),
+                channel: first,
+                mono: false,
+            });
+        }
+        settings::set_audio_setup(&setup);
+        (self.inputs.changed)();
+        let mut problems = Vec::new();
+        for deck in 0..preset.firsts.len() {
+            let mut v = vinyl::load(deck);
+            v.phono = preset.phono;
+            v.enabled = true;
+            vinyl::save(deck, &v);
+            if let Err(e) = (self.inputs.vinyl)(deck) {
+                problems.push(tr!("Deck {}: {}.", deck + 1, e));
+            }
+        }
+        let decks = preset.firsts.len();
+        self.vinyl_note = tr!(
+            "Decks 1-{} set up for the {}. {} {}",
+            decks,
+            preset.name,
+            opendj_i18n::translate(preset.hint),
+            problems.join(" ")
+        )
+        .trim_end()
+        .to_string();
+        self.vinyl_shown = self.vinyl_statuses();
+        self.refresh();
     }
 
     fn vinyl_apply(&mut self, deck: usize) {

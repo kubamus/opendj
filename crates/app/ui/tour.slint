@@ -138,7 +138,7 @@ export component TourSetupDialog inherits Rectangle {
                     padding-top: 12px;
                     spacing: 8px;
                     if Tour.can-back: Button {
-                        text: "Back";
+                        text: @tr("Back");
                         clicked => { Tour.back(); }
                     }
                     Rectangle { horizontal-stretch: 1; }
@@ -220,11 +220,11 @@ export component TourTip inherits Rectangle {
             HorizontalLayout {
                 padding-top: 8px;
                 spacing: 6px;
-                if Tour.can-back: LinkButton { text: "Back"; clicked => { Tour.back(); } }
+                if Tour.can-back: LinkButton { text: @tr("Back"); clicked => { Tour.back(); } }
                 Rectangle { horizontal-stretch: 1; }
-                if Tour.done: Text { text: "✓ Nice"; color: Theme.c-4cd07d; font-size: 12px; font-weight: 600; vertical-alignment: center; }
-                if Tour.waiting && !Tour.done: Text { text: "Your turn"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
-                if Tour.waiting && !Tour.done: LinkButton { text: "Skip"; clicked => { Tour.next(); } }
+                if Tour.done: Text { text: @tr("✓ Nice"); color: Theme.c-4cd07d; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+                if Tour.waiting && !Tour.done: Text { text: @tr("Your turn"); color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+                if Tour.waiting && !Tour.done: LinkButton { text: @tr("Skip"); clicked => { Tour.next(); } }
                 if !Tour.waiting: Button { text: Tour.next-label; primary: true; clicked => { Tour.next(); } }
             }
         }
@@ -247,7 +247,7 @@ export component TourOffer inherits Rectangle {
         padding-right: 6px;
         spacing: 12px;
         Text {
-            text: "New: a guided tour of openDJ";
+            text: @tr("New: a guided tour of openDJ");
             color: Theme.text;
             font-size: 13px;
             vertical-alignment: center;
@@ -259,7 +259,7 @@ export component TourOffer inherits Rectangle {
                 height: 26px;
                 background: take.has-hover ? Theme.lilac.brighter(0.15) : Theme.lilac;
                 border-radius: Theme.corner(13px);
-                take-text := Text { text: "Take the tour"; color: Theme.f-000000; font-size: 12px; font-weight: 600; }
+                take-text := Text { text: @tr("Take the tour"); color: Theme.f-000000; font-size: 12px; font-weight: 600; }
                 take := TouchArea { mouse-cursor: pointer; clicked => { Tour.start(-1); } }
             }
         }

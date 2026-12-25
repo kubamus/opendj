@@ -1412,7 +1412,7 @@ export component JamColumn inherits Rectangle {
             }
             if query == "": Text {
                 x: 8px;
-                text: "Search instruments, presets, effects";
+                text: @tr("Search instruments, presets, effects");
                 color: Theme.text-dim;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -1423,14 +1423,14 @@ export component JamColumn inherits Rectangle {
             spacing: 6px;
             padding-left: 4px;
             Text {
-                text: "Reset favorites to the starting ones?";
+                text: @tr("Reset favorites to the starting ones?");
                 color: Theme.text-dim;
                 font-size: 12px;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
             }
-            SwitchPill { height: 22px; font-size: 11px; text: "Cancel"; on: false; clicked => { root.asking = false; } }
-            SwitchPill { height: 22px; font-size: 11px; text: "Reset"; on: true; clicked => { InstrumentsUi.reset-favorites(); root.asking = false; } }
+            SwitchPill { height: 22px; font-size: 11px; text: @tr("Cancel"); on: false; clicked => { root.asking = false; } }
+            SwitchPill { height: 22px; font-size: 11px; text: @tr("Reset"); on: true; clicked => { InstrumentsUi.reset-favorites(); root.asking = false; } }
         }
         HorizontalLayout {
             vertical-stretch: 1;
@@ -1440,10 +1440,10 @@ export component JamColumn inherits Rectangle {
                 width: 128px;
                 spacing: 0px;
                 alignment: start;
-                JamHeading { text: "COLLECTIONS"; }
+                JamHeading { text: @tr("COLLECTIONS"); }
                 JamCategory {
                     category: 0;
-                    label: "Favorites";
+                    label: @tr("Favorites");
                     icon: Icons.favorites;
                     tint: Theme.lilac-text;
                     trailing: InstrumentsUi.category == 0 ? 20px : 0px;
@@ -1466,42 +1466,42 @@ export component JamColumn inherits Rectangle {
                             mouse-cursor: pointer;
                             clicked => { root.asking = true; }
                         }
-                        TipWatch { hovered: reset-ta.has-hover; pressed: reset-ta.pressed; title: "Reset favorites"; }
+                        TipWatch { hovered: reset-ta.has-hover; pressed: reset-ta.pressed; title: @tr("Reset favorites"); }
                     }
                 }
                 JamCategory {
                     category: 1;
-                    label: "Recent";
+                    label: @tr("Recent");
                     icon: Icons.recent;
                     tint: Theme.n-8e8e93;
                     show-count: false;
                     clicked => { column-keys.focus(); InstrumentsUi.set-category(1); }
                 }
-                JamHeading { text: "LIBRARY"; }
+                JamHeading { text: @tr("LIBRARY"); }
                 JamCategory {
                     category: 2;
-                    label: "All";
+                    label: @tr("All");
                     icon: Icons.library-all;
                     tint: Theme.text.with-alpha(0.82);
                     clicked => { column-keys.focus(); InstrumentsUi.set-category(2); }
                 }
                 JamCategory {
                     category: 4;
-                    label: "Instruments";
+                    label: @tr("Instruments");
                     icon: Icons.instruments;
                     tint: Theme.lilac;
                     clicked => { column-keys.focus(); InstrumentsUi.set-category(4); }
                 }
                 JamCategory {
                     category: 5;
-                    label: "Drums";
+                    label: @tr("Drums");
                     icon: Icons.drums;
                     tint: Theme.stage-inbox;
                     clicked => { column-keys.focus(); InstrumentsUi.set-category(5); }
                 }
                 JamCategory {
                     category: 6;
-                    label: "Audio FX";
+                    label: @tr("Audio FX");
                     icon: Icons.audio-fx;
                     tint: Theme.c-64d2ff;
                     clicked => { column-keys.focus(); InstrumentsUi.set-category(6); }
@@ -1554,7 +1554,7 @@ export component JamColumn inherits Rectangle {
                                     }
                                 }
                                 if facet.lines.length == 0: Text {
-                                    text: "Nothing to pick here yet.";
+                                    text: @tr("Nothing to pick here yet.");
                                     color: Theme.text-dim;
                                     font-size: 11px;
                                 }
@@ -1572,9 +1572,9 @@ export component JamColumn inherits Rectangle {
                         padding-left: 6px;
                         padding-right: 6px;
                         spacing: 8px;
-                        Text { text: "Name"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
+                        Text { text: @tr("Name"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
                         if InstrumentsUi.filtered: Text {
-                            text: "Clear";
+                            text: @tr("Clear");
                             color: Theme.lilac-text;
                             font-size: 11px;
                             vertical-alignment: center;

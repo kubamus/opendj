@@ -202,6 +202,22 @@ pub struct HardMove {
     pub track: Option<usize>,
     pub start: f64,
     pub end: f64,
+    /// The deck's place through it as logged: (seconds into the
+    /// recording, seconds into the track), from the last place before it
+    /// to the first after. Logs from openDJ 0.9.8 on have one every audio
+    /// block, so a rebuild can play the scratch from the track itself.
+    pub path: Vec<(f64, f64)>,
+}
+
+impl HardMove {
+    /// Whether its path is dense enough to play it back from the track:
+    /// a place at least every `gap` seconds.
+    pub fn followed(&self, gap: f64) -> bool {
+        self.path.len() >= 2
+            && self.path.first().is_some_and(|p| p.0 <= self.start + 1e-6)
+            && self.path.last().is_some_and(|p| p.0 >= self.end - 1e-6)
+            && self.path.windows(2).all(|w| w[1].0 - w[0].0 <= gap)
+    }
 }
 
 /// A recorded set read from its control log.
@@ -455,8 +471,26 @@ impl SetTimeline {
         timeline.length = length;
         // Lines are written in time order; keep it stable if they aren't.
         events.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let places: Vec<(usize, f64, f64)> = events
+            .iter()
+            .filter_map(|(t, e)| match e {
+                Event::Pos(d, s) => Some((*d, *t, *s)),
+                _ => None,
+            })
+            .collect();
         timeline.read_events(events);
         timeline.merge_hard_moves();
+        for m in &mut timeline.hard_moves {
+            let on: Vec<&(usize, f64, f64)> = places.iter().filter(|p| p.0 == m.deck).collect();
+            let from = on.iter().rposition(|p| p.1 <= m.start).unwrap_or(0);
+            let to = on
+                .iter()
+                .position(|p| p.1 >= m.end)
+                .unwrap_or(on.len().saturating_sub(1));
+            if from <= to && !on.is_empty() {
+                m.path = on[from..=to].iter().map(|p| (p.1, p.2)).collect();
+            }
+        }
         timeline.clips.sort_by(|a, b| a.start.total_cmp(&b.start));
         timeline.find_transitions();
         timeline.build_lanes();
@@ -743,6 +777,7 @@ impl SetTimeline {
                         track: None,
                         start: st.jumps[i],
                         end: st.jumps[j],
+                        path: Vec::new(),
                     });
                 }
                 i = j + 1;
@@ -760,6 +795,7 @@ impl SetTimeline {
                                 track: None,
                                 start: from,
                                 end: t,
+                                path: Vec::new(),
                             });
                             on = None;
                         }
@@ -772,6 +808,7 @@ impl SetTimeline {
                         track: None,
                         start: from,
                         end,
+                        path: Vec::new(),
                     });
                 }
             }

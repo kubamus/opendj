@@ -17,7 +17,7 @@
 //! [`opendj_engine::background`]). The DJ can pause it between tracks and
 //! move a waiting track to the front, from the Background panel.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Condvar, Mutex};
@@ -39,6 +39,8 @@ struct Request {
     /// Look for a cover online if the track has none, and lyrics if it
     /// has none: the tracks the DJ asked to analyse.
     cover: bool,
+    /// How much audio there is to listen to, in seconds (see [`audio_ahead`]).
+    audio: f64,
     /// The queue's generation when sent; a cancel moves it on, and the
     /// thread skips requests from before.
     generation: u64,
@@ -82,16 +84,20 @@ pub struct AnalysisQueue {
     covers: Receiver<(usize, Vec<u8>)>,
     /// Tracks whose lyrics were found online and saved, by id.
     lyrics: Receiver<usize>,
-    /// Ids sent and not yet back, so a track isn't queued twice.
-    queued: HashSet<usize>,
+    /// Ids sent and not yet back, so a track isn't queued twice, each with
+    /// how much audio there is to listen to (see [`audio_ahead`]).
+    queued: HashMap<usize, f64>,
     /// The id of the track each worker is analysing now, or [`IDLE`].
     running: Arc<[AtomicUsize]>,
     /// Moves on each time a worker starts or finishes a track.
     changes: Arc<AtomicUsize>,
     generation: Arc<AtomicU64>,
-    /// How long the last tracks took on average, in milliseconds (0 until
-    /// one is done), for the time left.
+    /// How long the last tracks done from their cached analysis took on
+    /// average, in milliseconds (0 until one is done), for the time left.
     took: Arc<AtomicU64>,
+    /// How long the last tracks that were listened to took for each minute
+    /// of their audio, in milliseconds (0 until one is done).
+    pace: Arc<AtomicU64>,
     /// Tracks queued, and those back, since the queue was last empty: the
     /// footer's "Analyzing 3 of 12".
     total: usize,
@@ -107,6 +113,7 @@ impl AnalysisQueue {
         let changes = Arc::new(AtomicUsize::new(0));
         let generation = Arc::new(AtomicU64::new(0));
         let took = Arc::new(AtomicU64::new(0));
+        let pace = Arc::new(AtomicU64::new(0));
         let (lookups, wanted) = channel::<(usize, coverart::Wanted)>();
         let (found, covers) = channel();
         std::thread::Builder::new()
@@ -163,6 +170,7 @@ impl AnalysisQueue {
                 changes: changes.clone(),
                 generation: generation.clone(),
                 took: took.clone(),
+                pace: pace.clone(),
                 done: tx.clone(),
                 covers: lookups.clone(),
                 lyrics: lyric_lookups.clone(),
@@ -177,11 +185,12 @@ impl AnalysisQueue {
             done,
             covers,
             lyrics,
-            queued: HashSet::new(),
+            queued: HashMap::new(),
             running,
             changes,
             generation,
             took,
+            pace,
             total: 0,
             finished: 0,
         }
@@ -196,11 +205,13 @@ impl AnalysisQueue {
     /// analysed before keeps its cached analysis, so it is done in a moment
     /// rather than decoded and analysed again, while the others are
     /// analysed. All get a cover and lyrics looked up if they have none.
-    /// Returns how many were queued.
+    /// Long recordings (see [`LONG`]) wait until the others are done, so
+    /// an hour-long file among the tracks doesn't hold them up. Returns how
+    /// many were queued.
     pub fn add_all<'a>(&mut self, tracks: impl IntoIterator<Item = &'a Arc<Track>>) -> usize {
-        tracks
+        long_last(tracks.into_iter().filter(|t| !t.info.missing))
             .into_iter()
-            .filter(|t| !t.info.missing && self.send(t, false, true))
+            .filter(|t| self.send(t, false, true))
             .count()
     }
 
@@ -242,13 +253,16 @@ impl AnalysisQueue {
     }
 
     fn send(&mut self, t: &Arc<Track>, fresh: bool, cover: bool) -> bool {
-        if !self.queued.insert(t.id) {
+        if self.queued.contains_key(&t.id) {
             return false;
         }
+        let audio = audio_ahead(t, fresh);
+        self.queued.insert(t.id, audio);
         self.waiting.push(Request {
             track: t.clone(),
             fresh,
             cover,
+            audio,
             generation: self.generation.load(Ordering::Relaxed),
         });
         self.total += 1;
@@ -268,7 +282,7 @@ impl AnalysisQueue {
     pub fn take(&mut self) -> Vec<Track> {
         let done: Vec<Track> = self.done.try_iter().collect();
         for t in &done {
-            if self.queued.remove(&t.id) {
+            if self.queued.remove(&t.id).is_some() {
                 self.finished += 1;
             }
         }
@@ -291,7 +305,7 @@ impl AnalysisQueue {
 
     /// Whether a track is waiting (1) or being analysed (2); 0 if neither.
     pub fn state(&self, id: usize) -> i32 {
-        if !self.queued.contains(&id) {
+        if !self.queued.contains_key(&id) {
             0
         } else if self.running.iter().any(|r| r.load(Ordering::Relaxed) == id) {
             2
@@ -320,7 +334,7 @@ impl AnalysisQueue {
         self.running
             .iter()
             .map(|r| r.load(Ordering::Relaxed))
-            .find(|&id| id != IDLE && self.queued.contains(&id))
+            .find(|&id| id != IDLE && self.queued.contains_key(&id))
     }
 
     /// The first `n` tracks waiting, in the order they will be analysed.
@@ -347,16 +361,26 @@ impl AnalysisQueue {
         }
     }
 
-    /// About how long the tracks left will take, once one has been timed.
+    /// About how long the tracks left will take, once one has been timed:
+    /// those still to be listened to by how much audio they hold, the
+    /// others (done in a moment from their cached analysis) by their number.
+    /// A rough guide: the averages are each worker's own time, shared out
+    /// over the workers running now, so it is off for a few tracks after
+    /// the decks start or stop, and the rests while a deck plays aren't
+    /// counted.
     pub fn time_left(&self) -> Option<Duration> {
-        let ms = self.took.load(Ordering::Relaxed);
         let side_by_side = if background::slow_down() {
             1
         } else {
-            self.running.len() as u64
+            self.running.len()
         };
-        (ms > 0 && !self.queued.is_empty())
-            .then(|| Duration::from_millis(ms * self.queued.len() as u64 / side_by_side))
+        time_left_ms(
+            self.queued.values().copied(),
+            self.took.load(Ordering::Relaxed),
+            self.pace.load(Ordering::Relaxed),
+            side_by_side,
+        )
+        .map(Duration::from_millis)
     }
 
     /// The track being analysed, counting from 1, and how many there are
@@ -364,6 +388,102 @@ impl AnalysisQueue {
     pub fn progress(&self) -> Option<(usize, usize)> {
         (!self.queued.is_empty()).then(|| ((self.finished + 1).min(self.total), self.total))
     }
+}
+
+/// A recording longer than this many seconds (20 minutes) is more a set
+/// than a track: Analyze All leaves it for last (and those over
+/// [`TOO_LONG`] out).
+const LONG: f64 = 20.0 * 60.0;
+
+/// A recording longer than this many seconds (30 minutes) is left out of
+/// Analyze All, as the Mixed Sets folder is: hours of many tempos and
+/// keys, or speech, that would hold the queue for a long time. Analyze
+/// Track still analyses one.
+const TOO_LONG: f64 = 30.0 * 60.0;
+
+/// Whether Analyze All takes `t`: not a recording over [`TOO_LONG`].
+pub fn in_analyze_all(t: &Track) -> bool {
+    t.duration <= TOO_LONG
+}
+
+/// `tracks` in their order, with the [`LONG`] ones after the others.
+fn long_last<'a>(tracks: impl Iterator<Item = &'a Arc<Track>>) -> Vec<&'a Arc<Track>> {
+    let (long, mut ordered): (Vec<_>, Vec<_>) = tracks.partition(|t| t.duration > LONG);
+    ordered.extend(long);
+    ordered
+}
+
+/// The length taken for a track that doesn't know its own yet, in seconds.
+const USUAL_LENGTH: f64 = 5.0 * 60.0;
+
+/// How many seconds of audio analysing `t` means listening to: its length
+/// when it is analysed afresh or still lacks a tempo, key or grid, and 0
+/// when its cached analysis should do.
+fn audio_ahead(t: &Track, fresh: bool) -> f64 {
+    if !fresh && !AnalysisQueue::needs(t) {
+        0.0
+    } else if t.duration > 0.0 {
+        t.duration
+    } else {
+        USUAL_LENGTH
+    }
+}
+
+/// Which average a finished track goes into.
+#[derive(Debug, PartialEq)]
+enum Timed {
+    /// Milliseconds per track, for those done from their cached analysis.
+    Took,
+    /// Milliseconds per minute of audio, for those listened to.
+    Pace,
+}
+
+/// A track is taken to have come from its cached analysis when it was
+/// done faster than this many times its own length: decoding alone is
+/// slower, and such a track (one that has no tempo to find, say) would
+/// otherwise pull the pace towards nothing.
+const FASTEST_LISTEN: f64 = 500.0;
+
+/// What a track with `audio` seconds to listen to (see [`audio_ahead`])
+/// that took `worked` adds to the averages, at least 1 so 0 still means
+/// not timed. Short files count as a minute long: their few fixed
+/// milliseconds would otherwise read as a very slow pace.
+fn timed(audio: f64, worked: Duration) -> (Timed, u64) {
+    let ms = worked.as_millis() as f64;
+    if audio > 0.0 && ms * FASTEST_LISTEN >= audio * 1000.0 {
+        let minutes = audio.max(60.0) / 60.0;
+        (Timed::Pace, ((ms / minutes) as u64).max(1))
+    } else {
+        (Timed::Took, (ms as u64).max(1))
+    }
+}
+
+/// The time left in milliseconds for tracks with these seconds of audio to
+/// listen to (see [`audio_ahead`]), `side_by_side` at a time, when the last
+/// tracks done from their cached analysis took `took` ms each and those
+/// listened to took `pace` ms for each minute of audio (0 for either not
+/// timed yet). None for no tracks, and until what is left has been timed:
+/// the listening when any track needs it, which is nearly all of the time.
+fn time_left_ms(
+    audio: impl Iterator<Item = f64>,
+    took: u64,
+    pace: u64,
+    side_by_side: usize,
+) -> Option<u64> {
+    let (mut quick, mut seconds, mut any) = (0u64, 0.0, false);
+    for a in audio {
+        any = true;
+        if a > 0.0 {
+            seconds += a;
+        } else {
+            quick += 1;
+        }
+    }
+    let timed = if seconds > 0.0 { pace > 0 } else { took > 0 };
+    (any && timed).then(|| {
+        let listening = (seconds / 60.0 * pace as f64) as u64;
+        (listening + quick * took) / side_by_side.max(1) as u64
+    })
 }
 
 /// The longest the queue rests between two tracks while a deck plays.
@@ -402,6 +522,7 @@ struct Worker {
     changes: Arc<AtomicUsize>,
     generation: Arc<AtomicU64>,
     took: Arc<AtomicU64>,
+    pace: Arc<AtomicU64>,
     done: Sender<Track>,
     covers: Sender<(usize, coverart::Wanted)>,
     lyrics: Sender<(usize, std::path::PathBuf, lrclib::Query)>,
@@ -451,9 +572,14 @@ impl Worker {
                 }
             }
             let worked = started.elapsed();
-            let ms = worked.as_millis() as u64;
-            let before = self.took.load(Ordering::Relaxed);
-            self.took.store(
+            let (average, ms) = timed(r.audio, worked);
+            let average = if average == Timed::Pace {
+                &self.pace
+            } else {
+                &self.took
+            };
+            let before = average.load(Ordering::Relaxed);
+            average.store(
                 if before == 0 {
                     ms
                 } else {
@@ -529,4 +655,90 @@ fn wanted_cover(t: &Track) -> Option<coverart::Wanted> {
         title: t.title.clone(),
         discogs_token: crate::settings::discogs_token(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn track(id: usize, minutes: f64, analysed: bool) -> Arc<Track> {
+        let mut t = Arc::unwrap_or_clone(opendj_engine::sample_library().remove(0));
+        t.id = id;
+        t.duration = minutes * 60.0;
+        if analysed {
+            t.grid = opendj_engine::BeatGrid::new(vec![opendj_engine::GridMarker {
+                seconds: 0.0,
+                bpm: t.bpm,
+            }]);
+        }
+        assert_eq!(AnalysisQueue::needs(&t), !analysed);
+        Arc::new(t)
+    }
+
+    #[test]
+    fn analyze_all_leaves_long_recordings_for_last() {
+        let tracks = [
+            track(1, 4.0, false),
+            track(2, 95.0, false),
+            track(3, 6.0, true),
+            track(4, 21.0, false),
+            track(5, 20.0, false),
+        ];
+        let ids: Vec<usize> = long_last(tracks.iter()).iter().map(|t| t.id).collect();
+        assert_eq!(ids, [1, 3, 5, 2, 4]);
+    }
+
+    #[test]
+    fn analyze_all_leaves_out_recordings_over_half_an_hour() {
+        assert!(in_analyze_all(&track(1, 6.0, false)));
+        assert!(in_analyze_all(&track(1, 30.0, false)));
+        assert!(!in_analyze_all(&track(1, 31.0, false)));
+        // A length not read yet is no reason to leave a track out.
+        assert!(in_analyze_all(&track(1, 0.0, false)));
+    }
+
+    #[test]
+    fn only_tracks_to_listen_to_count_their_audio() {
+        assert_eq!(audio_ahead(&track(1, 6.0, true), false), 0.0);
+        assert_eq!(audio_ahead(&track(1, 6.0, true), true), 360.0);
+        assert_eq!(audio_ahead(&track(1, 6.0, false), false), 360.0);
+        // A length not read yet counts as a usual track's.
+        assert_eq!(audio_ahead(&track(1, 0.0, false), false), USUAL_LENGTH);
+    }
+
+    #[test]
+    fn tracks_are_timed_by_the_minute_listened_to() {
+        let ms = Duration::from_millis;
+        // Five minutes listened to in ten seconds: two seconds a minute.
+        assert_eq!(timed(300.0, ms(10_000)), (Timed::Pace, 2000));
+        // A one-second sample's fixed 200 ms isn't a pace of 12 s a minute.
+        assert_eq!(timed(1.0, ms(200)), (Timed::Pace, 200));
+        // An hour with no tempo to find, back from its cache in 5 ms, and
+        // a cached track, say nothing about the pace.
+        assert_eq!(timed(3600.0, ms(5)), (Timed::Took, 5));
+        assert_eq!(timed(0.0, ms(40)), (Timed::Took, 40));
+        assert_eq!(timed(0.0, ms(0)), (Timed::Took, 1));
+    }
+
+    #[test]
+    fn time_left_goes_by_the_audio_left() {
+        // Nothing queued, or nothing timed yet.
+        assert_eq!(time_left_ms([].into_iter(), 100, 2000, 2), None);
+        assert_eq!(time_left_ms([300.0].into_iter(), 0, 0, 2), None);
+        // Ten cached tracks at 100 ms each, two at a time.
+        assert_eq!(time_left_ms([0.0; 10].into_iter(), 100, 0, 2), Some(500));
+        // An hour-long set takes twelve times a five-minute track, where
+        // counting tracks said the same for both.
+        let pace = 2000;
+        let track = time_left_ms([300.0].into_iter(), 100, pace, 1).unwrap();
+        let set = time_left_ms([3600.0].into_iter(), 100, pace, 1).unwrap();
+        assert_eq!((track, set), (10_000, 120_000));
+        // Cached tracks done quickly say nothing about the ones to listen
+        // to: no guess until one of those has been timed.
+        assert_eq!(time_left_ms([0.0, 300.0].into_iter(), 100, 0, 1), None);
+        assert_eq!(
+            time_left_ms([0.0, 300.0].into_iter(), 100, pace, 1),
+            Some(10_100)
+        );
+    }
 }

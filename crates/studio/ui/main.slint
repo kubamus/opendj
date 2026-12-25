@@ -5,11 +5,13 @@
 import { Theme, Pill, Picker, SearchBox } from "theme.slint";
 import { ArrangementView, ArrTrack, ArrClip, ArrLane, ArrTake, ArrTakeClip, ArrTick, ArrMark } from "arrangement.slint";
 export { ArrTrack, ArrClip, ArrLane, ArrTake, ArrTakeClip, ArrTick, ArrMark }
-import { TracklistPanel, TlRow, ColRow, SongDrag } from "tracklist.slint";
-export { TlRow, ColRow, SongDrag }
+import { TracklistPanel, TlRow, ColRow, SongDrag, CheckPanel, CheckRow } from "tracklist.slint";
+export { TlRow, ColRow, SongDrag, CheckRow }
 export { Theme }
-import { Piano, PianoRoll, PianoWindow, PianoRow, PianoNote, PianoGhost, PianoMark, PianoLegend, PianoLane, PianoMenuItem } from "piano_roll.slint";
+import { Piano, PianoRoll, PianoWindow, PianoRow, PianoNote, PianoGhost, PianoMark, PianoLegend, PianoLane, PianoMenuItem, ContextMenu } from "piano_roll.slint";
+import { Sample, SampleEditor, SampleLabel, SampleTime } from "sample_editor.slint";
 export { Piano, PianoWindow, PianoRow, PianoNote, PianoGhost, PianoMark, PianoLegend, PianoLane, PianoMenuItem }
+export { Sample, SampleLabel, SampleTime }
 
 // Slot states, as the audio thread reports them.
 export enum SlotState { empty, stopped, queued, playing, stopping }
@@ -20,6 +22,42 @@ export struct SlotData {
     state: SlotState,
     // Loop length in beats; 0 for an empty slot.
     beats: float,
+}
+
+// The selected clip's launch settings, as the Launch tab shows them.
+export struct LaunchData {
+    // 0 Trigger, 1 Gate, 2 Toggle, 3 Repeat.
+    mode: int,
+    quantize: string,
+    legato: bool,
+    follow: bool,
+    // How long before the follow action, and actions A and B.
+    after: string,
+    a: string,
+    b: string,
+    // The chance of A, in percent.
+    chance: int,
+}
+
+// A scene: its name (or number) and colour.
+export struct SceneData {
+    name: string,
+    color: color,
+    // Its own colour, rather than none.
+    colored: bool,
+}
+
+// A clip being dragged from its slot to another (Option copies).
+export global ClipDrag {
+    in-out property <bool> active;
+    // Where the pointer is, in the window.
+    in-out property <length> x;
+    in-out property <length> y;
+    in-out property <int> from-track: -1;
+    in-out property <int> from-scene: -1;
+    // The slot under the pointer, -1 for none.
+    in-out property <int> to-track: -1;
+    in-out property <int> to-scene: -1;
 }
 
 export struct ParamData {
@@ -584,8 +622,8 @@ component SmallButton inherits Rectangle {
     ta := TouchArea { clicked => { root.clicked(); } }
 }
 
-// The File menu: Open…, Save, Save As…, New Mixed Set, Export Audio… and
-// Export DAWproject….
+// The File menu: Open…, Save, Save As…, Collect All and Save…, New Mixed
+// Set, Export Audio…, Export Ableton Live Set… and Export DAWproject….
 component FileMenu inherits Pill {
     // "⌘" on macOS, "Ctrl+" elsewhere.
     in property <string> mod-key;
@@ -606,8 +644,10 @@ component FileMenu inherits Pill {
                     { name: "Open…", keys: root.mod-key + "O" },
                     { name: "Save", keys: root.mod-key + "S" },
                     { name: "Save As…", keys: "⇧" + root.mod-key + "S" },
+                    { name: "Collect All and Save…", keys: "" },
                     { name: "New Mixed Set", keys: "" },
                     { name: "Export Audio…", keys: "" },
+                    { name: "Export Ableton Live Set…", keys: "" },
                     { name: "Export DAWproject…", keys: "" },
                 ]: Rectangle {
                     height: 24px;
@@ -629,10 +669,101 @@ component FileMenu inherits Pill {
                             vertical-alignment: center;
                         }
                     }
-                    // New Mixed Set is the app's action 4 (3 opens),
-                    // Export Audio… its 6, Export DAWproject… its 9.
-                    ia := TouchArea { clicked => { root.action(i == 3 ? 4 : i == 4 ? 6 : i == 5 ? 9 : i); } }
+                    // Collect All and Save is the app's action 10, New
+                    // Mixed Set its 4 (3 opens), Export Audio… its 6,
+                    // Export Ableton Live Set… its 7, Export DAWproject…
+                    // its 9.
+                    ia := TouchArea { clicked => { root.action(i == 3 ? 10 : i == 4 ? 4 : i == 5 ? 6 : i == 6 ? 7 : i == 7 ? 9 : i); } }
                 }
+            }
+        }
+    }
+}
+
+// Before Export Audio asks where: what to write, its format and loudness.
+component ExportQuestion inherits Rectangle {
+    // 0 as mixed, 1 streaming, 2 podcasts, 3 club.
+    in-out property <int> loudness;
+    // 0 the mix, 1 stems (a file per track), 2 both.
+    in-out property <int> what;
+    // 0 WAV 16-bit, 1 WAV 24-bit, 2 WAV 32-bit float, 3 FLAC 16-bit,
+    // 4 FLAC 24-bit.
+    in-out property <int> format;
+    in-out property <bool> dither;
+    callback answer(bool); // export or cancel
+    // A format is picked: 16-bit files start out dithered, the others not.
+    function pick(format: int) {
+        if root.format != format {
+            root.format = format;
+            root.dither = format == 0 || format == 3;
+        }
+    }
+    background: Theme.shade;
+    TouchArea { }
+    Rectangle {
+        width: 470px;
+        height: export-rows.preferred-height;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        export-rows := VerticalLayout {
+            padding: 16px;
+            spacing: 12px;
+            Text {
+                text: "Export Audio";
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 600;
+            }
+            Text { text: "Write"; color: Theme.dim; font-size: 12px; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Pill { label: "Mix"; on: root.what == 0; clicked => { root.what = 0; } }
+                Pill { label: "Stems"; on: root.what == 1; clicked => { root.what = 1; } }
+                Pill { label: "Mix and stems"; on: root.what == 2; clicked => { root.what = 2; } }
+            }
+            Text { text: "Format"; color: Theme.dim; font-size: 12px; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Pill { label: "WAV 16"; on: root.format == 0; clicked => { root.pick(0); } }
+                Pill { label: "WAV 24"; on: root.format == 1; clicked => { root.pick(1); } }
+                Pill { label: "WAV 32 float"; on: root.format == 2; clicked => { root.pick(2); } }
+                Pill { label: "FLAC 16"; on: root.format == 3; clicked => { root.pick(3); } }
+                Pill { label: "FLAC 24"; on: root.format == 4; clicked => { root.pick(4); } }
+            }
+            // Float files aren't rounded, so there is nothing to dither.
+            Text { text: "Dither"; color: Theme.dim; font-size: 12px; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Pill { label: "Off"; enabled: root.format != 2; on: !root.dither || root.format == 2; clicked => { root.dither = false; } }
+                Pill { label: "On"; enabled: root.format != 2; on: root.dither && root.format != 2; clicked => { root.dither = true; } }
+            }
+            // A target is the mix's: stems alone are written as mixed.
+            Text { text: "Loudness"; color: Theme.dim; font-size: 12px; }
+            HorizontalLayout {
+                spacing: 6px;
+                alignment: start;
+                Pill { label: "As mixed"; on: root.loudness == 0 || root.what == 1; clicked => { root.loudness = 0; } }
+                Pill { label: "Streaming −14"; enabled: root.what != 1; on: root.loudness == 1 && root.what != 1; clicked => { root.loudness = 1; } }
+                Pill { label: "Podcasts −16"; enabled: root.what != 1; on: root.loudness == 2 && root.what != 1; clicked => { root.loudness = 2; } }
+                Pill { label: "Club −9"; enabled: root.what != 1; on: root.loudness == 3 && root.what != 1; clicked => { root.loudness = 3; } }
+            }
+            Text {
+                text: (root.what == 0 ? "" : root.what == 1 ? "Stems are named after the file you pick, one per track, each as long as the mix." : "Stems go beside the file, one per track, each as long as the mix. " + (root.loudness == 0 ? "" : "The loudness target changes the mix file only. "))
+                    + (root.what == 1 ? "" : "Chapters from the locators go beside the file: a .cue sheet, a tracklist and YouTube chapters.");
+                color: Theme.dim;
+                font-size: 11px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Pill { label: "Cancel"; clicked => { root.answer(false); } }
+                Pill { label: "Export…"; on: true; clicked => { root.answer(true); } }
             }
         }
     }
@@ -712,9 +843,55 @@ component SkinMenu inherits Pill {
     }
 }
 
-// Asked before Open… when the set has changes that aren't saved.
+// A question over the window with a title, a note and two answers:
+// Recover or Discard at the start for a set a studio that closed
+// unexpectedly left unsaved, Collect or Cancel before Collect All and
+// Save copies the set's files.
+component Question inherits Rectangle {
+    in property <string> title;
+    in property <string> note;
+    in property <string> yes;
+    in property <string> no;
+    callback answer(bool);
+    background: Theme.shade;
+    TouchArea { }
+    Rectangle {
+        width: 420px;
+        height: question-rows.preferred-height;
+        background: Theme.panel;
+        border-width: 1px;
+        border-color: Theme.line;
+        border-radius: Theme.radius;
+        question-rows := VerticalLayout {
+            padding: 16px;
+            spacing: 14px;
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: 14px;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.note;
+                color: Theme.dim;
+                font-size: 12px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: end;
+                Pill { label: root.no; clicked => { root.answer(false); } }
+                Pill { label: root.yes; on: true; clicked => { root.answer(true); } }
+            }
+        }
+    }
+}
+
+// Asked before Open… or closing when the set has changes that aren't saved.
 component UnsavedQuestion inherits Rectangle {
     in property <string> name;
+    in property <string> detail: "Opening another set closes this one.";
     callback answer(int); // 0 save first, 1 don't save, 2 cancel
     background: Theme.shade;
     TouchArea { }
@@ -736,7 +913,7 @@ component UnsavedQuestion inherits Rectangle {
                 wrap: word-wrap;
             }
             Text {
-                text: "Opening another set closes this one.";
+                text: root.detail;
                 color: Theme.dim;
                 font-size: 12px;
             }
@@ -1261,15 +1438,44 @@ component ClipSlot inherits Rectangle {
     in property <bool> selected;
     // Notes played go into it.
     in property <bool> recording;
+    in property <int> track;
+    in property <int> scene;
+    // The triangle launches as it goes down and lets go on release (a
+    // Gate or Repeat clip stops then); the rest selects.
     callback launch;
+    callback release;
+    callback pick;
     // Double-click: the clip's notes (an empty slot gets a new clip).
     callback open;
+    // Right-click, where in the window.
+    callback menu(length, length);
+    // A clip dragged here from another slot (Option held: a copy).
+    callback dropped(int, int, int, int, bool);
+    callback scrolled(length);
     property <bool> playing: data.state == SlotState.playing;
     property <bool> queued: data.state == SlotState.queued;
     property <bool> empty: data.state == SlotState.empty;
+    property <bool> over: ClipDrag.active
+        && ClipDrag.x >= self.absolute-position.x && ClipDrag.x < self.absolute-position.x + self.width
+        && ClipDrag.y >= self.absolute-position.y && ClipDrag.y < self.absolute-position.y + self.height;
+    changed over => {
+        if over {
+            ClipDrag.to-track = track;
+            ClipDrag.to-scene = scene;
+        } else if ClipDrag.to-track == track && ClipDrag.to-scene == scene {
+            ClipDrag.to-track = -1;
+            ClipDrag.to-scene = -1;
+        }
+    }
+    property <length> down-x;
+    property <length> down-y;
+    // Pressed on the triangle, which launched.
+    property <bool> launched;
+    property <bool> dragging: ClipDrag.active && ClipDrag.from-track == track && ClipDrag.from-scene == scene;
     background: recording ? Theme.recording
         : empty ? (ta.has-hover ? Theme.slot-hover : Theme.slot)
         : (ta.has-hover ? data.color.brighter(0.12) : data.color);
+    opacity: dragging ? 0.5 : 1;
     clip: true;
     if recording: Text {
         x: 6px;
@@ -1310,13 +1516,54 @@ component ClipSlot inherits Rectangle {
         width: (parent.width - 24px) * clamp(progress, 0, 1);
         background: Theme.veil-strong;
     }
-    if queued || selected: Rectangle {
-        border-width: 1px;
-        border-color: queued ? (blink ? Theme.queued : Theme.queued.with-alpha(0.25)) : Theme.text;
+    if queued || selected || over: Rectangle {
+        border-width: over ? 2px : 1px;
+        border-color: over ? Theme.accent
+            : queued ? (blink ? Theme.queued : Theme.queued.with-alpha(0.25)) : Theme.text;
     }
     ta := TouchArea {
-        clicked => { root.launch(); }
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                root.pick();
+                root.menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                root.down-x = self.mouse-x;
+                root.down-y = self.mouse-y;
+                root.launched = self.mouse-x < 24px;
+                if root.launched {
+                    root.launch();
+                }
+            } else if e.kind == PointerEventKind.move && self.pressed && !root.empty && !root.launched {
+                if !ClipDrag.active && (abs(self.mouse-x - root.down-x) > 4px || abs(self.mouse-y - root.down-y) > 4px) {
+                    ClipDrag.from-track = root.track;
+                    ClipDrag.from-scene = root.scene;
+                    ClipDrag.to-track = -1;
+                    ClipDrag.to-scene = -1;
+                    ClipDrag.active = true;
+                }
+                if ClipDrag.active {
+                    ClipDrag.x = self.absolute-position.x + self.mouse-x;
+                    ClipDrag.y = self.absolute-position.y + self.mouse-y;
+                }
+            } else if e.kind == PointerEventKind.up && e.button == PointerEventButton.left {
+                if root.dragging {
+                    ClipDrag.active = false;
+                    if ClipDrag.to-track >= 0 {
+                        root.dropped(root.track, root.scene, ClipDrag.to-track, ClipDrag.to-scene, e.modifiers.alt);
+                    }
+                } else if root.launched {
+                    root.launched = false;
+                    root.release();
+                } else {
+                    root.pick();
+                }
+            }
+        }
         double-clicked => { root.open(); }
+        scroll-event(e) => {
+            root.scrolled(e.delta-y);
+            accept
+        }
     }
 }
 
@@ -2241,10 +2488,46 @@ component Field inherits VerticalLayout {
     }
 }
 
-// The selected clip: name, length and loop.
+// A small button: a label that lights when on, or opens a menu.
+component PanelButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> menu;
+    callback clicked(length, length);
+    height: 20px;
+    border-radius: 2px;
+    background: on ? Theme.accent : ta.has-hover ? Theme.line : Theme.bg;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        Text {
+            text: label;
+            color: on ? Theme.on-text : Theme.text;
+            font-size: 11px;
+            vertical-alignment: center;
+            horizontal-alignment: menu ? left : center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        if menu: Text { text: "▾"; color: Theme.dim; font-size: 9px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(root.absolute-position.x, root.absolute-position.y + root.height); }
+    }
+}
+
+// The selected clip: name, length and loop, or its launch settings.
 component ClipPanel inherits Rectangle {
     in property <SlotData> data;
     in property <bool> has-clip;
+    in property <LaunchData> launch;
+    // Shows the Launch tab rather than the Clip one.
+    in-out property <bool> launch-shown;
+    // A launch setting changed: "mode", "legato" or "follow", and its value.
+    callback set(string, int);
+    // A launch menu: 3 quantize, 4 follow time, 5 action A, 6 action B,
+    // 7 chance, at a window position.
+    callback menu(int, length, length);
     property <bool> loop: true;
     border-radius: 3px;
     background: Theme.panel-2;
@@ -2274,26 +2557,98 @@ component ClipPanel inherits Rectangle {
                 overflow: elide;
                 horizontal-stretch: 1;
             }
-            Text {
-                text: data.beats + " beats";
-                color: Theme.dim;
-                font-size: 10px;
-                vertical-alignment: center;
+            for tab[i] in ["Clip", "Launch"]: Rectangle {
+                width: tab-text.preferred-width + 8px;
+                border-radius: 2px;
+                background: (i == 1) == root.launch-shown ? Theme.line : transparent;
+                tab-text := Text {
+                    text: tab;
+                    color: (i == 1) == root.launch-shown ? Theme.text : Theme.dim;
+                    font-size: 10px;
+                }
+                TouchArea { clicked => { root.launch-shown = i == 1; } }
             }
         }
-        HorizontalLayout {
+        if root.launch-shown: VerticalLayout {
+            spacing: 5px;
+            Text { text: "Launch Mode"; color: Theme.dim; font-size: 10px; }
+            HorizontalLayout {
+                spacing: 2px;
+                for m[i] in ["Trigger", "Gate", "Toggle", "Repeat"]: PanelButton {
+                    label: m;
+                    on: root.launch.mode == i;
+                    clicked => { root.set("mode", i); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                PanelButton {
+                    horizontal-stretch: 1;
+                    label: "Quantize " + root.launch.quantize;
+                    menu: true;
+                    clicked(x, y) => { root.menu(3, x, y); }
+                }
+                PanelButton {
+                    width: 52px;
+                    label: "Legato";
+                    on: root.launch.legato;
+                    clicked => { root.set("legato", root.launch.legato ? 0 : 1); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 4px;
+                PanelButton {
+                    width: 52px;
+                    label: "Follow";
+                    on: root.launch.follow;
+                    clicked => { root.set("follow", root.launch.follow ? 0 : 1); }
+                }
+                if root.launch.follow: PanelButton {
+                    horizontal-stretch: 1;
+                    label: "After " + root.launch.after;
+                    menu: true;
+                    clicked(x, y) => { root.menu(4, x, y); }
+                }
+            }
+            if root.launch.follow: HorizontalLayout {
+                spacing: 4px;
+                PanelButton {
+                    horizontal-stretch: 1;
+                    label: "A " + root.launch.a;
+                    menu: true;
+                    clicked(x, y) => { root.menu(5, x, y); }
+                }
+                PanelButton {
+                    horizontal-stretch: 1;
+                    label: "B " + root.launch.b;
+                    menu: true;
+                    clicked(x, y) => { root.menu(6, x, y); }
+                }
+            }
+            if root.launch.follow: PanelButton {
+                label: root.launch.chance + "% A · " + (100 - root.launch.chance) + "% B";
+                menu: true;
+                clicked(x, y) => { root.menu(7, x, y); }
+            }
+        }
+        if !root.launch-shown: Text {
+            text: data.beats + " beats";
+            color: Theme.dim;
+            font-size: 10px;
+        }
+        if !root.launch-shown: HorizontalLayout {
             spacing: 8px;
             Field { label: "Start"; value: "1.1.1"; }
             Field { label: "End"; value: (floor(data.beats / 4) + 1) + "." + (mod(data.beats, 4) + 1) + ".1"; }
         }
-        Rectangle {
+        if !root.launch-shown: Rectangle {
             height: 22px;
             border-radius: 2px;
             background: loop ? Theme.loop-on : Theme.slot;
             Text { text: "Loop"; color: loop ? Theme.on-text : Theme.text; font-size: 11px; font-weight: 600; }
             TouchArea { clicked => { root.loop = !root.loop; } }
         }
-        HorizontalLayout {
+        if !root.launch-shown: HorizontalLayout {
             spacing: 8px;
             Field { label: "Signature"; value: "4 / 4"; }
             Field { label: "Groove"; value: "None"; }
@@ -2457,6 +2812,60 @@ export component AppWindow inherits Window {
     // Scene-major: slot (scene s, track t) is at s * tracks.length + t.
     in property <[SlotData]> slots;
     in property <int> scenes: 8;
+    // The scenes' names and colours, one per row.
+    in property <[SceneData]> scene-rows;
+    // Live's clip colours, for the colour picker.
+    in property <[color]> palette;
+    // A right-click menu's lines: kind 0 a slot, 1 a scene, 2 a track.
+    callback session-menu(int, int, int) -> [PianoMenuItem];
+    // A key on the Session: text, Shift, Command (or Ctrl). True when used.
+    callback session-key(string, bool, bool) -> bool;
+    callback session-action(int, int, int, string);
+    // A clip dragged onto another slot: from track, scene, to track,
+    // scene, and whether it is a copy.
+    callback drop-clip(int, int, int, int, bool);
+    // A track or scene renamed (kind, track, scene, name).
+    callback rename-done(int, int, int, string);
+    // A colour picked: kind, track, scene and the palette's index (-1 for
+    // none).
+    callback color-picked(int, int, int, int);
+    // A new track at `at`: audio or MIDI.
+    callback add-track(int, bool);
+    // The selected clip's launch settings, and a change to one.
+    in property <LaunchData> launch;
+    callback launch-set(string, int);
+    // A Session slot's launch button let go (track, scene).
+    callback released(int, int);
+    // What the menu, rename box and colour picker are for.
+    property <int> menu-kind;
+    property <int> menu-track;
+    property <int> menu-scene;
+    property <length> menu-x;
+    property <length> menu-y;
+    property <[PianoMenuItem]> menu-items;
+    property <string> rename-text;
+    public function show-menu(kind: int, track: int, scene: int, x: length, y: length) {
+        self.menu-kind = kind;
+        self.menu-track = track;
+        self.menu-scene = scene;
+        self.menu-x = min(x, self.width - 260px);
+        self.menu-items = self.session-menu(kind, track, scene);
+        self.menu-y = max(0px, min(y, self.height - self.menu-items.length * 21px - 12px));
+        session-menu-popup.show();
+    }
+    public function start-rename(kind: int, track: int, scene: int, name: string) {
+        self.menu-kind = kind;
+        self.menu-track = track;
+        self.menu-scene = scene;
+        self.rename-text = name;
+        rename-popup.show();
+    }
+    public function start-color(kind: int, track: int, scene: int) {
+        self.menu-kind = kind;
+        self.menu-track = track;
+        self.menu-scene = scene;
+        color-popup.show();
+    }
     in property <bool> playing;
     in property <string> tempo: "124.0";
     in property <string> position: "1.1";
@@ -2501,10 +2910,35 @@ export component AppWindow inherits Window {
     in property <string> set-name;
     in property <string> mod-key: "Ctrl+";
     in-out property <bool> confirm-open;
-    // What the question leads to without saving: 3 Open…, 5 a new mixed set.
+    // Export Audio's question, and its loudness pick.
+    in-out property <bool> export-open;
+    in-out property <int> export-loudness;
+    // What it writes (0 mix, 1 stems, 2 both), its format (a place in
+    // the question's list) and whether it dithers.
+    in-out property <int> export-what;
+    in-out property <int> export-format: 1;
+    in-out property <bool> export-dither;
+    // What the question leads to without saving: 3 Open…, 5 a new mixed set,
+    // 20 closing the window.
     in-out property <int> confirm-then: 3;
+    // A set a studio that closed unexpectedly left unsaved.
+    in-out property <bool> recover-open;
+    in property <string> recover-name;
+    in property <string> recover-note;
+    callback recover-answer(int); // 0 recover, 1 discard
+    // Collect All and Save's question: what it would copy.
+    in-out property <bool> collect-open;
+    in property <string> collect-note;
+    callback collect-answer(bool);
+    // What it would copy was found: ask, or say there is nothing to do.
+    callback collect-planned();
+    // Its copy finished: the set is saved on the copies and opened again.
+    callback collect-done();
     // File menu: 0 Open…, 1 Save, 2 Save As…, 3 Open… without saving,
-    // 4 New Mixed Set, 5 a new mixed set without saving, 6 Export Audio….
+    // 4 New Mixed Set, 5 a new mixed set without saving, 6 Export Audio…,
+    // 7 Export Ableton Live Set…, 8 Export Audio's file once its loudness
+    // is picked, 10 Collect All and Save,
+    // 20 close without saving, 21 save and close.
     callback file(int);
     callback save-to(string);
     // An export finished: what came of it, for the status line.
@@ -2519,9 +2953,14 @@ export component AppWindow inherits Window {
     callback undo(bool);
     // The slot being recorded, -1 for none.
     in property <int> rec-track: -1;
+    // Arrangement Record: Session clips played go into the Arrangement.
+    in property <bool> arr-rec;
+    callback toggle-arr-rec();
     in property <int> rec-scene: -1;
     // The piano roll instead of the devices along the bottom, and its height.
     in-out property <bool> notes-shown;
+    // The sample editor shows in the bottom panel (an audio clip's view).
+    in-out property <bool> sample-shown;
     in-out property <length> panel-height: 390px;
     callback launch-scene(int);
     callback stop-track(int);
@@ -2605,6 +3044,19 @@ export component AppWindow inherits Window {
     in property <string> tl-empty;
     // A song being read before it goes in, or why it couldn't.
     in property <string> tl-busy;
+    // Check my mix: its findings, what it is doing, and the asks.
+    in property <[CheckRow]> check-rows;
+    in property <string> check-status: "Renders the Arrangement and lists what's worth a second listen.";
+    in property <bool> check-running;
+    callback check-run();
+    // Each finding's beat, for the click.
+    in-out property <[float]> check-beats;
+    callback check-clicked(int);
+    // The Tracklist's mix for songs added, in bars, and its pick.
+    in-out property <int> tl-mix-bars: 8;
+    callback tl-pick-mix(int);
+    // A song's transition: row, bars, style (-1 keeps the moves).
+    callback tl-transition(int, int, int);
     in property <[ColRow]> col-songs;
     in property <string> col-count;
     in property <string> col-note;
@@ -2680,6 +3132,32 @@ export component AppWindow inherits Window {
     forward-focus: keys;
     keys := FocusScope {
         key-pressed(event) => {
+            // A question is up: only its own keys work.
+            if root.recover-open {
+                if event.text == Key.Return { root.recover-answer(0); }
+                return accept;
+            }
+            if root.collect-open {
+                if event.text == Key.Return { root.collect-answer(true); }
+                if event.text == Key.Escape { root.collect-answer(false); }
+                return accept;
+            }
+            if root.export-open {
+                if event.text == Key.Return {
+                    root.export-open = false;
+                    root.file(8);
+                }
+                if event.text == Key.Escape { root.export-open = false; }
+                return accept;
+            }
+            if root.confirm-open {
+                if event.text == Key.Return {
+                    root.confirm-open = false;
+                    root.file(root.confirm-then == 20 ? 21 : 1);
+                }
+                if event.text == Key.Escape { root.confirm-open = false; }
+                return accept;
+            }
             if (event.modifiers.control || event.modifiers.meta) && !event.modifiers.alt {
                 if event.text == "s" || event.text == "S" {
                     root.file(event.modifiers.shift ? 2 : 1);
@@ -2703,16 +3181,138 @@ export component AppWindow inherits Window {
                     event.modifiers.control || event.modifiers.meta, event.modifiers.alt) {
                 return accept;
             }
+            // The Session's selected slot (or scene, or track).
+            if !root.arrangement-shown && !root.notes-shown {
+                if root.session-key(event.text, event.modifiers.shift,
+                        event.modifiers.control || event.modifiers.meta) {
+                    return accept;
+                }
+            }
             if root.arrangement-shown && (event.text == Key.Delete || event.text == Key.Backspace) {
                 root.arr-delete(event.modifiers.shift);
                 return accept;
             }
             // Tab: the clip's notes or the track's devices.
             if event.text == Key.Tab && !event.modifiers.control && !event.modifiers.meta {
-                root.notes-shown = !root.notes-shown;
+                if root.sample-shown {
+                    root.sample-shown = false;
+                } else if !root.notes-shown && root.has-clip && root.track.audio {
+                    // An audio clip opens in the sample editor.
+                    root.open-notes(root.selected-track, root.selected-scene);
+                } else {
+                    root.notes-shown = !root.notes-shown;
+                }
                 return accept;
             }
             reject
+        }
+    }
+
+    // The Session's right-click menu, rename box and colour picker.
+    session-menu-popup := PopupWindow {
+        x: root.menu-x;
+        y: root.menu-y;
+        width: 250px;
+        height: session-menu.preferred-height;
+        session-menu := ContextMenu {
+            x: 0;
+            y: 0;
+            height: self.preferred-height;
+            items: root.menu-items;
+            picked(id) => { root.session-action(root.menu-kind, root.menu-track, root.menu-scene, id); }
+        }
+    }
+    rename-popup := PopupWindow {
+        x: min(root.menu-x, root.width - 250px);
+        y: min(root.menu-y, root.height - 40px);
+        close-policy: close-on-click-outside;
+        width: 240px;
+        height: 30px;
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 240px;
+            height: 30px;
+            background: Theme.panel-2;
+            border-width: 1px;
+            border-color: Theme.accent;
+            border-radius: 3px;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.shadow;
+            rename-input := TextInput {
+                x: 8px;
+                width: parent.width - 16px;
+                height: parent.height;
+                text: root.rename-text;
+                color: Theme.text;
+                font-size: 12px;
+                vertical-alignment: center;
+                single-line: true;
+                init => {
+                    self.focus();
+                    self.select-all();
+                }
+                accepted => {
+                    root.rename-done(root.menu-kind, root.menu-track, root.menu-scene, self.text);
+                    rename-popup.close();
+                }
+                key-pressed(e) => {
+                    if e.text == Key.Escape {
+                        rename-popup.close();
+                        return accept;
+                    }
+                    reject
+                }
+            }
+        }
+    }
+    color-popup := PopupWindow {
+        x: min(root.menu-x, root.width - 260px);
+        y: min(root.menu-y, root.height - 120px);
+        close-policy: close-on-click-outside;
+        width: 14 * 17px + 10px;
+        height: ceil(root.palette.length / 14) * 17px + 34px;
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: 14 * 17px + 10px;
+            height: ceil(root.palette.length / 14) * 17px + 34px;
+            background: Theme.panel-2;
+            border-width: 1px;
+            border-color: Theme.popup-border;
+            border-radius: 4px;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: Theme.shadow;
+            for c[k] in root.palette: Rectangle {
+                x: 5px + mod(k, 14) * 17px;
+                y: 5px + floor(k / 14) * 17px;
+                width: 15px;
+                height: 15px;
+                background: c;
+                border-width: swatch.has-hover ? 2px : 0px;
+                border-color: Theme.text;
+                swatch := TouchArea {
+                    clicked => {
+                        root.color-picked(root.menu-kind, root.menu-track, root.menu-scene, k);
+                        color-popup.close();
+                    }
+                }
+            }
+            Rectangle {
+                x: 5px;
+                y: parent.height - 24px;
+                width: parent.width - 10px;
+                height: 19px;
+                background: none-ta.has-hover ? Theme.select : Theme.slot;
+                border-radius: 2px;
+                Text { text: "No colour"; color: Theme.text; font-size: 11px; }
+                none-ta := TouchArea {
+                    clicked => {
+                        root.color-picked(root.menu-kind, root.menu-track, root.menu-scene, -1);
+                        color-popup.close();
+                    }
+                }
+            }
         }
     }
 
@@ -2817,6 +3417,16 @@ export component AppWindow inherits Window {
                         clicked => { root.record(); }
                     }
                 }
+                // Arrangement Record: what the Session plays is written
+                // into the Arrangement where it played.
+                VerticalLayout {
+                    alignment: center;
+                    Pill {
+                        label: "● Arr";
+                        on: root.arr-rec;
+                        clicked => { root.toggle-arr-rec(); }
+                    }
+                }
                 Readout { value: root.clock; value-width: 64px; }
             }
             HorizontalLayout {
@@ -2878,6 +3488,7 @@ export component AppWindow inherits Window {
                         alignment: start;
                         Pill { label: "Browser"; on: root.left-tab == 0; clicked => { root.left-tab = 0; } }
                         Pill { label: "Tracklist"; on: root.left-tab == 1; clicked => { root.left-tab = 1; } }
+                        Pill { label: "Check"; on: root.left-tab == 2; clicked => { root.left-tab = 2; } }
                         if root.tl-busy != "": Text {
                             text: root.tl-busy;
                             color: Theme.dim;
@@ -2899,6 +3510,14 @@ export component AppWindow inherits Window {
                     search(t) => { root.browser-search(t); }
                     plugins: root.browser-plugins;
                 }
+                if root.left-tab == 2: CheckPanel {
+                    vertical-stretch: 1;
+                    rows: root.check-rows;
+                    status: root.check-status;
+                    running: root.check-running;
+                    run => { root.check-run(); }
+                    row-clicked(i) => { root.check-clicked(i); }
+                }
                 if root.left-tab == 1: TracklistPanel {
                     vertical-stretch: 1;
                     rows: root.tl-rows;
@@ -2915,6 +3534,12 @@ export component AppWindow inherits Window {
                     genres: root.col-genres;
                     row-clicked(i) => { root.tl-row-clicked(i); }
                     row-double-clicked(i) => { root.tl-row-double-clicked(i); }
+                    mix-bars: root.tl-mix-bars;
+                    transition(row, bars, style) => { root.tl-transition(row, bars, style); }
+                    pick-mix(bars) => {
+                        root.tl-mix-bars = bars;
+                        root.tl-pick-mix(bars);
+                    }
                     search(t) => { root.col-search(t); }
                     toggle-bpm => { root.col-toggle-bpm(); }
                     toggle-key => { root.col-toggle-key(); }
@@ -2984,12 +3609,29 @@ export component AppWindow inherits Window {
                     property <length> head: 24px;
                     property <length> row-h: 22px;
                     property <length> mixer: 270px;
-                    property <length> stop-y: head + gap + scenes * (row-h + gap);
+                    // The I/O section shows when four rows of clips fit with it.
+                    property <length> io: root.io-shown
+                        && self.height - mixer - head - 3 * gap - row-h - 4 * (row-h + gap) >= 172px ? 172px : 0px;
+                    // The clip rows: as many as fit, scrolling for the rest.
+                    property <length> rows-all: scenes * (row-h + gap);
+                    property <length> rows-room: self.height - mixer - io - head - 3 * gap - row-h;
+                    property <length> rows-h: min(rows-all, max(1, floor(rows-room / (row-h + gap))) * (row-h + gap));
+                    property <length> scroll-max: max(0px, rows-all - rows-h);
+                    in-out property <length> scroll: 0px;
+                    property <length> stop-y: head + gap + rows-h;
+                    // Wheel movement not yet worth a whole row.
+                    property <length> wheel: 0px;
+                    // Scrolls by whole rows, so no row is ever cut in half.
+                    function scroll-by(d: length) {
+                        self.wheel += d;
+                        let n = self.wheel > 0px ? floor(self.wheel / (row-h + gap)) : -floor(-self.wheel / (row-h + gap));
+                        self.wheel -= n * (row-h + gap);
+                        self.scroll = clamp(self.scroll - n * (row-h + gap), 0px, self.scroll-max);
+                    }
                     property <length> ret-x: self.width - main - 2 * (ret + gap) - gap;
                     property <length> main-x: self.width - main;
                     property <length> mixer-y: self.height - mixer;
                     // The I/O section, above the mixer, when shown and there's room.
-                    property <length> io: root.io-shown && self.height - mixer - stop-y - row-h - gap >= 172px ? 172px : 0px;
                     property <length> io-y: mixer-y - io;
                     property <length> tracks-end: tracks.length * (col-w + gap);
 
@@ -3010,7 +3652,10 @@ export component AppWindow inherits Window {
                         // the track's chain.
                         property <bool> drop-over: Drag.active
                             && Drag.x >= self.absolute-position.x && Drag.x < self.absolute-position.x + self.width
-                            && Drag.y >= self.absolute-position.y && Drag.y < self.absolute-position.y + session.mixer-y;
+                            && Drag.y >= self.absolute-position.y && Drag.y < self.absolute-position.y + self.height;
+                        // An audio track takes no instrument, MIDI effect or
+                        // sample: one dropped here gets a MIDI track beside it.
+                        property <bool> drop-beside: t.audio && (Drag.kind == 0 || Drag.kind == 2 || Drag.kind == 5);
                         changed drop-over => { Drag.target(1000 + i, self.drop-over, i, -1); }
                         // Header.
                         Rectangle {
@@ -3032,19 +3677,45 @@ export component AppWindow inherits Window {
                                 }
                                 if t.kind != "MIDI": Text { text: t.kind; color: Theme.on-text-dim; font-size: 9px; font-weight: 700; vertical-alignment: center; }
                             }
-                            TouchArea { clicked => { root.select(i, selected-scene); } }
+                            TouchArea {
+                                clicked => { root.select(i, selected-scene); }
+                                double-clicked => {
+                                    root.menu-x = self.absolute-position.x;
+                                    root.menu-y = self.absolute-position.y;
+                                    root.start-rename(2, i, -1, t.name);
+                                }
+                                pointer-event(e) => {
+                                    if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                        root.select(i, selected-scene);
+                                        root.show-menu(2, i, -1, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                    }
+                                }
+                            }
                         }
-                        // Clip slots.
-                        for s in scenes: ClipSlot {
-                            y: session.head + session.gap + s * (session.row-h + session.gap);
-                            height: session.row-h;
-                            data: slots[s * tracks.length + i];
-                            blink: root.blink;
-                            progress: t.progress;
-                            selected: i == selected-track && s == selected-scene;
-                            recording: i == root.rec-track && s == root.rec-scene;
-                            launch => { root.launch-clip(i, s); }
-                            open => { root.open-notes(i, s); }
+                        // Clip slots, scrolling together.
+                        Rectangle {
+                            y: session.head + session.gap;
+                            height: session.rows-h;
+                            clip: true;
+                            for s in scenes: ClipSlot {
+                                y: s * (session.row-h + session.gap) - session.scroll;
+                                height: session.row-h;
+                                visible: self.y + self.height > 0 && self.y < parent.height;
+                                data: slots[s * tracks.length + i];
+                                blink: root.blink;
+                                progress: t.progress;
+                                selected: i == selected-track && s == selected-scene;
+                                recording: i == root.rec-track && s == root.rec-scene;
+                                track: i;
+                                scene: s;
+                                launch => { root.launch-clip(i, s); }
+                                release => { root.released(i, s); }
+                                pick => { root.select(i, s); }
+                                open => { root.open-notes(i, s); }
+                                menu(x, y) => { root.show-menu(0, i, s, x, y); }
+                                dropped(ft, fs, tt, ts, copy) => { root.drop-clip(ft, fs, tt, ts, copy); }
+                                scrolled(d) => { session.scroll-by(d); }
+                            }
                         }
                         // Stop button.
                         Rectangle {
@@ -3064,13 +3735,6 @@ export component AppWindow inherits Window {
                         if i == selected-track: Rectangle {
                             border-width: 1px;
                             border-color: t.color;
-                        }
-                        if drop-over && Drag.owner == 1000 + i: Rectangle {
-                            y: 0;
-                            height: session.mixer-y;
-                            border-width: 2px;
-                            border-color: Theme.accent;
-                            background: Theme.accent.with-alpha(0.08);
                         }
                         if session.io > 0: IoSection {
                             y: session.io-y;
@@ -3112,6 +3776,72 @@ export component AppWindow inherits Window {
                             height: 1px;
                             background: t.color;
                         }
+                        // Drawn last, over the mixer strip.
+                        if drop-over && Drag.owner == 1000 + i && !drop-beside: Rectangle {
+                            border-width: 2px;
+                            border-color: Theme.accent;
+                            background: Theme.accent.with-alpha(0.08);
+                        }
+                        // Where the new track goes: a bar on its right edge.
+                        if drop-over && Drag.owner == 1000 + i && drop-beside: Rectangle {
+                            x: parent.width - 2px;
+                            width: 4px;
+                            background: Theme.accent;
+                        }
+                        if drop-over && Drag.owner == 1000 + i && drop-beside: Rectangle {
+                            x: parent.width - 96px;
+                            y: session.head + 4px;
+                            width: 92px;
+                            height: 20px;
+                            border-radius: 2px;
+                            background: Theme.accent;
+                            Text { text: "New MIDI track"; color: Theme.on-text; font-size: 10.5px; font-weight: 600; }
+                        }
+                    }
+
+                    // The empty space after the last track: a device let
+                    // go of here gets a new track (a MIDI track for an
+                    // instrument, a MIDI effect or a sample).
+                    Rectangle {
+                        x: session.tracks-end;
+                        y: 0;
+                        // As wide as the content, so the tail left after
+                        // the last track of a full grid takes drops too.
+                        width: max(0px, max(parent.width, session.tracks-end + 160px) - self.x);
+                        height: session.height;
+                        property <bool> over: Drag.active && self.width > 0
+                            && Drag.x >= self.absolute-position.x && Drag.x < self.absolute-position.x + self.width
+                            && Drag.x < parent.absolute-position.x + parent.width
+                            && Drag.y >= self.absolute-position.y && Drag.y < self.absolute-position.y + self.height;
+                        changed over => { Drag.target(9000, self.over, tracks.length, -1); }
+                        if self.over && Drag.owner == 9000: Rectangle {
+                            x: 0;
+                            width: session.col-w;
+                            border-width: 2px;
+                            border-color: Theme.accent;
+                            background: Theme.accent.with-alpha(0.08);
+                            Rectangle {
+                                y: 0;
+                                height: session.head;
+                                background: Theme.accent;
+                                Text {
+                                    x: 6px;
+                                    width: parent.width - 12px;
+                                    text: Drag.label;
+                                    color: Theme.on-text;
+                                    font-size: 11px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                            }
+                            Text {
+                                y: session.head + 8px;
+                                height: 16px;
+                                text: Drag.kind == 1 ? "New audio track" : "New MIDI track";
+                                color: Theme.text;
+                                font-size: 11px;
+                            }
+                        }
                     }
 
                     // Drop area for new tracks.
@@ -3120,10 +3850,10 @@ export component AppWindow inherits Window {
                         y: session.head + session.gap;
                         width: max(0px, session.ret-x - session.tracks-end - 20px);
                         height: session.io-y - session.head - 2 * session.gap;
-                        if self.width > 130px: VerticalLayout {
+                        if self.width > 130px && !Drag.active: VerticalLayout {
                             alignment: start;
                             spacing: 4px;
-                            for label in ["+ MIDI track", "+ Audio track", "+ Return track"]: HorizontalLayout {
+                            for label[k] in ["+ MIDI track", "+ Audio track"]: HorizontalLayout {
                                 alignment: start;
                                 Rectangle {
                                     width: 110px;
@@ -3131,12 +3861,12 @@ export component AppWindow inherits Window {
                                     border-radius: 2px;
                                     background: add.has-hover ? Theme.slot-hover : Theme.slot;
                                     Text { x: 8px; text: label; color: Theme.dim; font-size: 11px; }
-                                    add := TouchArea { }
+                                    add := TouchArea { clicked => { root.add-track(tracks.length, k == 1); } }
                                 }
                             }
                         }
-                        if self.width > 200px: Text {
-                            text: "Drop files or devices to add a track";
+                        if self.width > 200px && !Drag.active: Text {
+                            text: "Drop devices here to add a track";
                             color: Theme.faint;
                             font-size: 12px;
                         }
@@ -3196,25 +3926,55 @@ export component AppWindow inherits Window {
                                 font-weight: 700;
                             }
                         }
-                        for s in scenes: Rectangle {
-                            y: session.head + session.gap + s * (session.row-h + session.gap);
-                            height: session.row-h;
-                            background: sa.has-hover ? Theme.slot-hover : Theme.slot;
-                            HorizontalLayout {
-                                padding-left: 6px;
-                                padding-right: 6px;
-                                spacing: 6px;
-                                Text { text: "▶"; color: Theme.dim; font-size: 10px; vertical-alignment: center; width: 10px; }
-                                Text {
-                                    text: s + 1;
-                                    color: Theme.text;
-                                    font-size: 11px;
-                                    font-weight: 600;
-                                    vertical-alignment: center;
-                                    horizontal-stretch: 1;
+                        Rectangle {
+                            y: session.head + session.gap;
+                            height: session.rows-h;
+                            clip: true;
+                            for sc[s] in root.scene-rows: Rectangle {
+                                y: s * (session.row-h + session.gap) - session.scroll;
+                                height: session.row-h;
+                                visible: self.y + self.height > 0 && self.y < parent.height;
+                                background: sc.colored
+                                    ? (sa.has-hover ? sc.color.brighter(0.12) : sc.color)
+                                    : (sa.has-hover ? Theme.slot-hover : Theme.slot);
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 6px;
+                                    Text { text: "▶"; color: sc.colored ? Theme.on-text : Theme.dim; font-size: 10px; vertical-alignment: center; width: 10px; }
+                                    Text {
+                                        text: sc.name;
+                                        color: sc.colored ? Theme.on-text : Theme.text;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                    }
+                                }
+                                if s == selected-scene: Rectangle {
+                                    border-width: 1px;
+                                    border-color: Theme.text;
+                                }
+                                sa := TouchArea {
+                                    clicked => { root.launch-scene(s); root.select(selected-track, s); }
+                                    double-clicked => {
+                                    root.menu-x = self.absolute-position.x;
+                                    root.menu-y = self.absolute-position.y;
+                                    root.start-rename(1, -1, s, sc.name);
+                                }
+                                    pointer-event(e) => {
+                                        if e.kind == PointerEventKind.down && e.button == PointerEventButton.right {
+                                            root.select(selected-track, s);
+                                            root.show-menu(1, -1, s, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+                                        }
+                                    }
+                                    scroll-event(e) => {
+                                        session.scroll-by(e.delta-y);
+                                        accept
+                                    }
                                 }
                             }
-                            sa := TouchArea { clicked => { root.launch-scene(s); } }
                         }
                         Rectangle {
                             y: session.stop-y;
@@ -3274,8 +4034,27 @@ export component AppWindow inherits Window {
                         PianoRoll { }
                     }
                 }
+                // ------------------------------------------ sample editor
+                if root.sample-shown && !root.notes-shown: Rectangle {
+                    height: root.panel-height;
+                    VerticalLayout {
+                        // Drag to make the panel taller or shorter.
+                        Rectangle {
+                            height: 4px;
+                            background: sample-resize.has-hover || sample-resize.pressed ? Theme.accent-dark : Theme.line;
+                            sample-resize := TouchArea {
+                                mouse-cursor: row-resize;
+                                moved => {
+                                    root.panel-height = clamp(root.panel-height - (self.mouse-y - self.pressed-y),
+                                        220px, max(220px, root.height - 300px));
+                                }
+                            }
+                        }
+                        SampleEditor { }
+                    }
+                }
                 // ------------------------------------------- device row
-                if !root.notes-shown: Rectangle {
+                if !root.notes-shown && !root.sample-shown: Rectangle {
                     height: 214px;
                     background: Theme.panel;
                     // Scrolls sideways when the chain is wider than the window.
@@ -3290,6 +4069,11 @@ export component AppWindow inherits Window {
                         ClipPanel {
                             width: 200px;
                             has-clip: root.has-clip;
+                            launch: root.launch;
+                            set(what, v) => { root.launch-set(what, v); }
+                            menu(kind, x, y) => {
+                                root.show-menu(kind, root.selected-track, root.selected-scene, x, y);
+                            }
                             data: root.has-clip ? slots[selected-scene * tracks.length + selected-track] : { name: "", beats: 0 };
                         }
                         if track.audio: Device {
@@ -3551,15 +4335,52 @@ export component AppWindow inherits Window {
         picked(field, i) => { root.settings-pick(field, i); }
         close => { root.settings-open = false; }
     }
+    if root.export-open: ExportQuestion {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        loudness <=> root.export-loudness;
+        what <=> root.export-what;
+        format <=> root.export-format;
+        dither <=> root.export-dither;
+        answer(go) => {
+            root.export-open = false;
+            if go { root.file(8); }
+        }
+    }
+    if root.recover-open: Question {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        title: "Recover " + root.recover-name + "?";
+        note: root.recover-note;
+        yes: "Recover";
+        no: "Discard";
+        answer(yes) => { root.recover-answer(yes ? 0 : 1); }
+    }
+    if root.collect-open: Question {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        title: "Collect the files of " + root.set-name + "?";
+        note: root.collect-note;
+        yes: "Collect";
+        no: "Cancel";
+        answer(go) => { root.collect-answer(go); }
+    }
     if root.confirm-open: UnsavedQuestion {
         x: 0;
         y: 0;
         width: root.width;
         height: root.height;
         name: root.set-name;
+        detail: root.confirm-then == 20 ? "Changes you don't save are lost." : "Opening another set closes this one.";
         answer(a) => {
             root.confirm-open = false;
-            if a == 0 { root.file(1); }
+            if a == 0 { root.file(root.confirm-then == 20 ? 21 : 1); }
             if a == 1 { root.file(root.confirm-then); }
         }
     }

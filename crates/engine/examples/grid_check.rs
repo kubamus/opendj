@@ -2,8 +2,9 @@
 //! next to a reference tempo when one is given:
 //! `cargo run --release -p opendj-engine --example grid_check -- FILE[=BPM]...`
 //! (models from `OPENDJ_MODELS`). For each mode: the tempo sections, the
-//! main tempo and how far it is from the reference, and the share of the
-//! detected beats that fall on the grid.
+//! main tempo and how far it is from the reference, the inferred meter
+//! (beats per bar), the share of the detected beats that fall on the grid,
+//! and where the downbeats fall across that bar.
 //!
 //! `grid_check --list LIST.tsv [OUT.tsv]` checks a list exported from
 //! another app instead: one track per line, tab-separated, with a header
@@ -75,12 +76,13 @@ fn main() {
                 continue;
             };
             let share = gridfit::share_on(&a.beats, &b.grid);
-            // Where Beat This!'s downbeats fall in our bars: beat 1 to 4.
-            let mut bar = [0usize; 4];
+            // Where Beat This!'s downbeats fall across the inferred bar.
+            let meter = b.grid.beats_per_bar().round().max(1.0) as usize;
+            let mut bar = vec![0usize; meter];
             for &d in &a.downbeats {
                 let n = b.grid.beat_at(d);
                 if (n - n.round()).abs() < 0.15 {
-                    bar[(n.round() as i64).rem_euclid(4) as usize] += 1;
+                    bar[(n.round() as i64).rem_euclid(meter as i64) as usize] += 1;
                 }
             }
             let err = reference.map_or(String::new(), |r| {
@@ -95,12 +97,14 @@ fn main() {
                 .map(|m| format!("{:.0}s@{:.1}", m.seconds, m.bpm))
                 .collect();
             println!(
-                "  {:<8} {:>7.2} BPM  first beat {:>6.3}  on grid {:>3.0}%  unsure {:<5}  downbeats on beat 1/2/3/4 {:?}{}  [{}{}]",
+                "  {:<8} {:>7.2} BPM  first beat {:>6.3}  meter {:>2}  on grid {:>3.0}%  unsure {:<5}  downbeats on beats 1..{:<2} {:?}{}  [{}{}]",
                 mode.name(),
                 b.bpm,
                 b.first_beat,
+                meter,
                 100.0 * share,
                 b.grid_unsure,
+                meter,
                 bar,
                 err,
                 sections.join(" "),

@@ -35,7 +35,7 @@ openDJ Mobile: one touch app with Tablet and Phone layouts, on iOS/iPadOS and An
 
 ## 3. Android
 
-- [ ] 3.1 Android build guards in the shared crates (`cfg(target_os = "android")`)
+- [x] 3.1 Android build guards in the shared crates (`cfg(target_os = "android")`)
 - [ ] 3.2 Engine pull-mode output for a platform audio thread
 - [ ] 3.3 Android project in `crates/tablet/android`: entry point, APK, USB audio with master and headphones, Android MIDI, Storage Access Framework; a CI check for `aarch64-linux-android`
 - [ ] 3.4 Play a set on an Android tablet with a controller

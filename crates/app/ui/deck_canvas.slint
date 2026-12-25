@@ -1,0 +1,91 @@
+// A layout's deck canvas (add-skin-shapes 4): the deck's own controls
+// placed freely on a skin's background, in design units scaled to the
+// deck's box with its shape kept. A right-hand deck draws it flipped left
+// to right unless the layout says `mirror = false`.
+
+import { Theme } from "theme.slint";
+import { ControlButton, Readout, SyncButton } from "controls.slint";
+import { DeckClock, DeckClocks, DeckInfo } from "deck_state.slint";
+import { Jog } from "deck_jog.slint";
+import { KeyLabel } from "deck_header.slint";
+import { LoopUnit, Pads } from "deck_pads.slint";
+import { Pitch } from "deck_tempo.slint";
+import { PlayButton } from "deck_widgets.slint";
+
+// One placed part, in design units: its top-left corner and size.
+export struct CanvasPart {
+    part: string,
+    x: float,
+    y: float,
+    w: float,
+    h: float,
+}
+
+export global DeckCanvas {
+    // The layout showing has a canvas.
+    in property <bool> on: false;
+    // Its size in design units.
+    in property <float> width: 600;
+    in property <float> height: 360;
+    // The background, drawn once as it is and once flipped for the
+    // right-hand deck; empty for none.
+    in property <image> background;
+    in property <image> background-flipped;
+    in property <bool> mirror: true;
+    in property <[CanvasPart]> parts: [];
+}
+
+export component CanvasBody inherits Rectangle {
+    in property <int> deck;
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    in property <angle> spin;
+    in property <bool> mirrored;
+    property <DeckClock> clock: DeckClocks.of(group);
+    property <bool> flip: mirrored && DeckCanvas.mirror;
+    // Pixels per design unit, keeping the canvas's shape; it sits in the
+    // middle of the deck's box.
+    property <float> k: min(self.width / 1px / max(1, DeckCanvas.width), self.height / 1px / max(1, DeckCanvas.height));
+    property <length> canvas-width: DeckCanvas.width * k * 1px;
+    property <length> canvas-height: DeckCanvas.height * k * 1px;
+    property <length> left: (self.width - canvas-width) / 2;
+    property <length> top: (self.height - canvas-height) / 2;
+    clip: true;
+    Image {
+        x: left;
+        y: top;
+        width: canvas-width;
+        height: canvas-height;
+        source: flip ? DeckCanvas.background-flipped : DeckCanvas.background;
+        image-fit: fill;
+    }
+    for p in DeckCanvas.parts: Rectangle {
+        // A part bigger than its box is cut off there, not drawn over
+        // its neighbours.
+        clip: true;
+        x: left + (flip ? DeckCanvas.width - p.x - p.w : p.x) * k * 1px;
+        y: top + p.y * k * 1px;
+        width: p.w * k * 1px;
+        height: p.h * k * 1px;
+        if p.part == "jog": Jog {
+            group: group;
+            info: info;
+            tint: tint;
+            spin: spin;
+            width: min(parent.width, parent.height);
+            height: self.width;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+        if p.part == "play": PlayButton { group: group; tint: tint; width: parent.width; height: parent.height; tour-id: group + ",play"; }
+        if p.part == "cue": ControlButton { group: group; key: "cue_default"; text: "CUE"; momentary: true; tint: Theme.cue-lit; outline-when-lit: true; font-size: 13px; width: parent.width; height: parent.height; tour-id: group + ",cue_default"; }
+        if p.part == "sync": SyncButton { group: group; tint: tint; width: parent.width; height: parent.height; menu-right-aligned: root.mirrored; tour-id: group + ",sync_enabled"; }
+        if p.part == "tempo": Pitch { group: group; info: info; tint: tint; mirrored: root.flip; sync: false; width: parent.width; height: parent.height; }
+        if p.part == "pads": Pads { deck: deck; group: group; info: info; flush: true; mirrored: root.flip; width: parent.width; height: parent.height; }
+        if p.part == "loop": LoopUnit { group: group; info: info; width: parent.width; height: parent.height; }
+        if p.part == "bpm": Readout { caption: @tr("BPM"); value: info.loaded ? info.bpm : "--"; width: parent.width; height: parent.height; }
+        if p.part == "time": Readout { caption: @tr("Left"); value: info.loaded ? "-" + clock.remaining-seconds : "-0:00"; value-color: clock.end-flash-time ? Theme.danger : Theme.text; width: parent.width; height: parent.height; }
+        if p.part == "key": KeyLabel { group: group; info: info; width: parent.width; height: parent.height; }
+    }
+}

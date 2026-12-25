@@ -1,6 +1,7 @@
 //! Matching streamed tracks to the library and copying stream playlists.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Browser {
     /// The collection track (by index into `library`) that each Spotify
@@ -237,7 +238,7 @@ impl Browser {
             b.show_stream();
         };
         let Some(key) = self.current_playlist().map(str::to_string) else {
-            return status(self, "Pick a playlist to copy.");
+            return status(self, tr_str!("Pick a playlist to copy."));
         };
         let Some((service, tracks, playlist)) = self.shown_stream().map(|st| {
             (
@@ -253,10 +254,13 @@ impl Browser {
             return;
         };
         let Some(tracks) = tracks else {
-            return status(self, "Wait for the playlist to load, then copy it.");
+            return status(
+                self,
+                tr_str!("Wait for the playlist to load, then copy it."),
+            );
         };
         if !self.saved() {
-            return status(self, "There's no library to copy into.");
+            return status(self, tr_str!("There's no library to copy into."));
         }
         let name = playlist.unwrap_or_else(|| format!("{service} playlist"));
         let found = self.spotify_matches(&tracks);
@@ -265,7 +269,7 @@ impl Browser {
         let Some(db) = &self.db else { return };
         let list = match db.create_top_playlist(&name) {
             Ok(id) => id,
-            Err(e) => return status(self, &format!("Couldn't make the list: {e}")),
+            Err(e) => return status(self, &tr!("Couldn't make the list: {}", e)),
         };
         for (sp, f) in tracks.iter().zip(found) {
             match f {
@@ -285,11 +289,12 @@ impl Browser {
         status(
             self,
             &match missing {
-                0 => format!("Copied all {} tracks to \"{name}\".", have.len()),
-                n => format!(
-                    "Copied {} {} to \"{name}\". {n} not in your library went on the wanted list.",
-                    have.len(),
-                    if have.len() == 1 { "track" } else { "tracks" },
+                0 => tr!("Copied all {} tracks to \"{}\".", have.len(), name),
+                n => tr!(
+                    "Copied {} to \"{}\". {} not in your library went on the wanted list.",
+                    super::health::tracks(have.len()),
+                    name,
+                    n
                 ),
             },
         );

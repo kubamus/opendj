@@ -2,6 +2,7 @@
 //! the collection's tree with one node per check under it, the checks'
 //! page, and the fixes each check offers for its tracks.
 
+use opendj_i18n::{tr, tr_str};
 use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -67,21 +68,21 @@ enum Fix {
 impl Fix {
     fn label(self) -> &'static str {
         match self {
-            Fix::Remove => "Remove from library",
-            Fix::MarkMusic => "It's music",
+            Fix::Remove => tr_str!("Remove from library"),
+            Fix::MarkMusic => tr_str!("It's music"),
             Fix::Relink => "Relink",
-            Fix::Locate => "Find file…",
-            Fix::ToWanted => "Move to Wanted",
-            Fix::FindInFolder => "Look in a folder…",
-            Fix::ToTriage => "To Prep",
-            Fix::FillFromName => "Fill from file name…",
-            Fix::TagMix => "Tag as #mix",
-            Fix::KeepBest => "Keep the best copies",
-            Fix::LinkVersions => "Link as versions",
-            Fix::CleanUp => "Clean up…",
-            Fix::FindCovers => "Find covers",
-            Fix::LookUp => "Look up online",
-            Fix::SameAlbum => "Use one album tag…",
+            Fix::Locate => tr_str!("Find file…"),
+            Fix::ToWanted => tr_str!("Move to Wanted"),
+            Fix::FindInFolder => tr_str!("Look in a folder…"),
+            Fix::ToTriage => tr_str!("To Prep"),
+            Fix::FillFromName => tr_str!("Fill from file name…"),
+            Fix::TagMix => tr_str!("Tag as #mix"),
+            Fix::KeepBest => tr_str!("Keep the best copies"),
+            Fix::LinkVersions => tr_str!("Link as versions"),
+            Fix::CleanUp => tr_str!("Clean up…"),
+            Fix::FindCovers => tr_str!("Find covers"),
+            Fix::LookUp => tr_str!("Look up online"),
+            Fix::SameAlbum => tr_str!("Use one album tag…"),
         }
     }
 }
@@ -118,12 +119,12 @@ fn fixes(check: Check, stages: bool) -> Vec<Fix> {
 
 /// "1 track" or "3 tracks".
 pub(super) fn tracks(n: usize) -> String {
-    format!("{n} track{}", if n == 1 { "" } else { "s" })
+    opendj_i18n::trn!("{} track", "{} tracks", n)
 }
 
 /// "1 copy" or "3 copies".
 fn copies(n: usize) -> String {
-    format!("{n} cop{}", if n == 1 { "y" } else { "ies" })
+    opendj_i18n::trn!("{} copy", "{} copies", n)
 }
 
 /// The Show tabs over the Duplicates page: every copy, then each case.
@@ -192,141 +193,153 @@ fn steps(check: Check) -> Vec<(Step, &'static str, &'static str)> {
         Check::Missing => vec![
             (
                 Sure,
-                "Relink the sure ones",
-                "Each has exactly one match in your folders.",
+                tr_str!("Relink the sure ones"),
+                tr_str!("Each has exactly one match in your folders."),
             ),
             (
                 Fix(self::Fix::Relink),
-                "Relink likely matches",
-                "Same name or same artist, title and length, renamed.",
+                tr_str!("Relink likely matches"),
+                tr_str!("Same name or same artist, title and length, renamed."),
             ),
             (
                 Review,
-                "Decide on the rest",
-                "Look in a folder, find each file, move to Wanted to buy again, or remove.",
+                tr_str!("Decide on the rest"),
+                tr_str!(
+                    "Look in a folder, find each file, move to Wanted to buy again, or remove."
+                ),
             ),
         ],
         Check::LowBitrate => vec![(
             Review,
-            "Listen to each",
-            "Find a better copy, or keep it if it sounds fine.",
+            tr_str!("Listen to each"),
+            tr_str!("Find a better copy, or keep it if it sounds fine."),
         )],
         Check::Reencoded => vec![(
             Review,
-            "Replace each",
-            "Buy or download a real lossless or 320 kb/s copy, or keep it if it sounds fine.",
+            tr_str!("Replace each"),
+            tr_str!(
+                "Buy or download a real lossless or 320 kb/s copy, or keep it if it sounds fine."
+            ),
         )],
         Check::Outside | Check::Stray => vec![
             (
                 Fix(self::Fix::ToTriage),
-                "Move them into In Prep",
+                tr_str!("Move them into In Prep"),
                 "openDJ moves the files into your In Prep folder.",
             ),
             (
                 Review,
-                "Check each",
-                "Keep, move or remove them one by one.",
+                tr_str!("Check each"),
+                tr_str!("Keep, move or remove them one by one."),
             ),
         ],
         Check::Long => vec![
             (
                 Fix(self::Fix::TagMix),
-                "Tag the mixes",
-                "Mark recorded sets with #mix so filters can leave them out.",
+                tr_str!("Tag the mixes"),
+                tr_str!("Mark recorded sets with #mix so filters can leave them out."),
             ),
             (
                 Review,
-                "Check each",
-                "Ignore long pieces that are fine as they are.",
+                tr_str!("Check each"),
+                tr_str!("Ignore long pieces that are fine as they are."),
             ),
         ],
         Check::NotMusic => vec![
             (
                 Fix(self::Fix::Remove),
-                "Remove them",
-                "Audiobooks and podcasts leave the library. Files stay.",
+                tr_str!("Remove them"),
+                tr_str!("Audiobooks and podcasts leave the library. Files stay."),
             ),
-            (Review, "Check each", "Mark any that are music after all."),
+            (
+                Review,
+                tr_str!("Check each"),
+                tr_str!("Mark any that are music after all."),
+            ),
         ],
         Check::Duplicate => vec![
             (
                 Sure,
-                "Merge the sure ones",
-                "The same file, or the same name and length to the second: nothing is lost.",
+                tr_str!("Merge the sure ones"),
+                tr_str!(
+                    "The same file, or the same name and length to the second: nothing is lost."
+                ),
             ),
             (
                 Review,
-                "Check the rest",
-                "Likely copies a second or two apart: pick the one to keep, or ignore them.",
+                tr_str!("Check the rest"),
+                tr_str!(
+                    "Likely copies a second or two apart: pick the one to keep, or ignore them."
+                ),
             ),
             (
                 Fix(self::Fix::LinkVersions),
-                "Link versions",
-                "Different lengths: an edit and an extended mix stay, linked.",
+                tr_str!("Link versions"),
+                tr_str!("Different lengths: an edit and an extended mix stay, linked."),
             ),
         ],
         Check::Junk => vec![
             (
                 Sure,
-                "Clean the sure ones",
-                "Track numbers, sites and video words the rules know.",
+                tr_str!("Clean the sure ones"),
+                tr_str!("Track numbers, sites and video words the rules know."),
             ),
             (
                 Fix(self::Fix::CleanUp),
-                "Clean up the rest…",
-                "See every change in a table before it's made.",
+                tr_str!("Clean up the rest…"),
+                tr_str!("See every change in a table before it's made."),
             ),
             (
                 Review,
-                "Check each",
-                "Fix or ignore what the rules don't know.",
+                tr_str!("Check each"),
+                tr_str!("Fix or ignore what the rules don't know."),
             ),
         ],
         Check::MissingInfo => vec![
             (
                 Fix(self::Fix::FillFromName),
-                "Fill from file names…",
-                "Artist and title from file names, in a table to check first.",
+                tr_str!("Fill from file names…"),
+                tr_str!("Artist and title from file names, in a table to check first."),
             ),
             (
                 Fix(self::Fix::LookUp),
-                "Look up online",
-                "MusicBrainz and AcoustID; you pick what's used.",
+                tr_str!("Look up online"),
+                tr_str!("MusicBrainz and AcoustID; you pick what's used."),
             ),
             (
                 Review,
-                "Edit the rest",
-                "Type in what's left, one track at a time.",
+                tr_str!("Edit the rest"),
+                tr_str!("Type in what's left, one track at a time."),
             ),
         ],
         Check::NoCover => vec![
             (
                 Fix(self::Fix::FindCovers),
-                "Find covers online",
-                "The largest cover found is put in each file.",
+                tr_str!("Find covers online"),
+                tr_str!("The largest cover found is put in each file."),
             ),
             (
                 Review,
-                "Check each",
-                "Add a picture yourself, or ignore it.",
+                tr_str!("Check each"),
+                tr_str!("Add a picture yourself, or ignore it."),
             ),
         ],
         Check::AlbumTags => vec![
             (
                 Fix(self::Fix::SameAlbum),
-                "Use one album tag…",
-                "Each folder's tracks get the album name most of them have.",
+                tr_str!("Use one album tag…"),
+                tr_str!("Each folder's tracks get the album name most of them have."),
             ),
             (
                 Review,
-                "Check each",
-                "Ignore folders that hold more than one album.",
+                tr_str!("Check each"),
+                tr_str!("Ignore folders that hold more than one album."),
             ),
         ],
         Check::NotAnalyzed => vec![(
             Sure,
-            "Analyze them",
-            "In the background at low priority; it pauses while a deck plays.",
+            tr_str!("Analyze them"),
+            tr_str!("In the background at low priority; it pauses while a deck plays."),
         )],
         Check::NoRating => Vec::new(),
     }
@@ -355,9 +368,9 @@ fn stage_moves(stage: Stage) -> &'static [Stage] {
 /// What an Intake page says about its tracks.
 fn intake_about(stage: Stage) -> &'static str {
     match stage {
-        Stage::Inbox => "New music from your downloads and watched folders. Send what you want to play To Prep: it's analyzed in the background.",
-        Stage::Triage => "Tracks you're preparing: tags, cover, rating, tempo and key. Send them To Play Ready when they're done.",
-        Stage::Collection => "Tracks ready to play.",
+        Stage::Inbox => tr_str!("New music from your downloads and watched folders. Send what you want to play To Prep: it's analyzed in the background."),
+        Stage::Triage => tr_str!("Tracks you're preparing: tags, cover, rating, tempo and key. Send them To Play Ready when they're done."),
+        Stage::Collection => tr_str!("Tracks ready to play."),
     }
 }
 
@@ -410,11 +423,11 @@ pub(super) fn removed_detail(r: &opendj_library::health::Removed, root: Option<&
         })
         .unwrap_or_default();
     let what = match (r.quarantined, root.is_some_and(|q| r.path.starts_with(q))) {
-        (_, true) => "File in quarantine",
-        (false, false) if !r.path.exists() => "File not found",
+        (_, true) => tr_str!("File in quarantine"),
+        (false, false) if !r.path.exists() => tr_str!("File not found"),
         // Moves wait while Move files is off.
-        (true, false) => "File waits to go to quarantine",
-        (false, false) => "File where it was",
+        (true, false) => tr_str!("File waits to go to quarantine"),
+        (false, false) => tr_str!("File where it was"),
     };
     if when.is_empty() {
         what.into()
@@ -435,9 +448,9 @@ enum QuarantineFix {
 impl QuarantineFix {
     fn label(self) -> &'static str {
         match self {
-            QuarantineFix::BringBack => "Bring back",
-            QuarantineFix::Move => "Move files to quarantine",
-            QuarantineFix::ShowFolder => "Show folder",
+            QuarantineFix::BringBack => tr_str!("Bring back"),
+            QuarantineFix::Move => tr_str!("Move files to quarantine"),
+            QuarantineFix::ShowFolder => tr_str!("Show folder"),
         }
     }
 }
@@ -739,75 +752,77 @@ impl Browser {
                 .ignored_by(t.id)
                 .into_iter()
                 .map(|c| match c {
-                    Check::NotMusic => "Kept as music",
+                    Check::NotMusic => tr_str!("Kept as music"),
                     c => c.title(),
                 })
                 .collect();
-            return (by.join(", "), "Bring back".into());
+            return (by.join(", "), tr!("Bring back"));
         }
         let Some(check) = self.listed_check() else {
             return Default::default();
         };
-        let short = |p: &Path| {
-            let parts: Vec<String> = p
-                .components()
-                .rev()
-                .take(2)
-                .map(|c| c.as_os_str().to_string_lossy().into_owned())
-                .collect();
-            parts.into_iter().rev().collect::<Vec<_>>().join("/")
-        };
+        let short = short_path;
         let s = |a: &str, b: &str| (a.to_string(), b.to_string());
         match check {
             Check::Missing if !self.relink_ready() => {
                 // Starts reading the folders, if not yet.
                 self.relink_lookup(t);
-                s("File not found", "Looking in your folders…")
+                s(
+                    tr_str!("File not found"),
+                    tr_str!("Looking in your folders…"),
+                )
             }
             Check::Missing => match self.relink_lookup(t) {
-                Lookup::Found(f) if f.sure && f.tier == relocate::Tier::Name => (
-                    "File not found".into(),
-                    format!("Relink to {}", short(&f.path)),
-                ),
+                Lookup::Found(f) if f.sure && f.tier == relocate::Tier::Name => {
+                    (tr!("File not found"), tr!("Relink to {}", short(&f.path)))
+                }
                 Lookup::Found(f) if f.sure => (
-                    "File not found".into(),
-                    format!("Relink to {} ({})", short(&f.path), f.tier.why()),
+                    tr!("File not found"),
+                    tr!("Relink to {} ({})", short(&f.path), f.tier.why()),
                 ),
                 Lookup::Found(f) => (
-                    "File not found".into(),
-                    format!("Maybe {} ({}): check it", short(&f.path), f.tier.why()),
+                    tr!("File not found"),
+                    tr!("Maybe {} ({}): check it", short(&f.path), f.tier.why()),
                 ),
                 Lookup::Several(n) => (
-                    "File not found".into(),
+                    tr!("File not found"),
                     format!("{n} files match: find the right one"),
                 ),
                 Lookup::Nothing => s(
-                    "File not found",
-                    "Not found in your folders: find it or remove it",
+                    tr_str!("File not found"),
+                    tr_str!("Not found in your folders: find it or remove it"),
                 ),
             },
             Check::LowBitrate => (
                 self.health
                     .bitrate(t.id)
-                    .map_or_else(|| "Low bitrate".into(), |b| format!("{b} kb/s")),
-                "Find a better copy".into(),
+                    .map_or_else(|| tr!("Low bitrate"), |b| format!("{b} kb/s")),
+                tr!("Find a better copy"),
             ),
             Check::Reencoded => (
                 self.health.cutoff(t.id).map_or_else(
                     || "Re-encoded".into(),
-                    |hz| format!("Sound stops at {:.1} kHz", hz / 1000.0),
+                    |hz| tr!("Sound stops at {} kHz", format!("{:.1}", hz / 1000.0)),
                 ),
-                "Find a better copy".into(),
+                tr!("Find a better copy"),
             ),
-            Check::NotMusic => s("Audiobook or podcast", "Remove from library"),
-            Check::Stray if self.folders.is_set() => s("Outside the stage folders", "To Prep"),
-            Check::Stray => s("Outside the stage folders", "Remove from library"),
+            Check::NotMusic => s(
+                tr_str!("Audiobook or podcast"),
+                tr_str!("Remove from library"),
+            ),
+            Check::Stray if self.folders.is_set() => {
+                s(tr_str!("Outside the stage folders"), tr_str!("To Prep"))
+            }
+            Check::Stray => s(
+                tr_str!("Outside the stage folders"),
+                tr_str!("Remove from library"),
+            ),
             Check::Outside => s(
-                "Outside your music folders",
+                tr_str!("Outside your music folders"),
                 if self.folders.is_set() {
-                    "To Prep"
+                    tr_str!("To Prep")
                 } else {
-                    "Remove from library"
+                    tr_str!("Remove from library")
                 },
             ),
             Check::Long => (
@@ -825,7 +840,7 @@ impl Browser {
                         c => format!("{} · {} ({})", g.matched.title(), c.title(), g.tracks.len()),
                     };
                     let fix = match g.case {
-                        Case::SameFile => "Identical files: keeps one".to_string(),
+                        Case::SameFile => tr!("Identical files: keeps one"),
                         Case::Versions => g
                             .tracks
                             .iter()
@@ -836,13 +851,13 @@ impl Browser {
                         _ => {
                             let others: Vec<String> =
                                 g.tracks[1..].iter().map(|&id| self.copy_text(id)).collect();
-                            format!("Keeps {} over {}", self.copy_text(t.id), others.join(", "))
+                            tr!("Keeps {} over {}", self.copy_text(t.id), others.join(", "))
                         }
                     };
                     (problem, fix)
                 } else if g.case == Case::Versions {
                     (
-                        format!("Version · {}", self.copy_text(t.id)),
+                        tr!("Version · {}", self.copy_text(t.id)),
                         Fix::LinkVersions.label().into(),
                     )
                 } else {
@@ -853,24 +868,24 @@ impl Browser {
                         .map(short)
                         .unwrap_or_default();
                     (
-                        format!("Copy · {}", self.copy_text(t.id)),
-                        format!("Merge into {keep}"),
+                        tr!("Copy · {}", self.copy_text(t.id)),
+                        tr!("Merge into {}", keep),
                     )
                 }
             }
             Check::MissingInfo => {
                 let lacking: Vec<&str> = [
-                    ("artist", &t.artist),
-                    ("title", &t.title),
-                    ("album", &t.album),
-                    ("year", &t.info.year),
-                    ("genre", &t.genre),
+                    (tr_str!("artist"), &t.artist),
+                    (tr_str!("title"), &t.title),
+                    (tr_str!("album"), &t.album),
+                    (tr_str!("year"), &t.info.year),
+                    (tr_str!("genre"), &t.genre),
                 ]
                 .into_iter()
                 .filter(|(_, v)| health::says_nothing(v))
                 .map(|(what, _)| what)
                 .collect();
-                let problem = format!("No {}", lacking.join(", "));
+                let problem = tr!("No {}", lacking.join(", "));
                 let named = file_path(t).and_then(health::from_file_name);
                 let fix = match named {
                     Some((artist, title))
@@ -878,7 +893,7 @@ impl Browser {
                     {
                         format!("{artist} – {title}, from the file name")
                     }
-                    _ => "Look up online".into(),
+                    _ => tr!("Look up online"),
                 };
                 (problem, fix)
             }
@@ -889,22 +904,22 @@ impl Browser {
                     .map(|c| format!("{} → {}", c.old, c.new))
                     .collect::<Vec<_>>()
                     .join("; ");
-                ("Junk in names".into(), fix)
+                (tr!("Junk in names"), fix)
             }
             Check::AlbumTags => (
                 if t.album.trim().is_empty() {
-                    "No album tag".into()
+                    tr!("No album tag")
                 } else {
-                    format!("Album: {}", t.album)
+                    tr!("Album: {}", t.album)
                 },
                 self.health
                     .album_tag(t.id)
-                    .map(|a| format!("Album: {a}"))
+                    .map(|a| tr!("Album: {}", a))
                     .unwrap_or_default(),
             ),
-            Check::NoCover => s("No cover", "Look online for one"),
-            Check::NotAnalyzed => s("No tempo or key", "Analyze"),
-            Check::NoRating => s("No stars", "Rate it"),
+            Check::NoCover => s(tr_str!("No cover"), tr_str!("Look online for one")),
+            Check::NotAnalyzed => s(tr_str!("No tempo or key"), "Analyze"),
+            Check::NoRating => s(tr_str!("No stars"), tr_str!("Rate it")),
         }
     }
 
@@ -1228,10 +1243,10 @@ impl Browser {
     fn merge(&mut self, plan: Vec<(usize, Vec<usize>)>) -> String {
         // Which copy to keep depends on their files.
         if self.dupe_scan.busy() {
-            return "Still reading the copies' files: try again in a moment.".into();
+            return tr!("Still reading the copies' files: try again in a moment.");
         }
         if plan.is_empty() {
-            return "Nothing to merge here.".into();
+            return tr!("Nothing to merge here.");
         }
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         let quarantine = dupes::quarantine_dir(&self.folders, &date);
@@ -1266,7 +1281,7 @@ impl Browser {
         if n > 0 {
             self.undo = Some(Undo {
                 batch,
-                text: format!("Undo merging {}", copies(n)),
+                text: tr!("Undo merging {}", copies(n)),
                 restore,
                 changes: None,
                 relinked: Vec::new(),
@@ -1275,20 +1290,14 @@ impl Browser {
         }
         self.read_pending_moves();
         self.reload_library();
-        let mut s = format!(
-            "Kept one copy of {} track{}; {} merged into {}.",
-            groups,
-            if groups == 1 { "" } else { "s" },
-            copies(n),
-            if groups == 1 { "it" } else { "them" },
-        );
+        let mut s = tr!("Kept one copy of {}; {} merged.", tracks(groups), copies(n));
         s += match (quarantine.is_some(), moving) {
-            (false, _) => " Their files stay where they are: set your Play Ready folder in Settings › Library to quarantine them.",
-            (true, true) => " Their files are in _Quarantine.",
-            (true, false) => " Their files go to _Quarantine once Move files is on in Settings › Library.",
+            (false, _) => tr_str!(" Their files stay where they are: set your Play Ready folder in Settings › Library to quarantine them."),
+            (true, true) => tr_str!(" Their files are in _Quarantine."),
+            (true, false) => tr_str!(" Their files go to _Quarantine once Move files is on in Settings › Library."),
         };
         if failed > 0 {
-            s += &format!(" {failed} couldn't be moved.");
+            s += &tr!(" {} couldn't be moved.", failed);
         }
         s
     }
@@ -1331,7 +1340,7 @@ impl Browser {
             .filter(|id| in_place.contains(id))
             .collect();
         if ids.is_empty() {
-            self.health_status = "Their files are in quarantine already.".into();
+            self.health_status = tr!("Their files are in quarantine already.");
         } else {
             self.health_status = self.quarantine_ids(ids, false);
         }
@@ -1344,7 +1353,7 @@ impl Browser {
     fn quarantine_ids(&mut self, ids: Vec<usize>, take_out: bool) -> String {
         let date = chrono::Local::now().format("%Y-%m-%d").to_string();
         let Some(quarantine) = dupes::quarantine_dir(&self.folders, &date) else {
-            return "Set your Play Ready folder in Settings › Library to quarantine tracks.".into();
+            return tr!("Set your Play Ready folder in Settings › Library to quarantine tracks.");
         };
         let moving = settings::move_files();
         let Some(db) = &mut self.db else {
@@ -1352,8 +1361,8 @@ impl Browser {
         };
         let batch = match db.quarantine_tracks(&ids, Some(&quarantine)) {
             Ok(Some(b)) => b,
-            Ok(None) => return "Nothing to quarantine here.".into(),
-            Err(e) => return format!("Couldn't quarantine them: {e}"),
+            Ok(None) => return tr!("Nothing to quarantine here."),
+            Err(e) => return tr!("Couldn't quarantine them: {}", e),
         };
         let mut failed = 0;
         if moving {
@@ -1370,7 +1379,7 @@ impl Browser {
         let n = ids.len();
         self.undo = Some(Undo {
             batch: Some(batch),
-            text: format!("Undo moving {} to Quarantine", tracks(n)),
+            text: tr!("Undo moving {} to Quarantine", tracks(n)),
             // Tracks already out stay out: only their files go back.
             restore: if take_out { ids } else { Vec::new() },
             changes: None,
@@ -1379,23 +1388,23 @@ impl Browser {
         });
         self.read_pending_moves();
         self.reload_library();
-        let mut s = if take_out {
-            format!("{} taken out of your library.", tracks(n))
-        } else {
-            format!("The files of {}:", tracks(n))
-        };
-        s += match (take_out, moving) {
-            (true, true) => " Their files are in _Quarantine.",
-            (true, false) => {
-                " Their files go to _Quarantine once Move files is on in Settings › Library."
-            }
-            (false, true) => " moved to _Quarantine.",
-            (false, false) => {
-                " they go to _Quarantine once Move files is on in Settings › Library."
-            }
+        let mut s = match (take_out, moving) {
+            (true, true) => tr!(
+                "{} taken out of your library. Their files are in _Quarantine.",
+                tracks(n)
+            ),
+            (true, false) => tr!(
+                "{} taken out of your library. Their files go to _Quarantine once Move files is on in Settings › Library.",
+                tracks(n)
+            ),
+            (false, true) => tr!("The files of {} moved to _Quarantine.", tracks(n)),
+            (false, false) => tr!(
+                "The files of {} go to _Quarantine once Move files is on in Settings › Library.",
+                tracks(n)
+            ),
         };
         if failed > 0 {
-            s += &format!(" {failed} couldn't be moved.");
+            s += &tr!(" {} couldn't be moved.", failed);
         }
         s
     }
@@ -1418,7 +1427,7 @@ impl Browser {
             n += g.tracks.len();
         }
         self.refresh_dupes();
-        format!(
+        tr!(
             "Linked {} as versions. Each shows the others on its Match tab.",
             tracks(n)
         )
@@ -1720,10 +1729,10 @@ impl Browser {
             })
             .collect();
         ui.set_view(self.health_view && self.tree == super::COLLECTION);
-        let fixes: Vec<SharedString> = vec!["Bring back".into()];
+        let fixes: Vec<SharedString> = vec![tr!("Bring back").into()];
         cards.push(HealthCard {
             title: "Ignored".into(),
-            about: "Tracks you pressed I on in a review: each check leaves them alone. Bring back any that should be flagged again.".into(),
+            about: tr!("Tracks you pressed I on in a review: each check leaves them alone. Bring back any that should be flagged again.").into(),
             count: self.ignored_tracks().len() as i32,
             detail: SharedString::new(),
             fixes: ModelRc::new(VecModel::from(fixes)),
@@ -1747,7 +1756,7 @@ impl Browser {
             .collect();
         cards.push(HealthCard {
             title: "Quarantine".into(),
-            about: "Tracks taken out of your library: merged copies, quarantined and removed tracks. Bring back puts one back; a file in quarantine goes to In Prep. Files still in your folders can move to quarantine, out of the way.".into(),
+            about: tr!("Tracks taken out of your library: merged copies, quarantined and removed tracks. Bring back puts one back; a file in quarantine goes to In Prep. Files still in your folders can move to quarantine, out of the way.").into(),
             count: self.removed as i32,
             detail: SharedString::new(),
             fixes: ModelRc::new(VecModel::from(fixes)),
@@ -1914,7 +1923,7 @@ impl Browser {
     /// anything.
     fn review_action(&self) -> Option<String> {
         if self.dupe_view().is_some() {
-            return Some("Keep this copy".into());
+            return Some(tr!("Keep this copy"));
         }
         let check = self.listed_check()?;
         let i = *self.listed().get(self.review_at.unwrap_or(0))?;
@@ -1942,7 +1951,58 @@ impl Browser {
         };
         let t = &self.library[i];
         let (problem, fix) = self.health_cells(t);
+        // A missing track with a file to relink to: the words its title
+        // and artist share with the file's name are colored on both, so a
+        // glance tells a right match from a wrong one.
+        let file = match self.listed_check() {
+            Some(Check::Missing) if self.relink_ready() => match self.relink_lookup(t) {
+                Lookup::Found(f) => Some(short_path(&f.path)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let marks = file.and_then(|file| {
+            let (before, after) = fix.split_once(file.as_str())?;
+            let shared = relocate::shared_words(&[&t.title, &t.artist], &file);
+            let color = self
+                .app
+                .upgrade()?
+                .global::<crate::Theme>()
+                .get_lilac_text();
+            let color = format!(
+                "#{:02x}{:02x}{:02x}",
+                color.red(),
+                color.green(),
+                color.blue()
+            );
+            (!shared.is_empty()).then(|| {
+                let mark =
+                    |text: &str| marked_markdown(&relocate::mark_words(text, &shared), &color);
+                (
+                    match t.title.trim() {
+                        "" => Default::default(),
+                        title => styled(&format!("**{}**", mark(title)), title),
+                    },
+                    styled(&mark(&t.artist), &t.artist),
+                    styled(
+                        &format!(
+                            "{}{}{}",
+                            markdown_plain(before),
+                            mark(&file),
+                            markdown_plain(after)
+                        ),
+                        &fix,
+                    ),
+                )
+            })
+        });
+        let marked = marks.is_some();
+        let (title_marked, artist_marked, fix_marked) = marks.unwrap_or_default();
         ui.set_card(HealthReview {
+            marked,
+            title_marked,
+            artist_marked,
+            fix_marked,
             at: at as i32 + 1,
             of: listed.len() as i32,
             check: self.listed_check().map_or("", |c| c.title()).into(),
@@ -2067,11 +2127,11 @@ impl Browser {
                         title: title.into(),
                         about: about.into(),
                         label: match step {
-                            Step::Sure if c == Check::NotAnalyzed => format!("Analyze {n}"),
-                            Step::Sure if c == Check::Duplicate => format!("Merge {n}"),
-                            Step::Sure if c == Check::Missing => format!("Relink {n}"),
-                            Step::Sure => format!("Fix {n}"),
-                            Step::Review => format!("Review {n}"),
+                            Step::Sure if c == Check::NotAnalyzed => tr!("Analyze {}", n),
+                            Step::Sure if c == Check::Duplicate => tr!("Merge {}", n),
+                            Step::Sure if c == Check::Missing => tr!("Relink {}", n),
+                            Step::Sure => tr!("Fix {}", n),
+                            Step::Review => tr!("Review {}", n),
                             Step::Fix(f) if n > 1 => format!("{} ({n})", f.label()),
                             Step::Fix(f) => f.label().to_string(),
                         }
@@ -2128,7 +2188,7 @@ impl Browser {
                 };
                 let mut counts = [
                     (
-                        "artist or title",
+                        tr_str!("artist or title"),
                         lacking(&|t| {
                             if health::says_nothing(&t.artist) {
                                 ""
@@ -2137,15 +2197,15 @@ impl Browser {
                             }
                         }),
                     ),
-                    ("album", lacking(&|t| &t.album)),
-                    ("year", lacking(&|t| &t.info.year)),
-                    ("genre", lacking(&|t| &t.genre)),
+                    (tr_str!("album"), lacking(&|t| &t.album)),
+                    (tr_str!("year"), lacking(&|t| &t.info.year)),
+                    (tr_str!("genre"), lacking(&|t| &t.genre)),
                 ];
                 counts.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
                 let parts: Vec<String> = counts
                     .iter()
                     .filter(|&&(_, n)| n > 0)
-                    .map(|(what, n)| format!("{n} no {what}"))
+                    .map(|(what, n)| tr!("{} no {}", n, what))
                     .collect();
                 if parts.is_empty() {
                     String::new()
@@ -2165,7 +2225,7 @@ impl Browser {
                     })
                     .count();
                 if unknown > 0 {
-                    format!("Still looking in {}.", tracks(unknown))
+                    tr!("Still looking in {}.", tracks(unknown))
                 } else {
                     String::new()
                 }
@@ -2182,7 +2242,7 @@ impl Browser {
                     self.dupe_groups.get().map(Vec::as_slice)
                 };
                 if self.dupe_scan.busy() {
-                    return "Reading the copies' files…".into();
+                    return tr!("Reading the copies' files…");
                 }
                 let Some(groups) = groups.filter(|g| !g.is_empty()) else {
                     return String::new();
@@ -2203,12 +2263,12 @@ impl Browser {
                 s + "."
             }
             Check::Stray if !self.folders.is_set() => {
-                "Set your stage folders in Settings › Library first.".into()
+                tr!("Set your stage folders in Settings › Library first.")
             }
             Check::Outside
                 if settings::music_folders().is_empty() && self.folders.all().is_empty() =>
             {
-                "Add a music folder in Settings › Library first.".into()
+                tr!("Add a music folder in Settings › Library first.")
             }
             _ => String::new(),
         }
@@ -2245,7 +2305,7 @@ impl Browser {
                     self.relink_sure(&plan) + " "
                 };
                 if left > 0 {
-                    status += &format!(
+                    status += &tr!(
                         "No one file found for {}: use Find file… or remove.",
                         tracks(left)
                     );
@@ -2382,7 +2442,7 @@ impl Browser {
             })
             .collect();
         let tx = self.located.0.clone();
-        crate::prefs::choose_folder("Look for the missing files in", move |dir| {
+        crate::prefs::choose_folder(tr_str!("Look for the missing files in"), move |dir| {
             let index = relocate::Index::new(audio_files(std::slice::from_ref(&dir)));
             for (id, path, artist, title, duration) in wanted {
                 if let Lookup::Found(f) = index.find(&path, &artist, &title, duration) {
@@ -2408,7 +2468,7 @@ impl Browser {
                     tracks(n)
                 )
             }
-            Err(e) => format!("Couldn't remove them: {e}"),
+            Err(e) => tr!("Couldn't remove them: {}", e),
         }
     }
 
@@ -2489,7 +2549,7 @@ impl Browser {
                     ),
                 }
             }
-            Err(e) => format!("Couldn't bring them back: {e}"),
+            Err(e) => tr!("Couldn't bring them back: {}", e),
         };
         self.refresh_tree();
         self.refresh_rows();
@@ -2503,7 +2563,7 @@ impl Browser {
                 self.reload_library();
                 format!("{} back in your library.", tracks(n))
             }
-            Err(e) => format!("Couldn't bring them back: {e}"),
+            Err(e) => tr!("Couldn't bring them back: {}", e),
         };
         self.refresh_tree();
         self.refresh_rows();
@@ -2617,7 +2677,7 @@ impl Browser {
     fn locate(&self, i: usize) {
         let id = self.library[i].id;
         let tx = self.located.0.clone();
-        crate::prefs::choose_file("Find the track's file", move |path| {
+        crate::prefs::choose_file(tr_str!("Find the track's file"), move |path| {
             let _ = tx.send((id, path));
         });
     }
@@ -2693,8 +2753,7 @@ impl Browser {
                 if let Some(&i) = self.health_tracks(Check::Missing).first() {
                     self.relink_lookup(&self.library[i]);
                 }
-                "Still looking in your folders for the missing files. Try again in a moment."
-                    .to_string()
+                tr!("Still looking in your folders for the missing files. Try again in a moment.")
             }
             Check::Missing => {
                 let plan = self.sure_relinks();
@@ -2711,7 +2770,7 @@ impl Browser {
             }
             Check::Junk => {
                 let changes = self.sure_junk();
-                self.make_changes(changes, "clean-up")
+                self.make_changes(changes, &tr!("clean-up"))
             }
             Check::NotAnalyzed => {
                 let picked: Vec<Arc<Track>> = self
@@ -2720,7 +2779,7 @@ impl Browser {
                     .map(|i| self.library[i].clone())
                     .collect();
                 self.analysis.add(&picked);
-                format!("Analyzing {} in the background.", tracks(picked.len()))
+                tr!("Analyzing {} in the background.", tracks(picked.len()))
             }
             _ => return,
         };
@@ -2755,7 +2814,7 @@ impl Browser {
             }
             self.undo = Some(Undo {
                 batch: None,
-                text: format!("Undo finding {}", tracks(n)),
+                text: tr!("Undo finding {}", tracks(n)),
                 restore: Vec::new(),
                 changes: None,
                 relinked,
@@ -2763,7 +2822,7 @@ impl Browser {
             });
             self.reload_library();
         }
-        let mut s = format!("Found {}.", tracks(n));
+        let mut s = tr!("Found {}.", tracks(n));
         if taken > 0 {
             s += &format!(" {taken} matched a track your library has already: see Duplicates.");
         }
@@ -2804,7 +2863,7 @@ impl Browser {
     /// Tags long tracks "mix", in the first tag group.
     fn tag_mix(&mut self, indices: &[usize]) -> String {
         let Some(group) = opendj_library::query::group_at(0) else {
-            return "Make a tag group first, in Settings › Library › Tags.".into();
+            return tr!("Make a tag group first, in Settings › Library › Tags.");
         };
         let mut n = 0;
         for &i in indices {
@@ -2831,9 +2890,61 @@ impl Browser {
     }
 }
 
+/// A file's folder and name, which is what a fix shows of its path.
+fn short_path(p: &Path) -> String {
+    let parts: Vec<String> = p
+        .components()
+        .rev()
+        .take(2)
+        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+        .collect();
+    parts.into_iter().rev().collect::<Vec<_>>().join("/")
+}
+
+/// `text` as Markdown that shows it letter for letter: file names are full
+/// of `_`, `*` and brackets.
+fn markdown_plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 8);
+    for c in text.chars() {
+        if c.is_ascii_punctuation() {
+            out.push('\\');
+        }
+        out.push(if c.is_control() { ' ' } else { c });
+    }
+    out
+}
+
+/// Markdown for `runs` (see [`relocate::mark_words`]) with the marked ones
+/// in `color`, a `#rrggbb`.
+fn marked_markdown(runs: &[(String, bool)], color: &str) -> String {
+    runs.iter()
+        .map(|(run, hit)| match hit {
+            true => format!("<font color='{color}'>{}</font>", markdown_plain(run)),
+            false => markdown_plain(run),
+        })
+        .collect()
+}
+
+/// `markdown` as text for the screen; `plain` if it can't be read.
+fn styled(markdown: &str, plain: &str) -> slint::StyledText {
+    slint::StyledText::from_markdown(markdown)
+        .unwrap_or_else(|_| slint::StyledText::from_plain_text(plain))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_name_survives_as_markdown_with_its_shared_words_colored() {
+        let file = "Daft_Punk/03 *around* [the] world <live>.mp3";
+        let shared = relocate::shared_words(&["Around the World", "Daft Punk"], file);
+        let markdown = marked_markdown(&relocate::mark_words(file, &shared), "#b69cff");
+        assert!(markdown.contains("<font color='#b69cff'>around</font>"));
+        assert!(markdown.contains("\\*") && markdown.contains("\\_") && markdown.contains("\\<"));
+        assert!(slint::StyledText::from_markdown(&markdown).is_ok());
+        assert!(slint::StyledText::from_markdown(&format!("**{markdown}**")).is_ok());
+    }
 
     #[test]
     fn every_check_has_a_node_and_fixes_fit() {

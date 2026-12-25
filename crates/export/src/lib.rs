@@ -246,10 +246,8 @@ fn properties(path: &Path) -> (i64, i64, i32) {
 }
 
 fn date(unix: i64) -> String {
-    chrono::DateTime::from_timestamp(unix, 0)
-        .unwrap_or_else(chrono::Utc::now)
-        .format("%Y-%m-%d")
-        .to_string()
+    let ts = jiff::Timestamp::from_second(unix).unwrap_or_else(|_| jiff::Timestamp::now());
+    jiff::tz::Offset::UTC.to_datetime(ts).date().to_string()
 }
 
 fn year(text: &str) -> i32 {
@@ -303,7 +301,7 @@ pub fn export(
     if options.engine_dj {
         engine::check(root)?;
     }
-    let today = date(chrono::Utc::now().timestamp());
+    let today = date(jiff::Timestamp::now().as_second());
 
     // Every track the lists hold, once, in the order they first appear.
     let mut wanted: Vec<usize> = Vec::new();
@@ -566,7 +564,7 @@ fn put_track(
         added_unix: if info.added > 0 {
             info.added
         } else {
-            chrono::Utc::now().timestamp()
+            jiff::Timestamp::now().as_second()
         },
         engine,
         engine_key: parsed_key.map(engine::perf::key_number),

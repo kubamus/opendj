@@ -4,6 +4,7 @@
 //! main.slint and never reach this.
 
 use opendj_control::ControlRegistry;
+use opendj_i18n::tr;
 use opendj_script::{query_control, run_control, Call, Error, Host, Kind};
 
 use crate::browser::Browser;
@@ -421,10 +422,7 @@ pub fn display(key: &str) -> String {
 /// doesn't parse (the bool is true then).
 pub fn describe(script: &str) -> (String, bool) {
     if script.trim().is_empty() {
-        return (
-            "Off. Type an action, or pick one from Actions.".into(),
-            false,
-        );
+        return (tr!("Off. Type an action, or pick one from Actions."), false);
     }
     if let Err(e) = opendj_script::parse(script) {
         return (e.message, true);
@@ -495,13 +493,13 @@ impl Host for AppHost<'_> {
                 match call.deck {
                     Some(deck) => {
                         if !self.browser.rate_deck(deck as usize - 1, stars) {
-                            return Err(Error::new(format!("Deck {deck} has no track")));
+                            return Err(Error::new(tr!("Deck {} has no track", deck)));
                         }
                     }
                     None => {
                         let (first, last) = self.picked;
                         if first < 0 {
-                            return Err(Error::new("Pick a track in the browser first"));
+                            return Err(Error::new(tr!("Pick a track in the browser first")));
                         }
                         self.browser
                             .rate_rows(first as usize, last.max(first) as usize, stars);
@@ -512,7 +510,7 @@ impl Host for AppHost<'_> {
             "show_info" => {
                 let (first, _) = self.picked;
                 if first < 0 {
-                    return Err(Error::new("Pick a track in the browser first"));
+                    return Err(Error::new(tr!("Pick a track in the browser first")));
                 }
                 self.browser.show_info(first);
                 Ok(())
@@ -520,7 +518,7 @@ impl Host for AppHost<'_> {
             "sidelist_add" => {
                 let (first, last) = self.picked;
                 if first < 0 {
-                    return Err(Error::new("Pick a track in the browser first"));
+                    return Err(Error::new(tr!("Pick a track in the browser first")));
                 }
                 self.browser
                     .add_rows_to_sidelist(first as usize, last.max(first) as usize);

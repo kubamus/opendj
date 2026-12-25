@@ -6,6 +6,7 @@
 //! of its own: the first time downloads the model (about 550 MB), and a
 //! track without stems has its vocals separated first.
 
+use opendj_i18n::{tr, tr_str};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
@@ -38,9 +39,9 @@ pub(super) struct Job {
 /// What the Lyrics tab says while words are timed.
 fn describe(stage: Stage) -> String {
     match stage {
-        Stage::Downloading => "Downloading the Whisper model (550 MB)…".into(),
-        Stage::Separating => "Separating the vocals…".into(),
-        Stage::Listening(p) => format!("Listening… {}%", p.clamp(0, 100)),
+        Stage::Downloading => tr!("Downloading the Whisper model (550 MB)…"),
+        Stage::Separating => tr!("Separating the vocals…"),
+        Stage::Listening(p) => tr!("Listening… {}%", p.clamp(0, 100)),
     }
 }
 
@@ -93,14 +94,14 @@ impl Browser {
     pub(in crate::browser) fn lyrics_task(&self) -> Option<(usize, &'static str, f32)> {
         let job = self.lyrics.timing.as_ref()?;
         Some(match job.stage {
-            Stage::Downloading => (job.id, "Getting Whisper", 0.0),
+            Stage::Downloading => (job.id, tr_str!("Getting Whisper"), 0.0),
             Stage::Separating => (job.id, "Vocals", 0.0),
             Stage::Listening(p) => (
                 job.id,
                 if job.transcribing {
                     "Transcribing"
                 } else {
-                    "Timing words"
+                    tr_str!("Timing words")
                 },
                 p.clamp(0, 100) as f32 / 100.0,
             ),
@@ -182,9 +183,9 @@ impl Browser {
             }
             Err(e) if here => {
                 let what = if job.transcribing {
-                    "Couldn't transcribe the track"
+                    tr_str!("Couldn't transcribe the track")
                 } else {
-                    "Couldn't time the words"
+                    tr_str!("Couldn't time the words")
                 };
                 ui.set_time_note(format!("{what}: {e}").into())
             }

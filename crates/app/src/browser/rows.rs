@@ -1,6 +1,7 @@
 //! The track list's rows: data, notices, filling and sorting.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Browser {
     /// The tracks of the selected node, with Spotify tracks matched to the
@@ -167,24 +168,24 @@ impl Browser {
     pub(super) fn list_notice(&self) -> String {
         if matches!(self.tree, ALBUMS | MIXED_SETS) && self.nodes.is_empty() {
             return if self.tree == ALBUMS {
-                "Choose your albums folder in Settings › Library."
+                tr_str!("Choose your albums folder in Settings › Library.")
             } else {
-                "Choose your Recordings folder in Settings › Library. It holds your own recordings and other DJ mixes."
+                tr_str!("Choose your Recordings folder in Settings › Library. It holds your own recordings and other DJ mixes.")
             }
             .into();
         }
         if self.tree == FILES {
             let f = &self.files;
             return if self.nodes.is_empty() {
-                "No folders to show.".into()
+                tr!("No folders to show.")
             } else if f.dir.is_none() {
-                "Pick a folder on the left.".into()
+                tr!("Pick a folder on the left.")
             } else if f.paths.is_empty() && f.reading {
-                "Reading…".into()
+                tr_str!("Reading…").into()
             } else if f.paths.is_empty() && f.recursive {
-                "No music in this folder or its subfolders.".into()
+                tr!("No music in this folder or its subfolders.")
             } else if f.paths.is_empty() {
-                "No music in this folder. Turn on Include subfolders to see what's below it.".into()
+                tr!("No music in this folder. Turn on Include subfolders to see what's below it.")
             } else {
                 String::new()
             };
@@ -198,9 +199,9 @@ impl Browser {
         if let Some(e) = st.errors.get(key) {
             e.clone()
         } else if st.loading.contains(key) && !st.tracks.contains_key(key) {
-            "Loading…".into()
+            tr_str!("Loading…").into()
         } else if st.tracks.get(key).is_some_and(|t| t.is_empty()) {
-            "This playlist is empty.".into()
+            tr!("This playlist is empty.")
         } else {
             String::new()
         }
@@ -215,6 +216,7 @@ impl Browser {
     }
 
     pub(super) fn refresh_rows(&mut self) {
+        self.update_places();
         self.fill_rows();
         self.follow_view();
     }
@@ -305,6 +307,20 @@ impl Browser {
                         let (x, y) = (names(a), names(b));
                         // Tracks in no crate last.
                         (x.is_empty(), x.to_lowercase()).cmp(&(y.is_empty(), y.to_lowercase()))
+                    }
+                    // Tracks without one last.
+                    columns::ENERGY | columns::SET_STAGE => {
+                        let key = |r: &RowData| {
+                            r.local.and_then(|i| {
+                                let p = self.places.get(library[i].id);
+                                match self.sort_column {
+                                    columns::ENERGY => p.energy.map(|e| e as i32),
+                                    _ => p.stage.map(|s| s as i32),
+                                }
+                            })
+                        };
+                        let (x, y) = (key(a), key(b));
+                        (x.is_none(), x).cmp(&(y.is_none(), y))
                     }
                     id => match (a.local, b.local) {
                         (Some(x), Some(y)) => columns::compare(id, &library[x], &library[y]),

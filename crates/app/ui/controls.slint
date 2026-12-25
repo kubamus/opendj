@@ -1,8 +1,10 @@
 // Widgets bound to Mixxx controls by name, e.g. `ControlKnob { group: "[Channel1]"; key: "pregain"; }`.
 //
-// A widget resolves its name to an index once; reads go through `Controls.tick`,
-// which the app bumps whenever a control changes, so values refresh without
-// per-control wiring.
+// A widget resolves its name to an index once. In the desktop app a read
+// subscribes to that control (and `hardware` to controller pickup), so
+// tick never moves there; the tablet app bumps tick whenever any control
+// changes instead, which is why every read still passes it.
+import { ButtonFaces, ButtonFace, FaceArt } from "frames.slint";
 import { Theme } from "theme.slint";
 import { TourMark } from "tourmark.slint";
 import { MapMark } from "mapmark.slint";
@@ -532,7 +534,10 @@ export component ControlButton inherits Rectangle {
     callback right-clicked();
     property <int> shift-index: shift-key == "" ? -1 : Controls.resolve(group, shift-key);
     property <bool> shift-held;
-    property <color> label-color: pill ? (lit ? Theme.on-selection : touch.has-hover ? Theme.text : Theme.text-dim)
+    // On a skin's lit face (its -on file, a selection-coloured fill by
+    // convention): white on a dark selection, near-black on a light one.
+    property <color> label-color: skinned && lit ? (Theme.selection.to-hsv().value < 0.7 ? Theme.n-ffffff : Theme.f-000000.with-alpha(0.82))
+        : pill ? (lit ? Theme.on-selection : touch.has-hover ? Theme.text : Theme.text-dim)
         : lit ? (fill-when-lit ? Theme.f-ffffff : root.tint) : Theme.text;
     property <int> index: Controls.resolve(group, key);
     property <int> light-index: Controls.resolve(group, light-key);
@@ -540,16 +545,23 @@ export component ControlButton inherits Rectangle {
 
     preferred-width: 28px;
     preferred-height: 22px;
+    // A skin's face (add-skin-shapes 3.2): CUE, SYNC, a pill or a plain
+    // button, drawn under the label in place of the fill and edge.
+    property <ButtonFace> face: key == "cue_default" && ButtonFaces.cue.plain.art.width > 0 ? ButtonFaces.cue
+        : key == "sync_enabled" && ButtonFaces.sync.plain.art.width > 0 ? ButtonFaces.sync
+        : pill ? ButtonFaces.pill : ButtonFaces.button;
+    property <bool> skinned: face.plain.art.width > 0;
     border-radius: radius;
-    background: pill ? (lit ? (touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.segment-pick : Theme.segment-on)
+    background: skinned ? transparent : pill ? (lit ? (touch.has-hover ? Theme.accent.brighter(0.08) : Theme.accent) : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.segment-pick : Theme.segment-on)
         : lit && fill-when-lit ? root.tint
         : touch.pressed ? Theme.control-pressed
         : lit && !outline-when-lit ? root.tint.with-alpha(0.14)
         : touch.has-hover ? Theme.n-1d1d20 : Theme.control;
-    border-width: pill ? 0px : (lit && outline-when-lit) || outline ? 2px : 1px;
+    border-width: skinned || pill ? 0px : (lit && outline-when-lit) || outline ? 2px : 1px;
     border-color: pill ? transparent
         : lit || outline ? root.tint : Theme.border;
 
+    FaceArt { width: parent.width; height: parent.height; face: root.face; on: root.lit; hover: touch.has-hover; pressed: touch.pressed; }
     if !headphones && icon.width == 0: Text {
         text: root.text;
         font-size: root.font-size;
@@ -901,7 +913,7 @@ export component Crossfader inherits Rectangle {
                 border-radius: Theme.corner(4px);
                 Text {
                     x: 10px;
-                    text: on ? "Disable crossfader" : "Enable crossfader";
+                    text: on ? @tr("Disable crossfader") : @tr("Enable crossfader");
                     color: Theme.text;
                     font-size: 11px;
                     font-weight: 600;
@@ -913,7 +925,7 @@ export component Crossfader inherits Rectangle {
             if automix: Text {
                 height: 22px;
                 x: 10px;
-                text: "Automix has it: turn Automix off to take over";
+                text: @tr("Automix has it: turn Automix off to take over");
                 color: Theme.automix;
                 font-size: 10px;
                 vertical-alignment: center;
@@ -972,7 +984,7 @@ export component VuMeter inherits Rectangle {
 
 // One column of the mixer's meter: rounded pill cells, as many as fit, and
 // a peak-hold cell that stays lit for a second, then falls.
-component PillMeterColumn inherits Rectangle {
+export component PillMeterColumn inherits Rectangle {
     in property <string> group;
     in property <string> key;
     property <length> cell: 3px;
@@ -1215,7 +1227,7 @@ export component PitchReset inherits Rectangle {
         running: armed;
         triggered => { armed = false; }
     }
-    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: "Pitch to 0%"; }
+    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: @tr("Pitch to 0%"); }
 }
 
 // SYNC (Shift-click syncs once). A right-click opens the deck's quantize:
@@ -1265,7 +1277,7 @@ export component SyncButton inherits Rectangle {
             padding: 8px;
             spacing: 8px;
             HorizontalLayout {
-                Text { text: "Quantize cue/loop"; color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
+                Text { text: @tr("Quantize cue/loop"); color: Theme.text; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
                 Rectangle {
                     width: 32px;
                     height: 18px;
@@ -1312,7 +1324,7 @@ export component SyncButton inherits Rectangle {
                     }
                 }
             }
-            Text { text: "Steps in beats; 4 is a bar."; color: Theme.text-dim; font-size: 11px; }
+            Text { text: @tr("Steps in beats; 4 is a bar."); color: Theme.text-dim; font-size: 11px; }
         }
     }
     TourMark { id: root.tour-id; }
@@ -1341,5 +1353,25 @@ export component Switch inherits Rectangle {
     TouchArea {
         mouse-cursor: pointer;
         clicked => { root.toggled(!on); }
+    }
+}
+
+// A number with a small caption beside it (or none when the box is
+// narrow), such as a deck canvas's BPM and time.
+export component Readout inherits Rectangle {
+    in property <string> caption;
+    in property <string> value;
+    in property <color> value-color: Theme.text;
+    property <bool> captioned: root.width >= 96px;
+    border-radius: Theme.small-radius;
+    background: Theme.pill;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+        if captioned: Text { text: caption; color: Theme.text-dim; font-size: Theme.font-small; vertical-alignment: center; }
+        Text { text: value; color: value-color; font-size: max(11px, min(18px, root.height * 0.55)); font-weight: 600; font-family: Theme.number-font; horizontal-alignment: captioned ? right : center; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
     }
 }

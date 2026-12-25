@@ -2,6 +2,7 @@
 //! tracks to them.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Browser {
     /// Makes a new crate (`what` 0), folder (1), playlist (2) or folder at
@@ -199,7 +200,7 @@ impl Browser {
                 continue;
             }
             let name = match n.kind {
-                KIND_SECTION => format!("Top of {}", n.name),
+                KIND_SECTION => tr!("Top of {}", n.name),
                 KIND_FOLDER if n.playlist.is_some() => n.name.clone(),
                 _ => continue,
             };
@@ -500,14 +501,17 @@ impl Browser {
                 .filter(|n| n.playlist.is_some() && n.kind != KIND_FOLDER)
                 .count();
             return match inside {
-                0 => "The folder is empty.".to_string(),
-                1 => "The list in it goes too. Its tracks stay in your library.".to_string(),
-                n => format!("The {n} lists in it go too. Their tracks stay in your library."),
+                0 => tr!("The folder is empty."),
+                1 => tr!("The list in it goes too. Its tracks stay in your library."),
+                n => tr!(
+                    "The {} lists in it go too. Their tracks stay in your library.",
+                    n
+                ),
             };
         }
         match db.playlist_tracks(id).map(|t| t.len()).unwrap_or(0) {
-            0 => "It's empty.".to_string(),
-            n => format!("It holds {}. They stay in your library.", health::tracks(n)),
+            0 => tr!("It's empty."),
+            n => tr!("It holds {}. They stay in your library.", health::tracks(n)),
         }
     }
 
@@ -586,7 +590,7 @@ pub(super) fn track_target(nodes: &[Node], at: usize) -> Option<TrackTarget> {
     let n = nodes.get(at)?;
     let id = n.playlist.filter(|_| !n.history)?;
     if n.locked {
-        return Some(TrackTarget::Refused("Read-only"));
+        return Some(TrackTarget::Refused(tr_str!("Read-only")));
     }
     Some(match n.kind {
         KIND_LIST | KIND_CRATE => TrackTarget::List(id),
@@ -594,7 +598,7 @@ pub(super) fn track_target(nodes: &[Node], at: usize) -> Option<TrackTarget> {
             folder: id,
             crates: on_crate_side(nodes, at),
         },
-        KIND_SMART => TrackTarget::Refused("Smart: rules fill it"),
+        KIND_SMART => TrackTarget::Refused(tr_str!("Smart: rules fill it")),
         _ => return None,
     })
 }

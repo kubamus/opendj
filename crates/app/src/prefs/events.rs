@@ -2,6 +2,7 @@
 //! typed and buttons pressed, and writing the controls they set.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Prefs {
     pub(super) fn toggled(&mut self, id: &str, on: bool) {
@@ -123,12 +124,12 @@ impl Prefs {
         if id == settings::MOVE_FILES && on {
             // The library update makes the moves that were waiting.
             (self.rescan)();
-            self.library_note = "Moving files that were waiting…".into();
+            self.library_note = tr!("Moving files that were waiting…");
         }
         if id.starts_with("import:") {
             // Brings the library and its lists in again with the new choice.
             (self.rescan)();
-            self.library_note = "Updating what comes in from other apps…".into();
+            self.library_note = tr!("Updating what comes in from other apps…");
             self.import_note = self.library_note.clone();
         }
         match id {
@@ -305,7 +306,7 @@ impl Prefs {
                 }
                 Some(1) => choose(
                     "keyboard_set_import",
-                    "Choose a VirtualDJ keyboard mapping",
+                    tr_str!("Choose a VirtualDJ keyboard mapping"),
                     false,
                     self.chosen_tx.clone(),
                 ),
@@ -345,7 +346,7 @@ impl Prefs {
         if id.starts_with("import_theirs:") {
             settings::set(id, json!(index == 0));
             (self.rescan)();
-            self.library_note = "Updating what comes in from other apps…".into();
+            self.library_note = tr!("Updating what comes in from other apps…");
             self.refresh();
             return;
         }
@@ -462,6 +463,11 @@ impl Prefs {
                 settings::set(crate::browser::REDETECTED, json!(d.id()));
                 key::set_detector(d);
             }
+            settings::ENERGY_SCALE => {
+                let name = ["off", "fixed", "library"][index.min(2)];
+                settings::set(settings::ENERGY_SCALE, json!(name));
+                opendj_engine::energy::set_enabled(index > 0);
+            }
             "key_mixing" => {
                 let m = key::Mixing::from_id(index as u8);
                 settings::set("key_mixing", json!(m.id()));
@@ -483,6 +489,15 @@ impl Prefs {
                 if let Some(app) = self.app.upgrade() {
                     crate::list_text::choose(&app, index);
                 }
+            }
+            crate::language::KEY => {
+                crate::language::choose(index);
+                if let Some(app) = self.app.upgrade() {
+                    show_page_names(&app.global::<Preferences>());
+                    // The Jam column's menus and kinds are made in Rust.
+                    crate::instruments::refresh(&app);
+                }
+                self.refresh();
             }
             crate::ui_scale::KEY => {
                 if let Some(app) = self.app.upgrade() {
@@ -817,7 +832,7 @@ impl Prefs {
         if id == "controllers_add_mapping" {
             choose(
                 id,
-                "Choose a controller mapping (.zip or .midi.xml)",
+                tr_str!("Choose a controller mapping (.zip or .midi.xml)"),
                 false,
                 self.chosen_tx.clone(),
             );
@@ -862,7 +877,7 @@ impl Prefs {
             if let Some(app) = self.app.upgrade() {
                 app.invoke_stream_sign_out(source);
             }
-            self.sources_note = "Signed out.".into();
+            self.sources_note = tr!("Signed out.");
             self.refresh();
             return;
         }
@@ -880,7 +895,7 @@ impl Prefs {
         }
         if id == "shortcuts_reset_all" {
             settings::set_keyboard_shortcuts(&[]);
-            self.shortcut_note = "Every shortcut is back to its default.".into();
+            self.shortcut_note = tr!("Every shortcut is back to its default.");
             self.refresh();
             return;
         }
@@ -910,7 +925,7 @@ impl Prefs {
             return;
         }
         if id.starts_with("plugin:") {
-            choose(id, "Choose a folder", true, self.chosen_tx.clone());
+            choose(id, tr_str!("Choose a folder"), true, self.chosen_tx.clone());
             return;
         }
         if let Some(i) = id
@@ -923,10 +938,11 @@ impl Prefs {
             }
             settings::set_music_folders(&folders);
             self.music_folders_changed();
-            self.library_note = "Its tracks leave your library on the next update, except ones \
+            self.library_note = tr!(
+                "Its tracks leave your library on the next update, except ones \
                                  you rated, played, staged or put in a list: Library Health shows \
                                  those under Outside folders. The files stay."
-                .into();
+            );
             self.refresh();
             return;
         }
@@ -986,38 +1002,38 @@ impl Prefs {
             }
             "stage_inbox_add" => choose(
                 id,
-                "Choose a folder to watch for new music",
+                tr_str!("Choose a folder to watch for new music"),
                 true,
                 self.chosen_tx.clone(),
             ),
             settings::STAGE_TRIAGE => choose(
                 id,
-                "Choose the In Prep folder",
+                tr_str!("Choose the In Prep folder"),
                 true,
                 self.chosen_tx.clone(),
             ),
             settings::STAGE_COLLECTION => choose(
                 id,
-                "Choose the Play Ready folder",
+                tr_str!("Choose the Play Ready folder"),
                 true,
                 self.chosen_tx.clone(),
             ),
             "music_folder_add" => choose(id, "Choose a music folder", true, self.chosen_tx.clone()),
             settings::ALBUMS_FOLDER => choose(
                 id,
-                "Choose your albums folder",
+                tr_str!("Choose your albums folder"),
                 true,
                 self.chosen_tx.clone(),
             ),
             settings::MIXED_SETS_FOLDER => choose(
                 id,
-                "Choose your Recordings folder",
+                tr_str!("Choose your Recordings folder"),
                 true,
                 self.chosen_tx.clone(),
             ),
             "recording_folder" => choose(
                 id,
-                "Choose where to save recordings",
+                tr_str!("Choose where to save recordings"),
                 true,
                 self.chosen_tx.clone(),
             ),
@@ -1046,7 +1062,7 @@ impl Prefs {
             "rescan" => {
                 (self.rescan)();
                 self.library_note =
-                    "Updating… new tracks appear in your library as they are found.".into();
+                    tr!("Updating… new tracks appear in your library as they are found.");
             }
             "report_bug" => {
                 crate::spotify::open_in_browser(&crate::diagnostics::issue_url("bug_report.yml"));
@@ -1059,12 +1075,12 @@ impl Prefs {
             "show_logs" => {
                 if let Some(dir) = crate::diagnostics::logs_dir() {
                     let _ = std::fs::create_dir_all(&dir);
-                    crate::files::reveal(&dir);
+                    crate::files::open_folder(&dir);
                 }
             }
             "add_tag_group" => {
                 let n = settings::field_names().tags.len();
-                with_library(|db| db.add_tag_group(&format!("Tag {}", n + 1)).map(|_| ()));
+                with_library(|db| db.add_tag_group(&tr!("Tag {}", n + 1)).map(|_| ()));
             }
             "storage_confirm" => return self.storage_confirmed(),
             "storage_cancel" => self.storage_pending = None,

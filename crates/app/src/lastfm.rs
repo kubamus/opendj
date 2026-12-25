@@ -9,6 +9,7 @@
 //! values in name order, then the secret, through MD5. Plays that can't be
 //! sent wait in a file and go later, up to 50 at a time.
 
+use opendj_i18n::{tr, tr_str, trn};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -194,7 +195,7 @@ fn call(
         Some(4 | 9 | 10 | 13 | 26) => Err(Failed::Session(
             v["message"]
                 .as_str()
-                .unwrap_or("Last.fm refused the request")
+                .unwrap_or(tr_str!("Last.fm refused the request"))
                 .to_string(),
         )),
         Some(_) => Err(Failed::Unreachable),
@@ -218,20 +219,20 @@ pub fn sign_in() {
                 set_status(s);
             };
             if account.key.is_empty() || account.secret.is_empty() {
-                done("Paste your API key and shared secret first.".into());
+                done(tr!("Paste your API key and shared secret first."));
                 return;
             }
             let token = match call(&agent, &account, "auth.getToken", BTreeMap::new(), false) {
                 Ok(v) => v["token"].as_str().unwrap_or_default().to_string(),
                 Err(Failed::Session(m)) => {
-                    return done(format!("Last.fm: {m}. Check the key and secret."))
+                    return done(tr!("Last.fm: {}. Check the key and secret.", m))
                 }
-                Err(_) => return done("Can't reach Last.fm now.".into()),
+                Err(_) => return done(tr!("Can't reach Last.fm now.")),
             };
             if token.is_empty() {
-                return done("Last.fm didn't start the sign-in.".into());
+                return done(tr!("Last.fm didn't start the sign-in."));
             }
-            set_status("Allow openDJ in the browser, then come back here.".into());
+            set_status(tr!("Allow openDJ in the browser, then come back here."));
             crate::spotify::open_in_browser(&format!(
                 "{AUTH}?api_key={}&token={token}",
                 account.key
@@ -245,19 +246,19 @@ pub fn sign_in() {
                         let key = v["session"]["key"].as_str().unwrap_or_default();
                         let name = v["session"]["name"].as_str().unwrap_or_default();
                         if key.is_empty() {
-                            return done("Last.fm didn't send a session.".into());
+                            return done(tr!("Last.fm didn't send a session."));
                         }
                         settings::set(SESSION, json!(key));
                         settings::set(USER, json!(name));
                         crate::scrobble::settings_changed();
-                        return done(format!("Signed in as {name}"));
+                        return done(tr!("Signed in as {}", name));
                     }
                     Err(Failed::NotYet) => continue,
-                    Err(Failed::Session(m)) => return done(format!("Last.fm: {m}")),
+                    Err(Failed::Session(m)) => return done(tr!("Last.fm: {}", m)),
                     Err(Failed::Unreachable) => continue,
                 }
             }
-            done("Sign-in timed out. Press Sign in to try again.".into());
+            done(tr!("Sign-in timed out. Press Sign in to try again."));
         });
 }
 
@@ -361,19 +362,19 @@ fn worker(jobs: mpsc::Receiver<Job>) {
                     write_pending(&pending);
                 }
                 Err(Failed::Session(m)) => {
-                    set_status(format!("Last.fm: {m}. Sign in again."));
+                    set_status(tr!("Last.fm: {}. Sign in again.", m));
                     break;
                 }
                 Err(_) => break,
             }
         }
         let user = settings::string(USER);
-        let mut s = format!("Signed in as {user}");
+        let mut s = tr!("Signed in as {}", user);
         if sent > 0 {
-            s += &format!(" · {sent} play{} sent", if sent == 1 { "" } else { "s" });
+            s += &trn!(" · {} play sent", " · {} plays sent", sent);
         }
         if !pending.is_empty() {
-            s += &format!(" · {} waiting to be sent", pending.len());
+            s += &tr!(" · {} waiting to be sent", pending.len());
         }
         if !status().starts_with("Last.fm:") || sent > 0 {
             set_status(s);

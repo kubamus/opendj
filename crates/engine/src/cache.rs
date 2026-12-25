@@ -18,6 +18,7 @@ use flate2::Compression;
 
 use crate::analysis::{Analysis, WaveformMaker};
 use crate::beats::{BeatGrid, GridMarker};
+use crate::energy::Energy;
 use crate::gridfit::GridMode;
 use crate::key::{Detector, Key};
 use crate::loudness::Loudness;
@@ -498,10 +499,12 @@ fn encode(a: &Analysis, compact: bool) -> Vec<u8> {
         out.extend_from_slice(&m.seconds.to_le_bytes());
         out.extend_from_slice(&m.bpm.to_le_bytes());
     }
-    // Grid flags: unsure, then from Beat This!, then the grid mode (two bits).
+    // Grid flags: unsure, then from Beat This!, then the grid mode (two bits),
+    // then the meter in bits 4..9 (0 means the default four).
     let flags = u64::from(a.grid_unsure)
         | u64::from(a.neural_beats) << 1
-        | u64::from(a.grid_mode.id()) << 2;
+        | u64::from(a.grid_mode.id()) << 2
+        | ((a.grid.beats_per_bar() as u64) & 0x3f) << 4;
     out.extend_from_slice(&flags.to_le_bytes());
     out.extend_from_slice(&(finest.len() as u64).to_le_bytes());
     for b in finest {
@@ -531,6 +534,14 @@ fn encode(a: &Analysis, compact: bool) -> Vec<u8> {
         for v in s {
             out.extend_from_slice(&v.to_le_bytes());
         }
+    }
+    // Energy after it, likewise, when the track has some: its score, its
+    // loudness range (NaN for none) and its curve.
+    if let Some(e) = &a.energy {
+        out.extend_from_slice(&e.score.to_le_bytes());
+        out.extend_from_slice(&e.range.unwrap_or(f32::NAN).to_le_bytes());
+        out.extend_from_slice(&(e.curve.len() as u64).to_le_bytes());
+        out.extend_from_slice(&e.curve);
     }
     out
 }
@@ -728,20 +739,28 @@ fn decode_native(data: &[u8]) -> Option<Analysis> {
     let (chroma, after) = decode_chroma(after).unwrap_or_default();
     waveform.chroma = chroma;
     let ((beats, downbeats), after) = decode_beats(after).unwrap_or_default();
-    waveform.keys = decode_keys(after).unwrap_or_default();
+    let (keys, after) = decode_keys(after).unwrap_or_default();
+    waveform.keys = keys;
+    let energy = decode_energy(after);
+    let mut grid = BeatGrid::new(grid);
+    let meter = (flags >> 4 & 0x3f) as f64;
+    if meter >= 1.0 {
+        grid = grid.with_beats_per_bar(meter);
+    }
     Some(Analysis {
         waveform,
         key,
         key_detector,
         bpm,
         first_beat,
-        grid: BeatGrid::new(grid),
+        grid,
         grid_unsure: flags & 1 != 0,
         neural_beats: flags & 2 != 0,
         grid_mode: GridMode::from_id((flags >> 2 & 3) as u8).unwrap_or_default(),
         beats,
         downbeats,
         loudness,
+        energy,
     })
 }
 
@@ -788,7 +807,7 @@ fn decode_beats(data: &[u8]) -> Option<(Beats, &[u8])> {
 type Beats = (Vec<f64>, Vec<f64>);
 
 /// The key over time stored after the beats; None for entries from before.
-fn decode_keys(data: &[u8]) -> Option<KeyTimeline> {
+fn decode_keys(data: &[u8]) -> Option<(KeyTimeline, &[u8])> {
     let (rate, rest) = data.split_first_chunk::<8>()?;
     let (offset, rest) = rest.split_first_chunk::<8>()?;
     let (len, rest) = rest.split_first_chunk::<8>()?;
@@ -802,10 +821,28 @@ fn decode_keys(data: &[u8]) -> Option<KeyTimeline> {
             std::array::from_fn(|k| f32::from_le_bytes(c[k * 4..k * 4 + 4].try_into().unwrap()))
         })
         .collect();
-    Some(KeyTimeline {
-        per_second: f64::from_le_bytes(*rate),
-        offset: f64::from_le_bytes(*offset),
-        steps,
+    Some((
+        KeyTimeline {
+            per_second: f64::from_le_bytes(*rate),
+            offset: f64::from_le_bytes(*offset),
+            steps,
+        },
+        &rest[bytes..],
+    ))
+}
+
+/// The energy stored after the key over time; None for entries from before
+/// energy was measured, and for silence.
+fn decode_energy(data: &[u8]) -> Option<Energy> {
+    let (score, rest) = data.split_first_chunk::<4>()?;
+    let (range, rest) = rest.split_first_chunk::<4>()?;
+    let (len, rest) = rest.split_first_chunk::<8>()?;
+    let len = usize::try_from(u64::from_le_bytes(*len)).ok()?;
+    let range = f32::from_le_bytes(*range);
+    Some(Energy {
+        score: f32::from_le_bytes(*score),
+        range: range.is_finite().then_some(range),
+        curve: rest.get(..len)?.to_vec(),
     })
 }
 
@@ -879,6 +916,8 @@ mod tests {
         let track = dir.join("track.wav");
         fs::write(&track, b"first version").unwrap();
         let mut a = analyse(&synth::render_with(124.0, 0.2, 20.0, 1), None);
+        // Energy comes last; the offsets below are of entries without it.
+        let energy = a.energy.take().expect("energy");
 
         let data = encode(&a, false);
         let b = decode(&data).unwrap();
@@ -887,6 +926,13 @@ mod tests {
         assert_eq!(b.loudness, a.loudness);
         assert_eq!(b.waveform.levels, a.waveform.levels);
         assert_eq!(b.grid, a.grid);
+        // A seven-beat meter survives the cache, and old flags without one
+        // read as the default four beats a bar.
+        a.grid = a.grid.clone().with_beats_per_bar(7.0);
+        let b = decode(&encode(&a, false)).unwrap();
+        assert_eq!(b.grid.beats_per_bar(), 7.0);
+        assert_eq!(b.grid, a.grid);
+        a.grid = a.grid.clone().with_beats_per_bar(4.0);
         assert!(!a.waveform.chroma.steps.is_empty());
         assert_eq!(b.waveform.chroma, a.waveform.chroma);
         // Cut short inside the waveform: nothing; without the chroma (an
@@ -930,6 +976,19 @@ mod tests {
         old[32..40].copy_from_slice(&u64::MAX.to_le_bytes());
         let b = decode(&old).unwrap();
         assert_eq!((b.key, b.key_detector), (None, Detector::Standard));
+
+        // Energy, after the key over time; entries from before it load
+        // without.
+        a.energy = Some(energy.clone());
+        let data = encode(&a, false);
+        assert_eq!(decode(&data).unwrap().energy, Some(energy.clone()));
+        let tail = 16 + energy.curve.len();
+        let before = decode(&data[..data.len() - tail]).unwrap();
+        assert_eq!(
+            (before.energy, before.waveform.keys),
+            (None, a.waveform.keys.clone())
+        );
+        a.energy = None;
 
         // Its overview: peaks and RMS across the track, kept small.
         let o = a.waveform.overview(OVERVIEW_SLICES);

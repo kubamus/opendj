@@ -1378,6 +1378,24 @@ impl WaveformView {
         frame: Option<&Frame>,
         scale: f32,
     ) {
+        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("waveform"),
+        });
+        self.encode_render(device, queue, renderer, frame, scale, &mut encoder);
+        queue.submit(Some(encoder.finish()));
+    }
+
+    /// Records a view into a shared frame submission. Encode each view at
+    /// most once before submitting, since its uniforms are written via the queue.
+    pub fn encode_render(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        renderer: &WaveformRenderer,
+        frame: Option<&Frame>,
+        scale: f32,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
         let (w, h) = self.size;
         let track = self.track.as_ref().map(|(t, _)| t.as_ref());
         let num_bins = track.map_or(0, GpuTrack::num_bins);
@@ -1665,9 +1683,6 @@ impl WaveformView {
         let view = self
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
-        let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("waveform"),
-        });
         if let (Some(rows), Some(pipeline)) = (column_rows, &renderer.columns) {
             let target = |view| {
                 Some(wgpu::RenderPassColorAttachment {
@@ -1716,7 +1731,6 @@ impl WaveformView {
             pass.set_bind_group(1, &columns.bind, &[]);
             pass.draw(0..3, 0..1);
         }
-        queue.submit(Some(encoder.finish()));
     }
 }
 

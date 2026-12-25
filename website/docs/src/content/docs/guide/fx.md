@@ -49,12 +49,25 @@ Each effect has:
   kick and bass stay dry. The bands are the mixer EQ's, in the waveform's
   colors: low red, mid amber, high blue. In 4-Deck the bars sit beside D/W.
   A plugin in the slot hears only its band too.
+- **Stem**, in the same menu under the bands: **Vocal**, **Melody**,
+  **Bass** or **Drums** puts the effect on that stem only, on every deck
+  the unit is sent to, while the rest of the deck plays on dry. An echo on
+  **Vocal** echoes the singer and nothing else; **Solo** on a stem plays
+  that stem alone. The bars then show the stem's short name in its colour
+  (VOC, MEL, BAS, DRM); pick **Whole signal** to go back. On a track
+  without stems the effect works on the whole deck. Controllers reach it
+  as `stem` of the effect slot (0 whole deck, 1 Drums, 2 Bass, 3 Melody,
+  4 Vocal).
 
 A deck's effects start as **Reverb**, **Echo** and **Gate**. They play one
 after another, so you can stack them.
 
-In 4-Deck each deck's three effects are stacked in three short rows under
-that deck.
+In 4-Deck the bar holds two effect units. **FX 1** sits under decks 3 and
+1, **FX 2** under decks 2 and 4, and **Beat FX** is a slim line over both.
+Each unit's header has **D/W** for the whole unit, **AUTO | TAP** for its
+tempo, and a chip for every deck it plays on. Click **≡** to send the unit
+to decks 1 to 4 or the main mix, or to reset it. A unit starts on its own
+deck.
 
 ### The effects
 
@@ -111,6 +124,24 @@ Echo) have three small switches between their beat length and D/W in the FX bar:
 Both cuts touch only the repeats: the track itself plays on untouched.
 Controllers reach them as `button_parameter1` to `button_parameter3` of the
 effect slot.
+
+## Trails
+
+Each deck's effects normally sit before the channel fader, as on most
+controllers: pull the fader down or cut with the crossfader, and the echo
+or reverb goes with the track. Switch on **Trails**, the small button with
+fading bars in an FX unit's header line (in the 4-Deck layouts), and that
+unit's effects move after the channel fader and the crossfader instead. A cut then stops
+what goes into the echoes and reverb, and their tails ring out over the
+main mix, as on club mixers.
+
+With Trails on, the headphone cue of that deck plays it without those
+effects, since they now come after the fader. Trails is remembered for
+next time. With an external mixer there are no faders here, so the effects
+stay on the deck outputs.
+
+Controllers and OSC reach it as `[EffectRack1_EffectUnitN],trails` (N is
+the deck's unit, 1 to 4, or 5 for the Beat FX).
 
 ## Release
 

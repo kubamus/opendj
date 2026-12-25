@@ -41,11 +41,13 @@ fn main() {
             t.set_grid(a.grid.clone());
         }
         t.waveform = Arc::new(a.waveform);
-        let bar = 240.0 / t.bpm.max(1.0);
+        let bar = 60.0 / t.bpm.max(1.0) * t.beats_per_bar();
+        let first_bar = t.first_bar_beat();
         println!(
-            "{path}\n  {:.1} s, {:.2} BPM, key {}",
+            "{path}\n  {:.1} s, {:.2} BPM, {:.0} beats/bar, key {}",
             t.duration,
             t.bpm,
+            t.beats_per_bar(),
             a.key.map(|k| k.name()).unwrap_or_default()
         );
         for p in phrases::detect(&t) {
@@ -58,8 +60,12 @@ fn main() {
         }
         for (i, p) in parts.iter().enumerate() {
             let end = parts.get(i + 1).map_or(t.duration, |n| n.start);
-            let bar_of =
-                |s: f64| ((t.beat_at(s) - t.beat_at(0.0).max(0.0)) / 4.0).round() as i64 + 1;
+            let bar_of = |s: f64| {
+                ((t.beat_at(s) - first_bar) / t.beats_per_bar())
+                    .max(0.0)
+                    .round() as i64
+                    + 1
+            };
             println!(
                 "  {:>6} - {:>6}  bar {:>3}  {:<4} {}  ({:.0} bars)",
                 clock(p.start),

@@ -1,0 +1,33 @@
+name: New language
+description: Start, or ask for, a translation of openDJ into another language.
+title: "<Language> translation: feedback and corrections"
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: >
+        One issue per language: it is where the translation is planned and
+        where native speakers leave corrections. How translating works:
+        https://opendj.app/docs/dev/translating.html
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      description: Its name in English and in itself, and the country's version if that matters (for example "Portuguese (Brazil), Português (Brasil)").
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Can you help?
+      options:
+        - I'll translate it
+        - I can check a translation as a native speaker
+        - I'd only like to use it
+    validations:
+      required: true
+  - type: textarea
+    id: terms
+    attributes:
+      label: DJ words
+      description: Which words do DJs who speak this language keep in English (Cue, Loop, Sync, Deck…), and which do they translate?

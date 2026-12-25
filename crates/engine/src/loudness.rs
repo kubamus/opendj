@@ -38,14 +38,14 @@ impl Loudness {
 /// A biquad on two channels, in f64: the K-weighting high pass sits at
 /// 38 Hz, where f32 coefficients lose precision at high sample rates.
 #[derive(Clone, Copy)]
-struct Biquad {
+pub(crate) struct Biquad {
     b: [f64; 3],
     a: [f64; 2],
     z: [[f64; 2]; 2],
 }
 
 impl Biquad {
-    fn process(&mut self, x: f64, c: usize) -> f64 {
+    pub(crate) fn process(&mut self, x: f64, c: usize) -> f64 {
         let y = self.b[0] * x + self.z[c][0];
         self.z[c][0] = self.b[1] * x - self.a[0] * y + self.z[c][1];
         self.z[c][1] = self.b[2] * x - self.a[1] * y;
@@ -55,7 +55,7 @@ impl Biquad {
 
 /// The two K-weighting stages of BS.1770 for any sample rate, as libebur128
 /// derives them from the 48 kHz filters.
-fn k_weighting(sample_rate: f64) -> [Biquad; 2] {
+pub(crate) fn k_weighting(sample_rate: f64) -> [Biquad; 2] {
     use std::f64::consts::PI;
     let shelf = {
         let (f0, g, q) = (1681.974450955533, 3.999843853973347, 0.7071752369554196);
@@ -143,20 +143,20 @@ impl LoudnessMeter {
 }
 
 /// Loudness in LUFS of a K-weighted mean square summed over the channels.
-fn lufs(power: f64) -> f64 {
+pub(crate) fn lufs(power: f64) -> f64 {
     -0.691 + 10.0 * power.log10()
 }
 
 /// Integrated loudness of 400 ms block powers, gated as BS.1770 says:
 /// blocks below -70 LUFS are dropped, then blocks more than 10 LU below
 /// the average of the rest.
-fn integrated(blocks: &[f64]) -> Option<f64> {
+pub(crate) fn integrated(blocks: &[f64]) -> Option<f64> {
     let mean_above = |gate: f64| {
         let (sum, n) = blocks
             .iter()
             .filter(|&&p| p > 0.0 && lufs(p) > gate)
             .fold((0.0, 0usize), |(s, n), &p| (s + p, n + 1));
-        (n > 0).then(|| sum / n as f64)
+        (n > 0).then_some(sum / n as f64)
     };
     let ungated = mean_above(-70.0)?;
     Some(lufs(mean_above(lufs(ungated) - 10.0)?))
@@ -166,7 +166,7 @@ fn integrated(blocks: &[f64]) -> Option<f64> {
 /// measures it: the spread between the 10th and 95th percentile of the
 /// short-term loudness, leaving out values below -70 LUFS and more than
 /// 20 LU below the average.
-fn loudness_range(short_terms: &[f64]) -> Option<f64> {
+pub(crate) fn loudness_range(short_terms: &[f64]) -> Option<f64> {
     let above: Vec<f64> = short_terms
         .iter()
         .copied()

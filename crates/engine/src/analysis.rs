@@ -25,6 +25,7 @@ use rustfft::{Fft, FftPlanner};
 use crate::beats::BeatGrid;
 use crate::drone;
 use crate::dsp::Isolator;
+use crate::energy::{Energy, EnergyMeter};
 use crate::gridfit::{self, Fitted, GridMode};
 use crate::key::{self, Detector, Key, KeyDetector};
 use crate::keynet::{self, Spectrogram};
@@ -60,6 +61,9 @@ pub struct Analysis {
     pub downbeats: Vec<f64>,
     /// EBU R128 loudness and peak, for auto gain; None for silence.
     pub loudness: Option<Loudness>,
+    /// How intense it sounds (see [`crate::energy`]); None for silence and
+    /// analyses from before energy was measured.
+    pub energy: Option<Energy>,
 }
 
 /// The tempo range tracks are analysed in, unless changed with
@@ -289,6 +293,8 @@ pub struct Analyser {
     /// drone's input, when it is the detector.
     compact: Option<drone::Spectrogram>,
     loudness: LoudnessMeter,
+    /// None while energy is off.
+    intensity: Option<EnergyMeter>,
     flux: SpectralFlux,
     slices: Vec<Slice>,
     energy: Vec<[f32; 2]>,
@@ -314,6 +320,7 @@ impl Analyser {
             detector: key::detector(),
             compact: (key::detector() == Detector::Compact).then(|| drone::Spectrogram::new(sr)),
             loudness: LoudnessMeter::new(sr),
+            intensity: crate::energy::enabled().then(|| EnergyMeter::new(sr)),
             flux: SpectralFlux::new(sr, bin_len, bins),
             slices: vec![Slice::default(); slices],
             energy: vec![[0.0; 2]; bins],
@@ -345,6 +352,9 @@ impl Analyser {
             self.key.push((lo[0] + lo[1] + mid[0] + mid[1]) * 0.5);
             let mono = (f[0] + f[1]) * 0.5;
             self.flux.push(mono);
+            if let Some(m) = &mut self.intensity {
+                m.push(mono);
+            }
             self.spectrogram.push(mono);
             if let Some(c) = &mut self.compact {
                 c.push(mono);
@@ -464,6 +474,7 @@ impl Analyser {
             beats: Vec::new(),
             downbeats: Vec::new(),
             loudness: self.loudness.finish(),
+            energy: self.intensity.and_then(EnergyMeter::finish),
         }
     }
 }

@@ -308,13 +308,19 @@ fn search_in(cx: &Ctx, text: &str, within: Option<&HashSet<usize>>) -> Result<Ve
     let q = Query::parse(text);
     let crates = cx.lib.crates_by_track().map_err(db)?;
     let lists = cx.lib.lists_by_track().map_err(db)?;
+    let mut tracks = cx.tracks()?;
+    // Set stages are relative to the whole library.
+    let places = opendj_library::set_stage::Places::new(
+        tracks.iter(),
+        opendj_library::set_stage::EnergyScale::Fixed,
+    );
     let context = Context {
         now: now(),
         crates: Some(&crates),
         lists: Some(&lists),
+        places: Some(&places),
         ..Default::default()
     };
-    let mut tracks = cx.tracks()?;
     if let Some(within) = within {
         tracks.retain(|t| within.contains(&t.id));
     }

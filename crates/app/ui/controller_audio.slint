@@ -53,8 +53,8 @@ export component ControllerAudioDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                Button { text: "Not Now"; clicked => { ControllerAudioPrompt.not-now(); } }
-                Button { text: "Use It"; primary: true; clicked => { ControllerAudioPrompt.use-it(); } }
+                Button { text: @tr("Not Now"); clicked => { ControllerAudioPrompt.not-now(); } }
+                Button { text: @tr("Use It"); primary: true; clicked => { ControllerAudioPrompt.use-it(); } }
             }
         }
     }

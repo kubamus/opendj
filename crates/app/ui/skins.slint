@@ -312,11 +312,11 @@ component LinkBanner inherits Rectangle {
         }
         VerticalLayout {
             alignment: center;
-            SmallButton { text: "Use it"; clicked => { SkinsUi.link-use(); } }
+            SmallButton { text: @tr("Use it"); clicked => { SkinsUi.link-use(); } }
         }
         VerticalLayout {
             alignment: center;
-            SmallButton { text: "Not now"; clicked => { SkinsUi.link-dismiss(); } }
+            SmallButton { text: @tr("Not now"); clicked => { SkinsUi.link-dismiss(); } }
         }
     }
 }
@@ -440,11 +440,11 @@ component CardRow inherits Rectangle {
         }
         if skin.can-uninstall: VerticalLayout {
             alignment: center;
-            SmallButton { text: "Uninstall"; clicked => { SkinsUi.uninstall(skin.id); } }
+            SmallButton { text: @tr("Uninstall"); clicked => { SkinsUi.uninstall(skin.id); } }
         }
         VerticalLayout {
             alignment: center;
-            SmallButton { text: "Load"; clicked => { SkinsUi.load(skin.id); } }
+            SmallButton { text: @tr("Load"); clicked => { SkinsUi.load(skin.id); } }
         }
     }
     if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.n-2c2c31; }
@@ -465,33 +465,33 @@ component AdjustSkin inherits VerticalLayout {
     padding-top: 10px;
     Rectangle { height: 1px; background: Theme.n-2c2c31; }
     if SkinsUi.schemes.length > 1: TweakRow {
-        label: "Color scheme";
+        label: @tr("Color scheme");
         MenuField {
             width: 180px;
             text: SkinsUi.schemes[SkinsUi.scheme-chosen];
             choices: SkinsUi.schemes;
             chosen: SkinsUi.scheme-chosen;
-            title: "Color scheme";
+            title: @tr("Color scheme");
             picked(i) => { SkinsUi.pick-scheme(i); }
         }
         Rectangle { horizontal-stretch: 1; }
     }
     TweakRow {
-        label: "Brightness";
+        label: @tr("Brightness");
         TweakSlider {
             value: SkinsUi.brightness;
             changed(v, done) => { SkinsUi.tweak-slider(0, v, done); }
         }
     }
     TweakRow {
-        label: "Contrast";
+        label: @tr("Contrast");
         TweakSlider {
             value: SkinsUi.contrast;
             changed(v, done) => { SkinsUi.tweak-slider(1, v, done); }
         }
     }
     TweakRow {
-        label: "Tint";
+        label: @tr("Tint");
         TweakSlider {
             from: 0;
             fill: false;
@@ -501,7 +501,7 @@ component AdjustSkin inherits VerticalLayout {
         }
     }
     TweakRow {
-        label: "Tint amount";
+        label: @tr("Tint amount");
         TweakSlider {
             from: 0;
             value: SkinsUi.tint-amount;
@@ -526,45 +526,45 @@ component AdjustSkin inherits VerticalLayout {
                 spacing: 8px;
                 MenuField {
                     width: 150px;
-                    property <[string]> names: [SkinsUi.skin-has-picture ? "Skin's picture" : "Skin's (none)", "My own", "None"];
+                    property <[string]> names: [SkinsUi.skin-has-picture ? @tr("Skin's picture") : @tr("Skin's (none)"), @tr("My own"), @tr("None")];
                     text: names[SkinsUi.picture-use];
                     choices: names;
                     chosen: SkinsUi.picture-use;
-                    title: "Background";
+                    title: @tr("Background");
                     picked(i) => { SkinsUi.picture-use-picked(i); }
                 }
-                SmallButton { text: "Use my own…"; clicked => { SkinsUi.picture-own(); } }
+                SmallButton { text: @tr("Use my own…"); clicked => { SkinsUi.picture-own(); } }
             }
         }
     }
     TweakRow {
-        label: "Where";
+        label: @tr("Where");
         MenuField {
             width: 180px;
-            property <[string]> names: ["Decks", "Whole window", "Library"];
+            property <[string]> names: [@tr("Decks"), @tr("Whole window"), @tr("Library")];
             text: names[SkinsUi.picture-where];
             choices: names;
             chosen: SkinsUi.picture-where;
-            title: "Where";
+            title: @tr("Where");
             picked(i) => { SkinsUi.picture-where-picked(i); }
         }
         Rectangle { horizontal-stretch: 1; }
     }
     TweakRow {
-        label: "Fit";
+        label: @tr("Fit");
         MenuField {
             width: 180px;
-            property <[string]> names: ["Fill", "Tile", "Center"];
+            property <[string]> names: [@tr("picture" => "Fill"), @tr("Tile"), @tr("Center")];
             text: names[SkinsUi.picture-fit];
             choices: names;
             chosen: SkinsUi.picture-fit;
-            title: "Fit";
+            title: @tr("Fit");
             picked(i) => { SkinsUi.picture-fit-picked(i); }
         }
         Rectangle { horizontal-stretch: 1; }
     }
     TweakRow {
-        label: "Dim";
+        label: @tr("Dim");
         TweakSlider {
             from: 0;
             value: SkinsUi.picture-dim;
@@ -572,7 +572,7 @@ component AdjustSkin inherits VerticalLayout {
         }
     }
     TweakRow {
-        label: "Blur";
+        label: @tr("Blur");
         TweakSlider {
             from: 0;
             value: SkinsUi.picture-blur;
@@ -594,19 +594,19 @@ component AdjustSkin inherits VerticalLayout {
                 spacing: 8px;
                 MenuField {
                     width: 150px;
-                    property <[string]> names: [SkinsUi.skin-has-logo ? "Skin's logo" : "Skin's (none)", "My own", "None"];
+                    property <[string]> names: [SkinsUi.skin-has-logo ? @tr("Skin's logo") : @tr("Skin's (none)"), @tr("My own"), @tr("None")];
                     text: names[SkinsUi.logo-use];
                     choices: names;
                     chosen: SkinsUi.logo-use;
-                    title: "Logo";
+                    title: @tr("Logo");
                     picked(i) => { SkinsUi.logo-use-picked(i); }
                 }
-                SmallButton { text: "Use my own…"; clicked => { SkinsUi.logo-own(); } }
+                SmallButton { text: @tr("Use my own…"); clicked => { SkinsUi.logo-own(); } }
             }
         }
     }
     TweakRow {
-        label: "Empty jogs";
+        label: @tr("Empty jogs");
         VerticalLayout {
             alignment: center;
             Switch { on: SkinsUi.logo-jog; toggled(on) => { SkinsUi.logo-show("jog", on); } }
@@ -614,7 +614,7 @@ component AdjustSkin inherits VerticalLayout {
         Rectangle { horizontal-stretch: 1; }
     }
     TweakRow {
-        label: "Empty decks";
+        label: @tr("Empty decks");
         VerticalLayout {
             alignment: center;
             Switch { on: SkinsUi.logo-art; toggled(on) => { SkinsUi.logo-show("deck-art", on); } }
@@ -642,7 +642,7 @@ component AdjustSkin inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: end;
-        SmallButton { text: "Reset"; clicked => { SkinsUi.tweak-reset(); } }
+        SmallButton { text: @tr("Reset"); clicked => { SkinsUi.tweak-reset(); } }
     }
 }
 
@@ -672,7 +672,7 @@ component CurrentSkin inherits Rectangle {
                             width: chip.preferred-width + 12px;
                             border-radius: Theme.corner(6px);
                             background: Theme.accent.transparentize(0.8);
-                            chip := Text { text: "Default"; color: Theme.accent; font-size: 10px; }
+                            chip := Text { text: @tr("Default"); color: Theme.accent; font-size: 10px; }
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
@@ -682,7 +682,7 @@ component CurrentSkin inherits Rectangle {
                 HorizontalLayout {
                     alignment: end;
                     SmallButton {
-                        text: SkinsUi.adjust-open ? "Done" : "Adjust skin";
+                        text: SkinsUi.adjust-open ? @tr("Done") : @tr("Adjust skin");
                         clicked => {
                             SkinsUi.adjust-open = !SkinsUi.adjust-open;
                             if SkinsUi.adjust-open { SkinsUi.tweak-scope(true); }
@@ -710,9 +710,9 @@ component MakeOwn inherits Rectangle {
             height: 40px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: "Make your own skin"; color: Theme.text; font-size: 13px; vertical-alignment: center; }
+                Text { text: @tr("Make your own skin"); color: Theme.text; font-size: 13px; vertical-alignment: center; }
                 Text {
-                    text: SkinsUi.own-open ? "" : "Copy a sample, inspect colors, high contrast, guides";
+                    text: SkinsUi.own-open ? "" : @tr("Copy a sample, inspect colors, high contrast, guides");
                     color: Theme.text-dim;
                     font-size: 11px;
                     vertical-alignment: center;
@@ -728,31 +728,31 @@ component MakeOwn inherits Rectangle {
         }
         if SkinsUi.own-open: HorizontalLayout {
             spacing: 8px;
-            SmallButton { text: "Make a copy"; clicked => { SkinsUi.make-copy(); } }
-            SmallButton { text: "Inspect skin"; clicked => { SkinsUi.inspect(); } }
-            SmallButton { text: "Skins folder"; clicked => { SkinsUi.show-folder(); } }
+            SmallButton { text: @tr("Make a copy"); clicked => { SkinsUi.make-copy(); } }
+            SmallButton { text: @tr("Inspect skin"); clicked => { SkinsUi.inspect(); } }
+            SmallButton { text: @tr("Skins folder"); clicked => { SkinsUi.show-folder(); } }
             Rectangle { horizontal-stretch: 1; }
         }
         if SkinsUi.own-open: Text {
-            text: "Make a copy saves the look you have now as a skin you can edit. Inspect skin shows the color and icon names under the pointer.";
+            text: @tr("Make a copy saves the look you have now as a skin you can edit. Inspect skin shows the color and icon names under the pointer.");
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
         }
-        if SkinsUi.own-open: Text { text: "Copy a sample to edit it"; color: Theme.text; font-size: 12px; }
+        if SkinsUi.own-open: Text { text: @tr("Copy a sample to edit it"); color: Theme.text; font-size: 12px; }
         if SkinsUi.own-open: HorizontalLayout {
             spacing: 8px;
             for k in SkinsUi.samples: SmallButton { text: k.name; clicked => { SkinsUi.reveal(k.id); } }
             Rectangle { horizontal-stretch: 1; }
         }
         if SkinsUi.own-open && SkinsUi.slots.length == 4: TweakRow {
-            label: "High contrast";
+            label: @tr("High contrast");
             MenuField {
                 width: 170px;
                 text: SkinsUi.slots[2].choices[SkinsUi.slots[2].chosen];
                 choices: SkinsUi.slots[2].choices;
                 chosen: SkinsUi.slots[2].chosen;
-                title: "High contrast dark";
+                title: @tr("High contrast dark");
                 picked(i) => { SkinsUi.picked(2, i); }
             }
             MenuField {
@@ -760,13 +760,13 @@ component MakeOwn inherits Rectangle {
                 text: SkinsUi.slots[3].choices[SkinsUi.slots[3].chosen];
                 choices: SkinsUi.slots[3].choices;
                 chosen: SkinsUi.slots[3].chosen;
-                title: "High contrast light";
+                title: @tr("High contrast light");
                 picked(i) => { SkinsUi.picked(3, i); }
             }
             Rectangle { horizontal-stretch: 1; }
         }
         if SkinsUi.own-open: Text {
-            text: "High contrast schemes show when the computer asks for more contrast (macOS: Increase contrast).";
+            text: @tr("High contrast schemes show when the computer asks for more contrast (macOS: Increase contrast).");
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -779,9 +779,9 @@ component MakeOwn inherits Rectangle {
         }
         if SkinsUi.own-open: HorizontalLayout {
             spacing: 8px;
-            SmallButton { text: "Skins guide"; clicked => { SkinsUi.open-guide(0); } }
-            SmallButton { text: "AI skin guide"; clicked => { SkinsUi.open-guide(1); } }
-            SmallButton { text: "Share a skin"; clicked => { SkinsUi.open-guide(2); } }
+            SmallButton { text: @tr("Skins guide"); clicked => { SkinsUi.open-guide(0); } }
+            SmallButton { text: @tr("AI skin guide"); clicked => { SkinsUi.open-guide(1); } }
+            SmallButton { text: @tr("Share a skin"); clicked => { SkinsUi.open-guide(2); } }
             Rectangle { horizontal-stretch: 1; }
         }
     }
@@ -861,21 +861,21 @@ component GalleryCard inherits Rectangle {
             alignment: start;
             spacing: 6px;
             width: 112px;
-            if skin.state == 0: MainButton { text: "Install"; clicked => { SkinsUi.gallery-get(skin.slug); } }
-            if skin.state == 2: MainButton { text: "Update"; clicked => { SkinsUi.gallery-get(skin.slug); } }
-            if skin.state == 3: SmallButton { text: "Installing…"; }
-            if skin.state == 1: SmallButton { text: "Uninstall"; clicked => { SkinsUi.uninstall(skin.skin-id); } }
+            if skin.state == 0: MainButton { text: @tr("Install"); clicked => { SkinsUi.gallery-get(skin.slug); } }
+            if skin.state == 2: MainButton { text: @tr("Update"); clicked => { SkinsUi.gallery-get(skin.slug); } }
+            if skin.state == 3: SmallButton { text: @tr("Installing…"); }
+            if skin.state == 1: SmallButton { text: @tr("Uninstall"); clicked => { SkinsUi.uninstall(skin.skin-id); } }
             if skin.state == 1 || skin.state == 2: SmallButton {
-                text: "Load";
+                text: @tr("Load");
                 clicked => { SkinsUi.load(skin.skin-id); }
             }
             if skin.state == 0 || skin.state == 3: SmallButton {
-                text: skin.previewing ? "End preview" : "Preview";
+                text: skin.previewing ? @tr("End preview") : @tr("Preview");
                 clicked => {
                     if skin.previewing { SkinsUi.gallery-end-preview(); } else { SkinsUi.gallery-preview(skin.slug); }
                 }
             }
-            SmallButton { text: "Page ↗"; clicked => { SkinsUi.gallery-page(skin.slug); } }
+            SmallButton { text: @tr("Page ↗"); clicked => { SkinsUi.gallery-page(skin.slug); } }
         }
     }
     if !root.last: Rectangle { y: parent.height - 1px; height: 1px; background: Theme.n-2c2c31; }
@@ -888,14 +888,14 @@ component GalleryPanel inherits VerticalLayout {
     property <string> query;
     spacing: 10px;
     SectionTitle {
-        text: "Get more skins";
+        text: @tr("Get more skins");
         VerticalLayout {
             alignment: center;
-            SmallButton { text: "Done"; clicked => { SkinsUi.close-gallery(); } }
+            SmallButton { text: @tr("Done"); clicked => { SkinsUi.close-gallery(); } }
         }
     }
     Text {
-        text: "Skins DJs share on opendj.app. Preview one to try it on, Install to keep it and load it.";
+        text: @tr("Skins DJs share on opendj.app. Preview one to try it on, Install to keep it and load it.");
         color: Theme.text-dim;
         font-size: 11px;
         wrap: word-wrap;
@@ -904,15 +904,15 @@ component GalleryPanel inherits VerticalLayout {
         spacing: 12px;
         LineEdit {
             horizontal-stretch: 1;
-            placeholder-text: "Search skins";
+            placeholder-text: @tr("Search skins");
             edited(t) => { root.query = t; SkinsUi.gallery-search(t); }
         }
         HorizontalLayout {
             spacing: 2px;
             alignment: center;
-            OrderSegment { text: "Popular"; lit: root.order == 0; clicked => { root.order = 0; SkinsUi.gallery-order(0, root.query); } }
-            OrderSegment { text: "New"; lit: root.order == 1; clicked => { root.order = 1; SkinsUi.gallery-order(1, root.query); } }
-            OrderSegment { text: "Updated"; lit: root.order == 2; clicked => { root.order = 2; SkinsUi.gallery-order(2, root.query); } }
+            OrderSegment { text: @tr("Popular"); lit: root.order == 0; clicked => { root.order = 0; SkinsUi.gallery-order(0, root.query); } }
+            OrderSegment { text: @tr("New"); lit: root.order == 1; clicked => { root.order = 1; SkinsUi.gallery-order(1, root.query); } }
+            OrderSegment { text: @tr("Updated"); lit: root.order == 2; clicked => { root.order = 2; SkinsUi.gallery-order(2, root.query); } }
         }
     }
     if SkinsUi.gallery-status != "": Text {
@@ -948,15 +948,15 @@ export component SkinsPanel inherits VerticalLayout {
         font-size: 11px;
         wrap: word-wrap;
     }
-    if !SkinsUi.gallery-open: SectionTitle { text: "Current skin"; }
+    if !SkinsUi.gallery-open: SectionTitle { text: @tr("Current skin"); }
     if !SkinsUi.gallery-open: CurrentSkin { }
     if !SkinsUi.gallery-open: SectionTitle {
-        text: "Your skins";
+        text: @tr("Your skins");
         VerticalLayout {
             alignment: center;
             // openDJ Lite: no gallery of skins others share (App Store
             // guideline 1.2 asks for reporting and blocking with user-made content).
-            if !Edition.lite: MainButton { text: "Get more skins"; clicked => { SkinsUi.open-gallery(); } }
+            if !Edition.lite: MainButton { text: @tr("Get more skins"); clicked => { SkinsUi.open-gallery(); } }
         }
     }
     if !SkinsUi.gallery-open && SkinsUi.list.length > 0: Rectangle {
@@ -1040,7 +1040,7 @@ export component InspectOverlay inherits Rectangle {
         drop-shadow-color: Theme.scrim;
         banner := Text {
             x: 12px;
-            text: "Inspect skin: point at anything to see its color tokens and icon name. Click copies them. Esc ends.";
+            text: @tr("Inspect skin: point at anything to see its color tokens and icon name. Click copies them. Esc ends.");
             color: Theme.text;
             font-size: 12px;
             vertical-alignment: center;
@@ -1050,7 +1050,7 @@ export component InspectOverlay inherits Rectangle {
             x: parent.width - self.width - 6px;
             y: 3px;
             width: self.min-width;
-            text: "Done";
+            text: @tr("Done");
             clicked => {
                 SkinInspect.on = false;
                 SkinInspect.ended();
@@ -1089,7 +1089,7 @@ export component InspectOverlay inherits Rectangle {
         Text {
             x: 32px;
             y: parent.height - 20px;
-            text: root.copied ? "Copied" : "Click to copy";
+            text: root.copied ? @tr("Copied") : @tr("Click to copy");
             color: Theme.text-dim;
             font-size: 10px;
         }

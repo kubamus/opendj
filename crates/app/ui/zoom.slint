@@ -120,7 +120,7 @@ export component ZoomReadout inherits Rectangle {
     opacity: shown ? 1 : 0;
     animate opacity { duration: 180ms; }
     label := Text {
-        text: "Zoom " + WaveZoom.percent(WaveZoom.level);
+        text: @tr("Zoom {}", WaveZoom.percent(WaveZoom.level));
         color: Theme.text;
         font-family: Theme.number-font;
         font-size: 11px;

@@ -205,18 +205,7 @@ impl PluginKnobs for Knobs {
 /// The helper binary: next to the studio's own, else (run from source) one
 /// built with another profile in the same target folder.
 pub fn helper_path() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let name = format!("opendj-plugin-host{}", std::env::consts::EXE_SUFFIX);
-    let dir = exe.parent()?;
-    let path = dir.join(&name);
-    if path.is_file() {
-        return Some(path);
-    }
-    let target = dir.parent()?;
-    ["release", "fast", "debug"]
-        .iter()
-        .map(|profile| target.join(profile).join(&name))
-        .find(|p| p.is_file())
+    opendj_plugin_host::client::helper_path()
 }
 
 impl Plugins {

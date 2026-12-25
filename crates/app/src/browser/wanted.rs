@@ -8,6 +8,7 @@
 //! (see `StoreUi.downloads-to`). Buy on Wanted rows opens them on stores
 //! (see `buy`).
 
+use opendj_i18n::{tr, tr_str};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -112,7 +113,7 @@ impl Browser {
         ui.on_open_text(move |row| {
             w.upgrade()
                 .and_then(|b| Some(b.try_borrow().ok()?.open_text(row.max(0) as usize)))
-                .unwrap_or_else(|| "Open Page".into())
+                .unwrap_or_else(|| tr_str!("Open Page").into())
                 .into()
         });
         let w = Rc::downgrade(b);
@@ -323,7 +324,7 @@ impl Browser {
     fn want_list(&mut self, index: usize) {
         match self.list_wants(index, true) {
             Some(ListWants::Now(wants)) if wants.is_empty() => {
-                self.wanted_note("Your library has every track of this list.".into())
+                self.wanted_note(tr!("Your library has every track of this list."))
             }
             Some(ListWants::Now(wants)) => {
                 let added = self.want(&wants);
@@ -331,7 +332,7 @@ impl Browser {
                 self.wanted_note(text);
             }
             Some(ListWants::Later) => {
-                self.wanted_note("Adding the playlist's tracks to Wanted once it loads…".into())
+                self.wanted_note(tr!("Adding the playlist's tracks to Wanted once it loads…"))
             }
             None => {}
         }
@@ -353,9 +354,9 @@ impl Browser {
         match self.list_wants(node, false) {
             Some(ListWants::Now(wants)) => wants.iter().map(Want::search_text).collect(),
             Some(ListWants::Later) => {
-                self.wanted_note(
-                    "Loading the playlist; pick Add to Downloads again once it shows.".into(),
-                );
+                self.wanted_note(tr!(
+                    "Loading the playlist; pick Add to Downloads again once it shows."
+                ));
                 Vec::new()
             }
             None => Vec::new(),
@@ -492,18 +493,23 @@ impl Browser {
         crate::settings::set_wanted_sync(self.streams[stream].id, &key, on);
         if !on {
             return self.wanted_note(
-                "New tracks in this playlist won't join Wanted any more. Its tracks stay on the list."
+                tr_str!("New tracks in this playlist won't join Wanted any more. Its tracks stay on the list.")
                     .into(),
             );
         }
         if self.streams[stream].state.tracks.contains_key(&key) {
             let text = match self.sync_stream(stream, &key) {
-                0 => "Nothing missing yet. Tracks added to the playlist from now on join Wanted."
-                    .to_string(),
-                1 => "Added 1 track to Wanted. Tracks added to the playlist later join it."
-                    .to_string(),
-                n => format!(
-                    "Added {n} tracks to Wanted. Tracks added to the playlist later join them."
+                0 => tr_str!(
+                    "Nothing missing yet. Tracks added to the playlist from now on join Wanted."
+                )
+                .to_string(),
+                1 => {
+                    tr_str!("Added 1 track to Wanted. Tracks added to the playlist later join it.")
+                        .to_string()
+                }
+                n => tr!(
+                    "Added {} tracks to Wanted. Tracks added to the playlist later join them.",
+                    n
                 ),
             };
             self.wanted_note(text);
@@ -512,7 +518,7 @@ impl Browser {
             if st.state.loading.insert(key.clone()) {
                 st.service.send(crate::spotify::Request::Tracks(key));
             }
-            self.wanted_note("Adding its tracks to Wanted once it loads…".into());
+            self.wanted_note(tr!("Adding its tracks to Wanted once it loads…"));
         }
     }
 
@@ -554,9 +560,9 @@ impl Browser {
     pub(super) fn open_text(&self, row: usize) -> String {
         match self.store.rows.get(row) {
             Some(StoreRow::Wanted(w)) if !w.store.trim().is_empty() => {
-                format!("Open in {}", w.store.trim())
+                tr!("Open in {}", w.store.trim())
             }
-            _ => "Open Page".into(),
+            _ => tr!("Open Page"),
         }
     }
 
@@ -572,7 +578,7 @@ impl Browser {
 /// being bought, or the service or store it came from.
 pub(super) fn detail(w: &opendj_library::Wanted) -> String {
     match opendj_plugins::buy::store_traits(&w.pending_store) {
-        Some(t) => format!("Buying on {}…", t.name),
+        Some(t) => tr!("Buying on {}…", t.name),
         None => w.store.clone(),
     }
 }
@@ -643,13 +649,13 @@ pub(super) fn sort(rows: &mut [opendj_library::Wanted], id: i32, ascending: bool
 
 /// What adding `asked` tracks to the Wanted list did, `added` of them new.
 fn added_text(added: usize, asked: usize) -> String {
-    let tracks = |n: usize| if n == 1 { "track" } else { "tracks" };
+    use super::health::tracks;
     match (added, asked) {
-        (0, 1) => "It's on the Wanted list already.".into(),
-        (0, _) => "They're on the Wanted list already.".into(),
-        (a, n) if a == n => format!("Added {a} {} to Wanted.", tracks(a)),
-        (a, n) => format!(
-            "Added {a} {} to Wanted; {} were there already.",
+        (0, 1) => tr!("It's on the Wanted list already."),
+        (0, _) => tr!("They're on the Wanted list already."),
+        (a, n) if a == n => tr!("Added {} to Wanted.", tracks(a)),
+        (a, n) => tr!(
+            "Added {} to Wanted; {} were there already.",
             tracks(a),
             n - a
         ),

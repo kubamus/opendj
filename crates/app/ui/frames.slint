@@ -1,0 +1,97 @@
+// A skin's frames and button faces (add-skin-shapes 3): SVG pictures,
+// already filled in for the scheme showing and drawn to pixels in Rust
+// (skin_frames.rs), stretched in nine slices so their corners keep their
+// size. Empty (width 0) when the skin has none: the panel or button then
+// draws as built in.
+
+// One picture and its unstretched edges, in the picture's pixels; `scale`
+// is its pixels per logical pixel.
+export struct SkinArt {
+    art: image,
+    top: int,
+    right: int,
+    bottom: int,
+    left: int,
+    scale: float,
+}
+
+export global Frames {
+    // The panel fills, drawn under their controls.
+    in property <SkinArt> deck;
+    in property <SkinArt> mixer;
+    in property <SkinArt> fx-slot;
+    in property <SkinArt> card;
+    in property <SkinArt> top-bar;
+    // Edges drawn over the library and the waveforms, which keep their
+    // own solid fill.
+    in property <SkinArt> library;
+    in property <SkinArt> waveform;
+}
+
+// A button's faces: plain, under the pointer, lit and held down. Rust
+// fills in a missing one (hover and on use the plain face, pressed the
+// lit one).
+export struct ButtonFace {
+    plain: SkinArt,
+    hover: SkinArt,
+    on: SkinArt,
+    pressed: SkinArt,
+}
+
+export global ButtonFaces {
+    in property <ButtonFace> button;
+    in property <ButtonFace> pill;
+    in property <ButtonFace> pad;
+    in property <ButtonFace> play;
+    in property <ButtonFace> cue;
+    in property <ButtonFace> sync;
+    in property <ButtonFace> tab;
+}
+
+// A picture stretched in nine slices to this element's size: corners at
+// their own size (smaller only when the element is too small for them),
+// edges stretched along one axis, the middle along both.
+export component NineSlice inherits Rectangle {
+    in property <SkinArt> frame;
+    property <float> px: max(frame.scale, 0.01);
+    property <int> w: frame.art.width;
+    property <int> h: frame.art.height;
+    // Shrinks every edge alike when the element is smaller than its corners.
+    property <float> fit: min(1, root.width / max(1px, (frame.left + frame.right) * 1px / px), root.height / max(1px, (frame.top + frame.bottom) * 1px / px));
+    property <length> t: frame.top * 1px / px * fit;
+    property <length> r: frame.right * 1px / px * fit;
+    property <length> b: frame.bottom * 1px / px * fit;
+    property <length> l: frame.left * 1px / px * fit;
+    property <int> mid-w: w - frame.left - frame.right;
+    property <int> mid-h: h - frame.top - frame.bottom;
+
+    // Top row.
+    if t > 0 && l > 0: Image { x: 0; y: 0; width: l; height: t; source: frame.art; image-fit: fill; source-clip-x: 0; source-clip-y: 0; source-clip-width: frame.left; source-clip-height: frame.top; }
+    if t > 0: Image { x: l; y: 0; width: root.width - l - r; height: t; source: frame.art; image-fit: fill; source-clip-x: frame.left; source-clip-y: 0; source-clip-width: mid-w; source-clip-height: frame.top; }
+    if t > 0 && r > 0: Image { x: root.width - r; y: 0; width: r; height: t; source: frame.art; image-fit: fill; source-clip-x: w - frame.right; source-clip-y: 0; source-clip-width: frame.right; source-clip-height: frame.top; }
+    // Middle row.
+    if l > 0: Image { x: 0; y: t; width: l; height: root.height - t - b; source: frame.art; image-fit: fill; source-clip-x: 0; source-clip-y: frame.top; source-clip-width: frame.left; source-clip-height: mid-h; }
+    Image { x: l; y: t; width: root.width - l - r; height: root.height - t - b; source: frame.art; image-fit: fill; source-clip-x: frame.left; source-clip-y: frame.top; source-clip-width: mid-w; source-clip-height: mid-h; }
+    if r > 0: Image { x: root.width - r; y: t; width: r; height: root.height - t - b; source: frame.art; image-fit: fill; source-clip-x: w - frame.right; source-clip-y: frame.top; source-clip-width: frame.right; source-clip-height: mid-h; }
+    // Bottom row.
+    if b > 0 && l > 0: Image { x: 0; y: root.height - b; width: l; height: b; source: frame.art; image-fit: fill; source-clip-x: 0; source-clip-y: h - frame.bottom; source-clip-width: frame.left; source-clip-height: frame.bottom; }
+    if b > 0: Image { x: l; y: root.height - b; width: root.width - l - r; height: b; source: frame.art; image-fit: fill; source-clip-x: frame.left; source-clip-y: h - frame.bottom; source-clip-width: mid-w; source-clip-height: frame.bottom; }
+    if b > 0 && r > 0: Image { x: root.width - r; y: root.height - b; width: r; height: b; source: frame.art; image-fit: fill; source-clip-x: w - frame.right; source-clip-y: h - frame.bottom; source-clip-width: frame.right; source-clip-height: frame.bottom; }
+}
+
+// A panel's frame filling its parent, or nothing without one.
+export component PanelFrame inherits Rectangle {
+    in property <SkinArt> frame;
+    if frame.art.width > 0: NineSlice { width: root.width; height: root.height; frame: root.frame; }
+}
+
+// A button's face for its state, filling its parent, or nothing without
+// one. Put it first so the label and icon draw on top.
+export component FaceArt inherits Rectangle {
+    in property <ButtonFace> face;
+    in property <bool> on;
+    in property <bool> hover;
+    in property <bool> pressed;
+    property <SkinArt> now: pressed ? face.pressed : on ? face.on : hover ? face.hover : face.plain;
+    if face.plain.art.width > 0: NineSlice { width: root.width; height: root.height; frame: root.now; }
+}

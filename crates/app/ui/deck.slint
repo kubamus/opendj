@@ -3,6 +3,7 @@
 // the loop controls, and the jog with play and CUE under it beside the
 // mixer. Deck B is mirrored.
 // Large artwork, flat dark controls, white pointers.
+import { Frames, PanelFrame } from "frames.slint";
 import { SkinPicture } from "skin_picture.slint";
 import { Icons } from "icons.slint";
 import { LibraryEdit, TrackDrag } from "library.slint";
@@ -17,6 +18,7 @@ import { Header } from "deck_header.slint";
 import { GuitarRack, InstrumentRack, LivePanel } from "deck_instrument.slint";
 import { DeckParams } from "plugin_panel.slint";
 import { JogColumn } from "deck_jog.slint";
+import { CanvasBody, DeckCanvas } from "deck_canvas.slint";
 import { LayoutStyle } from "layout_bands.slint";
 import { LooperPanel } from "deck_looper.slint";
 import { LoopUnit, PanelMenuItem, Pads, StemMixButtons } from "deck_pads.slint";
@@ -79,7 +81,7 @@ component BarSegment inherits Rectangle {
 // column, the space, the loop and Instrumental | Acapella. Segments keep
 // their widths; the space between them takes the rest, and labels go when
 // it runs out. Deck B's tempo column is on its right, so only SYNC moves.
-component DeckBar inherits Rectangle {
+export component DeckBar inherits Rectangle {
     in property <int> deck;
     in property <string> group;
     in property <DeckInfo> info;
@@ -124,7 +126,7 @@ component DeckBar inherits Rectangle {
         height: root.height - 1px;
         glyph: Icons.smart-cues;
         // Icon only; the name is in the tooltip.
-        text: "Smart Cues";
+        text: @tr("Smart Cues");
         compact: true;
         on: SmartCuesUi.on;
         clicked => { SmartCuesUi.toggle(); }
@@ -146,10 +148,10 @@ component DeckBar inherits Rectangle {
         }
         VerticalLayout {
             padding: 4px;
-            PanelMenuItem { text: "Save Smart Cues"; picked => { SmartCuesUi.bank(deck, 0); } }
-            PanelMenuItem { text: "Fill empty pads"; picked => { SmartCuesUi.bank(deck, 1); } }
-            PanelMenuItem { text: "Sort bank " + (bank == 1 ? "B" : "A"); picked => { SmartCuesUi.bank(deck, 2); } }
-            PanelMenuItem { text: "Clear bank " + (bank == 1 ? "B" : "A"); picked => { SmartCuesUi.bank(deck, 3); } }
+            PanelMenuItem { text: @tr("Save Smart Cues"); picked => { SmartCuesUi.bank(deck, 0); } }
+            PanelMenuItem { text: @tr("Fill empty pads"); picked => { SmartCuesUi.bank(deck, 1); } }
+            PanelMenuItem { text: @tr("Sort bank {}", bank == 1 ? "B" : "A"); picked => { SmartCuesUi.bank(deck, 2); } }
+            PanelMenuItem { text: @tr("Clear bank {}", bank == 1 ? "B" : "A"); picked => { SmartCuesUi.bank(deck, 3); } }
         }
     }
     if hotcues: Rectangle { x: root.x0 + root.auto-w; y: 1px; width: 1px; background: Theme.key-bed; }
@@ -176,12 +178,17 @@ component DeckBar inherits Rectangle {
 export component Deck inherits Rectangle {
     // On screen now: a layout keeps its hidden decks (see InstrumentTitle).
     in property <bool> shown: true;
+    // 2-Deck's decks: a skin layout's deck canvas may take the body.
+    in property <bool> canvas-ok: false;
+    property <bool> canvas: canvas-ok && DeckCanvas.on;
     // The beat counter and phase meter in a strip under the overview (2-Deck).
     in property <bool> beat-strip: false;
     in property <int> deck;
     in property <DeckInfo> info;
     in property <image> overview;
     in property <bool> mirrored: false;
+    // 4-Deck Compact: the deck number on the cover on hover.
+    in property <bool> number-band: false;
     // Set from the renderer each frame, so the jog marker turns smoothly.
     in property <angle> spin;
     out property <length> overview-width: header.overview-width;
@@ -192,7 +199,7 @@ export component Deck inherits Rectangle {
     // The Groove Box's ⏏ goes with it, however it was unloaded: so does
     // its tooltip.
     changed groove => {
-        if !groove && HoverTip.title == "Unload deck" {
+        if !groove && HoverTip.title == @tr("Unload deck") {
             HoverTip.shown = false;
         }
     }
@@ -200,7 +207,7 @@ export component Deck inherits Rectangle {
     // The Remix deck plays another deck through its effects.
     property <bool> remix: !info.loaded && Controls.value(Controls.resolve("[Remix" + (deck + 1) + "]", "enabled"), Controls.tick) > 0;
     changed remix => {
-        if !remix && HoverTip.title == "Unload deck" {
+        if !remix && HoverTip.title == @tr("Unload deck") {
             HoverTip.shown = false;
         }
     }
@@ -251,14 +258,16 @@ export component Deck inherits Rectangle {
 
         // A Mixer deck gives the header's room to its strips: a slim title
         // row instead.
-        header := Header { deck: deck; info: info; overview: overview; mirrored: mirrored; group: group; beat-strip: beat-strip; visible: !mixer && !plugin; height: mixer || plugin ? 0px : self.fixed-height; }
+        header := Header { deck: deck; info: info; overview: overview; mirrored: mirrored; group: group; beat-strip: beat-strip; number-band: number-band; visible: !mixer && !plugin; height: mixer || plugin ? 0px : self.fixed-height; }
         // An instrument plugin: a slim title too.
         if plugin: InstrumentTitle { deck: deck; inst: root.inst; shown: root.shown; tint: StripColors.palette(InstrumentsUi.color-index(root.inst)); }
         if mixer: MixerTitle { deck: deck; in-view: root.mixer-keys || root.mixer-groove-shown; view: root.mixer-groove-shown ? 2 : root.mixer-keys ? 1 : 0; }
 
         Rectangle {
-            background: SkinPicture.panel;
+            background: Frames.deck.art.width > 0 ? transparent : SkinPicture.panel;
             vertical-stretch: 1;
+            // A skin's deck frame, under the controls.
+            PanelFrame { frame: Frames.deck; width: parent.width; height: parent.height; }
             // Outside in: the tempo column, the pads, the loop, and the jog
             // with play and CUE under it beside the mixer. Deck B is the mirror image.
             if mixer-groove-shown: GrooveBox { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 8px; deck: deck; group: group; tint: tint; }
@@ -278,7 +287,9 @@ export component Deck inherits Rectangle {
             // pad pages side by side once the deck is wide (about 900 px):
             // the window's width, as the deck's own would feed back into
             // its layout.
-            if !groove && !looper && !remix && live == 0: HorizontalLayout {
+            // A skin layout's deck canvas: its parts on its background.
+            if canvas && !groove && !looper && !remix && live == 0: CanvasBody { width: parent.width; height: parent.height; deck: deck; group: group; info: info; tint: tint; spin: spin; mirrored: mirrored; }
+            if !canvas && !groove && !looper && !remix && live == 0: HorizontalLayout {
                 spacing: 0px;
                 if mirrored: VerticalLayout {
                     padding-left: 8px;

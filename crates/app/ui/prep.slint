@@ -62,7 +62,7 @@ component PrepGrid inherits Rectangle {
     in property <string> group;
     in property <DeckInfo> info;
     background: Theme.pill;
-    GridEditorSide { group: group; info: info; }
+    GridEditorSide { group: group; info: info; click: true; }
 }
 
 // Play and CUE, beat jumps of 4 to 32 beats and a loop, with a thin level
@@ -96,8 +96,8 @@ component PrepTransport inherits HorizontalLayout {
         HorizontalLayout {
             alignment: center;
             spacing: 4px;
-            PressButton { group: group; key: "beatjump_16_backward"; text: "−16"; width: 52px; tip: "Back 4 bars"; tip-key: "←"; }
-            PressButton { group: group; key: "beatjump_16_forward"; text: "+16"; width: 52px; tip: "Forward 4 bars"; tip-key: "→"; }
+            PressButton { group: group; key: "beatjump_16_backward"; text: "−16"; width: 52px; tip: @tr("Back 4 bars"); tip-key: "←"; }
+            PressButton { group: group; key: "beatjump_16_forward"; text: "+16"; width: 52px; tip: @tr("Forward 4 bars"); tip-key: "→"; }
             PressButton { group: group; key: "beatjump_32_backward"; text: "−32"; width: 52px; }
             PressButton { group: group; key: "beatjump_32_forward"; text: "+32"; width: 52px; }
         }
@@ -142,7 +142,7 @@ component PrepPad inherits Rectangle {
             if set: Text { text: name; color: Theme.f-ffffff; font-size: 12px; font-weight: 600; overflow: elide; horizontal-stretch: 1; }
         }
         Rectangle { vertical-stretch: 1; }
-        Text { text: set ? time : "Click to set"; color: set ? Theme.n-ffffffd0 : Theme.text-dim; font-family: Theme.number-font; font-size: 11px; overflow: elide; }
+        Text { text: set ? time : @tr("Click to set"); color: set ? Theme.n-ffffffd0 : Theme.text-dim; font-family: Theme.number-font; font-size: 11px; overflow: elide; }
     }
     touch := TouchArea {
         mouse-cursor: pointer;
@@ -169,7 +169,7 @@ component PrepPad inherits Rectangle {
             }
         }
     }
-    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: set ? "Jump to cue" : "Set cue here"; key: number; }
+    TipWatch { hovered: touch.has-hover; pressed: touch.pressed; title: set ? @tr("Jump to cue") : @tr("Set cue here"); key: number; }
 }
 
 // A pad on the Loops or Automix page: a title and a time, filled with
@@ -181,7 +181,7 @@ component PrepTile inherits Rectangle {
     in property <string> detail;
     in property <bool> set;
     in property <bool> enabled: true;
-    in property <string> empty-text: "Click to set";
+    in property <string> empty-text: @tr("Click to set");
     in property <color> tint;
     in property <color> ink: Theme.f-ffffff;
     in property <string> tip;
@@ -227,8 +227,8 @@ component LoopPad inherits PrepTile {
     detail: CueList.prep-loops[slot].detail;
     tint: Theme.loop;
     ink: Theme.n-0e0e10;
-    empty-text: looping ? "Click to save" : "Set a loop first";
-    tip: root.set ? "Play saved loop" : "Save this loop";
+    empty-text: looping ? @tr("Click to save") : @tr("Set a loop first");
+    tip: root.set ? @tr("Play saved loop") : @tr("Save this loop");
     pressed(clear) => { CueList.loop-pad(slot, clear); }
 }
 
@@ -237,13 +237,13 @@ component LoopPad inherits PrepTile {
 component MemoryPad inherits PrepTile {
     in property <int> slot;
     set: slot < CueList.prep-memory.length;
-    title: root.set && CueList.prep-memory[slot].name != "" ? CueList.prep-memory[slot].name : "Memory " + (slot + 1);
+    title: root.set && CueList.prep-memory[slot].name != "" ? CueList.prep-memory[slot].name : @tr("Memory {}", (slot + 1));
     time: CueList.prep-memory[slot].time;
     detail: CueList.prep-memory[slot].detail;
     tint: Theme.accent;
     ink: Theme.n-0e0e10;
-    empty-text: "Click to add";
-    tip: root.set ? "Jump to memory cue" : "Add memory cue";
+    empty-text: @tr("Click to add");
+    tip: root.set ? @tr("Jump to memory cue") : @tr("Add memory cue");
     tip-key: root.set ? "" : "C";
     pressed(clear) => { CueList.memory-pad(slot, clear); }
 }
@@ -252,12 +252,12 @@ component MemoryPad inherits PrepTile {
 component MixPad inherits PrepTile {
     in property <int> which;
     set: CueList.mix-times[which] != "";
-    title: which == 0 ? "Mix in" : "Mix out";
+    title: which == 0 ? @tr("Mix in") : @tr("Mix out");
     time: CueList.mix-times[which];
     detail: CueList.mix-details[which];
     tint: Theme.automix;
     ink: Theme.automix-ink;
-    tip: root.set ? "Jump here" : "Set at play line";
+    tip: root.set ? @tr("Jump here") : @tr("Set at play line");
     pressed(clear) => { CueList.mix-pad(which, clear); }
 }
 

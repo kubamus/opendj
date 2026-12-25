@@ -1,6 +1,7 @@
 //! Settings › Library › Tags: tag groups and their tags.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Prefs {
     /// Settings › Library › Tags: the DJ's tag groups, to add, rename,
@@ -10,8 +11,10 @@ impl Prefs {
             "",
             NOTE,
             "",
-            "Tags sit in groups you make, such as Mood, Instruments or Vibe. Each group \
-             is a search word (mood:uplifting) and a filter on the bar above the track list.",
+            &tr!(
+                "Tags sit in groups you make, such as Mood, Instruments or Vibe. Each group \
+             is a search word (mood:uplifting) and a filter on the bar above the track list."
+            ),
         )];
         let Some(db) = open_library() else {
             return items;
@@ -20,13 +23,17 @@ impl Prefs {
         for (n, g) in groups.iter().enumerate() {
             let used = db.tag_group_use(g.id).unwrap_or_default();
             let usage = match (used.tags, used.tracks) {
-                (0, _) => "No tags yet".to_string(),
-                (t, n) => format!("{} on {}", count(t, "tag"), count(n, "track")),
+                (0, _) => tr_str!("No tags yet").to_string(),
+                (t, n) => tr!(
+                    "{} on {}",
+                    opendj_i18n::trn!("{} tag", "{} tags", t),
+                    opendj_i18n::trn!("{} track", "{} tracks", n)
+                ),
             };
             let open = self.open_group == Some(g.id);
             items.push(PrefItem {
                 value: g.name.clone().into(),
-                choices: strings(&["Several", "One"]),
+                choices: strings(&[tr!("Several"), tr!("One")]),
                 chosen: g.single as i32,
                 on: open,
                 action: if n == 0 { "first".into() } else { "".into() },
@@ -39,12 +46,16 @@ impl Prefs {
             });
             if self.removing_group == Some(g.id) {
                 items.push(PrefItem {
-                    action: "Remove".into(),
+                    action: tr!("Remove").into(),
                     ..item(
                         &format!("tag_group_remove:{}", g.id),
                         BUTTON,
-                        &format!("Remove {}?", g.name),
-                        &format!("Its tags come off {}.", count(used.tracks, "track")),
+                        &tr!("Remove {}?", g.name),
+                        &opendj_i18n::trn!(
+                            "Its tags come off {} track.",
+                            "Its tags come off {} tracks.",
+                            used.tracks
+                        ),
                     )
                 });
             }
@@ -53,12 +64,12 @@ impl Prefs {
             }
         }
         items.push(PrefItem {
-            action: "Add".into(),
+            action: tr!("Add").into(),
             ..item(
                 "add_tag_group",
                 BUTTON,
-                "Add a group",
-                "Another set of tags, such as Vibe or Energy.",
+                &tr!("Add a group"),
+                &tr!("Another set of tags, such as Vibe or Energy."),
             )
         });
         items
@@ -73,17 +84,18 @@ impl Prefs {
                 "",
                 NOTE,
                 "",
-                "No tags in this group yet: add them in the Info tab.",
+                &tr!("No tags in this group yet: add them in the Info tab."),
             )];
         }
         let mut colors = vec!["No color".to_string()];
         colors.extend(query::COLOR_NAMES.iter().map(|(n, _)| capitalized(n)));
-        let mut rows = vec![item(
+        let mut rows =
+            vec![item(
             "",
             NOTE,
             "",
-            "Rename a tag and press Return: it changes on every track. A name the group has \
-             already merges the two.",
+            &tr!("Rename a tag and press Return: it changes on every track. A name the group has \
+             already merges the two."),
         )];
         let names: Vec<(i64, String)> = tags.iter().map(|t| (t.id, t.name.clone())).collect();
         for t in tags {
@@ -99,21 +111,25 @@ impl Prefs {
                     &format!("tag:{}", t.id),
                     TAG_ROW,
                     &t.name,
-                    &count(t.tracks, "track"),
+                    &opendj_i18n::trn!("{} track", "{} tracks", t.tracks),
                 )
             });
             if self.removing_tag == Some(t.id) {
                 rows.push(PrefItem {
-                    action: "Delete".into(),
+                    action: tr!("Delete").into(),
                     ..item(
                         &format!("tag_delete:{}", t.id),
                         BUTTON,
-                        &format!("Delete {}?", t.name),
-                        &format!("It comes off {}.", count(t.tracks, "track")),
+                        &tr!("Delete {}?", t.name),
+                        &opendj_i18n::trn!(
+                            "It comes off {} track.",
+                            "It comes off {} tracks.",
+                            t.tracks
+                        ),
                     )
                 });
                 // Or its tracks get another tag of the group instead.
-                let mut into = vec![format!("Merge {} into…", t.name)];
+                let mut into = vec![tr!("Merge {} into…", t.name)];
                 into.extend(names.iter().filter(|n| n.0 != t.id).map(|n| n.1.clone()));
                 if into.len() > 1 {
                     rows.push(PrefItem {
@@ -122,8 +138,12 @@ impl Prefs {
                         ..item(
                             &format!("tag_merge:{}", t.id),
                             MENU,
-                            "Or merge it",
-                            &format!("Its {} get the tag you pick.", count(t.tracks, "track")),
+                            &tr!("Or merge it"),
+                            &opendj_i18n::trn!(
+                                "Its {} track gets the tag you pick.",
+                                "Its {} tracks get the tag you pick.",
+                                t.tracks
+                            ),
                         )
                     });
                 }

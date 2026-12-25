@@ -130,7 +130,7 @@ component InputPicker inherits PopupWindow {
     VerticalLayout {
         padding: 4px;
         spacing: 0px;
-        MenuTitle { text: "Input"; }
+        MenuTitle { text: @tr("Input"); }
         Text {
             height: 22px;
             x: 8px;
@@ -144,7 +144,7 @@ component InputPicker inherits PopupWindow {
         if InstrumentsUi.picker-rows.length == 0: Text {
             x: 8px;
             width: parent.width - 16px;
-            text: "Not connected. Plug it in, or choose another interface in Settings › Audio.";
+            text: @tr("Not connected. Plug it in, or choose another interface in Settings › Audio.");
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -197,7 +197,7 @@ component InputPicker inherits PopupWindow {
         }
         // Adding a strip: the instrument plugin or the mic can join too.
         if InstrumentsUi.picker-adding: Rectangle { height: 5px; Rectangle { y: 2px; height: 1px; background: Theme.separator; } }
-        for source in InstrumentsUi.picker-adding ? [{ group: "[Instrument1]", label: "Instrument plugin" }, { group: "[Microphone]", label: "Mic" }] : []: Rectangle {
+        for source in InstrumentsUi.picker-adding ? [{ group: "[Instrument1]", label: @tr("Instrument plugin") }, { group: "[Microphone]", label: "Mic" }] : []: Rectangle {
             property <bool> joined: InstrumentsUi.in-mixer(source.group, Controls.tick);
             height: 22px;
             border-radius: Theme.corner(4px);
@@ -238,7 +238,7 @@ component InputPicker inherits PopupWindow {
             background: more.has-hover ? Theme.n-38373d : transparent;
             Text {
                 x: 8px;
-                text: "Settings › Audio…";
+                text: @tr("Settings › Audio…");
                 color: more.has-hover ? Theme.menu-hover-text : Theme.menu-current-text;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -456,9 +456,9 @@ component MixerStrip inherits Rectangle {
                     if info.own-clock: VerticalLayout { alignment: center; ClockMark { width: 9px; height: 9px; } }
                     Text {
                         horizontal-stretch: 1;
-                        text: !info.aux ? (info.view == 1 ? "Plugin" : "Mic")
+                        text: !info.aux ? (info.view == 1 ? @tr("Plugin") : "Mic")
                             : info.view == 2 ? "Groove Box"
-                            : info.channels == "" ? "Input" : info.channels;
+                            : info.channels == "" ? @tr("Input") : info.channels;
                         // Dim while its input is missing.
                         color: info.problem != "" ? Theme.text-dim : Theme.text;
                         // Smaller for a long one, so "Groove Box" fits.
@@ -510,8 +510,8 @@ component MixerStrip inherits Rectangle {
                         vertical-alignment: center;
                     }
                 }
-                HorizontalLayout { alignment: center; ControlKnob { group: group; key: "pregain"; label: "Trim"; size: 18px; look: 4; arc-color: Theme.accent; } }
-                HorizontalLayout { alignment: center; ControlKnob { group: group; key: "pan"; label: "Pan"; size: 18px; bipolar: true; look: 4; arc-color: Theme.accent; } }
+                HorizontalLayout { alignment: center; ControlKnob { group: group; key: "pregain"; label: @tr("Trim"); size: 18px; look: 4; arc-color: Theme.accent; } }
+                HorizontalLayout { alignment: center; ControlKnob { group: group; key: "pan"; label: @tr("Pan"); size: 18px; bipolar: true; look: 4; arc-color: Theme.accent; } }
                 ControlButton { group: group; key: "fx"; text: "FX"; tint: Theme.accent; height: 18px; font-size: 9px; pill: true; }
                 Rectangle { vertical-stretch: 1; }
                 StripOn { group: group; number: info.number; badge: info.badge; on-key: info.on-key; height: column; }
@@ -530,11 +530,11 @@ component MixerStrip inherits Rectangle {
             padding: 4px;
             spacing: 2px;
             GrooveMenuItem {
-                text: "Rename…";
+                text: @tr("Rename…");
                 clicked => { root.renaming = true; }
             }
             Rectangle { height: 1px; background: Theme.border; }
-            Text { x: 10px; text: "Color"; color: Theme.text-dim; font-size: 10px; font-weight: 600; height: 20px; vertical-alignment: center; }
+            Text { x: 10px; text: @tr("Color"); color: Theme.text-dim; font-size: 10px; font-weight: 600; height: 20px; vertical-alignment: center; }
             for row in 2: HorizontalLayout {
                 padding-left: 10px;
                 padding-bottom: 4px;
@@ -555,13 +555,13 @@ component MixerStrip inherits Rectangle {
             }
             Rectangle { height: 1px; background: Theme.border; }
             GrooveMenuItem {
-                text: "Default color";
+                text: @tr("Default color");
                 checked: info.color < 0;
                 clicked => { InstrumentsUi.color-strip(info.number, -1); }
             }
             Rectangle { height: 1px; background: Theme.border; }
             GrooveMenuItem {
-                text: "Delete";
+                text: @tr("Delete");
                 clicked => { InstrumentsUi.delete-strip(info.number); }
             }
         }
@@ -579,7 +579,7 @@ component AddStrip inherits Rectangle {
         spacing: 6px;
         Text { text: "+"; color: add.has-hover ? Theme.text : Theme.text-dim; font-size: 22px; horizontal-alignment: center; }
         if InstrumentsUi.strips.length == 0: Text {
-            text: "Add an input";
+            text: @tr("Add an input");
             color: Theme.text-dim;
             font-size: 11px;
             horizontal-alignment: center;

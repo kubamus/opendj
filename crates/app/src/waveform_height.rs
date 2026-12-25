@@ -25,9 +25,9 @@ use crate::{settings, AppWindow, WaveHeight};
 pub const LEVELS: i32 = 10;
 /// The height the waveforms had before they could change.
 pub const DEFAULT_LEVEL: i32 = 3;
-/// Layout numbers 0 to 4 (main.slint's `layout`); Player (1) has no large
+/// Layout numbers 0 to 6 (main.slint's `layout`); Player (1) has no large
 /// waveforms but keeps its place in the list.
-const LAYOUTS: usize = 5;
+const LAYOUTS: usize = 7;
 const SETTING: &str = "waveform_height_steps";
 /// The first version's four sizes (Small, Medium, Large, Extra large), and
 /// the steps they became.
@@ -212,19 +212,36 @@ mod tests {
     #[test]
     fn saved_steps_come_back_by_layout() {
         let saved = serde_json::json!([10, 3, 1, 7, 5]);
-        assert_eq!(parse(&saved), [10, 3, 1, 7, 5]);
+        assert_eq!(
+            parse(&saved),
+            [10, 3, 1, 7, 5, DEFAULT_LEVEL, DEFAULT_LEVEL]
+        );
     }
 
     #[test]
     fn odd_saved_values_are_kept_in_range() {
         let saved = serde_json::json!([19, -1, "big", 2.6]);
-        assert_eq!(parse(&saved), [10, 1, DEFAULT_LEVEL, 3, DEFAULT_LEVEL]);
+        assert_eq!(
+            parse(&saved),
+            [
+                10,
+                1,
+                DEFAULT_LEVEL,
+                3,
+                DEFAULT_LEVEL,
+                DEFAULT_LEVEL,
+                DEFAULT_LEVEL
+            ]
+        );
     }
 
     #[test]
     fn the_four_sizes_move_to_their_steps() {
         let settings = serde_json::json!({ "waveform_height": [4, 2, 1, 3, 2] });
-        assert_eq!(saved(&settings), [10, 3, 1, 6, 3]);
+        assert_eq!(
+            saved(&settings),
+            [10, 3, 1, 6, 3, DEFAULT_LEVEL, DEFAULT_LEVEL]
+        );
     }
 
     #[test]
@@ -233,6 +250,9 @@ mod tests {
             "waveform_height": [4, 4, 4, 4, 4],
             "waveform_height_steps": [8, 3, 3, 3, 3],
         });
-        assert_eq!(saved(&settings), [8, 3, 3, 3, 3]);
+        assert_eq!(
+            saved(&settings),
+            [8, 3, 3, 3, 3, DEFAULT_LEVEL, DEFAULT_LEVEL]
+        );
     }
 }

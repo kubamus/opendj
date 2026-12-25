@@ -2,10 +2,12 @@
 //! devices (racks and plug-in sounds included), mixer and I/O, and the
 //! tempo and key. It is JSON, so a set can be read and compared as text;
 //! a plug-in's saved sound is base64 in it. Samples and recordings stay
-//! where they are and the file names them; they load again on open.
+//! where they are and the file names them; they load again on open. What
+//! Collect All and Save put in the `Media` folder beside the file is named
+//! by its place there (see [`crate::collect`]), so the two can move.
 
 use crate::arrangement::Timeline;
-use crate::clip::{Sound, Track};
+use crate::clip::{Scene, Sound, Track};
 use crate::scale::Key;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -13,9 +15,14 @@ use std::path::Path;
 /// The file's extension, without the dot.
 pub const EXTENSION: &str = "odset";
 
-/// The layout this build writes; a file with a higher number is refused,
-/// since parts of it would be lost on saving again.
-pub const FORMAT: u32 = 1;
+/// The newest layout this build reads and writes; a file with a higher
+/// number is refused, since parts of it would be lost on saving again.
+/// [`write`] picks the number: 2 for a file that names files in its
+/// `Media` folder by their place there, else [`PLAIN`], which builds
+/// before Collect All and Save open too.
+pub const FORMAT: u32 = 2;
+/// The layout of a set that names every file by its full path.
+pub const PLAIN: u32 = 1;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SetFile {
@@ -29,6 +36,10 @@ pub struct SetFile {
     #[serde(default)]
     pub returns: Vec<(String, u32)>,
     pub tracks: Vec<Track>,
+    /// The scenes' names and colours, one per slot row (older files have
+    /// none: their rows are unnamed).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub scenes: Vec<Scene>,
     /// The Arrangement's tempo lane, locators and loop brace.
     #[serde(default, skip_serializing_if = "Timeline::is_empty")]
     pub timeline: Timeline,
@@ -41,12 +52,13 @@ pub struct SetFile {
 impl SetFile {
     pub fn new(tracks: Vec<Track>, tempo: f64) -> SetFile {
         SetFile {
-            format: FORMAT,
+            format: PLAIN,
             tempo,
             key: Key::default(),
             main_volume: crate::control::UNITY,
             returns: Vec::new(),
             tracks,
+            scenes: Vec::new(),
             timeline: Timeline::default(),
             decks: Vec::new(),
         }
@@ -56,14 +68,42 @@ impl SetFile {
 /// Writes `set` to `path`: to a file beside it first, then moved over it,
 /// so a failed save never leaves half a set.
 pub fn write(path: &Path, set: &SetFile) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(set).map_err(|e| e.to_string())?;
+    // Only a set with a Media folder beside it can name files in it; any
+    // other is written as it is (this runs every few seconds for the
+    // recovery copy).
+    let folder = crate::collect::folder_of(path);
+    let placed = if folder.join(crate::collect::FOLDER).is_dir() {
+        crate::collect::for_file(set, &folder)?
+    } else {
+        None
+    };
+    let text = match placed {
+        Some(mut placed) => {
+            placed.format = FORMAT;
+            serde_json::to_string_pretty(&placed)
+        }
+        None if set.format == PLAIN => serde_json::to_string_pretty(set),
+        None => {
+            let mut plain = set.clone();
+            plain.format = PLAIN;
+            serde_json::to_string_pretty(&plain)
+        }
+    }
+    .map_err(|e| e.to_string())?;
     let name = path
         .file_name()
         .ok_or_else(|| format!("{} isn't a file name", path.display()))?;
     let mut temp = name.to_os_string();
     temp.push(".saving");
     let temp = path.with_file_name(temp);
-    std::fs::write(&temp, text).map_err(|e| format!("can't write {}: {e}", temp.display()))?;
+    // Flushed to the disk before the move, so a power cut can't leave an
+    // empty file under the set's name.
+    std::fs::File::create(&temp)
+        .and_then(|mut f| {
+            std::io::Write::write_all(&mut f, text.as_bytes())?;
+            f.sync_all()
+        })
+        .map_err(|e| format!("can't write {}: {e}", temp.display()))?;
     std::fs::rename(&temp, path).map_err(|e| {
         let _ = std::fs::remove_file(&temp);
         format!("can't save {}: {e}", path.display())
@@ -75,7 +115,9 @@ pub fn write(path: &Path, set: &SetFile) -> Result<(), String> {
 pub fn read(path: &Path) -> Result<SetFile, String> {
     let text =
         std::fs::read_to_string(path).map_err(|e| format!("can't open {}: {e}", path.display()))?;
-    from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
+    from_str(&text)
+        .and_then(|set| crate::collect::from_file(set, &crate::collect::folder_of(path)))
+        .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 pub fn from_str(text: &str) -> Result<SetFile, String> {

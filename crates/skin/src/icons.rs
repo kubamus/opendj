@@ -255,6 +255,7 @@ pub const ICON_NAMES: &[&str] = &[
     "tick-step",
     "tip-arrow-left",
     "tip-arrow-right",
+    "trails",
     "triangle-left",
     "triangle-right",
     "up-down",
@@ -1294,6 +1295,10 @@ macro_rules! set_icon {
                 i.set_tip_arrow_right($image);
                 true
             }
+            "trails" => {
+                i.set_trails($image);
+                true
+            }
             "triangle-left" => {
                 i.set_triangle_left($image);
                 true
@@ -1634,6 +1639,7 @@ macro_rules! get_icon {
             "tick-step" => Some(i.get_tick_step()),
             "tip-arrow-left" => Some(i.get_tip_arrow_left()),
             "tip-arrow-right" => Some(i.get_tip_arrow_right()),
+            "trails" => Some(i.get_trails()),
             "triangle-left" => Some(i.get_triangle_left()),
             "triangle-right" => Some(i.get_triangle_right()),
             "up-down" => Some(i.get_up_down()),

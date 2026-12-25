@@ -14,7 +14,7 @@ use roxmltree::{Document, Node};
 
 use crate::clip::{
     AudioClip, AudioTo, Clip, DeviceInfo, Io, Kit, MidiFrom, Monitoring, Note, Pad, PluginFormat,
-    PluginRef, Sound, Track, MAX_TRACKS, SCENES,
+    PluginRef, Scene, Sound, Track, MAX_SCENES, MAX_TRACKS, SCENES,
 };
 
 /// What the studio takes from a Live set.
@@ -23,8 +23,10 @@ pub struct LiveSet {
     pub tracks: Vec<Track>,
     /// Return tracks: name and colour.
     pub returns: Vec<(String, u32)>,
-    /// Scenes in the set (the studio shows the first eight).
+    /// Scenes in the set (the studio holds up to [`MAX_SCENES`]).
     pub scenes: usize,
+    /// Their names and colours, as many as the tracks have slots.
+    pub scene_list: Vec<Scene>,
     /// What didn't come in, for the status line and `--als-info`.
     pub left_out: Vec<String>,
 }
@@ -120,12 +122,31 @@ pub fn parse(text: &str, folder: &Path) -> Result<LiveSet, String> {
     let tempo = main
         .and_then(|m| number(m, "DeviceChain/Mixer/Tempo/Manual"))
         .unwrap_or(120.0);
-    let scenes =
-        child(set, "Scenes").map_or(SCENES, |s| s.children().filter(Node::is_element).count());
+    let scene_list: Vec<Scene> = child(set, "Scenes").map_or_else(
+        || vec![Scene::default(); SCENES],
+        |s| {
+            s.children()
+                .filter(Node::is_element)
+                .map(|n| Scene {
+                    name: value(n, "Name").unwrap_or("").to_string(),
+                    color: number(n, "Color")
+                        .filter(|c| *c >= 0.0)
+                        .map(|c| color(c as usize)),
+                })
+                .collect()
+        },
+    );
+    let scenes = scene_list.len();
     let mut left_out = Vec::new();
-    if scenes > SCENES {
-        left_out.push(format!("scenes {} to {scenes}", SCENES + 1));
+    if scenes > MAX_SCENES {
+        left_out.push(format!("scenes {} to {scenes}", MAX_SCENES + 1));
     }
+    let mut scene_list = scene_list;
+    scene_list.truncate(MAX_SCENES);
+    if scene_list.is_empty() {
+        scene_list.push(Scene::default());
+    }
+    let rows = scene_list.len();
     let mut tracks = Vec::new();
     let mut returns = Vec::new();
     let all = child(set, "Tracks").ok_or("not a Live set: no Tracks")?;
@@ -148,7 +169,7 @@ pub fn parse(text: &str, folder: &Path) -> Result<LiveSet, String> {
                     kind == "AudioTrack",
                     name,
                     colour,
-                    tempo,
+                    (tempo, rows),
                     folder,
                     &mut left_out,
                 );
@@ -162,6 +183,7 @@ pub fn parse(text: &str, folder: &Path) -> Result<LiveSet, String> {
         tracks,
         returns,
         scenes,
+        scene_list,
         left_out,
     })
 }
@@ -184,7 +206,7 @@ fn read_track(
     audio: bool,
     name: String,
     colour: u32,
-    tempo: f64,
+    (tempo, scenes): (f64, usize),
     folder: &Path,
     left_out: &mut Vec<String>,
 ) -> Track {
@@ -203,7 +225,7 @@ fn read_track(
     } else {
         stand_in(&name, chain.and_then(|c| at(c, "DeviceChain/Devices")))
     };
-    let mut track = Track::new(&name, sound, vec![None; SCENES]);
+    let mut track = Track::new(&name, sound, vec![None; scenes]);
     track.color = Some(colour);
     track.devices = devices;
     track.kit = chain
@@ -233,7 +255,7 @@ fn read_track(
                 else {
                     continue;
                 };
-                if s >= SCENES {
+                if s >= scenes {
                     continue;
                 }
                 track.slots[s] = if clip.has_tag_name("MidiClip") {
@@ -241,6 +263,12 @@ fn read_track(
                 } else {
                     audio_clip(clip, tempo, folder)
                 };
+                if let Some(c) = track.slots[s].as_mut() {
+                    c.color = number(clip, "Color")
+                        .filter(|i| *i >= 0.0)
+                        .map(|i| color(i as usize));
+                    c.launch = launch(clip);
+                }
             }
         }
         let arranged = at(c, "MainSequencer/Sample/ArrangerAutomation/Events")
@@ -412,7 +440,10 @@ fn device(d: Node) -> DeviceInfo {
     }
     let builtin = builtin(d);
     let user = value(d, "UserName").filter(|n| !n.is_empty());
+    // A Max for Live device goes by its patch's name.
+    let patch = (tag == "MxDeviceInstrument").then(|| mx_patch(d)).flatten();
     let live = match tag {
+        _ if patch.is_some() => patch.as_deref().unwrap_or_default(),
         "Eq8" => "EQ Eight",
         "ChannelEq" => "Channel EQ",
         "AudioEffectGroupDevice" => "Audio Effect Rack",
@@ -423,6 +454,10 @@ fn device(d: Node) -> DeviceInfo {
         "Compressor2" => "Compressor",
         "GlueCompressor" => "Glue Compressor",
         "Redux2" => "Redux",
+        "Chorus2" => "Chorus-Ensemble",
+        "PhaserNew" => "Phaser-Flanger",
+        "AutoPan" => "Auto Pan",
+        "BeatRepeat" => "Beat Repeat",
         "StereoGain" => "Utility",
         "SpectrumAnalyzer" => "Spectrum",
         "MidiScale" => "Scale",
@@ -430,7 +465,12 @@ fn device(d: Node) -> DeviceInfo {
         "DrumBuss" => "Drum Buss",
         "OriginalSimpler" => "Simpler",
         "InstrumentVector" => "Wavetable",
+        "Drift" => "Drift",
+        "UltraAnalog" => "Analog",
         "MultiSampler" => "Sampler",
+        "InstrumentImpulse" => "Impulse",
+        "DrumCell" => "Drum Sampler",
+        "MxDeviceInstrument" => "Max for Live instrument",
         "ProxyInstrumentDevice" => "External Instrument",
         "AutoFilter" | "AutoFilter2" => "Auto Filter",
         "MidiArpeggiator" => "Arpeggiator",
@@ -453,11 +493,26 @@ fn device(d: Node) -> DeviceInfo {
     }
 }
 
+/// A device on one of openDJ's effects, with a Live device's Dry/Wet.
+fn wrapped(
+    kind: crate::stock_fx::Wrap,
+    flanger: bool,
+    dry_wet: Option<f32>,
+) -> crate::devices::Settings {
+    let mut s = crate::stock_fx::WrapSettings::new(kind);
+    if flanger {
+        s.set(0, 1.0);
+    }
+    s.dry_wet = dry_wet.map_or(1.0, |v| v.clamp(0.0, 1.0));
+    crate::devices::Settings::Wrapped(s)
+}
+
 /// The studio's own device for a Live device it matches, with the set's
 /// settings.
 fn builtin(d: Node) -> Option<crate::devices::Settings> {
     use crate::devices::*;
     use crate::fx;
+    use crate::stock_fx::Wrap;
     let num = |p: &str| number(d, &format!("{p}/Manual")).map(|v| v as f32);
     let flag = |p: &str| value(d, &format!("{p}/Manual")) == Some("true");
     Some(match d.tag_name().name() {
@@ -496,7 +551,119 @@ fn builtin(d: Node) -> Option<crate::devices::Settings> {
             makeup_db: num("Gain").unwrap_or(0.0),
             knee_db: num("Knee").unwrap_or(6.0),
             dry_wet: num("DryWet").unwrap_or(1.0),
+            ..Default::default()
         }),
+        // Live's modulation and lo-fi effects open on openDJ's own: their
+        // Dry/Wet and mode carry over, the knobs start where openDJ's do.
+        "Chorus2" => {
+            let mut s = wrapped(Wrap::Chorus, false, num("DryWet"));
+            if let (Settings::Wrapped(w), Some(a)) = (&mut s, num("Amount")) {
+                w.params[1] = a.clamp(0.0, 1.0);
+            }
+            s
+        }
+        "PhaserNew" => {
+            // Its modes: Phaser, Flanger, Doubler (a short flanger).
+            let flanger = num("Mode").is_some_and(|m| m >= 0.5);
+            wrapped(Wrap::PhaserFlanger, flanger, num("DryWet"))
+        }
+        "Redux2" => {
+            let mut s = wrapped(Wrap::Redux, false, num("DryWet"));
+            if let Settings::Wrapped(w) = &mut s {
+                // openDJ's Bitcrusher: 2 to 16 bits, and keeping 2 % to
+                // all of the samples (the square of its second knob).
+                let bits = num("BitDepth").unwrap_or(16.0);
+                w.params[0] = ((bits - 2.0) / 14.0).clamp(0.0, 1.0);
+                let kept = num("SampleRate").unwrap_or(40_000.0) / 40_000.0;
+                w.params[1] = ((kept - 0.02) / 0.98).clamp(0.0, 1.0).sqrt();
+            }
+            s
+        }
+        "AutoPan" => {
+            let lfo = |p: &str| num(&format!("Lfo/{p}"));
+            // Its synced rate's steps aren't carried over: synced, it
+            // starts at a beat.
+            Settings::AutoPan(crate::stock_fx::AutoPanSettings {
+                amount: lfo("LfoAmount").unwrap_or(0.5),
+                sync: lfo("RateType") == Some(1.0),
+                rate_hz: lfo("Frequency").unwrap_or(1.0).clamp(0.01, 40.0),
+                beats: 1.0,
+                phase: lfo("Phase").unwrap_or(180.0),
+                offset: lfo("Offset").unwrap_or(0.0),
+                // Sine and triangle carry over; other shapes play as sine.
+                shape: lfo("Type").map_or(0, |t| if t == 1.0 { 1 } else { 0 }),
+            })
+        }
+        "BeatRepeat" => {
+            let d = crate::stock_fx::BeatRepeatSettings::default();
+            let whole =
+                |p: &str, or: u8, hi: f32| num(p).map_or(or, |v| v.round().clamp(0.0, hi) as u8);
+            Settings::BeatRepeat(crate::stock_fx::BeatRepeatSettings {
+                // Live's Grid and Gate have steps of their own: they
+                // start at the studio's.
+                interval: whole("Interval", d.interval, 7.0),
+                offset: whole("Offset", d.offset, 15.0),
+                chance: num("Chance").unwrap_or(d.chance),
+                mode: whole("MixType", d.mode, 2.0),
+                volume: num("WetLevel").map_or(d.volume, |v| v.clamp(0.0, 1.0)),
+                decay: num("DampVolume").map_or(d.decay, |v| v.clamp(0.0, 1.0)),
+                ..d
+            })
+        }
+        "Operator" => {
+            use crate::fm_synth::{from_operator, FmSettings, OperatorOsc};
+            let oscs: [OperatorOsc; 4] = std::array::from_fn(|i| {
+                let n = |p: &str| num(&format!("Operator.{i}/{p}"));
+                let f = |p: &str| flag(&format!("Operator.{i}/{p}"));
+                let e = |p: &str, or: f32| n(&format!("Envelope/{p}")).unwrap_or(or);
+                OperatorOsc {
+                    on: f("IsOn"),
+                    volume: n("Volume").unwrap_or(1.0),
+                    coarse: n("Tune/Coarse").unwrap_or(1.0),
+                    fine: n("Tune/Fine").unwrap_or(0.0),
+                    fixed: f("Tune/FixedFrequencyOn")
+                        .then(|| n("Tune/FixedFrequency").unwrap_or(100.0)),
+                    feedback: n("Feedback").unwrap_or(0.0),
+                    vel_scale: n("VelScale").unwrap_or(50.0),
+                    env: [
+                        e("AttackLevel", 0.0),
+                        e("AttackTime", 0.1),
+                        e("DecayLevel", 1.0),
+                        e("DecayTime", 400.0),
+                        e("SustainLevel", 1.0),
+                        e("ReleaseTime", 50.0),
+                        e("ReleaseLevel", 0.0),
+                    ],
+                }
+            });
+            let name = value(d, "UserName")
+                .filter(|n| !n.is_empty())
+                .unwrap_or("Operator");
+            Settings::Fm(FmSettings::own(from_operator(
+                &oscs,
+                num("Globals/Algorithm").unwrap_or(0.0).max(0.0) as usize,
+                num("Globals/Transpose").unwrap_or(0.0) as i32,
+                name,
+            )))
+        }
+        "GlueCompressor" => {
+            // Ratio, Attack and Release are Live's step numbers.
+            let pick = |p: &str, steps: &[f32], or: usize| {
+                let i = num(p).map_or(or, |v| v.round().max(0.0) as usize);
+                steps[i.min(steps.len() - 1)]
+            };
+            Settings::Compressor(CompressorSettings {
+                threshold: from_db(num("Threshold").unwrap_or(0.0)),
+                ratio: pick("Ratio", &GLUE_RATIOS, 1),
+                attack_ms: pick("Attack", &GLUE_ATTACKS_MS, 5),
+                release_ms: pick("Release", &GLUE_RELEASES_MS, 6),
+                makeup_db: num("Makeup").unwrap_or(0.0),
+                range_db: num("Range").map_or(GLUE_RANGE, |r| r.abs().min(GLUE_RANGE)),
+                dry_wet: num("DryWet").unwrap_or(1.0),
+                soft_clip: flag("PeakClipIn"),
+                ..CompressorSettings::glue()
+            })
+        }
         "Delay" => {
             // Live's synced choices, in sixteenths.
             const SIXTEENTHS: [f64; 8] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 16.0];
@@ -703,7 +870,13 @@ fn builtin(d: Node) -> Option<crate::devices::Settings> {
             soft_clip: flag("PostClip"),
         }),
         "OriginalSimpler" => Settings::Simpler(simpler(d)?),
+        "MultiSampler" => Settings::Sampler(sampler(d)),
+        "InstrumentImpulse" => Settings::Rack(impulse(d)),
+        "DrumCell" => Settings::DrumSampler(drum_cell(d)),
+        "MxDeviceInstrument" => Settings::DrumSynth(ds(d)?),
         "InstrumentVector" => Settings::Wavetable(wavetable(d)),
+        "Drift" => Settings::Drift(drift(d)),
+        "UltraAnalog" => Settings::Analog(analog(d)),
         // A rack with one chain came in as its devices (see `devices`).
         "AudioEffectGroupDevice" => Settings::Rack(rack(d, crate::rack::Kind::Audio)),
         "InstrumentGroupDevice" => Settings::Rack(rack(d, crate::rack::Kind::Instrument)),
@@ -789,6 +962,334 @@ fn builtin(d: Node) -> Option<crate::devices::Settings> {
 /// with openDJ), with its position, pitch and level; then the sub, the
 /// first filter, the amp envelope and unison. Anything a set lacks keeps
 /// the device's default.
+/// Live's Drift, by the names Live 12 saves (checked on a real set).
+/// Times are seconds and gains linear there. The waves are in Live's
+/// order: Sine, Triangle, Shark Tooth, Saturated, Saw, Pulse, Rectangle
+/// for oscillator 1, and Sine, Triangle, Saturated, Saw, Rectangle for 2.
+/// Not carried over: filter type II, which oscillators go through the
+/// filter, the LFO's own modulation, synced and ratio rates (their Hz
+/// rate is used), the cycling envelope's tilt and hold, legato and the
+/// bend range.
+fn drift(d: Node) -> crate::drift::DriftSettings {
+    use crate::drift::{DriftSettings, LFO_WAVES, SOURCES, TARGETS, VOICE_COUNTS};
+    let num = |p: &str| number(d, &format!("{p}/Manual")).map(|v| v as f32);
+    let flag = |p: &str| value(d, &format!("{p}/Manual")).map(|v| v == "true");
+    // A choice saved as a plain value.
+    let pick = |p: &str, len: usize| {
+        number(d, p).map(|v| (v.round().max(0.0) as usize).min(len - 1) as u8)
+    };
+    let db = |v: f32| {
+        if v <= 0.0 {
+            -70.0
+        } else {
+            (20.0 * v.log10()).clamp(-70.0, 6.0)
+        }
+    };
+    let ms = |v: f32| (v * 1000.0).clamp(0.1, 60_000.0);
+    let wave = |p: &str, order: &[u8]| {
+        number(d, &format!("{p}/Manual"))
+            .and_then(|v| order.get(v.round().max(0.0) as usize).copied())
+    };
+    let mut s = DriftSettings::default();
+    macro_rules! set {
+        ($f:expr, $v:expr) => {
+            if let Some(v) = $v {
+                $f = v;
+            }
+        };
+    }
+    // Live's order onto ours (Saw, Shark Tooth, Triangle, Rectangle,
+    // Pulse, Sine, Saturated).
+    set!(
+        s.osc1_wave,
+        wave("Oscillator1_Type", &[5, 2, 1, 6, 0, 4, 3])
+    );
+    set!(s.osc2_wave, wave("Oscillator2_Type", &[5, 2, 6, 0, 3]));
+    set!(
+        s.osc1_octave,
+        num("Oscillator1_Transpose").map(|v| v.round().clamp(-2.0, 3.0) as i8)
+    );
+    set!(
+        s.osc2_octave,
+        num("Oscillator2_Transpose").map(|v| v.round().clamp(-3.0, 2.0) as i8)
+    );
+    set!(
+        s.osc1_shape,
+        num("Oscillator1_Shape").map(|v| v.clamp(0.0, 1.0))
+    );
+    set!(
+        s.shape_src,
+        pick("Oscillator1_ShapeModSource", SOURCES.len())
+    );
+    set!(
+        s.shape_amt,
+        num("Oscillator1_ShapeMod").map(|v| v.clamp(-1.0, 1.0))
+    );
+    // Semitones in Live.
+    set!(
+        s.osc2_detune,
+        num("Oscillator2_Detune").map(|v| (v * 100.0).clamp(-700.0, 700.0))
+    );
+    set!(s.osc1_on, flag("Mixer_OscillatorOn1"));
+    set!(s.osc2_on, flag("Mixer_OscillatorOn2"));
+    set!(s.noise_on, flag("Mixer_NoiseOn"));
+    set!(s.osc1_gain_db, num("Mixer_OscillatorGain1").map(db));
+    set!(s.osc2_gain_db, num("Mixer_OscillatorGain2").map(db));
+    set!(s.noise_gain_db, num("Mixer_NoiseLevel").map(db));
+    // Two pitch modulations in Live, one here: the stronger.
+    let pitch = (1..=2)
+        .filter_map(|n| {
+            Some((
+                pick(&format!("PitchModulation_Source{n}"), SOURCES.len())?,
+                num(&format!("PitchModulation_Amount{n}"))?,
+            ))
+        })
+        .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()));
+    if let Some((src, amt)) = pitch {
+        s.pitch_src = src;
+        s.pitch_amt = amt.clamp(-1.0, 1.0);
+    }
+    set!(
+        s.lp_hz,
+        num("Filter_Frequency").map(|v| v.clamp(20.0, 20_000.0))
+    );
+    set!(s.lp_res, num("Filter_Resonance").map(|v| v.clamp(0.0, 1.1)));
+    set!(
+        s.hp_hz,
+        num("Filter_HiPassFrequency").map(|v| v.clamp(10.0, 20_000.0))
+    );
+    set!(
+        s.key_track,
+        num("Filter_Tracking").map(|v| v.clamp(0.0, 1.0))
+    );
+    for i in 0..2 {
+        let n = i + 1;
+        set!(
+            s.filter_src[i],
+            pick(&format!("Filter_ModSource{n}"), SOURCES.len())
+        );
+        set!(
+            s.filter_amt[i],
+            num(&format!("Filter_ModAmount{n}")).map(|v| v.clamp(-1.0, 1.0))
+        );
+    }
+    for (e, env) in [(1, &mut s.env1), (2, &mut s.env2)] {
+        for (k, part) in ["Attack", "Decay", "Sustain", "Release"].iter().enumerate() {
+            if let Some(v) = num(&format!("Envelope{e}_{part}")) {
+                env[k] = if k == 2 { v.clamp(0.0, 1.0) } else { ms(v) };
+            }
+        }
+    }
+    set!(
+        s.env2_cycling,
+        num("Global_Envelope2Mode").map(|v| v >= 0.5)
+    );
+    set!(
+        s.cycle_hz,
+        num("CyclingEnvelope_Rate").map(|v| v.clamp(0.17, 1_700.0))
+    );
+    set!(
+        s.lfo_wave,
+        num("Lfo_Shape").map(|v| (v.round().max(0.0) as usize).min(LFO_WAVES.len() - 1) as u8)
+    );
+    // Hz, or a time once around.
+    let lfo_hz = match num("Lfo_Mode") {
+        Some(m) if m.round() == 2.0 => num("Lfo_Time").map(|t| 1.0 / t.max(0.001)),
+        _ => num("Lfo_Rate"),
+    };
+    set!(s.lfo_hz, lfo_hz.map(|v| v.clamp(0.17, 1_700.0)));
+    set!(s.lfo_amount, num("Lfo_Amount").map(|v| v.clamp(0.0, 1.0)));
+    set!(s.lfo_retrigger, flag("Lfo_Retrigger"));
+    for i in 0..3 {
+        let n = i + 1;
+        set!(
+            s.mod_src[i],
+            pick(&format!("ModulationMatrix_Source{n}"), SOURCES.len())
+        );
+        set!(
+            s.mod_dst[i],
+            pick(&format!("ModulationMatrix_Target{n}"), TARGETS.len())
+        );
+        set!(
+            s.mod_amt[i],
+            num(&format!("ModulationMatrix_Amount{n}")).map(|v| v.clamp(-1.0, 1.0))
+        );
+    }
+    set!(s.mode, pick("Global_VoiceMode", 4));
+    set!(s.voices, pick("Global_VoiceCount", VOICE_COUNTS.len()));
+    // Each mode keeps its own depth; the one in use is the spread.
+    let depth = ["Poly", "Mono", "Stereo", "Unison"][s.mode as usize % 4];
+    set!(
+        s.spread,
+        num(&format!("Global_{depth}VoiceDepth")).map(|v| v.clamp(0.0, 1.0))
+    );
+    set!(s.drift, num("Global_DriftDepth").map(|v| v.clamp(0.0, 1.0)));
+    set!(
+        s.glide_ms,
+        num("Global_Glide").map(|v| (v * 1000.0).clamp(0.0, 2_000.0))
+    );
+    set!(
+        s.vel_volume,
+        num("Global_VolVelMod").map(|v| v.clamp(0.0, 1.0))
+    );
+    set!(s.volume_db, num("Global_Volume").map(db));
+    set!(
+        s.transpose,
+        num("Global_Transpose").map(|v| v.round().clamp(-48.0, 48.0))
+    );
+    s
+}
+
+/// Live's Analog (saved as `UltraAnalog`). Names are from its parameter
+/// list; Live keeps most values as 0..1 positions, and the curves from
+/// those onto times, cutoffs and levels here are guesses until checked on
+/// a real set. Chain 1's "To F2" counts only while filter 2 and amp 2 are
+/// on. Not carried over: envelope loop modes, free run and legato, the
+/// filters' Q modulation, synced LFO rates, LFO delay and fade-in, the
+/// keyboard's stretch, error and priority, and the bend range.
+fn analog(d: Node) -> crate::analog::AnalogSettings {
+    use crate::analog::{AnalogSettings, FILTERS, LFO_WAVES, VOICE_COUNTS, WAVES};
+    let num = |p: &str| number(d, &format!("{p}/Manual")).map(|v| v as f32);
+    let flag = |p: &str| value(d, &format!("{p}/Manual")).map(|v| v == "true");
+    // A choice, automatable (under Manual) or plain.
+    let pick = |p: &str, len: usize| {
+        num(p)
+            .or_else(|| number(d, p).map(|v| v as f32))
+            .map(|v| (v.round().max(0.0) as usize).min(len - 1) as u8)
+    };
+    // A 0..1 position as dB, `at` being where 0 dB sits.
+    let level = |v: f32, at: f32| {
+        if v <= 0.001 {
+            -70.0
+        } else {
+            (40.0 * (v / at).log10()).clamp(-70.0, 6.0)
+        }
+    };
+    // A 0..1 position on a log scale from `lo` to `hi`.
+    let curve = |v: f32, lo: f32, hi: f32| lo * (hi / lo).powf(v.clamp(0.0, 1.0));
+    let unit = |v: f32| v.clamp(0.0, 1.0);
+    let both = |v: f32| v.clamp(-1.0, 1.0);
+    let mut s = AnalogSettings::default();
+    macro_rules! set {
+        ($f:expr, $v:expr) => {
+            if let Some(v) = $v {
+                $f = v;
+            }
+        };
+    }
+    for (i, c) in s.chains.iter_mut().enumerate() {
+        let n = |p: &str| num(&format!("SignalChain{}/{p}", i + 1));
+        let f = |p: &str| flag(&format!("SignalChain{}/{p}", i + 1));
+        let k = |p: &str, len| pick(&format!("SignalChain{}/{p}", i + 1), len);
+        set!(c.osc_on, f("OscillatorToggle"));
+        set!(c.wave, k("OscillatorWaveShape", WAVES.len()));
+        set!(
+            c.octave,
+            n("OscillatorOct").map(|v| v.round().clamp(-3.0, 3.0) as i8)
+        );
+        set!(
+            c.semi,
+            n("OscillatorSemi").map(|v| v.round().clamp(-12.0, 12.0) as i8)
+        );
+        set!(
+            c.detune,
+            n("OscillatorDetune").map(|v| ((v - 0.5) * 200.0).clamp(-100.0, 100.0))
+        );
+        set!(c.pulse_width, n("OscillatorPulseWidth").map(unit));
+        set!(c.sub, n("OscillatorSubAmount").map(unit));
+        set!(c.osc_db, n("OscillatorLevel").map(|v| level(v, 0.8062)));
+        set!(c.balance, n("OscillatorBalance").map(unit));
+        set!(
+            c.pitch_env,
+            n("OscillatorEnvAmount").map(|v| both(v) * 12.0)
+        );
+        set!(
+            c.pitch_env_ms,
+            n("OscillatorEnvTime").map(|v| curve(v, 1.0, 5_000.0))
+        );
+        set!(c.lfo_pitch, n("OscillatorLFOModPitch").map(both));
+        set!(c.lfo_pw, n("OscillatorLFOModPW").map(both));
+        set!(c.filter_on, f("FilterToggle"));
+        set!(c.filter, k("FilterType", FILTERS.len()));
+        set!(
+            c.cutoff,
+            n("FilterCutoffFrequency").map(|v| curve(v, 30.0, 18_000.0))
+        );
+        set!(c.resonance, n("FilterQFactor").map(unit));
+        set!(
+            c.drive,
+            n("FilterDrive").map(|v| if v >= 0.5 { 0.5 } else { 0.0 })
+        );
+        set!(c.env_cutoff, n("FilterEnvCutoffMod").map(both));
+        set!(c.key_cutoff, n("FilterKbdCutoffMod").map(both));
+        set!(c.lfo_cutoff, n("FilterLFOCutoffMod").map(both));
+        set!(c.amp_on, f("AmplifierToggle"));
+        set!(c.amp_db, n("AmplifierLevel").map(|v| level(v, 0.474_312)));
+        set!(c.pan, n("AmplifierPan").map(|v| both((v - 0.5) * 2.0)));
+        set!(c.lfo_amp, n("AmplifierLFOAmpMod").map(both));
+        set!(c.lfo_pan, n("AmplifierLFOPanMod").map(both));
+        // Envelope 0 shapes the filter, 1 the amp.
+        for (e, env) in [&mut c.filter_env, &mut c.amp_env].into_iter().enumerate() {
+            let t = |p: &str| n(&format!("Envelope.{e}/{p}"));
+            set!(env[0], t("AttackTime").map(|v| curve(v, 0.5, 20_000.0)));
+            set!(env[1], t("DecayTime").map(|v| curve(v, 1.0, 60_000.0)));
+            set!(env[2], t("SustainLevel").map(unit));
+            set!(env[3], t("ReleaseTime").map(|v| curve(v, 1.0, 60_000.0)));
+        }
+        set!(c.lfo_on, f("LFOToggle"));
+        set!(c.lfo_wave, k("LFOWaveShape", LFO_WAVES.len()));
+        set!(c.lfo_hz, n("LFOSpeed").map(|v| curve(v, 0.01, 30.0)));
+    }
+    let f2_live = s.chains[1].filter_on && s.chains[1].amp_on;
+    set!(
+        s.f1_to_f2,
+        num("SignalChain1/FilterToFilter2").map(|v| v >= 0.5 && f2_live)
+    );
+    set!(s.f2_follows, flag("SignalChain2/FilterSlave"));
+    set!(s.noise_on, flag("NoiseToggle"));
+    set!(s.noise_db, num("NoiseLevel").map(|v| level(v, 0.8062)));
+    set!(s.noise_color, num("NoiseColor").map(unit));
+    set!(s.noise_balance, num("NoiseBalance").map(unit));
+    // An index into the same counts as ours (its default 3, six voices).
+    set!(s.voices, pick("Polyphony", VOICE_COUNTS.len()));
+    if flag("PortamentoToggle") == Some(true) {
+        set!(
+            s.glide_ms,
+            num("PortamentoTime").map(|v| curve(v, 1.0, 2_000.0))
+        );
+    } else {
+        s.glide_ms = 0.0;
+    }
+    set!(s.unison, flag("KeyboardUnisonToggle"));
+    set!(
+        s.unison_cents,
+        num("KeyboardDetune").map(|v| unit(v) * 50.0)
+    );
+    set!(s.vibrato, flag("VibratoToggle"));
+    set!(
+        s.vibrato_cents,
+        num("VibratoAmount").map(|v| unit(v) * 100.0)
+    );
+    set!(
+        s.vibrato_hz,
+        num("VibratoSpeed").map(|v| curve(v, 0.5, 15.0))
+    );
+    set!(
+        s.octave,
+        num("Octave").map(|v| v.round().clamp(-3.0, 3.0) as i8)
+    );
+    set!(
+        s.transpose,
+        num("Transpose").map(|v| v.round().clamp(-12.0, 12.0))
+    );
+    // Live's default volume plays at our default level.
+    set!(
+        s.volume_db,
+        num("Volume").map(|v| (level(v, 0.704_789) - 6.0).clamp(-36.0, 6.0))
+    );
+    s
+}
+
 fn wavetable(d: Node) -> crate::wavetable::WavetableSettings {
     use crate::wavetable::{table_for, WavetableSettings};
     let num = |p: &str| number(d, &format!("{p}/Manual")).map(|v| v as f32);
@@ -1187,6 +1688,380 @@ fn reread(d: Node, manual: Node, v: f64) -> Option<Vec<f32>> {
 /// A Simpler's sample and settings; decoded later by `load_simplers`.
 /// Live's parameter names here are read from its sets, not yet confirmed
 /// against every version; a missing one keeps the default.
+/// A Max for Live device's patch name ("DS Kick" for `DS Kick.amxd`).
+fn mx_patch(d: Node) -> Option<String> {
+    let slot = child(d, "PatchSlot")?;
+    slot.descendants()
+        .filter_map(|n| n.attribute("Value"))
+        .find(|v| v.to_ascii_lowercase().ends_with(".amxd"))
+        .and_then(|v| {
+            Path::new(&v.replace('\\', "/"))
+                .file_stem()
+                .map(|n| n.to_string_lossy().to_string())
+        })
+}
+
+/// A Max for Live parameter's name and where it sits in its range (0..1).
+fn mx_params(d: Node) -> Vec<(String, f32)> {
+    let Some(list) = at(d, "ParameterList/ParameterList") else {
+        return Vec::new();
+    };
+    list.children()
+        .filter(Node::is_element)
+        .filter_map(|p| {
+            let name = value(p, "Name")?.to_string();
+            let v = number(p, "Timeable/Manual")?;
+            let (lo, hi) = (number(p, "MinValue")?, number(p, "MaxValue")?);
+            let share = if hi > lo { (v - lo) / (hi - lo) } else { 0.0 };
+            Some((name, share.clamp(0.0, 1.0) as f32))
+        })
+        .collect()
+}
+
+/// One of Live's DS drum synths (a Max for Live device named "DS Kick",
+/// "DS Snare" …) on our drum synth, its knobs matched by name. Other Max
+/// for Live instruments have no match.
+fn ds(d: Node) -> Option<crate::drum_synth::DrumSynthSettings> {
+    let name = mx_patch(d)?;
+    let rest = name.strip_prefix("DS ")?.to_ascii_lowercase();
+    let kind = [
+        ("kick", 0),
+        ("snare", 1),
+        ("clap", 2),
+        ("hh", 3),
+        ("hat", 3),
+        ("cymbal", 4),
+        ("tom", 5),
+        ("fm", 6),
+        ("clang", 7),
+        ("sub", 8),
+    ]
+    .iter()
+    .find(|(w, _)| rest.starts_with(w))?
+    .1;
+    Some(crate::drum_synth::DrumSynthSettings::from_ds(
+        kind,
+        &mx_params(d),
+    ))
+}
+
+/// Live's Impulse: eight sample slots on the white keys C3 to C4, opened
+/// as a Drum Rack with a one-shot Simpler on each pad (its tune, start,
+/// decay, low-pass, saturation, pan and level). Impulse's stretch,
+/// filter types other than low-pass and its random and velocity
+/// amounts aren't carried over.
+fn impulse(d: Node) -> crate::rack::RackSettings {
+    use crate::devices::Settings;
+    use crate::rack::{Branch, Kind, RackSettings};
+    use crate::simpler::SimplerSettings;
+    const KEYS: [u8; 8] = [60, 62, 64, 65, 67, 69, 71, 72];
+    let num = |p: &str| number(d, &format!("{p}/Manual")).map(|v| v as f32);
+    let flag = |p: &str| value(d, &format!("{p}/Manual")) == Some("true");
+    // Each slot's sample: under an element named for its slot (".3"),
+    // else in the order they come.
+    let mut files: [Option<PathBuf>; 8] = Default::default();
+    let refs: Vec<Node> = d
+        .descendants()
+        .filter(|n| n.has_tag_name("SampleRef"))
+        .collect();
+    for (k, r) in refs.iter().enumerate() {
+        let slot = r
+            .ancestors()
+            .take_while(|a| *a != d)
+            .find_map(|a| {
+                let t = a.tag_name().name();
+                let (_, n) = t.rsplit_once('.')?;
+                n.parse::<usize>().ok()
+            })
+            .unwrap_or(k);
+        if let (Some(file), Some(place)) = (child(*r, "FileRef"), files.get_mut(slot)) {
+            *place = Some(FOLDER.with(|f| sample_path(file, &f.borrow())));
+        }
+    }
+    let global_db = num("GlobalVolume").unwrap_or(0.0);
+    let global_pitch = num("GlobalPitch").unwrap_or(0.0);
+    let mut rack = RackSettings::new(Kind::Drum);
+    for (i, file) in files.into_iter().enumerate() {
+        let Some(path) = file else { continue };
+        let n = |p: &str| num(&format!("{p}.{i}"));
+        let tune = n("StartTune").unwrap_or(0.0) + global_pitch;
+        let decay = n("DecayDecay").unwrap_or(2_000.0).clamp(5.0, 60_000.0);
+        let gate = flag(&format!("DecayDecayType.{i}"));
+        let simpler = SimplerSettings {
+            path: Some(path.clone()),
+            // Trigger plays out its decay; Gate decays from the note-off.
+            mode: if gate { 0 } else { 1 },
+            root: 60,
+            start: (n("StartStart").unwrap_or(0.0) / 100.0).clamp(0.0, 1.0),
+            attack_ms: 0.1,
+            decay_ms: if gate { 60_000.0 } else { decay },
+            sustain: if gate { 1.0 } else { 0.0 },
+            release_ms: if gate { decay } else { 50.0 },
+            transpose: tune.round().clamp(-48.0, 48.0),
+            detune: ((tune - tune.round()) * 100.0).clamp(-50.0, 50.0),
+            volume_db: (n("VolumeVolume").unwrap_or(0.0) + global_db).clamp(-36.0, 12.0),
+            velocity: 0.35,
+            filter: flag(&format!("FilterOn.{i}")),
+            cutoff: n("FilterFreq").unwrap_or(18_500.0).clamp(30.0, 20_000.0),
+            resonance: ((n("FilterQ").unwrap_or(0.7) - 0.3) / 9.7).clamp(0.0, 1.0),
+            ..Default::default()
+        };
+        let mut devices = vec![DeviceInfo {
+            name: "Simpler".into(),
+            kind: "Built-in".into(),
+            on: true,
+            plugin: None,
+            builtin: Some(Settings::Simpler(simpler)),
+        }];
+        if flag(&format!("DecaySatOn.{i}")) {
+            devices.push(DeviceInfo {
+                name: "Saturator".into(),
+                kind: "Built-in".into(),
+                on: true,
+                plugin: None,
+                builtin: Some(Settings::Saturator(crate::saturator::SaturatorSettings {
+                    drive_db: n("DecayDrive").unwrap_or(0.0).clamp(0.0, 36.0),
+                    ..Default::default()
+                })),
+            });
+        }
+        rack.branches.push(Branch {
+            name: path.file_stem().map_or_else(
+                || format!("Slot {}", i + 1),
+                |s| s.to_string_lossy().to_string(),
+            ),
+            devices,
+            pan: n("VolumePan").unwrap_or(0.0).clamp(-1.0, 1.0),
+            on: !flag(&format!("VolumeMute.{i}")),
+            note: KEYS[i],
+            play: 60,
+            ..Default::default()
+        });
+    }
+    rack
+}
+
+/// Live's Drum Sampler (saved as `DrumCell`). Its parameter names aren't
+/// published: each is found by a few likely names (Live's Max for Live
+/// names for it), and read through its own range where the unit is
+/// unclear. A guess until checked on a real set.
+fn drum_cell(d: Node) -> crate::drum_sampler::DrumSamplerSettings {
+    // A parameter's range (MIDI mapping's min and max), when it has one.
+    type Range = Option<(f32, f32)>;
+    use crate::drum_sampler::{DrumSamplerSettings, EFFECTS};
+    let norm = |t: &str| -> String {
+        t.chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_lowercase())
+            .collect()
+    };
+    // Every parameter: its name, value and range.
+    let params: Vec<(String, f32, Range)> = d
+        .descendants()
+        .filter_map(|e| {
+            let v = number(e, "Manual").or_else(|| match value(e, "Manual")? {
+                "true" => Some(1.0),
+                "false" => Some(0.0),
+                _ => None,
+            })? as f32;
+            let range = at(e, "MidiControllerRange")
+                .and_then(|r| Some((number(r, "Min")? as f32, number(r, "Max")? as f32)));
+            Some((norm(e.tag_name().name()), v, range))
+        })
+        .collect();
+    // A whole name first, then one that ends with it; a name starting
+    // with `=` only whole.
+    let get = |names: &[&str]| -> Option<(f32, Range)> {
+        let whole = names.iter().find_map(|n| {
+            let n = norm(n);
+            params.iter().find(|p| p.0 == n)
+        });
+        whole
+            .or_else(|| {
+                names.iter().filter(|n| !n.starts_with('=')).find_map(|n| {
+                    let n = norm(n);
+                    params.iter().find(|p| p.0.ends_with(&n))
+                })
+            })
+            .map(|p| (p.1, p.2))
+    };
+    let share = |p: (f32, Range)| match p.1 {
+        Some((lo, hi)) if hi > lo => ((p.0 - lo) / (hi - lo)).clamp(0.0, 1.0),
+        _ => p.0.clamp(0.0, 1.0),
+    };
+    // Times: seconds if the range stops under a minute, else ms.
+    let ms = |p: (f32, Range)| match p.1 {
+        Some((_, hi)) if hi <= 60.0 => p.0 * 1000.0,
+        _ => p.0,
+    };
+    // Gains: plain levels if the range stops under 4, else dB.
+    let db = |p: (f32, Range)| match p.1 {
+        Some((_, hi)) if hi <= 4.0 => 20.0 * p.0.max(1e-6).log10(),
+        _ => p.0,
+    };
+    let mut s = DrumSamplerSettings::default();
+    if let Some(file) = at(d, "UserSample/Value/SampleRef/FileRef") {
+        s.path = Some(FOLDER.with(|f| sample_path(file, &f.borrow())));
+    }
+    if let Some(p) = get(&["Voice_SampleStart", "SampleStart", "=start"]) {
+        s.start = share(p);
+    }
+    if let Some(p) = get(&["Voice_SampleLength", "SampleLength", "=length"]) {
+        s.length = share(p);
+    }
+    if let Some((v, _)) = get(&["Voice_Transpose", "=transpose"]) {
+        s.transpose = v.round().clamp(-48.0, 48.0);
+    }
+    if let Some((v, _)) = get(&["Voice_Detune", "=detune"]) {
+        s.detune = if v.abs() <= 1.0 { v * 100.0 } else { v }.clamp(-50.0, 50.0);
+    }
+    if let Some(p) = get(&["Voice_Gain", "=gain", "=volume"]) {
+        s.gain_db = db(p).clamp(-36.0, 12.0);
+    }
+    if let Some(p) = get(&[
+        "Voice_Envelope_Attack",
+        "EnvelopeAttack",
+        "AmpAttack",
+        "=attack",
+    ]) {
+        s.attack_ms = ms(p).clamp(0.1, 2_000.0);
+    }
+    if let Some(p) = get(&["Voice_Envelope_Hold", "EnvelopeHold", "AmpHold", "=hold"]) {
+        s.hold_ms = ms(p).clamp(0.0, 2_000.0);
+    }
+    if let Some(p) = get(&[
+        "Voice_Envelope_Decay",
+        "EnvelopeDecay",
+        "AmpDecay",
+        "=decay",
+    ]) {
+        s.decay_ms = ms(p).clamp(5.0, 20_000.0);
+    }
+    if let Some((v, _)) = get(&["Voice_Envelope_Mode", "envtype", "envelopemode"]) {
+        s.envelope = (v >= 0.5) as u8;
+    }
+    if let Some((v, _)) = get(&["Voice_Filter_On", "filteron", "=filter"]) {
+        s.filter = v >= 0.5;
+    }
+    if let Some((v, _)) = get(&["Voice_Filter_Type", "filtertype"]) {
+        s.filter_type = (v.round().max(0.0) as u8).min(2);
+    }
+    if let Some((v, _)) = get(&["Voice_Filter_Frequency", "cutoff", "filterfrequency"]) {
+        s.cutoff = v.clamp(30.0, 20_000.0);
+    }
+    if let Some(p) = get(&["Voice_Filter_Resonance", "resonance", "=res"]) {
+        s.resonance = share(p);
+    }
+    if let Some((v, _)) = get(&["Voice_PlaybackEffect_Type", "fxtype", "effecttype"]) {
+        // Live's list leads with Stretch, which has no match here: Off.
+        let live = v.round().max(0.0) as usize;
+        s.effect = match live {
+            0 => 0,
+            n => (n.min(EFFECTS.len() - 1)) as u8,
+        };
+    }
+    // The effect's two knobs, by the effect's own names.
+    let knobs: [&[&str]; 2] = match s.effect {
+        1 => [&["looplength"], &["loopoffset"]],
+        2 => [&["=pitchenv", "pitchenvamount"], &["pitchenvdecay"]],
+        3 => [&["=punch", "punchamount"], &["punchrelease"]],
+        4 => [&["eightbitrate"], &["eightbitdecay"]],
+        5 => [&["=fm", "fmamount"], &["fmfreq"]],
+        6 => [&["=rm", "ringmod"], &["rmfreq"]],
+        7 => [&["=subosc", "subamount"], &["suboscfreq"]],
+        8 => [&["=noise", "noiseamount"], &["noisecolor"]],
+        _ => [&[], &[]],
+    };
+    if let Some(p) = get(knobs[0]) {
+        s.fx_a = share(p);
+    }
+    if let Some(p) = get(knobs[1]) {
+        s.fx_b = share(p);
+    }
+    s
+}
+
+/// Live's Sampler: Simpler's settings (they share their names), and a
+/// zone for each of its sample parts. Parts that share keys and
+/// velocities but split the selector were Live's way to take turns, so
+/// they play in turn here; so do zones of a Sampler that has Round Robin
+/// on.
+fn sampler(d: Node) -> crate::simpler::SimplerSettings {
+    use crate::simpler::Zone;
+    let mut s = simpler(d).unwrap_or_default();
+    s.path = None;
+    s.sample = None;
+    let range = |part: Node, p: &str, or: [u8; 2]| -> [u8; 2] {
+        let n = |k: &str| number(part, &format!("{p}/{k}")).map(|v| v.clamp(0.0, 127.0) as u8);
+        match (n("Min"), n("Max")) {
+            (Some(a), Some(b)) => [a.min(b), a.max(b)],
+            _ => or,
+        }
+    };
+    let mut selectors = Vec::new();
+    for part in d
+        .descendants()
+        .filter(|n| n.has_tag_name("MultiSamplePart"))
+    {
+        let mut z = Zone::default();
+        if let Some(file) = at(part, "SampleRef/FileRef") {
+            z.path = Some(FOLDER.with(|f| sample_path(file, &f.borrow())));
+        }
+        if let Some(k) = number(part, "RootKey") {
+            z.root = k.clamp(0.0, 127.0) as u8;
+        }
+        z.keys = range(part, "KeyRange", [0, 127]);
+        z.velocities = range(part, "VelocityRange", [1, 127]);
+        z.velocities[0] = z.velocities[0].max(1);
+        selectors.push(range(part, "SelectorRange", [0, 127]));
+        let len = number(part, "SampleRef/DefaultDuration").filter(|l| *l > 0.0);
+        if let (Some(a), Some(b), Some(len)) =
+            (number(part, "SampleStart"), number(part, "SampleEnd"), len)
+        {
+            z.start = (a / len).clamp(0.0, 1.0) as f32;
+            z.end = (b / len).clamp(0.0, 1.0) as f32;
+        }
+        if let Some(lp) = at(part, "SustainLoop") {
+            z.looping = number(lp, "Mode").unwrap_or(0.0) > 0.0;
+            if let (Some(a), Some(len)) = (number(lp, "Start"), len) {
+                z.loop_start = (a / len).clamp(0.0, 1.0) as f32;
+            }
+        }
+        if let Some(v) = number(part, "Volume").filter(|v| *v > 0.0) {
+            z.volume_db = (20.0 * v.log10()).clamp(-70.0, 24.0) as f32;
+        }
+        z.pan = number(part, "Panorama").unwrap_or(0.0).clamp(-1.0, 1.0) as f32;
+        z.detune = number(part, "Detune").unwrap_or(0.0).clamp(-100.0, 100.0) as f32;
+        s.zones.push(z);
+    }
+    // Round Robin on, by whatever name the set saves it.
+    let on = d
+        .descendants()
+        .find(|n| n.tag_name().name().contains("RoundRobin"));
+    let random = d.descendants().any(|n| {
+        n.tag_name().name().contains("RoundRobin") && n.tag_name().name().contains("Random")
+    });
+    let flag = on.and_then(|n| {
+        let v = n
+            .attribute("Value")
+            .or_else(|| at(n, "Manual").and_then(|m| m.attribute("Value")))?;
+        Some(v == "true" || v.parse::<f32>().is_ok_and(|x| x > 0.0))
+    });
+    let split = (0..s.zones.len()).any(|i| {
+        (0..i).any(|j| {
+            let (a, b) = (&s.zones[i], &s.zones[j]);
+            let meet = |x: [u8; 2], y: [u8; 2]| x[0] <= y[1] && y[0] <= x[1];
+            meet(a.keys, b.keys)
+                && meet(a.velocities, b.velocities)
+                && !meet(selectors[i], selectors[j])
+        })
+    });
+    if flag == Some(true) || split {
+        s.round_robin = if random { 2 } else { 1 };
+    }
+    s
+}
+
 fn simpler(d: Node) -> Option<crate::simpler::SimplerSettings> {
     let mut s = crate::simpler::SimplerSettings::default();
     let num = |p: &str| number(d, &format!("{p}/Manual")).map(|v| v as f32);
@@ -1278,6 +2153,42 @@ fn simplers(devices: &mut [DeviceInfo], rate: f64, missing: &mut Vec<String>) {
                 match opendj_engine::sampler::Sample::load(&path, rate) {
                     Ok(x) => s.sample = Some(Arc::new(x)),
                     Err(_) => missing.push(path.display().to_string()),
+                }
+            }
+            Some(crate::devices::Settings::DrumSampler(s)) if s.sample.is_none() => {
+                let Some(path) = s.path.clone() else {
+                    continue;
+                };
+                match opendj_engine::sampler::Sample::load(&path, rate) {
+                    Ok(x) => s.sample = Some(Arc::new(x)),
+                    Err(_) => missing.push(path.display().to_string()),
+                }
+            }
+            // A Sampler's zones, each file once.
+            Some(crate::devices::Settings::Sampler(s)) => {
+                let mut loaded: Vec<(std::path::PathBuf, Arc<opendj_engine::sampler::Sample>)> =
+                    Vec::new();
+                for z in s.zones.iter_mut().filter(|z| z.sample.is_none()) {
+                    let Some(path) = z.path.clone() else {
+                        continue;
+                    };
+                    if let Some((_, x)) = loaded.iter().find(|(p, _)| *p == path) {
+                        z.sample = Some(x.clone());
+                        continue;
+                    }
+                    match opendj_engine::sampler::Sample::load(&path, rate) {
+                        Ok(x) => {
+                            let x = Arc::new(x);
+                            z.sample = Some(x.clone());
+                            loaded.push((path, x));
+                        }
+                        Err(_) => {
+                            let name = path.display().to_string();
+                            if !missing.contains(&name) {
+                                missing.push(name);
+                            }
+                        }
+                    }
                 }
             }
             // Amps' captures and Cabs' impulse responses, the same way.
@@ -1551,6 +2462,63 @@ fn clip_loop(c: Node) -> (f64, f64) {
     }
 }
 
+/// A Session clip's launch settings: mode, quantization, legato and
+/// follow action (Live 11 and later numbering).
+fn launch(c: Node) -> crate::clip::Launch {
+    use crate::clip::{Follow, FollowAction, Launch, LaunchMode, LAUNCH_GRIDS};
+    let mode = match number(c, "LaunchMode").unwrap_or(0.0) as usize {
+        1 => LaunchMode::Gate,
+        2 => LaunchMode::Toggle,
+        3 => LaunchMode::Repeat,
+        _ => LaunchMode::Trigger,
+    };
+    // 0 is Global; 1 None, 2 8 Bars, ... in Live's order.
+    let quantize = match number(c, "LaunchQuantisation").unwrap_or(0.0) as usize {
+        0 => None,
+        q => LAUNCH_GRIDS.get(q - 1).map(|g| g.0),
+    };
+    let action = |path: &str, jump: &str| match number(c, path).unwrap_or(0.0) as usize {
+        1 => FollowAction::Stop,
+        2 => FollowAction::Again,
+        3 => FollowAction::Previous,
+        4 => FollowAction::Next,
+        5 => FollowAction::First,
+        6 => FollowAction::Last,
+        7 => FollowAction::Any,
+        8 => FollowAction::Other,
+        9 => FollowAction::Jump((number(c, jump).unwrap_or(1.0) as usize).max(1) - 1),
+        _ => FollowAction::None,
+    };
+    let follow = (value(c, "FollowAction/FollowActionEnabled") == Some("true")).then(|| {
+        let linked = value(c, "FollowAction/IsLinked") != Some("false");
+        let a = number(c, "FollowAction/FollowChanceA").unwrap_or(100.0);
+        let b = number(c, "FollowAction/FollowChanceB").unwrap_or(0.0);
+        Follow {
+            after: if linked {
+                0.0
+            } else {
+                number(c, "FollowAction/FollowTime").unwrap_or(4.0).max(0.0)
+            },
+            times: number(c, "FollowAction/LoopIterations")
+                .unwrap_or(1.0)
+                .max(1.0) as u32,
+            a: action("FollowAction/FollowActionA", "FollowAction/JumpIndexA"),
+            b: action("FollowAction/FollowActionB", "FollowAction/JumpIndexB"),
+            chance_a: if a + b > 0.0 {
+                (a / (a + b)) as f32
+            } else {
+                1.0
+            },
+        }
+    });
+    Launch {
+        mode,
+        quantize,
+        legato: value(c, "Legato") == Some("true"),
+        follow,
+    }
+}
+
 fn midi_clip(c: Node) -> Option<Clip> {
     let name = value(c, "Name").unwrap_or("").to_string();
     let (start, beats) = clip_loop(c);
@@ -1582,6 +2550,7 @@ fn midi_clip(c: Node) -> Option<Clip> {
 fn audio_clip(c: Node, tempo: f64, folder: &Path) -> Option<Clip> {
     let name = value(c, "Name").unwrap_or("Audio").to_string();
     let warped = value(c, "IsWarped") != Some("false");
+    let looped = value(c, "Loop/LoopOn") != Some("false");
     let (start, length) = clip_loop(c);
     let file = at(c, "SampleRef/FileRef");
     let relative = file.and_then(|f| value(f, "RelativePath")).unwrap_or("");
@@ -1616,6 +2585,17 @@ fn audio_clip(c: Node, tempo: f64, folder: &Path) -> Option<Clip> {
         warp,
         start,
         gain: number(c, "SampleVolume").unwrap_or(1.0) as f32,
+        vinyl: false,
+        // Transpose and Detune (cents).
+        pitch: (number(c, "PitchCoarse").unwrap_or(0.0)
+            + number(c, "PitchFine").unwrap_or(0.0) / 100.0) as f32,
+        // The start marker, kept from the loop's start.
+        begin: looped
+            .then(|| number(c, "Loop/StartRelative"))
+            .flatten()
+            .filter(|r| warped && r.abs() > 1e-9)
+            .map(|r| start + r),
+        once: !looped,
     });
     Some(clip)
 }
@@ -1896,6 +2876,248 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn impulse_opens_as_a_drum_rack() {
+        let slot = |i: usize, file: &str| {
+            format!(
+                r#"<SampleSlot.{i}><Value><SampleRef><FileRef><Path Value="/x/{file}.wav" /></FileRef></SampleRef></Value></SampleSlot.{i}>
+                <StartTune.{i}><Manual Value="2.5" /></StartTune.{i}>
+                <DecayDecay.{i}><Manual Value="300" /></DecayDecay.{i}>
+                <VolumeVolume.{i}><Manual Value="-6" /></VolumeVolume.{i}>
+                <VolumePan.{i}><Manual Value="0.5" /></VolumePan.{i}>
+                <DecaySatOn.{i}><Manual Value="true" /></DecaySatOn.{i}>
+                <DecayDrive.{i}><Manual Value="12" /></DecayDrive.{i}>"#
+            )
+        };
+        let xml = format!(
+            r#"<InstrumentImpulse Id="1"><GlobalVolume><Manual Value="-2" /></GlobalVolume>{}{}</InstrumentImpulse>"#,
+            slot(0, "kick"),
+            slot(3, "hat")
+        );
+        let doc = Document::parse(&xml).unwrap();
+        let d = device(doc.root_element());
+        assert_eq!(d.name, "Impulse");
+        let Some(crate::devices::Settings::Rack(r)) = d.builtin else {
+            panic!("not a rack");
+        };
+        assert_eq!(r.kind, crate::rack::Kind::Drum);
+        let notes: Vec<u8> = r.branches.iter().map(|b| b.note).collect();
+        // Slots 1 and 4: C3 and F3.
+        assert_eq!(notes, [60, 65]);
+        let b = &r.branches[1];
+        assert_eq!((b.name.as_str(), b.pan, b.devices.len()), ("hat", 0.5, 2));
+        let Some(crate::devices::Settings::Simpler(x)) = &b.devices[0].builtin else {
+            panic!("no Simpler");
+        };
+        assert_eq!(
+            (x.mode, x.decay_ms, x.sustain, x.volume_db),
+            (1, 300.0, 0.0, -8.0)
+        );
+        assert_eq!((x.transpose, x.detune), (3.0, -50.0));
+    }
+
+    #[test]
+    fn ds_devices_open_on_the_drum_synth() {
+        let xml = r#"<MxDeviceInstrument Id="2">
+            <PatchSlot><Value><MxPatchRef><FileRef><Path Value="/Lib/DS Snare.amxd" /></FileRef></MxPatchRef></Value></PatchSlot>
+            <ParameterList><ParameterList>
+              <MxDFloatParameter><Name Value="Decay" /><MinValue Value="0" /><MaxValue Value="100" />
+                <Timeable><Manual Value="0" /></Timeable></MxDFloatParameter>
+              <MxDFloatParameter><Name Value="Tone" /><MinValue Value="0" /><MaxValue Value="10" />
+                <Timeable><Manual Value="7.5" /></Timeable></MxDFloatParameter>
+            </ParameterList></ParameterList></MxDeviceInstrument>"#;
+        let doc = Document::parse(xml).unwrap();
+        let d = device(doc.root_element());
+        assert_eq!(d.name, "DS Snare");
+        let Some(crate::devices::Settings::DrumSynth(s)) = d.builtin else {
+            panic!("not a drum synth");
+        };
+        assert_eq!((s.kind, s.decay_ms, s.tone), (1, 10.0, 0.75));
+        // Other Max for Live instruments stay as they were.
+        let xml = r#"<MxDeviceInstrument Id="3"><PatchSlot><Value><MxPatchRef><FileRef><Path Value="/Lib/Granulator III.amxd" /></FileRef></MxPatchRef></Value></PatchSlot></MxDeviceInstrument>"#;
+        let doc = Document::parse(xml).unwrap();
+        let d = device(doc.root_element());
+        assert_eq!(d.name, "Granulator III");
+        assert!(d.builtin.is_none());
+    }
+
+    #[test]
+    fn drum_sampler_opens_with_its_sample() {
+        let xml = r#"<DrumCell Id="4">
+            <UserSample><Value><SampleRef><FileRef><Path Value="/x/snare.wav" /></FileRef></SampleRef></Value></UserSample>
+            <Voice_Transpose><Manual Value="-5" /><MidiControllerRange><Min Value="-48" /><Max Value="48" /></MidiControllerRange></Voice_Transpose>
+            <Voice_Envelope_Decay><Manual Value="0.25" /><MidiControllerRange><Min Value="0" /><Max Value="20" /></MidiControllerRange></Voice_Envelope_Decay>
+            <Voice_PlaybackEffect_Type><Manual Value="3" /></Voice_PlaybackEffect_Type>
+            </DrumCell>"#;
+        let doc = Document::parse(xml).unwrap();
+        let d = device(doc.root_element());
+        assert_eq!(d.name, "Drum Sampler");
+        let Some(crate::devices::Settings::DrumSampler(s)) = d.builtin else {
+            panic!("not a Drum Sampler");
+        };
+        assert!(s.path.as_ref().unwrap().ends_with("snare.wav"));
+        assert_eq!((s.transpose, s.decay_ms, s.effect), (-5.0, 250.0, 3));
+    }
+
+    #[test]
+    fn sampler_opens_with_its_zones() {
+        let part = |root: u8, keys: [u8; 2], vel: [u8; 2], sel: [u8; 2], file: &str| {
+            format!(
+                r#"<MultiSamplePart Id="0">
+                <KeyRange><Min Value="{}" /><Max Value="{}" /></KeyRange>
+                <VelocityRange><Min Value="{}" /><Max Value="{}" /></VelocityRange>
+                <SelectorRange><Min Value="{}" /><Max Value="{}" /></SelectorRange>
+                <RootKey Value="{root}" /><Detune Value="12" /><Volume Value="0.5" />
+                <Panorama Value="-0.5" />
+                <SampleStart Value="0" /><SampleEnd Value="24000" />
+                <SampleRef><FileRef><Path Value="/x/{file}.wav" /></FileRef>
+                <DefaultDuration Value="48000" /></SampleRef>
+                </MultiSamplePart>"#,
+                keys[0], keys[1], vel[0], vel[1], sel[0], sel[1]
+            )
+        };
+        let sampler = |parts: &[String]| {
+            let xml = format!(
+                r#"<MultiSampler Id="4"><Player><MultiSampleMap><SampleParts>{}</SampleParts></MultiSampleMap></Player></MultiSampler>"#,
+                parts.join("")
+            );
+            let doc = Document::parse(&xml).unwrap();
+            let Some(crate::devices::Settings::Sampler(s)) = device(doc.root_element()).builtin
+            else {
+                panic!("not a Sampler");
+            };
+            s
+        };
+        // Two keyboard zones, two velocity layers on the top one.
+        let s = sampler(&[
+            part(48, [0, 59], [1, 127], [0, 127], "low"),
+            part(72, [60, 127], [1, 80], [0, 127], "soft"),
+            part(72, [60, 127], [81, 127], [0, 127], "hard"),
+        ]);
+        assert_eq!(s.zones.len(), 3);
+        assert_eq!(s.round_robin, 0);
+        let z = &s.zones[2];
+        assert_eq!((z.root, z.keys, z.velocities), (72, [60, 127], [81, 127]));
+        assert_eq!((z.end, z.detune, z.pan), (0.5, 12.0, -0.5));
+        assert!((z.volume_db + 6.02).abs() < 0.01);
+        assert!(z.path.as_ref().unwrap().ends_with("hard.wav"));
+        // The same keys split across the selector: they take turns.
+        let s = sampler(&[
+            part(60, [0, 127], [1, 127], [0, 63], "rr1"),
+            part(60, [0, 127], [1, 127], [64, 127], "rr2"),
+        ]);
+        assert_eq!(s.round_robin, 1);
+    }
+
+    #[test]
+    fn drift_opens_with_its_settings() {
+        // Live 12's names and units (from a real set), the values as its
+        // panel showed them.
+        let p = |n: &str, v: &str| format!("<{n}><Manual Value=\"{v}\" /></{n}>");
+        let xml = format!(
+            r#"<Drift Id="0">{}<Filter_ModSource1 Value="1" /><Filter_ModSource2 Value="6" />
+            <Oscillator1_ShapeModSource Value="7" /><ModulationMatrix_Source1 Value="5" />
+            <ModulationMatrix_Target1 Value="9" /><Global_VoiceMode Value="0" />
+            <Global_VoiceCount Value="4" /></Drift>"#,
+            [
+                p("Oscillator1_Type", "4"),
+                p("Oscillator1_Shape", "0.4140625"),
+                p("Oscillator1_Transpose", "1"),
+                p("Oscillator1_ShapeMod", "0.05"),
+                p("Oscillator2_Type", "1"),
+                p("Mixer_OscillatorGain1", "0.5000000596"),
+                p("Mixer_OscillatorGain2", "0.3981051743"),
+                p("Mixer_NoiseLevel", "0"),
+                p("Filter_Frequency", "1170.45984"),
+                p("Filter_Resonance", "0.606"),
+                p("Filter_ModAmount1", "0.8"),
+                p("Envelope1_Attack", "0.001"),
+                p("Envelope1_Decay", "3.92130589"),
+                p("Envelope1_Release", "13.8732624"),
+                p("Envelope1_Sustain", "0.7"),
+                p("Lfo_Rate", "20.4478645"),
+                p("Lfo_Amount", "0.77"),
+                p("ModulationMatrix_Amount1", "0.8"),
+                p("Global_PolyVoiceDepth", "0"),
+                p("Global_StereoVoiceDepth", "0.1"),
+                p("Global_DriftDepth", "0.072"),
+                p("Global_Glide", "0"),
+                p("Global_Volume", "0.5"),
+            ]
+            .join("")
+        );
+        let doc = Document::parse(&xml).unwrap();
+        let Some(crate::devices::Settings::Drift(s)) = device(doc.root_element()).builtin else {
+            panic!("not Drift");
+        };
+        // Saw (Live's 4), an octave up; Triangle on oscillator 2.
+        assert_eq!((s.osc1_wave, s.osc1_octave, s.osc2_wave), (0, 1, 2));
+        assert_eq!(
+            (s.shape_src, s.filter_src, s.mod_src[0], s.mod_dst[0]),
+            (7, [1, 6], 5, 9)
+        );
+        assert!((s.osc1_gain_db + 6.0).abs() < 0.05 && (s.osc2_gain_db + 8.0).abs() < 0.05);
+        assert_eq!(s.noise_gain_db, -70.0);
+        assert!((s.env1[0] - 1.0).abs() < 1e-3 && (s.env1[1] - 3921.3).abs() < 0.1);
+        assert_eq!((s.voices, s.mode, s.spread), (4, 0, 0.0));
+        assert!((s.volume_db + 6.02).abs() < 0.01);
+        assert_eq!(
+            (s.lp_hz.round(), s.lfo_hz.round(), s.drift),
+            (1170.0, 20.0, 0.072)
+        );
+    }
+
+    #[test]
+    fn analog_opens_with_its_settings() {
+        // Live's parameter names for Analog; values are 0..1 positions.
+        let p = |n: &str, v: &str| format!("<{n}><Manual Value=\"{v}\" /></{n}>");
+        let chain1 = [
+            p("OscillatorWaveShape", "2"),
+            p("OscillatorSemi", "7"),
+            p("OscillatorLevel", "0.8062"),
+            p("FilterType", "5"),
+            p("FilterCutoffFrequency", "1"),
+            p("FilterToFilter2", "1"),
+            p("AmplifierLevel", "0.474312"),
+            p("AmplifierPan", "0.75"),
+            format!(
+                "<Envelope.1>{}{}</Envelope.1>",
+                p("AttackTime", "0"),
+                p("SustainLevel", "0.25")
+            ),
+        ]
+        .join("");
+        let chain2 = [p("OscillatorToggle", "true"), p("FilterSlave", "true")].join("");
+        let global = [
+            p("NoiseToggle", "true"),
+            p("Polyphony", "0"),
+            p("PortamentoToggle", "true"),
+            p("PortamentoTime", "0"),
+            p("Volume", "0.704789"),
+        ]
+        .join("");
+        let xml = format!(
+            "<UltraAnalog Id=\"0\"><SignalChain1>{chain1}</SignalChain1>\
+             <SignalChain2>{chain2}</SignalChain2>{global}</UltraAnalog>"
+        );
+        let doc = Document::parse(&xml).unwrap();
+        let Some(crate::devices::Settings::Analog(s)) = device(doc.root_element()).builtin else {
+            panic!("not Analog");
+        };
+        let c = &s.chains[0];
+        // Rectangle a fifth up into a 12 dB high-pass, wide open.
+        assert_eq!((c.wave, c.semi, c.filter), (2, 7, 5));
+        assert!((c.cutoff - 18_000.0).abs() < 1.0);
+        assert!(c.osc_db.abs() < 0.01 && c.amp_db.abs() < 0.01);
+        assert!((c.pan - 0.5).abs() < 1e-6);
+        assert_eq!((c.amp_env[0], c.amp_env[2]), (0.5, 0.25));
+        // Filter 2 and amp 2 are off, so "To F2" doesn't count.
+        assert!(s.chains[1].osc_on && s.f2_follows && !s.f1_to_f2);
+        assert!(s.noise_on);
+        assert_eq!((s.voices, s.glide_ms), (0, 1.0));
+        assert!((s.volume_db + 6.0).abs() < 0.01);
+    }
+
     use super::*;
 
     #[test]
@@ -1964,6 +3186,60 @@ mod tests {
         assert_eq!((s.attack_ms, s.release_ms, s.sustain), (12.0, 300.0, 0.5));
         assert_eq!((s.volume_db, s.transpose), (-6.0, -12.0));
         assert!(crate::control::is_instrument(d));
+    }
+
+    #[test]
+    fn operator_glue_and_beat_repeat_open_on_the_studios_own() {
+        let xml = r#"<Ableton><LiveSet><Tracks><MidiTrack Id="1">
+          <Name><EffectiveName Value="Keys" /></Name>
+          <DeviceChain><DeviceChain><Devices>
+            <Operator Id="0">
+              <On><Manual Value="true" /></On>
+              <UserName Value="Bell" />
+              <Globals><Algorithm><Manual Value="0" /></Algorithm><Transpose><Manual Value="12" /></Transpose></Globals>
+              <Operator.0><IsOn><Manual Value="true" /></IsOn><Volume><Manual Value="1" /></Volume></Operator.0>
+              <Operator.1><IsOn><Manual Value="true" /></IsOn><Volume><Manual Value="0.5" /></Volume>
+                <Tune><Coarse><Manual Value="3" /></Coarse><Fine><Manual Value="500" /></Fine></Tune>
+                <Feedback><Manual Value="50" /></Feedback></Operator.1>
+            </Operator>
+            <GlueCompressor Id="1">
+              <On><Manual Value="true" /></On>
+              <Threshold><Manual Value="-20" /></Threshold>
+              <Ratio><Manual Value="2" /></Ratio>
+              <Release><Manual Value="6" /></Release>
+              <PeakClipIn><Manual Value="true" /></PeakClipIn>
+            </GlueCompressor>
+            <BeatRepeat Id="2">
+              <On><Manual Value="true" /></On>
+              <Interval><Manual Value="3" /></Interval>
+              <Chance><Manual Value="0.5" /></Chance>
+            </BeatRepeat>
+          </Devices></DeviceChain></DeviceChain>
+        </MidiTrack></Tracks></LiveSet></Ableton>"#;
+        use crate::devices::Settings;
+        let set = parse(xml, Path::new("/sets")).unwrap();
+        let [fm, glue, repeat] = &set.tracks[0].devices[..] else {
+            panic!("{:?}", set.tracks[0].devices);
+        };
+        assert_eq!(fm.name, "Bell (Operator)");
+        let Some(Settings::Fm(f)) = &fm.builtin else {
+            panic!("no FM: {fm:?}");
+        };
+        let v = f.voice();
+        assert_eq!(opendj_plugin_host::fm::voice_name(&v), "Bell");
+        // Two operators sound (one heard, one modulating), feedback on.
+        assert_eq!(v[117], 36);
+        assert!(v[111] & 7 > 0);
+        let Some(Settings::Compressor(c)) = &glue.builtin else {
+            panic!("no Glue: {glue:?}");
+        };
+        assert!(c.glue && c.soft_clip);
+        assert_eq!((c.ratio, c.release_ms), (10.0, 0.0));
+        assert!((crate::devices::db(c.threshold) + 20.0).abs() < 1e-3);
+        let Some(Settings::BeatRepeat(b)) = &repeat.builtin else {
+            panic!("no Beat Repeat: {repeat:?}");
+        };
+        assert_eq!((b.interval, b.chance), (3, 0.5));
     }
 
     #[test]
@@ -2075,8 +3351,9 @@ mod tests {
         <ClipSlot Id="0"><ClipSlot><Value>
           <AudioClip Id="0" Time="0">
             <Name Value="Take 1" />
-            <Loop><LoopStart Value="0" /><LoopEnd Value="16" /><LoopOn Value="true" /></Loop>
+            <Loop><LoopStart Value="0" /><LoopEnd Value="16" /><StartRelative Value="4" /><LoopOn Value="true" /></Loop>
             <IsWarped Value="true" />
+            <PitchCoarse Value="-3" /><PitchFine Value="25" />
             <SampleVolume Value="0.5" />
             <SampleRef><FileRef><RelativePath Value="Samples/Recorded/take.wav" /><Path Value="/nowhere/take.wav" /></FileRef></SampleRef>
             <WarpMarkers><WarpMarker Id="0" SecTime="0" BeatTime="0" /><WarpMarker Id="1" SecTime="0.5" BeatTime="1" /></WarpMarkers>
@@ -2107,6 +3384,11 @@ mod tests {
         <ClipSlot Id="0"><ClipSlot><Value>
           <MidiClip Id="1" Time="0">
             <Name Value="" />
+            <Color Value="12" />
+            <LaunchMode Value="3" /><LaunchQuantisation Value="8" /><Legato Value="true" />
+            <FollowAction><FollowTime Value="8" /><IsLinked Value="false" /><LoopIterations Value="1" />
+              <FollowActionA Value="9" /><FollowActionB Value="8" /><FollowChanceA Value="75" /><FollowChanceB Value="25" />
+              <JumpIndexA Value="2" /><JumpIndexB Value="1" /><FollowActionEnabled Value="true" /></FollowAction>
             <Loop><LoopStart Value="0" /><LoopEnd Value="4" /><LoopOn Value="true" /></Loop>
             <Notes><KeyTracks>
               <KeyTrack Id="0"><Notes>
@@ -2148,9 +3430,39 @@ mod tests {
   <ReturnTrack Id="7"><Name><EffectiveName Value="A-Reverb" /></Name><Color Value="25" /></ReturnTrack>
 </Tracks>
 <MainTrack><DeviceChain><Mixer><Tempo><Manual Value="99.5" /></Tempo></Mixer></DeviceChain></MainTrack>
-<Scenes><Scene Id="0" /><Scene Id="1" /></Scenes>
+<Scenes><Scene Id="0"><Name Value="Intro" /><Color Value="-1" /></Scene><Scene Id="1"><Name Value="" /><Color Value="12" /></Scene></Scenes>
 </LiveSet>
 </Ableton>"#;
+
+    #[test]
+    fn reads_scenes_and_launch_settings() {
+        use crate::clip::{Follow, FollowAction, Launch, LaunchMode};
+        let set = parse(SET, Path::new("/sets")).expect("parses");
+        assert_eq!(set.scene_list.len(), 2);
+        assert_eq!(
+            (set.scene_list[0].name.as_str(), set.scene_list[0].color),
+            ("Intro", None)
+        );
+        assert_eq!(set.scene_list[1].color, Some(color(12)));
+        let clip = set.tracks[1].slots[0].as_ref().expect("clip");
+        assert_eq!(clip.color, Some(color(12)));
+        assert_eq!(
+            clip.launch,
+            Launch {
+                mode: LaunchMode::Repeat,
+                quantize: Some(1.0),
+                legato: true,
+                follow: Some(Follow {
+                    after: 8.0,
+                    times: 1,
+                    a: FollowAction::Jump(1),
+                    b: FollowAction::Other,
+                    chance_a: 0.75,
+                }),
+            }
+        );
+        assert!(set.tracks[0].slots[0].as_ref().unwrap().launch.is_default());
+    }
 
     #[test]
     fn reads_tracks_clips_and_devices() {
@@ -2190,6 +3502,11 @@ mod tests {
         let take = mic.slots[0].as_ref().expect("a recording");
         let audio = take.audio.as_ref().unwrap();
         assert_eq!((take.beats, audio.gain), (16.0, 0.5));
+        // Its start marker, a bar into the loop, and its transposition.
+        assert_eq!(
+            (audio.begin, audio.pitch, audio.once),
+            (Some(4.0), -2.75, false)
+        );
         assert_eq!(audio.path, Path::new("/sets/Samples/Recorded/take.wav"));
         // Two beats a second, extended past the last marker.
         assert_eq!(audio.seconds(4.0, 99.5), (2.0, 0.5));

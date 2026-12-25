@@ -1,0 +1,314 @@
+// 4-Deck Compact: decks 1 and 2 are the 2-Deck decks either side of the
+// mixer, and decks 3 and 4 slim decks under them, the four waveforms in
+// lanes over the lot (3, 1, 2, 4). A slim deck has its cover on the outer
+// side with SYNC under it, the title, the BPM over the key and the time,
+// a thin overview, then the 2-Deck deck's bar with PLAY
+// and CUE at its inner end, by the mixer. The mixer is one of two
+// (CompactMixer, picked from the crossfader's right-click menu): "2+2",
+// the 2-Deck mixer by decks 1 and 2 and a short one (GAIN, fader,
+// headphone cue) by 3 and 4, or "4", four channel strips the full height.
+import { TrackDrag } from "library.slint";
+import { InstrumentsUi } from "instruments.slint";
+import { SkinPicture } from "skin_picture.slint";
+import { Theme } from "theme.slint";
+import { ControlButton, ControlFader, Controls, CueHeadphones, PillMeter, PillMeterColumn } from "controls.slint";
+import { DeckBar, DeckClock, DeckClocks, DeckInfo, PlayButton } from "deck.slint";
+import { DeckCover, KeyLabel } from "deck_header.slint";
+import { Knob, ModeStack, SideKnob } from "mixer.slint";
+import { CompactMixer, FourCrossfader } from "four_crossfader.slint";
+
+export { CompactMixer } from "four_crossfader.slint";
+
+// The slim decks' height.
+export global CompactUi {
+    out property <length> slim-height: 92px;
+}
+
+// BPM over the key, beside the cover.
+component BpmKey inherits VerticalLayout {
+    in property <string> group;
+    in property <DeckInfo> info;
+    width: 62px;
+    alignment: center;
+    spacing: 1px;
+    Text {
+        text: info.loaded ? info.bpm : "– –";
+        color: Theme.text;
+        font-size: 15px;
+        font-weight: 600;
+        font-family: Theme.number-font;
+        horizontal-alignment: center;
+    }
+    KeyLabel { group: group; info: info; compact: true; }
+}
+
+// The title over the artist.
+component TitleArtist inherits VerticalLayout {
+    in property <DeckInfo> info;
+    alignment: center;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    spacing: 1px;
+    Text {
+        text: info.loaded || info.fetching ? info.title : @tr("Empty deck");
+        color: Theme.text;
+        font-size: 14px;
+        font-weight: 600;
+        overflow: elide;
+    }
+    Text {
+        text: info.loaded ? info.artist : @tr("Drop a track here");
+        color: Theme.text-dim;
+        font-size: 11px;
+        overflow: elide;
+    }
+}
+
+// The remaining time.
+component TimeText inherits VerticalLayout {
+    in property <string> group;
+    in property <DeckInfo> info;
+    property <DeckClock> clock: DeckClocks.of(group);
+    alignment: center;
+    Text {
+        text: info.loaded ? "-" + clock.remaining-seconds : "-0:00";
+        color: clock.end-flash-time ? Theme.danger : Theme.text;
+        font-size: 18px;
+        font-weight: 500;
+        horizontal-alignment: right;
+    }
+}
+
+// The thin overview: a click jumps there.
+component SlimOverview inherits Rectangle {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <image> overview;
+    property <int> position-index: Controls.resolve(group, "playposition");
+    background: Theme.well;
+    clip: true;
+    Image { width: parent.width; height: parent.height; source: overview; image-fit: fill; }
+    TouchArea {
+        enabled: info.loaded;
+        mouse-cursor: info.loaded ? MouseCursor.ew-resize : MouseCursor.default;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                Controls.set-value(position-index, clamp(self.mouse-x / self.width, 0, 1));
+            }
+        }
+        moved => {
+            if self.pressed {
+                Controls.set-value(position-index, clamp(self.mouse-x / self.width, 0, 1));
+            }
+        }
+    }
+}
+
+// PLAY and CUE, boxed, at the bar's inner end.
+component PlayCue inherits HorizontalLayout {
+    in property <string> group;
+    in property <color> tint;
+    padding: 2px;
+    spacing: 4px;
+    PlayButton { group: group; tint: tint; width: 52px; tour-id: group + ",play"; }
+    ControlButton { group: group; key: "cue_default"; text: "CUE"; momentary: true; tint: Theme.cue-lit; outline-when-lit: true; font-size: 12px; width: 52px; tour-id: group + ",cue_default"; }
+}
+
+// A slim deck (deck 3 or 4).
+export component SlimDeck inherits Rectangle {
+    in property <int> deck;
+    in property <DeckInfo> info;
+    in property <image> overview;
+    in property <bool> mirrored;
+    property <string> group: "[Channel" + (deck + 1) + "]";
+    property <color> tint: Theme.deck-color(deck);
+    property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
+    property <length> cover: 54px;
+    property <length> bar-h: 31px;
+    // One black box like the full decks' headers, the bar along its foot.
+    // See-through over a skin's picture.
+    background: SkinPicture.in-decks ? Theme.well.with-alpha(0.5) : Theme.well;
+    height: CompactUi.slim-height;
+    // Files dragged in from Finder or a file manager (see TrackDrag.files-over).
+    property <bool> under-files: TrackDrag.files-x >= self.absolute-position.x && TrackDrag.files-x < self.absolute-position.x + self.width
+        && TrackDrag.files-y >= self.absolute-position.y && TrackDrag.files-y < self.absolute-position.y + self.height;
+    property <bool> files-here: TrackDrag.files-over && under-files;
+    property <int> files-dropped: TrackDrag.files-dropped;
+    changed files-dropped => {
+        if under-files {
+            TrackDrag.drop-files(deck);
+        }
+    }
+    // Tracks dragged from the browser load here, as on the other layouts.
+    drop := DropArea {
+        can-drop(e) => { TrackDrag.accepts(e.data) || InstrumentsUi.item(e.data) >= 0 ? DragAction.copy : DragAction.none }
+        dropped(e) => {
+            if InstrumentsUi.item(e.data) >= 0 {
+                InstrumentsUi.drop(deck, InstrumentsUi.item(e.data));
+            } else {
+                TrackDrag.drop(deck, e.data);
+            }
+            TrackDrag.active = false;
+            InstrumentsUi.dragging = false;
+            DragAction.copy
+        }
+    }
+    DeckCover {
+        x: mirrored ? root.width - cover - 3px : 3px;
+        y: 3px;
+        size: cover;
+        deck: deck;
+        tint: tint;
+        info: info;
+        mirrored: mirrored;
+        compact: true;
+        occupied: info.loaded;
+        playing: playing;
+        number-band: true;
+    }
+    // The title row and the overview, beside the cover.
+    VerticalLayout {
+        x: mirrored ? 8px : cover + 10px;
+        y: 3px;
+        width: root.width - cover - 18px;
+        height: root.height - bar-h - 5px;
+        spacing: 3px;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 10px;
+            TitleArtist { info: info; }
+            BpmKey { group: group; info: info; }
+            TimeText { group: group; info: info; }
+        }
+        SlimOverview { height: 18px; group: group; info: info; overview: overview; }
+    }
+    // The 2-Deck deck's bar: SYNC under the cover, then Smart Cues, the
+    // loop and Instrumental | Acapella; PLAY and CUE by the mixer.
+    HorizontalLayout {
+        y: root.height - bar-h;
+        height: bar-h;
+        if mirrored: PlayCue { group: group; tint: tint; }
+        DeckBar {
+            horizontal-stretch: 1;
+            deck: deck;
+            group: group;
+            info: info;
+            tint: tint;
+            mirrored: mirrored;
+            hotcues: true;
+            sync-w: cover + 6px;
+        }
+        if !mirrored: PlayCue { group: group; tint: tint; }
+    }
+    if TrackDrag.active || InstrumentsUi.dragging || TrackDrag.files-over || drop.has-drag: Rectangle {
+        border-radius: Theme.radius + Theme.corner(2px);
+        border-width: drop.has-drag || files-here ? 3px : 2px;
+        border-color: drop.has-drag || files-here ? tint : tint.transparentize(0.55);
+        background: drop.has-drag || files-here ? tint.transparentize(0.9) : transparent;
+    }
+}
+
+// One deck's channel in the "2+2" mixer's short part: GAIN on the outer
+// side, the fader, the headphone cue under it.
+component SlimChannel inherits HorizontalLayout {
+    in property <int> deck;
+    in property <bool> on-right;
+    property <string> group: "[Channel" + (deck + 1) + "]";
+    spacing: 6px;
+    if on-right: VerticalLayout {
+        alignment: center;
+        ControlFader { group: group; key: "volume"; tint: Theme.deck-color(deck); ticks: 5; width: 30px; height: 56px; look: 1; }
+        HorizontalLayout { alignment: center; CueHeadphones { group: group; tint: Theme.deck-color(deck); } }
+    }
+    VerticalLayout {
+        alignment: center;
+        width: 44px;
+        Knob { group: group; key: "pregain"; label: "Gain"; size: 26px; look: 4; readout: 1; caps: true; arc-color: Theme.accent; }
+    }
+    if !on-right: VerticalLayout {
+        alignment: center;
+        ControlFader { group: group; key: "volume"; tint: Theme.deck-color(deck); ticks: 5; width: 30px; height: 56px; look: 1; }
+        HorizontalLayout { alignment: center; CueHeadphones { group: group; tint: Theme.deck-color(deck); } }
+    }
+}
+
+// The "2+2" mixer's short part beside decks 3 and 4, as wide as the
+// 2-Deck mixer over it: their GAIN, fader and headphone cue, their meters
+// in the middle.
+export component SlimMixer inherits Rectangle {
+    background: SkinPicture.plate;
+    border-width: SkinPicture.plate-edge-width;
+    border-color: SkinPicture.plate-edge;
+    width: 254px;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-top: 4px;
+        padding-bottom: 4px;
+        SlimChannel { deck: 2; }
+        HorizontalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 4px;
+            PillMeter { group: "[Channel3]"; }
+            PillMeter { group: "[Channel4]"; }
+        }
+        SlimChannel { deck: 3; on-right: true; }
+    }
+}
+
+// One channel strip of the "4" mixer: the deck's colour along the top,
+// GAIN, HIGH, MID, LOW and the filter, the fader, the headphone cue.
+component Strip inherits VerticalLayout {
+    in property <int> deck;
+    property <string> group: "[Channel" + (deck + 1) + "]";
+    width: 48px;
+    spacing: 2px;
+    Rectangle { height: 3px; border-radius: Theme.corner(1.5px); background: Theme.deck-color(deck); }
+    Knob { group: group; key: "pregain"; label: "Gain"; size: 26px; look: 4; readout: 1; caps: true; arc-color: Theme.accent; }
+    for place in [0, 1, 2, 3]: SideKnob { height: 40px; deck: deck; place: place; size: 26px; caps: true; cfx-menu-left: deck == 1 || deck == 3; }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        alignment: center;
+        ControlFader { group: group; key: "volume"; tint: Theme.deck-color(deck); ticks: 7; width: 32px; look: 1; }
+    }
+    HorizontalLayout { height: 22px; alignment: center; CueHeadphones { group: group; tint: Theme.deck-color(deck); } }
+}
+
+// The "4" mixer: four strips, 3 1 | 2 4, the knob mode and the four
+// meters in the middle, the crossfader along the foot.
+export component FourMixer inherits Rectangle {
+    background: SkinPicture.plate;
+    border-width: SkinPicture.plate-edge-width;
+    border-color: SkinPicture.plate-edge;
+    width: 254px;
+    VerticalLayout {
+        padding-left: 2px;
+        padding-right: 2px;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        spacing: 4px;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 0px;
+            Strip { deck: 2; }
+            Strip { deck: 0; }
+            // As wide as the knob mode's name: a level column per deck.
+            VerticalLayout {
+                width: 58px;
+                spacing: 8px;
+                ModeStack { }
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    alignment: center;
+                    spacing: 5px;
+                    padding-bottom: 22px;
+                    for d in [2, 0, 1, 3]: PillMeterColumn { group: "[Channel" + (d + 1) + "]"; key: "VuMeter"; }
+                }
+            }
+            Strip { deck: 1; }
+            Strip { deck: 3; }
+        }
+        HorizontalLayout { padding-left: 4px; padding-right: 4px; FourCrossfader { height: 28px; mixer-choice: true; } }
+    }
+}

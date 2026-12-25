@@ -278,3 +278,86 @@ fn notes_reach_the_plugin() {
     assert_eq!(out, Outcome::Wet);
     assert_eq!(ol[1], -1.0);
 }
+
+/// `opendj plugins check` on the test plug-in: every step passes, and its
+/// output is found right behind its input.
+#[test]
+fn the_plugin_check_passes_the_test_gain() {
+    use opendj_plugin_host::check::{check, markdown, Step, Target};
+    let target = Target {
+        name: "Test Gain".into(),
+        vendor: "openDJ".into(),
+        format: "CLAP",
+        plugin: Plugin::Clap {
+            file: test_plugin(),
+            id: ID.into(),
+        },
+        instrument: false,
+    };
+    let row = check(&helper(), &target, opendj_plugin_host::check::TIMEOUT);
+    assert_eq!(
+        row.load,
+        Step::Pass,
+        "{}",
+        markdown(std::slice::from_ref(&row))
+    );
+    assert_eq!(
+        row.play,
+        Step::Pass,
+        "{}",
+        markdown(std::slice::from_ref(&row))
+    );
+    assert_eq!(
+        row.reload,
+        Step::Pass,
+        "{}",
+        markdown(std::slice::from_ref(&row))
+    );
+    assert_eq!(row.measured, Some(0));
+    assert!(row.params >= 1);
+}
+
+/// A plug-in file that isn't one ends its own row at the load step.
+#[test]
+fn the_plugin_check_reports_a_plugin_that_wont_load() {
+    use opendj_plugin_host::check::{check, Step, Target};
+    let target = Target {
+        name: "Missing".into(),
+        vendor: String::new(),
+        format: "CLAP",
+        plugin: Plugin::Clap {
+            file: "/nowhere/missing.clap".into(),
+            id: "x".into(),
+        },
+        instrument: false,
+    };
+    let row = check(&helper(), &target, opendj_plugin_host::check::TIMEOUT);
+    assert!(!row.load.ok(), "{:?}", row.load);
+    assert_eq!(row.play, Step::Skipped);
+    assert!(!row.ok());
+}
+
+/// A plug-in that says its latency changed is read again: the helper
+/// passes the new figure on while it runs.
+#[test]
+fn a_latency_change_reaches_the_client() {
+    let plugin = Plugin::Clap {
+        file: test_plugin(),
+        id: ID.into(),
+    };
+    let found =
+        presets(&helper(), &plugin, Duration::from_secs(20)).expect("the presets are listed");
+    let (_conn, helper) = start();
+    assert_eq!(helper.info().latency, 64);
+    assert_eq!(helper.latency(), 64);
+    helper
+        .load_preset(&found[0].1)
+        .expect("a preset in the plugin loads");
+    let end = std::time::Instant::now() + Duration::from_secs(5);
+    while helper.latency() != 128 && std::time::Instant::now() < end {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert_eq!(helper.latency(), 128);
+    // What it said when it loaded stays as it was.
+    assert_eq!(helper.info().latency, 64);
+}

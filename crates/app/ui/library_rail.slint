@@ -283,7 +283,7 @@ component SourceDragList inherits Rectangle {
     property <int> drag-to: drag-from < 0 ? -1 : max(0, min(items.length - 1, drag-from + round(drag-dy / row-h)));
     property <int> drag-kind;
     function name-of(i: int) -> string {
-        i == -1 ? "Library Health" : i < names.length ? names[i] : SourceUi.sources[i - names.length].name
+        i == -1 ? @tr("Library Health") : i < names.length ? names[i] : SourceUi.sources[i - names.length].name
     }
     height: items.length * row-h;
     for i[pos] in items: Rectangle {
@@ -425,7 +425,7 @@ export component SourceRail inherits Rectangle {
     callback picked(source: int);
     callback health-picked();
     callback shown-changed(source: int, on: bool);
-    property <[string]> names: ["Library", "Files", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud", "Jam"];
+    property <[string]> names: [@tr("Library"), @tr("Files"), "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", @tr("Albums"), @tr("Recordings"), "Mixcloud", "Jam"];
     // The rail shows Collection, then RailOrder's sections in the DJ's
     // order. OneLibrary (7) isn't a source: openDJ writes it when exporting
     // to a USB stick. Bandcamp (5) and Beatport (6) wait for the stores.
@@ -472,7 +472,7 @@ export component SourceRail inherits Rectangle {
                     if i == -1: RailButton {
                         y: 0;
                         selected: RailOrder.cursor == -2 ? source == 0 && HealthUi.view : RailOrder.cursor == -1;
-                        tip: "Library Health";
+                        tip: @tr("Library Health");
                         HealthIcon {}
                         clicked => { root.activate-entry(-1); }
                     }
@@ -522,7 +522,7 @@ export component SourceRail inherits Rectangle {
         list := VerticalLayout {
             padding: 8px;
             spacing: 2px;
-            SourceMenuTitle { text: "Built-in"; }
+            SourceMenuTitle { text: @tr("Built-in"); }
             SourceDragList {
                 items: RailOrder.built-in;
                 names: names;
@@ -537,7 +537,7 @@ export component SourceRail inherits Rectangle {
                     }
                 }
             }
-            SourceMenuTitle { text: "External"; }
+            SourceMenuTitle { text: @tr("External"); }
             SourceDragList {
                 items: RailOrder.menu-external;
                 names: names;
@@ -554,7 +554,7 @@ export component SourceRail inherits Rectangle {
                 background: msa.has-hover ? Theme.n-262629 : transparent;
                 Text {
                     x: 24px;
-                    text: "More sources…";
+                    text: @tr("More sources…");
                     color: msa.has-hover ? Theme.text : Theme.text-dim;
                     font-size: 14px;
                     vertical-alignment: center;

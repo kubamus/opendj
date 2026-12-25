@@ -391,7 +391,9 @@ impl HostStateImpl for HostMain {
 }
 
 impl HostLatencyImpl for HostMain {
-    fn changed(&self) {}
+    fn changed(&self) {
+        self.latency_changed.set(true);
+    }
 }
 
 impl HostAudioPortsImpl for HostMain {
@@ -412,6 +414,8 @@ impl HostNotePortsImpl for HostMain {
 /// from the helper's main loop.
 #[derive(Default)]
 struct HostMain {
+    /// The plug-in said its latency changed; read again from `idle`.
+    latency_changed: Cell<bool>,
     timers: RefCell<Vec<ClapTimer>>,
     next_timer: Cell<u32>,
     #[cfg(all(unix, not(target_os = "macos")))]
@@ -661,6 +665,23 @@ impl MainThread for ClapMain {
         self.run_timers();
         #[cfg(all(unix, not(target_os = "macos")))]
         self.run_fds();
+    }
+
+    /// Read again when the plug-in says it changed. CLAP lets latency
+    /// change only while a plug-in is deactivated, and one that is running
+    /// asks for a restart first; the helper doesn't restart plug-ins, so
+    /// such a plug-in keeps its figure until it is loaded again.
+    fn latency(&mut self) -> Option<u32> {
+        let changed = self
+            .instance
+            .access_handler(|h: &HostMain| h.latency_changed.replace(false));
+        if !changed {
+            return None;
+        }
+        let handle = self.instance.plugin_handle();
+        handle
+            .get_extension::<PluginLatency>()
+            .map(|l| l.get(&handle))
     }
 
     fn next_idle(&self) -> Option<Duration> {

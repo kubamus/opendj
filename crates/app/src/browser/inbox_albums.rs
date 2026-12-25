@@ -4,6 +4,7 @@
 //! straight to Play Ready. The files move there and then, whether or not
 //! the DJ has file moves on: a fresh download isn't in another app yet.
 
+use opendj_i18n::{tr, tr_str};
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -228,7 +229,7 @@ impl Browser {
         let Some(root) = self.folders.albums.clone() else {
             self.inbox_albums.waiting = Some(dir.to_path_buf());
             let tx = self.inbox_albums.tx.clone();
-            crate::prefs::choose_folder("Choose your Albums folder", move |picked| {
+            crate::prefs::choose_folder(tr_str!("Choose your Albums folder"), move |picked| {
                 let _ = tx.send(picked);
             });
             return;
@@ -307,10 +308,7 @@ impl Browser {
         let n = album.tracks.len();
         self.undo = Some(Undo {
             batch: Some(batch),
-            text: format!(
-                "Undo Move to Albums ({n} track{})",
-                if n == 1 { "" } else { "s" }
-            ),
+            text: tr!("Undo Move to Albums ({})", super::health::tracks(n)),
             restore: Vec::new(),
             changes: None,
             relinked: Vec::new(),

@@ -108,7 +108,7 @@ component LearnButton inherits Rectangle {
             background: MapMode.learning ? Theme.n-141416 : Theme.lilac;
         }
         Text {
-            text: MapMode.learning ? "Learning" : "Learn";
+            text: MapMode.learning ? @tr("Learning") : @tr("Learn");
             color: MapMode.learning ? Theme.n-141416 : Theme.lilac;
             font-size: 12px;
             font-weight: 700;
@@ -253,7 +253,7 @@ export component MapColumn inherits Rectangle {
             padding-bottom: 8px;
             spacing: 8px;
             Text {
-                text: MapMode.connected ? MapMode.device + (MapMode.mapping != "" ? "  ·  " + MapMode.mapping : "") : "No controller plugged in";
+                text: MapMode.connected ? MapMode.device + (MapMode.mapping != "" ? "  ·  " + MapMode.mapping : "") : @tr("No controller plugged in");
                 color: MapMode.connected ? Theme.text : Theme.text-dim;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -267,7 +267,7 @@ export component MapColumn inherits Rectangle {
             padding-right: 12px;
             padding-bottom: 8px;
             SearchField {
-                placeholder: "Search mapped";
+                placeholder: @tr("Search mapped");
                 text <=> MapMode.search;
                 edited => { MapMode.filter(); }
             }
@@ -282,7 +282,7 @@ export component MapColumn inherits Rectangle {
                 padding-bottom: 8px;
                 spacing: 6px;
                 TargetChip {
-                    text: "All";
+                    text: @tr("All");
                     count: MapMode.total;
                     on: MapMode.chip == "";
                     clicked => {
@@ -309,10 +309,10 @@ export component MapColumn inherits Rectangle {
                 padding-right: 4px;
                 Rectangle { width: MapCols.icon; }
                 Text { width: MapCols.ch; text: "Ch"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                Text { width: MapCols.control; text: "Control"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                Text { width: MapCols.target; text: "Target"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                Text { horizontal-stretch: 1; text: "Action"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                Text { width: 26px; text: "Light"; color: Theme.text-dim; font-size: 9.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
+                Text { width: MapCols.control; text: @tr("Control"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                Text { width: MapCols.target; text: @tr("Target"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                Text { horizontal-stretch: 1; text: @tr("Action"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                Text { width: 26px; text: @tr("Light"); color: Theme.text-dim; font-size: 9.5px; font-weight: 600; vertical-alignment: center; horizontal-alignment: center; }
                 Rectangle { width: MapCols.remove; }
             }
             Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
@@ -322,9 +322,9 @@ export component MapColumn inherits Rectangle {
             Text {
                 y: 24px;
                 width: parent.width - 48px;
-                text: !MapMode.connected ? "Plug in a controller to map its controls."
-                    : MapMode.total == 0 ? "Nothing mapped yet. With Learn on, click a control on screen, then move one on the controller."
-                    : "Nothing matches.";
+                text: !MapMode.connected ? @tr("Plug in a controller to map its controls.")
+                    : MapMode.total == 0 ? @tr("Nothing mapped yet. With Learn on, click a control on screen, then move one on the controller.")
+                    : @tr("Nothing matches.");
                 color: Theme.text-dim;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -349,8 +349,8 @@ export component MapColumn inherits Rectangle {
             if MapMode.selected < 0 || !ControllerEditor.editing: Text {
                 x: 12px;
                 width: parent.width - 24px;
-                text: MapMode.selected < 0 ? "Click a row to see its options."
-                    : ControllerEditor.loading ? "Reading the mapping…" : "This row has no options to change.";
+                text: MapMode.selected < 0 ? @tr("Click a row to see its options.")
+                    : ControllerEditor.loading ? @tr("Reading the mapping…") : @tr("This row has no options to change.");
                 color: Theme.text-dim;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -385,7 +385,7 @@ export component MapColumn inherits Rectangle {
                         vertical-alignment: center;
                     }
                     Text {
-                        text: MapMode.advanced ? "Hide Advanced" : "Show Advanced";
+                        text: MapMode.advanced ? @tr("Hide Advanced") : @tr("Show Advanced");
                         color: ata.has-hover ? Theme.text : Theme.text-dim;
                         font-size: 12px;
                         font-weight: 600;
@@ -407,7 +407,7 @@ export component MapColumn inherits Rectangle {
                 spacing: 8px;
                 ColumnButton {
                     y: (parent.height - self.height) / 2;
-                    text: "Done";
+                    text: @tr("Done");
                     primary: true;
                     clicked => { MapMode.done(); }
                 }

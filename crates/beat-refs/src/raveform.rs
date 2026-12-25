@@ -4,9 +4,10 @@
 //! of 1,423 EDM tracks played in DJ mixes, on audio from YouTube. It ships
 //! the annotations, not the audio: `tracks.jsonl` names each track (`id`
 //! is its YouTube video, `title` reads "Artist - Title [Label - Cat]",
-//! `duration` in seconds) and `structures/beats/<id>.beat.csv` holds its
-//! beats as `time,downbeat,section` (downbeat is the beat's place in its
-//! bar, 1 for a downbeat).
+//! `duration` in seconds) and `structures/beats/<n>.<id>.beat.csv` (`n` a
+//! running number) holds the beats of the 1,423 annotated ones as
+//! `time,downbeat,section` (downbeat is the beat's place in its bar, 1 for
+//! a downbeat).
 
 use std::collections::HashMap;
 use std::fs;
@@ -29,13 +30,24 @@ pub fn load(dir: &Path) -> Result<Vec<Annotated>, String> {
     let list = dir.join("tracks.jsonl");
     let text = fs::read_to_string(&list).map_err(|e| format!("{}: {e}", list.display()))?;
     let beats_dir = dir.join("structures").join("beats");
+    // The annotated files by track id: `0002.kfJQCu-Jbec.beat.csv`.
+    let files: HashMap<String, std::path::PathBuf> = fs::read_dir(&beats_dir)
+        .map_err(|e| format!("{}: {e}", beats_dir.display()))?
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let stem = name.strip_suffix(".beat.csv")?;
+            let id = stem.split_once('.').map_or(stem, |(_, id)| id);
+            Some((id.to_string(), e.path()))
+        })
+        .collect();
     let mut out = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let v: serde_json::Value = serde_json::from_str(line).map_err(|e| e.to_string())?;
         let (Some(id), Some(title)) = (v["id"].as_str(), v["title"].as_str()) else {
             continue;
         };
-        let Ok(csv) = fs::read_to_string(beats_dir.join(format!("{id}.beat.csv"))) else {
+        let Some(Ok(csv)) = files.get(id).map(fs::read_to_string) else {
             continue;
         };
         let (beats, positions) = parse_beats(&csv);
@@ -166,6 +178,28 @@ mod tests {
         assert_eq!(a, b);
         let c = words("Secret Cinema & Egbert - Maximaal (Egbert Remix)");
         assert!(likeness(&a, &c) < 0.8);
+    }
+
+    #[test]
+    fn loads_numbered_beat_files_by_id() {
+        let dir = std::env::temp_dir().join(format!("beat-refs-{}", std::process::id()));
+        let beats = dir.join("structures").join("beats");
+        fs::create_dir_all(&beats).unwrap();
+        fs::write(
+            dir.join("tracks.jsonl"),
+            "{\"id\":\"kfJQCu-Jbec\",\"title\":\"A - B [L]\",\"duration\":430.0}\n\
+             {\"id\":\"notAnnotated\",\"title\":\"C - D\",\"duration\":300.0}\n",
+        )
+        .unwrap();
+        fs::write(
+            beats.join("0002.kfJQCu-Jbec.beat.csv"),
+            "time,downbeat,section\n0.11,1,intro\n0.59,2,intro\n",
+        )
+        .unwrap();
+        let got = load(&dir).unwrap();
+        let _ = fs::remove_dir_all(&dir);
+        assert_eq!(got.len(), 1);
+        assert_eq!((got[0].id.as_str(), got[0].beats.len()), ("kfJQCu-Jbec", 2));
     }
 
     #[test]

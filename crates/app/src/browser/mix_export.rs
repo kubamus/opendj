@@ -9,6 +9,7 @@
 //! split into parts are joined back into one MP3. The work runs on its own
 //! thread; long WAVs are streamed, never held in memory.
 
+use opendj_i18n::{tr, tr_str};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::channel;
 
@@ -58,7 +59,7 @@ impl Browser {
                 if let Some(app) = b.app.upgrade() {
                     app.global::<FilesUi>().set_mixcloud_signed_in(false);
                 }
-                b.set_mix_status("Signed out of Mixcloud.");
+                b.set_mix_status(tr_str!("Signed out of Mixcloud."));
             })
         });
     }
@@ -110,7 +111,7 @@ impl Browser {
         }
         if self.tree != MIXED_SETS || self.rows.get(row).copied().flatten().is_none() {
             if let Some(app) = self.app.upgrade() {
-                app.set_alert("Pick a mixed set in Mixed Sets first.".into());
+                app.set_alert(tr!("Pick a mixed set in Mixed Sets first.").into());
             }
             return;
         }
@@ -135,9 +136,11 @@ impl Browser {
         let (tx, rx) = channel();
         self.mix_export = Some(rx);
         self.set_mix_status(match job {
-            Job::Export => "Making the Mixcloud MP3…",
-            Job::Upload if !mixcloud_upload::signed_in() => "Sign in to Mixcloud in your browser…",
-            Job::Upload => "Getting ready to upload…",
+            Job::Export => tr_str!("Making the Mixcloud MP3…"),
+            Job::Upload if !mixcloud_upload::signed_in() => {
+                tr_str!("Sign in to Mixcloud in your browser…")
+            }
+            Job::Upload => tr_str!("Getting ready to upload…"),
         });
         std::thread::Builder::new()
             .name("mixcloud".into())
@@ -149,8 +152,9 @@ impl Browser {
                 match job {
                     Job::Export => match export(&path, &title, &artist, &status) {
                         Ok((mp3, _)) => send(Progress::Made(mp3)),
-                        Err(e) => send(Progress::Failed(format!(
-                            "Couldn't make the Mixcloud MP3: {e}"
+                        Err(e) => send(Progress::Failed(tr!(
+                            "Couldn't make the Mixcloud MP3: {}",
+                            e
                         ))),
                     },
                     Job::Upload => upload(&path, &title, &artist, &send),
@@ -183,14 +187,14 @@ impl Browser {
                 Progress::SignedIn(on) => ui.set_mixcloud_signed_in(on),
                 Progress::Made(mp3) => {
                     let name = mp3.file_name().unwrap_or_default().to_string_lossy();
-                    let made = format!("Made {name}, with its tracklist.");
+                    let made = tr!("Made {}, with its tracklist.", name);
                     ui.set_mix_status(made.into());
                     files::reveal(&mp3);
                     self.add_recordings(&[mp3]);
                 }
                 Progress::Uploaded(url) => {
                     ui.set_mix_status(
-                        "On Mixcloud, private for now: name it, add tags and a cover, then publish."
+                        tr_str!("On Mixcloud, private for now: name it, add tags and a cover, then publish.")
                             .into(),
                     );
                     open_in_browser(&url);
@@ -230,8 +234,9 @@ fn upload(path: &Path, title: &str, artist: &str, send: &dyn Fn(Progress)) {
     let (mp3, sections) = match made {
         Ok(m) => m,
         Err(e) => {
-            return send(Progress::Failed(format!(
-                "Couldn't make the Mixcloud MP3: {e}"
+            return send(Progress::Failed(tr!(
+                "Couldn't make the Mixcloud MP3: {}",
+                e
             )))
         }
     };
@@ -249,7 +254,7 @@ fn upload(path: &Path, title: &str, artist: &str, send: &dyn Fn(Progress)) {
             let pct = (share * 100.0).min(99.0) as i64;
             if pct != last {
                 last = pct;
-                status(format!("Uploading to Mixcloud… {pct}%"));
+                status(tr!("Uploading to Mixcloud… {}%", pct));
             }
         });
         match result {
@@ -257,7 +262,9 @@ fn upload(path: &Path, title: &str, artist: &str, send: &dyn Fn(Progress)) {
             Err(UploadError::SignedOut) if attempt == 0 => {
                 mixcloud_upload::forget_token();
                 send(Progress::SignedIn(false));
-                status("Mixcloud signed you out. Sign in again in your browser…".into());
+                status(tr!(
+                    "Mixcloud signed you out. Sign in again in your browser…"
+                ));
                 match mixcloud_upload::sign_in() {
                     Ok(t) => {
                         send(Progress::SignedIn(true));
@@ -267,12 +274,10 @@ fn upload(path: &Path, title: &str, artist: &str, send: &dyn Fn(Progress)) {
                 }
             }
             Err(UploadError::SignedOut) => {
-                return send(Progress::Failed(
-                    "Mixcloud didn't accept the sign-in.".into(),
-                ))
+                return send(Progress::Failed(tr!("Mixcloud didn't accept the sign-in.")))
             }
             Err(UploadError::Other(e)) => {
-                return send(Progress::Failed(format!("Mixcloud upload failed: {e}")))
+                return send(Progress::Failed(tr!("Mixcloud upload failed: {}", e)))
             }
         }
     }
@@ -425,7 +430,7 @@ fn export(
                 let pct = (done / total * 100.0).min(99.0) as i64;
                 if pct != last {
                     last = pct;
-                    status(format!("Making the Mixcloud MP3… {pct}%"));
+                    status(tr!("Making the Mixcloud MP3… {}%", pct));
                 }
             }
             true

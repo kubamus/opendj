@@ -467,6 +467,12 @@ impl Builder {
         let clips = self.id();
         self.line(4, &format!("<Clips id=\"{clips}\">"));
         for p in &t.arrangement {
+            // A scratch played from the track runs backwards, which a
+            // DAWproject's warp can't.
+            if p.clip.audio.as_ref().is_some_and(|a| a.vinyl) {
+                self.left_out.insert(format!("{}: scratches", t.name));
+                continue;
+            }
             self.clip(p, probe)?;
         }
         self.line(4, "</Clips>");
@@ -737,6 +743,10 @@ mod tests {
             warp: vec![(0.0, 1.0), (16.0, 9.0)],
             start: 0.0,
             gain: 1.0,
+            vinyl: false,
+            pitch: 0.0,
+            begin: None,
+            once: false,
         });
         let mut p = Placed::new(16.0, 16.0, clip);
         p.offset = 2.0;
@@ -942,6 +952,10 @@ mod tests {
             warp: Vec::new(),
             start: 0.0,
             gain: 1.0,
+            vinyl: false,
+            pitch: 0.0,
+            begin: None,
+            once: false,
         });
         t.arrangement = vec![Placed::new(0.0, 1.0, clip)];
         let tracks = vec![t];

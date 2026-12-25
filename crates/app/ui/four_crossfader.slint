@@ -1,0 +1,157 @@
+// The crossfader of the four-deck layouts: the 2-Deck one, with the decks
+// on each side as outlined chips at its ends. A right-click switches it
+// off and on and puts each deck on a side (left, thru or right, Mixxx's
+// `orientation`); in 4-Deck Compact it also picks the mixer.
+import { Theme } from "theme.slint";
+import { ControlFader, Controls } from "controls.slint";
+import { SegmentBar } from "pills.slint";
+
+// 4-Deck Compact's mixer: 0 "2+2" (the 2-Deck mixer by decks 1 and 2, a
+// short one by 3 and 4), 1 "4" (four channel strips the full height).
+export global CompactMixer {
+    in-out property <int> mixer: 0;
+    callback changed-mixer(mixer: int);
+}
+
+// A deck's number, outlined in its colour, at an end of the crossfader.
+export component DeckChip inherits Rectangle {
+    in property <int> deck;
+    width: 18px;
+    height: 16px;
+    y: 6px;
+    border-radius: Theme.corner(4px);
+    border-width: 1.5px;
+    border-color: Theme.deck-color(deck);
+    Text { text: deck + 1; color: Theme.deck-color(deck); font-size: 10px; font-weight: 800; }
+}
+
+export component FourCrossfader inherits Rectangle {
+    // Offer the 4-Deck Compact mixer choice in the menu.
+    in property <bool> mixer-choice: false;
+    property <int> enabled-index: Controls.resolve("[Mixer]", "crossfader_enabled");
+    property <bool> on: Controls.value(enabled-index, Controls.tick) > 0;
+    property <int> automix-index: Controls.resolve("[AutoDJ]", "enabled");
+    property <bool> automix: Controls.value(automix-index, Controls.tick) > 0;
+    property <length> menu-x;
+    // Each deck's side: 0 left, 1 thru, 2 right.
+    property <[int]> sides: [
+        Controls.value(Controls.resolve("[Channel1]", "orientation"), Controls.tick),
+        Controls.value(Controls.resolve("[Channel2]", "orientation"), Controls.tick),
+        Controls.value(Controls.resolve("[Channel3]", "orientation"), Controls.tick),
+        Controls.value(Controls.resolve("[Channel4]", "orientation"), Controls.tick),
+    ];
+    HorizontalLayout {
+        spacing: 6px;
+        for d in [0, 2, 1, 3]: HorizontalLayout {
+            visible: sides[d] == 0;
+            width: sides[d] == 0 ? 18px : 0px;
+            if sides[d] == 0: DeckChip { deck: d; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            ControlFader {
+                height: 28px;
+                group: "[Master]";
+                key: "crossfader";
+                vertical: false;
+                center-mark: true;
+                ticks: 9;
+                look: 1;
+                disabled: !on && !automix;
+                locked: automix;
+                context-menu(x, y) => {
+                    menu-x = x;
+                    menu.show();
+                }
+            }
+        }
+        for d in [0, 2, 1, 3]: HorizontalLayout {
+            visible: sides[d] == 2;
+            width: sides[d] == 2 ? 18px : 0px;
+            if sides[d] == 2: DeckChip { deck: d; }
+        }
+    }
+    menu := PopupWindow {
+        x: min(menu-x, root.width - self.width);
+        y: root.height + 2px;
+        width: 180px;
+        Rectangle {
+            background: Theme.panel-raised;
+            border-radius: Theme.radius;
+            border-width: 1px;
+            border-color: Theme.border;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: Theme.s-00000080;
+        }
+        VerticalLayout {
+            padding: 4px;
+            spacing: 2px;
+            Rectangle {
+                height: 24px;
+                background: ta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+                border-radius: Theme.corner(4px);
+                Text {
+                    x: 10px;
+                    text: on ? @tr("Disable crossfader") : @tr("Enable crossfader");
+                    color: Theme.text;
+                    font-size: 11px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                ta := TouchArea { clicked => { Controls.toggle(enabled-index); } }
+            }
+            // Why it won't move, and how to get it back.
+            if automix: Text {
+                height: 22px;
+                x: 10px;
+                text: @tr("Automix has it: turn it off to take over");
+                color: Theme.automix;
+                font-size: 10px;
+                vertical-alignment: center;
+            }
+            if mixer-choice: HorizontalLayout {
+                height: 26px;
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 8px;
+                Text { text: "Mixer"; color: Theme.text; font-size: 11px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+                SegmentBar {
+                    y: 2px;
+                    width: 84px;
+                    height: 22px;
+                    font-size: 10.5px;
+                    even: true;
+                    choices: ["2+2", "4"];
+                    chosen: CompactMixer.mixer;
+                    picked(i) => {
+                        CompactMixer.mixer = i;
+                        CompactMixer.changed-mixer(i);
+                    }
+                }
+            }
+            // Each deck's side: L | T | R.
+            for d in [2, 0, 1, 3]: HorizontalLayout {
+                height: 26px;
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 8px;
+                Text { text: "Deck " + (d + 1); color: Theme.deck-color(d); font-size: 11px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                SegmentBar {
+                    y: 2px;
+                    width: 84px;
+                    height: 22px;
+                    font-size: 10.5px;
+                    even: true;
+                    choices: ["L", "T", "R"];
+                    chosen: sides[d];
+                    picked(i) => { Controls.set-value(Controls.resolve("[Channel" + (d + 1) + "]", "orientation"), i); }
+                }
+            }
+        }
+    }
+}
+
+// One deck's part of the bar under the strips, on the strip's outer side:
+// SYNC, the BPM, the tempo (a click opens key lock, quantize, a reset and
+// the range) and a thin tempo fader. Decks 2 and 4 run right to left.

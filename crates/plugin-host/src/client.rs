@@ -136,6 +136,18 @@ pub struct Connection {
     midi_out: Vec<Midi>,
 }
 
+impl Connection {
+    /// The plug-in's latency now, in frames (see [`Helper::latency`]).
+    /// Wait-free, for the audio thread.
+    pub fn latency(&self) -> u32 {
+        // A helper that is gone plays its track dry: no latency.
+        if self.gone {
+            return 0;
+        }
+        self.shm.header().latency.load(Ordering::Acquire)
+    }
+}
+
 /// What the audio thread last saw, for the control thread to act on.
 #[derive(Default)]
 struct Health {
@@ -194,6 +206,23 @@ impl Runner {
             Runner::Threads(_) => std::process::id(),
         }
     }
+}
+
+/// The helper binary: next to the running program, else (run from
+/// source) one built with another profile in the same target folder.
+pub fn helper_path() -> Option<PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let name = format!("opendj-plugin-host{}", std::env::consts::EXE_SUFFIX);
+    let dir = exe.parent()?;
+    let path = dir.join(&name);
+    if path.is_file() {
+        return Some(path);
+    }
+    let target = dir.parent()?;
+    ["release", "fast", "debug"]
+        .iter()
+        .map(|profile| target.join(profile).join(&name))
+        .find(|p| p.is_file())
 }
 
 /// The helper's arguments that pick the plugin.
@@ -558,7 +587,14 @@ fn finish_start(
                 }
                 read_info(&mut helper.info, &line);
             }
-            Err(_) => {
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                helper.kill();
+                return Err(io::Error::new(
+                    io::ErrorKind::UnexpectedEof,
+                    "the plugin's helper stopped while it loaded",
+                ));
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => {
                 helper.kill();
                 return Err(io::Error::new(
                     io::ErrorKind::TimedOut,
@@ -728,6 +764,16 @@ impl Connection {
     /// plays the block dry). Real-time safe.
     pub fn collect(&mut self, mut output: [&mut [f32]; CHANNELS], deadline: Duration) -> Outcome {
         self.collect_until(&mut output, Instant::now() + deadline)
+    }
+
+    /// Waits again for a block [`Connection::collect`] gave up on as
+    /// [`Outcome::Late`]. For offline use (the plug-in check), where a
+    /// slow block is waited for rather than played dry.
+    pub fn collect_late(&mut self, output: [&mut [f32]; CHANNELS], deadline: Duration) -> Outcome {
+        if self.pending {
+            self.awaiting = true;
+        }
+        self.collect(output, deadline)
     }
 
     fn collect_until(&mut self, output: &mut [&mut [f32]; CHANNELS], end: Instant) -> Outcome {
@@ -983,7 +1029,14 @@ impl Helper {
         h.readout[..n].iter().map(shm::load_f32).collect()
     }
 
-    /// The plugin's name, parameters and latency, as it reported them.
+    /// The plug-in's latency now, in frames: [`Info::latency`] until the
+    /// plug-in says it changed. Wait-free.
+    pub fn latency(&self) -> u32 {
+        self.shm.header().latency.load(Ordering::Acquire)
+    }
+
+    /// The plugin's name, parameters and latency, as it reported them
+    /// when it loaded.
     pub fn info(&self) -> &Info {
         &self.info
     }

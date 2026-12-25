@@ -2,6 +2,7 @@
 //! passwords in the system keychain, the broadcaster fed from the engine's
 //! master, the audible track for now-playing, and the ON AIR panel's rows.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -310,7 +311,7 @@ impl Broadcast {
         let mut all = stations();
         all.push(Station {
             id: new_id(),
-            name: format!("Station {}", all.len() + 1),
+            name: tr!("Station {}", all.len() + 1),
             ..Station::default()
         });
         save_stations(&all);
@@ -337,7 +338,7 @@ impl Broadcast {
         let password = self.password(&station.id);
         std::thread::spawn(move || {
             let result = if station.host.trim().is_empty() {
-                Err("Fill in the server first.".to_string())
+                Err(tr!("Fill in the server first."))
             } else {
                 Broadcaster::test(&station, &password)
             };
@@ -377,7 +378,7 @@ impl Broadcast {
                     State::Failed => 3,
                 },
                 message: if s.behind && s.message.is_empty() {
-                    "The upload fell behind".into()
+                    tr!("The upload fell behind").into()
                 } else {
                     s.message.clone().into()
                 },

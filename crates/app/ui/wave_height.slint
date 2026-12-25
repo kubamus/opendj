@@ -239,7 +239,7 @@ export component WaveHeightList inherits VerticalLayout {
     padding-top: 10px;
     spacing: 12px;
     WaveRow {
-        title: "HEIGHT";
+        title: @tr("HEIGHT");
         WaveSlider {
             steps: WaveHeight.steps;
             default-level: WaveHeight.default-level;
@@ -266,7 +266,7 @@ export component WaveHeightList inherits VerticalLayout {
         }
     }
     WaveRow {
-        title: "ZOOM";
+        title: @tr("ZOOM");
         WaveSlider {
             steps: WaveZoom.steps;
             default-level: WaveZoom.default-level;
@@ -280,9 +280,9 @@ export component WaveHeightList inherits VerticalLayout {
     }
     Rectangle { height: 1px; background: Theme.border; }
     WaveRow {
-        title: "SIZE";
+        title: @tr("SIZE");
         WaveSegments {
-            choices: ["Full", "Half"];
+            choices: [@tr("Full"), @tr("Half")];
             chosen: WaveLook.half ? 1 : 0;
             picked(i) => {
                 WaveLook.pick-half(i == 1);
@@ -291,9 +291,9 @@ export component WaveHeightList inherits VerticalLayout {
         }
     }
     WaveRow {
-        title: "STYLE";
+        title: @tr("STYLE");
         WaveSegments {
-            choices: ["RGB", "3-Band", "Stems", "Mono"];
+            choices: ["RGB", @tr("3-Band"), "Stems", @tr("Mono")];
             chosen: WaveLook.color;
             picked(i) => {
                 WaveLook.pick-color(i);
@@ -303,9 +303,9 @@ export component WaveHeightList inherits VerticalLayout {
     }
     // RGB's palette, only with RGB.
     if WaveLook.color == 0: WaveRow {
-        title: "COLOR";
+        title: @tr("COLOR");
         WaveSegments {
-            choices: WaveLook.skin-colors.length > 0 ? ["Red-Amber", "Red-Green-Blue", "Skin"] : ["Red-Amber", "Red-Green-Blue"];
+            choices: WaveLook.skin-colors.length > 0 ? [@tr("Red-Amber"), @tr("Red-Green-Blue"), @tr("Skin")] : [@tr("Red-Amber"), @tr("Red-Green-Blue")];
             swatches: WaveLook.skin-colors.length > 0
                 ? [[Theme.f-c8372d, Theme.f-f0a830, Theme.f-b4e4ff], [Theme.f-e8322a, Theme.f-3cd25a, Theme.f-3c82ff], WaveLook.skin-colors]
                 : [[Theme.f-c8372d, Theme.f-f0a830, Theme.f-b4e4ff], [Theme.f-e8322a, Theme.f-3cd25a, Theme.f-3c82ff]];
@@ -318,9 +318,9 @@ export component WaveHeightList inherits VerticalLayout {
     }
     // The 3-Band palette, only with 3-Band.
     if WaveLook.color == 1: WaveRow {
-        title: "COLOR";
+        title: @tr("COLOR");
         WaveSegments {
-            choices: WaveLook.skin-colors.length > 0 ? ["Blue-Orange", "Lilac-Cyan", "Skin"] : ["Blue-Orange", "Lilac-Cyan"];
+            choices: WaveLook.skin-colors.length > 0 ? [@tr("Blue-Orange"), @tr("Lilac-Cyan"), @tr("Skin")] : [@tr("Blue-Orange"), @tr("Lilac-Cyan")];
             swatches: WaveLook.skin-colors.length > 0
                 ? [[Theme.f-0050e0, Theme.f-f8a000, Theme.f-f0e8d0], [Theme.f-b69cff, Theme.f-22c7e0, Theme.f-f4fbff], WaveLook.skin-colors]
                 : [[Theme.f-0050e0, Theme.f-f8a000, Theme.f-f0e8d0], [Theme.f-b69cff, Theme.f-22c7e0, Theme.f-f4fbff]];
@@ -333,9 +333,9 @@ export component WaveHeightList inherits VerticalLayout {
     }
     // Mono's tint: the accent, white, or one of the accent swatches.
     if WaveLook.color == 3: WaveRow {
-        title: "COLOR";
+        title: @tr("COLOR");
         WaveSegments {
-            choices: ["Accent", "White", "Custom"];
+            choices: [@tr("Accent"), @tr("White"), @tr("Custom")];
             chosen: WaveLook.mono-tint;
             picked(i) => {
                 WaveLook.pick-mono-tint(i);
@@ -355,9 +355,9 @@ export component WaveHeightList inherits VerticalLayout {
     }
     // How the stems are laid out, in place of a palette, only with Stems.
     if WaveLook.color == 2: WaveRow {
-        title: "LAYOUT";
+        title: @tr("LAYOUT");
         WaveSegments {
-            choices: ["Layered", "Split"];
+            choices: [@tr("Layered"), @tr("Split")];
             chosen: WaveLook.stem-layout;
             picked(i) => {
                 WaveLook.pick-stem-layout(i);
@@ -366,9 +366,9 @@ export component WaveHeightList inherits VerticalLayout {
         }
     }
     WaveRow {
-        title: "NEEDLE";
+        title: @tr("NEEDLE");
         WaveSegments {
-            choices: ["Center", "Left"];
+            choices: [@tr("needle" => "Center"), @tr("Left")];
             chosen: WaveLook.needle < 0.5 ? 1 : 0;
             picked(i) => {
                 WaveLook.pick-needle-left(i == 1);
@@ -380,7 +380,7 @@ export component WaveHeightList inherits VerticalLayout {
     // waveforms, together) and the track's timed lyrics along the bottom
     // of the large waveforms, each an on/off switch, side by side.
     WaveRow {
-        title: "PHRASES";
+        title: @tr("PHRASES");
         VerticalLayout {
             alignment: center;
             Switch {
@@ -392,7 +392,7 @@ export component WaveHeightList inherits VerticalLayout {
             }
         }
         Rectangle { horizontal-stretch: 1; }
-        RowTitle { text: "LYRICS"; }
+        RowTitle { text: @tr("LYRICS"); }
         VerticalLayout {
             alignment: center;
             Switch {

@@ -2,6 +2,7 @@
 //! library itself, Automix and lookups.
 
 use super::*;
+use opendj_i18n::tr;
 
 impl Browser {
     /// Replaces the collection, e.g. when the library has been brought up
@@ -209,7 +210,7 @@ impl Browser {
         let ordered: Vec<usize> = picked.iter().map(|&i| list[i]).collect();
         self.automix_before_order = Some(std::mem::replace(&mut self.side[0], ordered));
         self.refresh_side();
-        format!("Put in order: {}", order.name())
+        tr!("Put in order: {}", order.name())
     }
 
     /// Puts the Automix list back as it was before the last Order pick, if

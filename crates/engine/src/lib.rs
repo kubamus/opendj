@@ -33,7 +33,9 @@ pub mod decode;
 pub mod drone;
 pub mod dsp;
 mod effects;
+pub mod energy;
 pub mod engine;
+pub mod fixtures;
 pub mod gridfit;
 pub mod groove;
 pub mod groove_dice;
@@ -54,6 +56,7 @@ pub mod keynet;
 pub mod keyshift;
 pub mod kits;
 pub mod latch;
+pub mod latency;
 pub mod link;
 pub mod live_wave;
 pub mod loader;
@@ -110,8 +113,8 @@ pub use controls::{
     NUM_EFFECT_UNITS, NUM_HOTCUES, XFADER_CUT_IN,
 };
 pub use effects::{
-    color_fx_name, effect_name, parameter_names, plugin_index, spectrum_of, step_effect,
-    InstrumentView, NoteInput, PluginLink, SoloEffect, AVAILABLE_EFFECTS, COLOR_FX,
+    color_fx_name, effect_name, parameter_defaults, parameter_names, plugin_index, spectrum_of,
+    step_effect, InstrumentView, NoteInput, PluginLink, SoloEffect, AVAILABLE_EFFECTS, COLOR_FX,
     DEFAULT_EFFECTS, EFFECT_MENU_ORDER, MAX_BUTTON_PARAMETERS, MAX_PARAMETERS, MAX_PLUGINS,
     PLUGIN_BASE, SCOPE_BINS, SCOPE_SAMPLES,
 };
@@ -157,6 +160,25 @@ pub fn protected_loaded(loaded: &LoadedTracks) -> Option<Protection> {
         .iter()
         .flatten()
         .find_map(|t| t.protection().cloned())
+}
+
+/// How the alert ends when a playing deck keeps its track; see
+/// [`AudioEngine::load_track`].
+const LOAD_REFUSED: &str = " is playing, so the track wasn't loaded.";
+
+/// Whether `message` tells the DJ something they see many times a night (a
+/// playing deck kept its track), so it can leave the screen sooner.
+pub fn brief_alert(message: &str) -> bool {
+    message.ends_with(LOAD_REFUSED)
+}
+
+/// A load onto `deck` is refused: it is playing, loads onto playing decks
+/// are off, and it isn't the deck being prepared.
+fn load_guarded(reg: &ControlRegistry, deck: usize) -> bool {
+    let value = |group: &str, key: &str| reg.get(group, key).map_or(0.0, |c| c.get());
+    value(&deck_group(deck), "play") > 0.0
+        && value("[Controls]", "AllowTrackLoadToPlayingDeck") == 0.0
+        && value("[Controls]", "PrepDeck") as usize != deck + 1
 }
 
 pub(crate) fn alert(alerts: &Alerts, message: String) {
@@ -882,19 +904,11 @@ impl AudioEngine {
     /// Puts `track` on `deck` as soon as its file is open; decoding and
     /// analysis carry on in the background (see [`loader`]).
     /// Unless `[Controls],AllowTrackLoadToPlayingDeck` is on, a deck that is
-    /// playing keeps its track and this returns false.
+    /// playing keeps its track and this returns false. The deck open in
+    /// Prep (`[Controls],PrepDeck`) always takes the track.
     pub fn load_track(&self, deck: usize, track: Arc<Track>) -> bool {
-        let on =
-            |group: &str, key: &str| self.registry.get(group, key).is_some_and(|c| c.get_bool());
-        if on(&deck_group(deck), "play") && !on("[Controls]", "AllowTrackLoadToPlayingDeck") {
-            alert(
-                &self.alerts,
-                format!(
-                    "Deck {} is playing, so the track wasn't loaded. Stop the deck first, \
-                     or turn off Protect playing decks in Settings.",
-                    deck + 1
-                ),
-            );
+        if load_guarded(&self.registry, deck) {
+            alert(&self.alerts, format!("Deck {}{LOAD_REFUSED}", deck + 1));
             return false;
         }
         // The deck shows the track's name and tags from now on, before its
@@ -1217,5 +1231,38 @@ mod stream_tests {
             last[0]
         );
         std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod alert_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_refused_load_is_a_brief_alert() {
+        assert!(brief_alert(&format!("Deck 2{LOAD_REFUSED}")));
+        assert!(!brief_alert("The audio device went away."));
+    }
+}
+
+#[cfg(test)]
+mod load_guard_tests {
+    use super::*;
+
+    #[test]
+    fn only_the_prep_deck_takes_a_load_while_it_plays() {
+        let reg = Arc::new(ControlRegistry::new());
+        create_controls(&reg);
+        for deck in 0..2 {
+            reg.get(&deck_group(deck), "play").unwrap().set_bool(true);
+        }
+        assert!(load_guarded(&reg, 0) && load_guarded(&reg, 1));
+        reg.get("[Controls]", "PrepDeck").unwrap().set(1.0);
+        assert!(!load_guarded(&reg, 0), "the Prep deck's track is replaced");
+        assert!(load_guarded(&reg, 1), "a deck in the mix keeps its track");
+        reg.get("[Controls]", "AllowTrackLoadToPlayingDeck")
+            .unwrap()
+            .set_bool(true);
+        assert!(!load_guarded(&reg, 1));
     }
 }

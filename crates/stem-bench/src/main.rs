@@ -12,7 +12,7 @@
 //!                   spleeter-4stems.mlpackage and htdemucs.mlpackage in the
 //!                   weights folder (scripts/models/convert_*_coreml.py)
 //!   --onnx          run HTDemucs as an ONNX graph on the CPU (rten), the
-//!                   app's CPU path, from htdemucs.onnx and htdemucs.f16 in
+//!                   app's CPU path, from htdemucs-fused.onnx and htdemucs.f16 in
 //!                   the weights folder (scripts/models/convert_htdemucs_onnx.py
 //!                   --split)
 //!   --from SECONDS  where Spleeter starts, as if cued there (default: 0)
@@ -331,8 +331,9 @@ fn main() {
 
 fn onnx_run(audio: [&[f32]; 2], o: &Options) -> Result<(), String> {
     use opendj_separation::htdemucs::onnx::Net;
-    let how = "scripts/models/convert_htdemucs_onnx.py htdemucs.safetensors htdemucs.onnx --split";
-    let graph = o.weights.join("htdemucs.onnx");
+    let how =
+        "scripts/models/convert_htdemucs_onnx.py htdemucs.safetensors htdemucs-fused.onnx --split";
+    let graph = o.weights.join("htdemucs-fused.onnx");
     let weights = o.weights.join("htdemucs.f16");
     for p in [&graph, &weights] {
         if !p.is_file() {

@@ -8,6 +8,7 @@
 //! Lists: saved ones are dropped. Tabs saved under their old names
 //! (Automix, Shortlist, Related) keep their places.
 
+use opendj_i18n::{tr_static, tr_static_in};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -17,35 +18,35 @@ use crate::{AppWindow, CueList, SideTab, SideTabs};
 
 /// Each tab's name, by its number as SidePanel's `tab` has it.
 const NAMES: [&str; 12] = [
-    "Queue",
-    "Lists",
-    "Match",
-    "Info",
-    "Cues",
-    "Checklist",
-    "Lyrics",
+    tr_static!("Queue"),
+    tr_static!("Lists"),
+    tr_static_in!("tab", "Match"),
+    tr_static!("Info"),
+    tr_static!("Cues"),
+    tr_static!("Checklist"),
+    tr_static!("Lyrics"),
     // Lists showing one of the DJ's playlists: its own number, no title.
-    "Playlist",
-    "Tags",
-    "Notes",
-    "Requests",
-    "Tonight",
+    tr_static!("Playlist"),
+    tr_static!("Tags"),
+    tr_static!("Notes"),
+    tr_static!("Requests"),
+    tr_static!("Tonight"),
 ];
 
 /// What each tab is for, under its name in the chooser.
 const ABOUT: [&str; 12] = [
-    "What plays next · Automix",
-    "Picks, or a playlist to change",
-    "Tracks that mix with the deck",
-    "The track's fields and file",
+    tr_static!("What plays next · Automix"),
+    tr_static!("Picks, or a playlist to change"),
+    tr_static!("Tracks that mix with the deck"),
+    tr_static!("The track's fields and file"),
     "",
     "",
-    "The playing track's lyrics",
+    tr_static!("The playing track's lyrics"),
     "",
-    "Tag tracks quickly",
-    "A text pad for the gig",
-    "Requests, must-plays, singers",
-    "Played this session",
+    tr_static!("Tag tracks quickly"),
+    tr_static!("A text pad for the gig"),
+    tr_static!("Requests, must-plays, singers"),
+    tr_static!("Played this session"),
 ];
 
 /// The Lists tab showing a playlist (see `sidelist.rs`): the title bar
@@ -181,8 +182,8 @@ fn publish(app: &AppWindow) {
         .iter()
         .map(|&(i, on)| {
             let row = SideTab {
-                name: NAMES[i].into(),
-                about: ABOUT[i].into(),
+                name: opendj_i18n::translate_here("tab", NAMES[i]).into(),
+                about: opendj_i18n::translate(ABOUT[i]).into(),
                 i: i as i32,
                 on,
                 pos,

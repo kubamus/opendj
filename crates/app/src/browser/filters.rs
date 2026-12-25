@@ -3,6 +3,7 @@
 //! search text (see `opendj_library::query`), so chips, typed searches and
 //! smart lists all agree.
 
+use opendj_i18n::{tr, tr_static};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -32,12 +33,12 @@ fn stage_term(stage: &str) -> String {
 }
 
 /// What the Stage chip calls the stage a search stands for.
-fn stage_label(term: &str) -> Option<&'static str> {
+fn stage_label(term: &str) -> Option<String> {
     Some(match term {
-        "stage:inbox" => Stage::Inbox.title(),
-        "stage:prep" => Stage::Triage.title(),
-        "stage:playready" => Stage::Collection.title(),
-        "stage:none" => "No stage",
+        "stage:inbox" => opendj_i18n::translate(Stage::Inbox.title()),
+        "stage:prep" => opendj_i18n::translate(Stage::Triage.title()),
+        "stage:playready" => opendj_i18n::translate(Stage::Collection.title()),
+        "stage:none" => tr!("No stage"),
         _ => return None,
     })
 }
@@ -90,8 +91,11 @@ pub fn fields(names: &FieldNames) -> Vec<Field> {
         kind,
     };
     let mut out = vec![
-        f("grouping", "Grouping", Kind::Text),
-        f("genre", "Genre", Kind::Text),
+        f("grouping", &tr!("Grouping"), Kind::Text),
+        f("genre", &tr!("Genre"), Kind::Text),
+        // The parent genre the genre table gives a genre: House for Deep
+        // House. With one picked, Genre lists only its genres.
+        f("family", &tr!("Main genre"), Kind::Text),
     ];
     for (i, group) in names.tags.iter().enumerate() {
         out.push(f(
@@ -101,19 +105,19 @@ pub fn fields(names: &FieldNames) -> Vec<Field> {
         ));
     }
     out.extend([
-        f("crate", "Crates", Kind::Crates),
-        f("bpm", "BPM", Kind::Bpm),
-        f("key", "Key", Kind::Key),
-        f("rating", "Rating", Kind::Rating),
-        f("color", "Color", Kind::Color),
-        f("artist", "Artist", Kind::Text),
-        f("album", "Album", Kind::Text),
-        f("year", "Year", Kind::Year),
-        f("played", "Play Count", Kind::Played),
-        f("added", "Date Added", Kind::Added),
-        f("lastplayed", "Last Played", Kind::Added),
-        f("list", "Playlists", Kind::Lists),
-        f("stage", "Stage", Kind::Stage),
+        f("crate", &tr!("Crates"), Kind::Crates),
+        f("bpm", &tr!("BPM"), Kind::Bpm),
+        f("key", &tr!("Key"), Kind::Key),
+        f("rating", &tr!("Rating"), Kind::Rating),
+        f("color", &tr!("Color"), Kind::Color),
+        f("artist", &tr!("Artist"), Kind::Text),
+        f("album", &tr!("Album"), Kind::Text),
+        f("year", &tr!("Year"), Kind::Year),
+        f("played", &tr!("Play Count"), Kind::Played),
+        f("added", &tr!("Date Added"), Kind::Added),
+        f("lastplayed", &tr!("Last Played"), Kind::Added),
+        f("list", &tr!("Playlists"), Kind::Lists),
+        f("stage", &tr!("Stage"), Kind::Stage),
     ]);
     out
 }
@@ -161,7 +165,7 @@ pub fn with_crates(mut pinned: Vec<String>) -> Vec<String> {
 pub fn section(field: &Field) -> i32 {
     match (field.kind, field.id.as_str()) {
         (Kind::Tags(_), _) => 1,
-        (_, "genre" | "crate" | "bpm" | "key" | "rating" | "color" | "stage") => 0,
+        (_, "genre" | "family" | "crate" | "bpm" | "key" | "rating" | "color" | "stage") => 0,
         _ => 2,
     }
 }
@@ -185,15 +189,19 @@ pub fn chip_kind(kind: Kind) -> i32 {
 /// picks the last is "None of".
 pub fn ops(kind: Kind) -> &'static [&'static str] {
     match kind {
-        Kind::Tags(_) => &["Any of", "All of", "None of"],
+        Kind::Tags(_) => &[
+            tr_static!("Any of"),
+            tr_static!("All of"),
+            tr_static!("None of"),
+        ],
         Kind::Text
         | Kind::Crates
         | Kind::Lists
         | Kind::Key
         | Kind::Color
         | Kind::Year
-        | Kind::Stage => &["Any of", "None of"],
-        Kind::Added => &["In the last", "Not in the last"],
+        | Kind::Stage => &[tr_static!("Any of"), tr_static!("None of")],
+        Kind::Added => &[tr_static!("In the last"), tr_static!("Not in the last")],
         _ => &[],
     }
 }
@@ -287,7 +295,7 @@ impl Filters {
     pub fn set_stage(&mut self, terms: &[String], not: bool) {
         let picks: Vec<(String, String)> = terms
             .iter()
-            .filter_map(|t| Some((t.clone(), stage_label(t)?.to_string())))
+            .filter_map(|t| Some((t.clone(), stage_label(t)?)))
             .collect();
         if picks.is_empty() {
             self.picked.remove("stage");
@@ -473,7 +481,7 @@ impl Filters {
                 (low, high) => format!("{low} – {high}"),
             },
             Kind::Key if self.key_follow => match deck.and_then(|(_, k)| k) {
-                Some(k) => format!("Match {}", k.label(camelot)),
+                Some(k) => tr!("Match {}", k.label(camelot)),
                 None => "Match".into(),
             },
             Kind::Rating => match self.ranges.get(&field.id) {
@@ -482,9 +490,9 @@ impl Filters {
                     match (stars(a), stars(b)) {
                         (Some(a), Some(b)) if a == b => a,
                         (Some(a), None) if a.is_empty() => "--".into(),
-                        (Some(a), None) => format!("{a} or more"),
-                        (None, Some(b)) if b.is_empty() => "No rating".into(),
-                        (None, Some(b)) => format!("{b} or less"),
+                        (Some(a), None) => tr!("{} or more", a),
+                        (None, Some(b)) if b.is_empty() => tr!("No rating"),
+                        (None, Some(b)) => tr!("{} or less", b),
                         _ => range_summary(a, b),
                     }
                 }
@@ -496,11 +504,11 @@ impl Filters {
             },
             Kind::Added => match self.days.get(&field.id) {
                 Some((not, d)) if d.trim().parse::<u32>().is_ok() => {
-                    format!(
-                        "{} {} days",
-                        if *not { "not in last" } else { "last" },
-                        d.trim()
-                    )
+                    if *not {
+                        tr!("not in last {} days", d.trim())
+                    } else {
+                        tr!("last {} days", d.trim())
+                    }
                 }
                 _ => "--".into(),
             },
@@ -1387,31 +1395,32 @@ impl Browser {
         });
         ui.set_follow_note(
             match (editing.map(|e| e.kind), self.deck_ref) {
-                (_, None) => "Nothing is playing, so every track is in.".to_string(),
+                (_, None) => tr!("Nothing is playing, so every track is in."),
                 (Some(Kind::Bpm), Some((bpm, _))) if bpm > 0.0 => {
                     let t = TOLERANCES[f.filters.tolerance];
-                    format!(
-                        "Playing {bpm:.1} BPM: tracks from {:.1} to {:.1}.",
-                        bpm * (1.0 - t),
-                        bpm * (1.0 + t)
+                    tr!(
+                        "Playing {} BPM: tracks from {} to {}.",
+                        format!("{:.1}", bpm),
+                        format!("{:.1}", bpm * (1.0 - t)),
+                        format!("{:.1}", bpm * (1.0 + t))
                     )
                 }
                 (Some(Kind::Key), Some((_, Some(k)))) => match f.filters.key_match {
-                    1 => format!("Playing in {}: the same key only.", k.label(self.camelot)),
-                    2 => format!(
+                    1 => tr!("Playing in {}: the same key only.", k.label(self.camelot)),
+                    2 => tr!(
                         "Playing in {}: keys that mix with it (Harmonic).",
                         k.label(self.camelot)
                     ),
-                    3 => format!(
+                    3 => tr!(
                         "Playing in {}: keys that mix with it (Fuzzy).",
                         k.label(self.camelot)
                     ),
-                    _ => format!(
+                    _ => tr!(
                         "Playing in {}: keys that mix with it, as set in Settings.",
                         k.label(self.camelot)
                     ),
                 },
-                _ => "The playing track has no tempo or key yet.".to_string(),
+                _ => tr!("The playing track has no tempo or key yet."),
             }
             .into(),
         );
@@ -1421,7 +1430,7 @@ impl Browser {
                 .map(|e| ops(e.kind))
                 .unwrap_or_default()
                 .iter()
-                .map(|s| SharedString::from(*s))
+                .map(|s| SharedString::from(opendj_i18n::translate(s)))
                 .collect::<Vec<_>>(),
         )));
         ui.set_op(match editing.map(|e| e.kind) {
@@ -1641,7 +1650,7 @@ pub fn choices<'a>(
                     swatch: Some(rgb),
                     ..choice(capitalized(name), format!("color:{name}"))
                 })
-                .chain([choice("No color".into(), "color:\"\"".into())])
+                .chain([choice(tr!("No color"), "color:\"\"".into())])
                 .collect();
             count(&mut list, &|t, c| t.info.color == c.swatch);
             list
@@ -1658,7 +1667,7 @@ pub fn choices<'a>(
             })
             .collect(),
         Kind::Scope => {
-            let mut list = vec![choice("Its folder".into(), "in:parent".into())];
+            let mut list = vec![choice(tr!("Its folder"), "in:parent".into())];
             list.extend(
                 opendj_library::stages::Stage::ALL
                     .map(|st| choice(st.title().into(), format!("stage:{}", st.name()))),
@@ -1674,7 +1683,7 @@ pub fn choices<'a>(
             ]
             .into_iter()
             .map(|(st, word)| choice(st.title().into(), format!("stage:{word}")))
-            .chain([choice("No stage".into(), "stage:none".into())])
+            .chain([choice(tr!("No stage"), "stage:none".into())])
             .collect();
             count(&mut list, &|t, c| stage_term(&t.info.stage) == c.term);
             list
@@ -1719,6 +1728,7 @@ fn values_of(field: &Field, t: &Track) -> Vec<String> {
             .map(|y| vec![y.to_string()])
             .unwrap_or_default(),
         (_, "genre") => one(&t.genre),
+        (_, "family") => one(opendj_library::genres::known(&t.genre).map_or("", |g| g.parent)),
         (_, "artist") => one(&t.artist),
         (_, "album") => one(&t.album),
         (_, "grouping") => one(&t.info.grouping),
@@ -1914,6 +1924,7 @@ mod tests {
         let fields = fields(&names);
         let sec = |id: &str| section(field(&fields, id));
         assert_eq!((sec("genre"), sec("key"), sec("bpm")), (0, 0, 0));
+        assert_eq!(sec("family"), 0);
         assert_eq!(sec("tag1"), 1);
         assert_eq!((sec("grouping"), sec("album"), sec("year")), (2, 2, 2));
         // The default bar skips Grouping and tag groups the DJ hasn't got.
@@ -1935,15 +1946,17 @@ mod tests {
                 .map(|(id, c)| (id, c.label, c.count))
                 .collect()
         };
-        // "up" starts a tag; "ambient" is a genre on two tracks.
+        // "up" starts a tag; "ambient" is a genre on two tracks, and the
+        // main genre of both.
         assert_eq!(found(&f, "up"), [("tag1".into(), "uplifting".into(), 2)]);
-        assert_eq!(found(&f, "AMBI"), [("genre".into(), "Ambient".into(), 2)]);
+        let ambient = |id: &str| (id.to_string(), "Ambient".to_string(), 2);
+        assert_eq!(found(&f, "AMBI"), [ambient("genre"), ambient("family")]);
         // One letter is too little to suggest anything.
         assert!(found(&f, "a").is_empty());
         // A value already on the bar isn't offered again.
         let pick = suggestions(&fields, &tracks, &f, &no_crates(), "ambi", true).remove(0);
         f.toggle(&pick.0, &pick.1);
-        assert!(found(&f, "ambi").is_empty());
+        assert_eq!(found(&f, "ambi"), [ambient("family")]);
     }
 
     #[test]

@@ -556,7 +556,7 @@ impl Editor {
                 beats,
             });
         };
-        for sc in (0..crate::SCENES).filter(|&sc| sc != s) {
+        for sc in (0..c.scene_count()).filter(|&sc| sc != s) {
             add(t, sc);
         }
         if self.ghosts == Ghosts::All {

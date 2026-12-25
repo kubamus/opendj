@@ -92,6 +92,7 @@ fn layouts() -> Vec<Layout> {
 }
 
 fn main() {
+    let unbatched = std::env::args().any(|arg| arg == "--unbatched");
     let json = std::env::args().skip_while(|a| a != "--json").nth(1);
     let instance =
         wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());
@@ -141,9 +142,20 @@ fn main() {
             // A 60 Hz frame's step through the track.
             let play = 100.0 + f as f64 / 60.0;
             let started = Instant::now();
-            for (view, seconds) in &mut views {
-                let frame = frame(play, *seconds);
-                view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+            if unbatched {
+                for (view, seconds) in &mut views {
+                    let frame = frame(play, *seconds);
+                    view.render(&device, &queue, &renderer, Some(&frame), 1.0);
+                }
+            } else {
+                let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("waveform benchmark"),
+                });
+                for (view, seconds) in &mut views {
+                    let frame = frame(play, *seconds);
+                    view.encode_render(&device, &queue, &renderer, Some(&frame), 1.0, &mut encoder);
+                }
+                queue.submit(Some(encoder.finish()));
             }
             device
                 .poll(wgpu::PollType::wait_indefinitely())

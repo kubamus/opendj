@@ -6,7 +6,7 @@ import { Button } from "preferences.slint";
 // quit_prompt.rs; Cancel is the default, so Return or Esc keeps openDJ open.
 export global QuitPrompt {
     in-out property <bool> open;
-    in property <string> title: "Quit openDJ?";
+    in property <string> title: @tr("Quit openDJ?");
     in property <string> body;
     // Quit was picked from the menu or its key: asks if it should.
     callback request();
@@ -56,8 +56,8 @@ export component QuitDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                Button { text: "Quit"; clicked => { QuitPrompt.quit(); } }
-                Button { text: "Cancel"; primary: true; clicked => { QuitPrompt.cancel(); } }
+                Button { text: @tr("Quit"); clicked => { QuitPrompt.quit(); } }
+                Button { text: @tr("Cancel"); primary: true; clicked => { QuitPrompt.cancel(); } }
             }
         }
     }

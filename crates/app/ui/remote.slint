@@ -64,7 +64,7 @@ component DeviceRow inherits HorizontalLayout {
         Text { text: device.seen; color: device.connected ? Theme.play-lit : Theme.text-dim; font-size: 11px; overflow: elide; }
     }
     SmallLink {
-        text: "Remove";
+        text: @tr("Remove");
         vertical-alignment: center;
         clicked => { RemoteUi.revoke(device.id); }
     }
@@ -89,9 +89,9 @@ export component RemotePanel inherits PopupWindow {
             VerticalLayout {
                 horizontal-stretch: 1;
                 spacing: 2px;
-                Text { text: "Phone remote"; color: Theme.text; font-size: 17px; font-weight: 700; }
+                Text { text: @tr("Phone remote"); color: Theme.text; font-size: 17px; font-weight: 700; }
                 Text {
-                    text: RemoteUi.on ? "Control Automix from your phone" : "Off";
+                    text: RemoteUi.on ? @tr("Control Automix from your phone") : "Off";
                     color: Theme.text-dim;
                     font-size: 11px;
                 }
@@ -110,7 +110,7 @@ export component RemotePanel inherits PopupWindow {
         if RemoteUi.on: VerticalLayout {
             spacing: 10px;
             Text {
-                text: "Scan with your phone's camera. Your phone needs to be on the same Wi-Fi.";
+                text: @tr("Scan with your phone's camera. Your phone needs to be on the same Wi-Fi.");
                 color: Theme.text;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -127,16 +127,16 @@ export component RemotePanel inherits PopupWindow {
                 }
             }
             Text {
-                text: RemoteUi.code-left > 0 ? "This code works once, for the next " + (RemoteUi.code-left >= 60 ? floor(RemoteUi.code-left / 60) + " min " : "") + mod(RemoteUi.code-left, 60) + " s." : "";
+                text: RemoteUi.code-left <= 0 ? "" : RemoteUi.code-left >= 60 ? @tr("This code works once, for the next {} min {} s.", floor(RemoteUi.code-left / 60), mod(RemoteUi.code-left, 60)) : @tr("This code works once, for the next {} s.", mod(RemoteUi.code-left, 60));
                 color: Theme.text-dim;
                 font-size: 11px;
                 horizontal-alignment: center;
             }
             VerticalLayout {
                 spacing: 2px;
-                Text { text: "Or open " + RemoteUi.url + " and type the PIN"; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
+                Text { text: @tr("Or open {} and type the PIN", RemoteUi.url); color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
                 Text { text: RemoteUi.pin; color: Theme.text; font-size: 22px; font-weight: 700; letter-spacing: 4px; }
-                if RemoteUi.other-urls != "": Text { text: "Other networks: " + RemoteUi.other-urls; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
+                if RemoteUi.other-urls != "": Text { text: @tr("Other networks: {}", RemoteUi.other-urls); color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
             }
         }
         if RemoteUi.devices.length > 0: VerticalLayout {
@@ -149,7 +149,7 @@ export component RemotePanel inherits PopupWindow {
             spacing: 4px;
             EdgeLine { line-color: Theme.border; }
             Text {
-                text: "Phone can't connect? Hotel and venue Wi-Fi often keeps devices apart. Share this computer's connection, or join it to your phone's hotspot. The first time, allow incoming connections if the computer asks.";
+                text: @tr("Phone can't connect? Hotel and venue Wi-Fi often keeps devices apart. Share this computer's connection, or join it to your phone's hotspot. The first time, allow incoming connections if the computer asks.");
                 color: Theme.text-dim;
                 font-size: 11px;
                 wrap: word-wrap;
@@ -171,7 +171,7 @@ export component RemoteButton inherits ViewSegment {
     // off, lilac while it waits for a phone, green once one is connected.
     property <color> tint: !shown ? root.ink : RemoteUi.connected ? Theme.play-lit : Theme.lilac;
     pad: 9px;
-    tip: !shown ? "Remote" : RemoteUi.connected ? "Remote connected" : "Waiting for a phone";
+    tip: !shown ? @tr("Remote") : RemoteUi.connected ? @tr("Remote connected") : @tr("Waiting for a phone");
     clicked => {
         RemoteUi.opened();
         panel.show();

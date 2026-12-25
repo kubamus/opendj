@@ -7,6 +7,7 @@
 //! Settings › Decks picks when to ask: only while something would stop
 //! (the default), always, or never.
 
+use opendj_i18n::{tr_static, tr_str};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -17,7 +18,11 @@ use crate::{AppWindow, QuitPrompt};
 
 pub const KEY: &str = "ask_before_quit";
 /// The choices in Settings, in [`Mode`] order.
-pub const LABELS: [&str; 3] = ["While playing or on air", "Always", "Never"];
+pub const LABELS: [&str; 3] = [
+    tr_static!("While playing or on air"),
+    tr_static!("Always"),
+    tr_static!("Never"),
+];
 
 /// When quitting asks first.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -81,7 +86,7 @@ pub fn question(mode: Mode, busy: &Busy) -> Option<&'static str> {
         Mode::Never => None,
         Mode::Busy if !running => None,
         _ if running => Some(PLAYING),
-        _ => Some("Quit openDJ?"),
+        _ => Some(tr_str!("Quit openDJ?")),
     }
 }
 
@@ -131,7 +136,7 @@ fn ask(app: &AppWindow, busy: &Busy) -> bool {
     let prompt = app.global::<QuitPrompt>();
     prompt.set_title(title.into());
     let body = if title == PLAYING {
-        "Do you really want to quit?"
+        tr_str!("Do you really want to quit?")
     } else {
         ""
     };

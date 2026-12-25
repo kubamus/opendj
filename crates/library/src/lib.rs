@@ -29,6 +29,7 @@ pub mod checklist;
 pub mod cleanup;
 pub mod dupes;
 pub mod fix_names;
+pub mod genres;
 pub mod health;
 mod moves;
 pub mod pair_mixes;
@@ -37,6 +38,7 @@ pub mod portable;
 pub mod query;
 pub mod relocate;
 pub mod rules;
+pub mod set_stage;
 pub mod sets;
 pub mod smart;
 pub mod stages;
@@ -61,9 +63,10 @@ pub const ID_BASE: usize = 1_000_000;
 /// 10 added `tracks.grid_locked` and `grid_unsure`; imported grids start
 /// locked.
 /// 14 added `tracks.grid_mode`.
+/// 15 added `tracks.energy`, `lufs` and `loudness_range`.
 /// 12 takes off the wanted list the streamed tracks imports used to put
 /// there: only the DJ puts tracks on it now.
-const VERSION: i32 = 14;
+const VERSION: i32 = 15;
 
 /// The `source` of grids, keys and markers found by this app's analysis.
 const ANALYSIS: &str = "analysis";
@@ -178,7 +181,7 @@ CREATE TABLE IF NOT EXISTS inbox_log (
 ";
 
 /// Columns added to `tracks` after version 1: name and definition.
-const ADDED_COLUMNS: [(&str, &str); 19] = [
+const ADDED_COLUMNS: [(&str, &str); 22] = [
     ("store", "store TEXT NOT NULL DEFAULT ''"),
     ("store_url", "store_url TEXT"),
     // Where the key came from: 'analysis', 'tags', or another app's name;
@@ -212,6 +215,12 @@ const ADDED_COLUMNS: [(&str, &str); 19] = [
     // How the grid follows the tempo, as `GridMode::name`; empty for the
     // mode set in Settings (version 14).
     ("grid_mode", "grid_mode TEXT NOT NULL DEFAULT ''"),
+    // What analysis measured for Energy and Set Stage: the energy score
+    // (0 to 1), integrated loudness (LUFS) and loudness range (LU); NULL
+    // until measured (version 15).
+    ("energy", "energy REAL"),
+    ("lufs", "lufs REAL"),
+    ("loudness_range", "loudness_range REAL"),
 ];
 
 /// Tracks the DJ linked as going well together: `track` links to `linked`. Created on every open rather than by
@@ -827,7 +836,7 @@ impl Library {
                     comment, grouping, labels, play_count, grid, added, key_source,
                     remix, year, track_number, user1, user2, gain, last_played,
                     disc_number, label, composer, remixer, isrc, user_more, stage, grid_source,
-                    grid_locked, grid_unsure, grid_mode
+                    grid_locked, grid_unsure, grid_mode, energy, lufs, loudness_range
              FROM tracks WHERE id NOT IN (SELECT track_id FROM removed) ORDER BY id",
         )?;
         let rows = q.query_map([], |r| {
@@ -886,6 +895,9 @@ impl Library {
                         isrc: r.get(29)?,
                         markers: Vec::new(),
                         stage: r.get(31)?,
+                        energy: r.get::<_, Option<f64>>(36)?.map(|v| v as f32),
+                        lufs: r.get::<_, Option<f64>>(37)?.map(|v| v as f32),
+                        loudness_range: r.get::<_, Option<f64>>(38)?.map(|v| v as f32),
                     },
                 },
             ))
@@ -1206,7 +1218,10 @@ impl Library {
                                 THEN ?5 ELSE grid END,
                     grid_unsure = CASE WHEN grid_source IS NULL OR grid_source = 'analysis'
                                        THEN ?7 ELSE grid_unsure END,
-                    grid_source = COALESCE(grid_source, 'analysis')
+                    grid_source = COALESCE(grid_source, 'analysis'),
+                    energy = COALESCE(?8, energy),
+                    lufs = COALESCE(?9, lufs),
+                    loudness_range = COALESCE(?10, loudness_range)
              WHERE id = ?1",
             params![
                 row,
@@ -1215,7 +1230,10 @@ impl Library {
                 track.duration,
                 (!grid.is_empty()).then(|| grid.to_text()),
                 key_source,
-                track.info.grid_unsure
+                track.info.grid_unsure,
+                track.info.energy,
+                track.info.lufs,
+                track.info.loudness_range
             ],
         )?;
         Ok(())

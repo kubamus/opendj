@@ -52,7 +52,7 @@ export component PresetPicker inherits PopupWindow {
         spacing: 4px;
         LineEdit {
             text: PresetUi.picker-search;
-            placeholder-text: "Search presets";
+            placeholder-text: @tr("Search presets");
             edited(t) => { PresetUi.picker-set-search(t); }
         }
         HorizontalLayout {
@@ -71,7 +71,7 @@ export component PresetPicker inherits PopupWindow {
             Rectangle { width: 1px; background: Theme.border; }
             VerticalLayout {
                 if PresetUi.picker-list.length == 0: Text {
-                    text: PresetUi.picker-search != "" ? "Nothing matches the search." : "No presets yet: SAVE makes one.";
+                    text: PresetUi.picker-search != "" ? @tr("Nothing matches the search.") : @tr("No presets yet: SAVE makes one.");
                     color: Theme.text-dim;
                     font-size: 11px;
                     x: 8px;
@@ -126,7 +126,7 @@ export component PresetBox inherits Rectangle {
             background: nta.has-hover ? Theme.n-38373d : transparent;
             Text {
                 width: parent.width - 4px;
-                text: root.browsing ? PresetUi.cursor-name : root.name == "" ? "No preset" : root.changed ? root.name + "*" : root.name;
+                text: root.browsing ? PresetUi.cursor-name : root.name == "" ? @tr("No preset") : root.changed ? root.name + "*" : root.name;
                 color: root.browsing ? Theme.accent : root.name != "" ? Theme.text : Theme.text-dim;
                 font-size: 12px;
                 font-weight: 500;

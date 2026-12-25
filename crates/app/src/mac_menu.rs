@@ -113,11 +113,14 @@ fn fill(mtm: MainThreadMarker, target: &MenuTarget, menu: &NSMenu, entries: &'st
             }
             Entry::Separator => menu.addItem(&NSMenuItem::separatorItem(mtm)),
             Entry::Submenu { title, entries } => {
-                let sub = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(title));
+                let sub = NSMenu::initWithTitle(
+                    NSMenu::alloc(mtm),
+                    &NSString::from_str(&opendj_i18n::translate(title)),
+                );
                 sub.setAutoenablesItems(false);
                 fill(mtm, target, &sub, entries);
                 let holder = NSMenuItem::new(mtm);
-                holder.setTitle(&NSString::from_str(title));
+                holder.setTitle(&NSString::from_str(&opendj_i18n::translate(title)));
                 holder.setSubmenu(Some(&sub));
                 menu.addItem(&holder);
             }
@@ -211,7 +214,10 @@ pub fn install() {
         if shown(m.entries).is_empty() {
             continue;
         }
-        let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(m.title));
+        let menu = NSMenu::initWithTitle(
+            NSMenu::alloc(mtm),
+            &NSString::from_str(&opendj_i18n::translate(m.title)),
+        );
         menu.setAutoenablesItems(false);
         fill(mtm, &target, &menu, m.entries);
         let holder = NSMenuItem::new(mtm);

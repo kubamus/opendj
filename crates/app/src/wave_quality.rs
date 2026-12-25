@@ -9,6 +9,7 @@
 //!
 //! Kept in atomics so the renderer can read it every frame.
 
+use opendj_i18n::{tr_static_in, tr_str};
 use std::cell::RefCell;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -20,7 +21,11 @@ use serde_json::json;
 use crate::settings;
 
 pub const KEY: &str = "waveform_quality";
-pub const LABELS: [&str; 3] = ["Auto", "High", "Low"];
+pub const LABELS: [&str; 3] = [
+    tr_static_in!("quality", "Auto"),
+    tr_static_in!("quality", "High"),
+    tr_static_in!("quality", "Low"),
+];
 const AUTO: usize = 0;
 const HIGH: usize = 1;
 const LOW: usize = 2;
@@ -101,11 +106,11 @@ pub fn quality() -> Quality {
 /// What Auto chose, for the Quality row's info.
 pub fn auto_note() -> &'static str {
     if AUTO_LOW.load(Ordering::Relaxed) {
-        "Auto chose Low on this computer."
+        tr_str!("Auto chose Low on this computer.")
     } else if DECIDED.load(Ordering::Relaxed) {
-        "Auto chose High on this computer."
+        tr_str!("Auto chose High on this computer.")
     } else {
-        "Auto hasn't timed this computer yet: it does while a deck first plays."
+        tr_str!("Auto hasn't timed this computer yet: it does while a deck first plays.")
     }
 }
 

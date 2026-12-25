@@ -92,7 +92,7 @@ export component AccentSwatches inherits HorizontalLayout {
         width: 26px;
         height: 26px;
         accessible-role: button;
-        accessible-label: "Pick a color";
+        accessible-label: @tr("Pick a color");
         accessible-action-default => { AccentUi.picker-open = !AccentUi.picker-open; }
         Rectangle {
             width: 18px;
@@ -241,7 +241,7 @@ export component AccentPicker inherits Rectangle {
                         background: rta.has-hover ? Theme.pill-hover : Theme.pill;
                         border-width: 1px;
                         border-color: rta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
-                        Text { text: "Reset"; color: Theme.pill-off-text; font-size: 12px; font-weight: 500; }
+                        Text { text: @tr("Reset"); color: Theme.pill-off-text; font-size: 12px; font-weight: 500; }
                         rta := TouchArea {
                             mouse-cursor: pointer;
                             clicked => {

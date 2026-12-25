@@ -104,13 +104,41 @@ The menu at the top left of the window switches layouts:
   (**PADS** shows or hides it, **JOG** adds a jog to each deck). It is off
   at first: switch it on with the layout menu's pencil.
 - **4-Deck** shows four decks side by side, in the order 3, 1, 2, 4, as djay Pro
-  does. Each deck is a strip with its own EQ, filter, gain and channel fader,
-  PLAY and CUE, loop, pads and effects. A bar under the strips holds each
-  deck's crossfader side, **SYNC** and tempo, either side of the crossfader;
-  click a deck's tempo there for key lock, quantize and a tempo reset. With
-  **WAVEFORMS** lit in the top bar, the four large waveforms are stacked above
-  the decks in the same order.
+  does. Each deck is a strip: a header with the cover, the time and the key
+  over the overview (hover the cover for the deck's number), then its
+  channel: **GAIN**, **HIGH**, **MID**, **LOW** and **FILTER** over a bar with
+  PLAY, CUE, the headphone cue, the auto loop and Instrumental | Acapella, and
+  the level fader beside them. Right-click HIGH, MID or LOW to switch the
+  knobs between EQ, Stems and Sculpt. A bar under the strips holds each
+  deck's **SYNC**, BPM and tempo, with a thin tempo fader, on its strip's
+  outer side, and the crossfader in the middle: the chips at its ends show
+  which decks are on each side, and a right-click switches it off and on or
+  moves a deck to the other side. Click a deck's tempo for key lock,
+  quantize, a tempo reset and the fader's range. The pads come next, under
+  each strip. With **WAVEFORMS** lit in the top bar, the four large waveforms
+  are stacked above the decks in the same order.
   A [Groove Box](groove-box.md) deck shows its step grid only in 2-Deck.
+- **4-Deck Compact** keeps decks 1 and 2 as the full 2-Deck decks either
+  side of the mixer and puts decks 3 and 4 under them as slim decks: the
+  cover with **SYNC** under it on the outer side, the title, the BPM over
+  the key, the time, a thin overview and the deck's bar, with
+  PLAY and CUE by the mixer. It suits sets with two main decks and two for
+  acapellas, loops or tools. The four large waveforms are stacked above the
+  decks in the order 3, 1, 2, 4. Right-click the crossfader to pick the
+  mixer: **2+2** (the 2-Deck mixer for decks 1 and 2, and a short one with
+  GAIN, fader and headphone cue for decks 3 and 4) or **4** (four equal
+  channel strips, 3 1 | 2 4). The FX bar keeps its 2-Deck widths, with a
+  header over FX 1, Beat FX and FX 2. Hover a cover for the deck's number.
+  It is off at first: switch it on with the layout menu's pencil.
+- **4-Deck Grid** shows four equal decks in two rows, 1 and 2 over 3 and
+  4, each with its own scrolling waveform over its overview (no waveforms
+  above the decks). A deck has its cover, title, time, BPM and key along
+  the top with its number in its colour, the tempo menu, tempo fader and
+  key lock on its right, and PLAY, CUE, the loop, Instrumental |
+  Acapella, four hot cues and **SYNC** along its foot. Each row's two
+  channels sit in a mixer between its decks, and the crossfader in a thin
+  bar between the rows. It is off at first: switch it on with the layout
+  menu's pencil.
 - **Prep** shows deck 1 alone, for getting tracks ready (see [Prep](#prep)).
 
 The button at the bottom left of the window hides the decks for a compact
@@ -171,10 +199,14 @@ as a mouse. Top to bottom:
 - **🎧** plays the track in your headphones, before its fader and mute, so
   you can hear a muted track before you bring it in. Main's 🎧 plays the
   whole Session there. Several can be on at once.
-- **●** arms the track for recording (greyed until recording into clips
-  comes), **S** solos it and **M** mutes it.
+- **●** arms an audio track: you hear its input while it plays no clip,
+  one track at a time. **S** solos it and **M** mutes it.
 - The **input**: a MIDI track plays your MIDI keyboards while it's the
-  picked track (**All MIDI**), or never (**No input**).
+  picked track (**All MIDI**), or never (**No input**). An audio track
+  takes one of openDJ's inputs, **Mic** or **Aux 1** to **Aux 8**, as it
+  comes in, before that input's own gain, EQ and effects. Pick an empty
+  slot on it and press record in the Session bar to record the input
+  into a clip, on the beat.
 - **A** and **B** send the track to the reverb and delay returns, and the
   **pan** bar places it left or right. Drag them sideways; double-click (or
   double-tap) resets them.
@@ -185,6 +217,37 @@ as a mouse. Top to bottom:
 
 When the Session panel is short, the input folds away first, then the
 sends; the fader never gets smaller.
+
+### Adding instruments and effects
+
+Drag an instrument, a preset or an effect from the Jam list onto a track,
+anywhere on its column. An instrument takes the place of the one the track
+had, and a track still called MIDI takes the instrument's name. Dropped on
+the empty space after the last track, it gets a new track of its own.
+Audio tracks play recordings, so an instrument dropped on one gets a new
+MIDI track beside it instead. openDJ Studio's browser works the same way.
+
+### Editing an audio clip
+
+Double-click an audio clip (or right-click it and choose **Edit Sample**)
+to open it under the grid, where the devices were. It is laid out as
+Ableton Live's Clip View:
+
+- **Start**, **End**, **Position** and **Length** are written as bars,
+  beats and sixteenths. Drag any of the three numbers up or down. Start is
+  where the clip plays from when you launch it; Position and Length are
+  the loop.
+- **Loop** switches the loop off, so the clip plays once to its End.
+- **BPM** is the file's tempo; **÷2** and **×2** fix a tempo read at
+  double or half.
+- **Gain** and **Pitch** (semitones, then cents) are dragged the same way;
+  double-click sets them back.
+- On the waveform, drag the bar above it to move the loop, its ends to
+  resize it, and the green flag to set Start. Drags snap to a grid that
+  follows the zoom; hold Alt (Option) to drag freely. Scroll to move
+  along the file, and hold Ctrl (Cmd) while scrolling to zoom.
+
+The close button at the top right goes back to the track's devices.
 
 ## Your layouts
 

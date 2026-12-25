@@ -13,6 +13,8 @@ path = "src/main.rs"
 [dependencies]
 opendj-control = { path = "../control" }
 opendj-controllers = { path = "../controllers" }
+# The Automix status line is made of translatable sentences (app/src/automix.rs).
+opendj-i18n = { path = "../i18n" }
 # Without Whisper: word-timed lyrics aren't part of the iPad build.
 opendj-engine = { path = "../engine", default-features = false }
 # Audio plugins (AUv3 on iPadOS), run inside the app (see src/plugins.rs).

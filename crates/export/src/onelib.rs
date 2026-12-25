@@ -5,7 +5,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use chrono::{NaiveDate, TimeZone, Utc};
 use diesel::connection::SimpleConnection;
 use diesel::{Connection, RunQueryDsl};
 use rbox_db::connection::{ConnectionOptions, JournalMode, OpenMode, Synchronous};
@@ -78,14 +77,12 @@ pub fn write(path: &Path, model: &Model) -> Result<(), Error> {
 }
 
 fn fill(conn: &mut DbConn, model: &Model) -> DieselResult<()> {
-    let created = NaiveDate::parse_from_str(&model.date, "%Y-%m-%d")
-        .ok()
-        .and_then(|d| d.and_hms_opt(0, 0, 0))
-        .map(|d| Utc.from_utc_datetime(&d))
-        .unwrap_or_else(Utc::now);
     let mut property = Property::new(&model.device_name, MASTER_DB_ID);
     property.number_of_contents = model.tracks.len() as i32;
-    property.created_date = created;
+    if let Ok(parsed) = rbox_onelib::parse_datetime(&model.date) {
+        property.created_date = parsed;
+    }
+    let created = property.created_date;
     property.insert(conn)?;
 
     for id in 1..=model.artworks {
@@ -126,11 +123,7 @@ fn fill(conn: &mut DbConn, model: &Model) -> DieselResult<()> {
         let label_id = labels.get(&t.label, |n| NewLabel::new(n).insert(conn).map(|r| r.id))?;
         let key_id = keys.get(&t.key, |n| NewKey::new(n).insert(conn).map(|r| r.id))?;
 
-        let added = NaiveDate::parse_from_str(&t.date_added, "%Y-%m-%d")
-            .ok()
-            .and_then(|d| d.and_hms_opt(0, 0, 0))
-            .map(|d| Utc.from_utc_datetime(&d))
-            .unwrap_or(created);
+        let added = rbox_onelib::parse_datetime(&t.date_added).unwrap_or(created);
         let mut row = NewContent::new(&t.path);
         row.date_created = added;
         row.date_added = added;

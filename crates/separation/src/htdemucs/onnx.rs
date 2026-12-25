@@ -2,7 +2,7 @@
 //! no native libraries), for machines where burn's GPU path isn't used.
 //!
 //! The model is `scripts/models/convert_htdemucs_onnx.py --split`'s
-//! `htdemucs.onnx` (the graph) and `htdemucs.f16` (its weights in fp16, as
+//! `htdemucs-fused.onnx` (the graph) and `htdemucs.f16` (its weights in fp16, as
 //! the safetensors file has them): the 4-stem network for one training
 //! segment, from the same weights as the burn back end, with the same inputs
 //! and outputs as the Core ML package.
@@ -34,7 +34,7 @@ pub struct Net {
 }
 
 impl Net {
-    /// Loads the graph `graph` (`htdemucs.onnx`) with its weights `weights`
+    /// Loads the graph `graph` (`htdemucs-fused.onnx`) with its weights `weights`
     /// (`htdemucs.f16`), widened to fp32 in memory.
     pub fn load(graph: &Path, weights: &Path) -> Result<Self, String> {
         let read = |p: &Path| std::fs::read(p).map_err(|e| format!("{}: {e}", p.display()));
@@ -107,7 +107,7 @@ mod tests {
 
     /// rten's network output matches burn's on the CPU, and how long each
     /// takes for one segment. Needs the weights and the graph:
-    /// OPENDJ_MODELS=<folder with htdemucs.safetensors, htdemucs.onnx and
+    /// OPENDJ_MODELS=<folder with htdemucs.safetensors, htdemucs-fused.onnx and
     /// htdemucs.f16>
     /// cargo test --release -p opendj-separation htdemucs_onnx -- --ignored --nocapture
     #[test]
@@ -117,7 +117,7 @@ mod tests {
         let bytes = std::fs::read(dir.join("htdemucs.safetensors")).unwrap();
         let burn = super::super::HtDemucs::<crate::Cpu>::load(&bytes, &Default::default()).unwrap();
         let started = std::time::Instant::now();
-        let net = Net::load(&dir.join("htdemucs.onnx"), &dir.join("htdemucs.f16")).unwrap();
+        let net = Net::load(&dir.join("htdemucs-fused.onnx"), &dir.join("htdemucs.f16")).unwrap();
         println!("loaded in {:.2} s", started.elapsed().as_secs_f64());
         let track = super::super::tests::loop_at(crate::SAMPLE_RATE, 6.0);
         let (l, r) = (&track[0], &track[1]);

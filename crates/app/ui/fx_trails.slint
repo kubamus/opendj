@@ -1,0 +1,36 @@
+// Trails: a unit's switch for running after the channel faders and the
+// crossfader (`[EffectRack1_EffectUnitN],trails`), so cutting a deck lets
+// the unit's echoes and reverbs ring out instead of cutting them too. A
+// small outlined button with fading bars, lit while on.
+import { Theme } from "theme.slint";
+import { Controls, TipWatch } from "controls.slint";
+import { MapMark } from "mapmark.slint";
+import { Icons } from "icons.slint";
+
+export component TrailsButton inherits Rectangle {
+    // The effect unit, from 0.
+    in property <int> unit;
+    property <string> group: "[EffectRack1_EffectUnit" + (unit + 1) + "]";
+    property <int> index: Controls.resolve(group, "trails");
+    property <bool> on: Controls.value(index, Controls.tick) > 0;
+    width: 28px;
+    height: 18px;
+    border-radius: Theme.corner(5px);
+    border-width: 1px;
+    border-color: on ? Theme.accent : ta.has-hover ? Theme.n-8e8e93 : Theme.n-2c2c31;
+    background: on ? Theme.accent.with-alpha(0.25) : ta.has-hover ? Theme.pill-hover : transparent;
+    Image {
+        width: 20px;
+        height: 12px;
+        source: Icons.trails;
+        colorize: on ? Theme.lilac-text : Theme.n-8e8e93;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            Controls.set-value(index, on ? 0 : 1);
+        }
+    }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: @tr("Trails: ring after a cut"); key: on ? "On" : "Off"; }
+    MapMark { key: root.group + ",trails"; }
+}

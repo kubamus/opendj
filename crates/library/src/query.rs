@@ -10,20 +10,27 @@
 //!   four letters or more be one letter off (`frahn` finds "Frahm").
 //! - `field:value` searches one field: `artist:`, `title:`, `album:`,
 //!   `genre:`, `comment:`, `grouping:`, `tag:` (every tag group), `key:`,
-//!   `location:`, `publisher:` (the record label), `composer:`, `remixer:`.
+//!   `location:`, `directory:` (the folder the file is in), `publisher:`
+//!   (the record label), `composer:`, `remixer:`. Mixxx's short names work
+//!   too: `a:` artist, `t:` title, `al:` album, `g:` genre, `cm:` comment,
+//!   `gr:` grouping, `cp:` composer, `lo:` location, `dir:` directory,
+//!   `c:` crate, `k:` key, `b:` bpm, `r:` rating, `y:` year, `du:`
+//!   duration, `pl:` played, `ad:` added, `lpl:` last played.
 //!   Each of the DJ's tag groups goes by its name (`mood:`, `tripstage:`
 //!   for "Trip Stage") or its place (`tag1:`, `tag2:`…); see
 //!   [`set_field_names`]. A tag group matches when
 //!   one of the track's tags in it does.
 //!   `field:=value` matches the whole field, `field:""` an empty one,
 //!   `field:^value` the start of it and `field:value$` the end.
-//! - Numbers: `bpm:`, `rating:`, `played:`, `year:` and `duration:` take a value,
+//! - Numbers: `bpm:`, `rating:`, `energy:`, `played:`, `year:` and `duration:` take a value,
 //!   `>`, `>=`, `<`, `<=` or a range `a-b`; durations as `3:30`, `5m` or seconds.
 //!   `added:` takes days or weeks ago (`added:<7d`, `added:<2w`) or a date
 //!   (`added:>=2026-01-31`); `lastplayed:` the same for the last play.
 //! - `~key:8A` finds keys that mix with 8A (`~harmonic:8A` and
 //!   `~fuzzy:8A` by that rule, whatever the setting), `~bpm:124` tempos within 6%
-//!   (also at half or double tempo). `~deck` finds tracks that mix with the
+//!   (also at half or double tempo). `bpm:locked` finds tracks whose grid
+//!   the DJ locked, `bpm:const` (or `bpm:constant`) tracks with one steady
+//!   tempo all through. `~deck` finds tracks that mix with the
 //!   track playing now, by key and tempo.
 //! - `color:red` (or orange, yellow, green, cyan, blue, purple, pink),
 //!   `is:missing`, `is:duplicate`, `is:played`, `is:cued`, `is:prepped`
@@ -33,6 +40,9 @@
 //!   [`crate::health`]).
 //! - `stage:inbox`, `stage:prep`, `stage:playready` (or the older
 //!   `stage:triage`, `stage:collection`; see [`crate::stages`]); `stage:none` for tracks outside the stage folders.
+//! - `setstage:warmup`, `setstage:build`, `setstage:peak` (also as
+//!   `stage:peak`), `setstage:none`: where a track tends to sit in a set
+//!   (see [`crate::set_stage`]).
 //! - `grid:auto`, `grid:fixed`, `grid:flexible`: how the track's beat grid
 //!   follows its tempo (see [`opendj_engine::GridMode`]).
 //! - `crate:yoga` for tracks in a crate whose name has "yoga" in it,
@@ -92,11 +102,16 @@ enum TextField {
     Title,
     Album,
     Genre,
+    /// The parent genre of the track's genre, by the genre table
+    /// (`family:=House` finds Deep House and Tech House too).
+    Family,
     Comment,
     Grouping,
     Tag,
     Key,
     Location,
+    /// The folder the file is in: its location without the file name.
+    Directory,
     Publisher,
     Composer,
     Remixer,
@@ -199,6 +214,8 @@ enum NumberField {
     PlayedDaysAgo,
     /// When the track was last played, as a Unix time.
     PlayedAt,
+    /// Energy 1 to 10, on the scale the browser shows.
+    Energy,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -241,11 +258,18 @@ enum Test {
     /// Mixes by a given rule, not the app's setting.
     KeyMixesBy(Key, Mixing),
     BpmNear(f64),
+    /// `bpm:locked`: the DJ locked the track's grid.
+    BpmLocked,
+    /// `bpm:const`: the track has a tempo and it doesn't change.
+    BpmConstant,
     MixesWithDeck,
     Color(Option<u32>),
     Is(Flag),
     /// The track's stage name; empty for none.
     Stage(String),
+    /// `setstage:peak` (or `stage:peak`): where the track tends to sit in
+    /// a set; None for tracks without one.
+    SetStage(Option<crate::set_stage::SetStage>),
     /// `grid:fixed`: the track's grid mode.
     GridMode(opendj_engine::GridMode),
     /// In a crate whose lowercased name has this in it (or is it, when
@@ -281,6 +305,10 @@ pub struct Context<'a> {
     /// The DJ's playlists and crates each track is in, by track id, for
     /// `list:`.
     pub lists: Option<&'a HashMap<usize, Vec<String>>>,
+    /// Each track's energy and set stage as the browser shows them, for
+    /// `energy:` and `setstage:`; without it, energy is the fixed rating
+    /// and no track has a stage.
+    pub places: Option<&'a crate::set_stage::Places>,
 }
 
 /// A track's text fields folded once (see [`fold`]), so searching while
@@ -291,6 +319,9 @@ pub struct Indexed {
     title: String,
     album: String,
     genre: String,
+    /// The parent genre the genre table gives the genre; empty when it
+    /// doesn't know it.
+    family: String,
     comment: String,
     grouping: String,
     tags: String,
@@ -309,6 +340,7 @@ impl Indexed {
             title: fold(&t.title),
             album: fold(&t.album),
             genre: fold(&t.genre),
+            family: crate::genres::known(&t.genre).map_or_else(String::new, |g| fold(g.parent)),
             comment: fold(&t.info.comment),
             grouping: fold(&t.info.grouping),
             tags: t
@@ -605,15 +637,24 @@ fn parse_test(word: &str) -> Option<Test> {
         return (!text.is_empty()).then_some(Test::Anywhere(text));
     };
     let name = name.to_ascii_lowercase();
-    let text_field = match name.as_str() {
+    // A tag group the DJ named like a short name (a group called "R")
+    // keeps its search; the short names only fill in the rest.
+    let name = if is_long_name(&name) || user_field(&name).is_some() {
+        name.as_str()
+    } else {
+        long_name(&name)
+    };
+    let text_field = match name {
         "artist" => Some(TextField::Artist),
         "title" => Some(TextField::Title),
         "album" => Some(TextField::Album),
         "genre" => Some(TextField::Genre),
+        "family" => Some(TextField::Family),
         "comment" => Some(TextField::Comment),
         "grouping" => Some(TextField::Grouping),
         "tag" | "tags" | "label" => Some(TextField::Tag),
         "location" | "path" => Some(TextField::Location),
+        "directory" | "folder" => Some(TextField::Directory),
         "publisher" | "recordlabel" => Some(TextField::Publisher),
         "composer" => Some(TextField::Composer),
         "remixer" => Some(TextField::Remixer),
@@ -624,7 +665,7 @@ fn parse_test(word: &str) -> Option<Test> {
             return Some(Test::Empty(field));
         }
         let text = |v: &str| {
-            if field == TextField::Location {
+            if matches!(field, TextField::Location | TextField::Directory) {
                 v.chars().map(unaccent).collect()
             } else {
                 fold(v)
@@ -649,7 +690,7 @@ fn parse_test(word: &str) -> Option<Test> {
         return (!v.is_empty()).then_some(Test::Contains(field, v));
     }
     let v = unquote(value);
-    Some(match name.as_str() {
+    Some(match name {
         "key" if v.is_empty() && value == "\"\"" => Test::Empty(TextField::Key),
         "key" => match Key::parse(&v) {
             Some(k) => Test::KeyIs(k),
@@ -666,6 +707,10 @@ fn parse_test(word: &str) -> Option<Test> {
             .ok()
             .filter(|b| *b > 0.0)
             .map_or(Test::Never, Test::BpmNear),
+        "bpm" if v.eq_ignore_ascii_case("locked") => Test::BpmLocked,
+        "bpm" if v.eq_ignore_ascii_case("const") || v.eq_ignore_ascii_case("constant") => {
+            Test::BpmConstant
+        }
         "bpm" => number(&v, NumberField::Bpm, plain)?,
         "rating" => number(&v, NumberField::Rating, plain)?,
         "played" | "plays" => number(&v, NumberField::Played, plain)?,
@@ -716,9 +761,17 @@ fn parse_test(word: &str) -> Option<Test> {
             "" => return None,
             name => match crate::stages::Stage::from_search(name) {
                 Some(st) => Test::Stage(st.name().to_string()),
-                None => Test::Never,
+                None => crate::set_stage::SetStage::parse(name)
+                    .map_or(Test::Never, |s| Test::SetStage(Some(s))),
             },
         },
+        "setstage" => match v.to_ascii_lowercase().as_str() {
+            "none" => Test::SetStage(None),
+            "" => return None,
+            name => crate::set_stage::SetStage::parse(name)
+                .map_or(Test::Never, |s| Test::SetStage(Some(s))),
+        },
+        "energy" => number(&v, NumberField::Energy, plain)?,
         // Not a field: search for the text as typed (a title with a colon).
         _ => {
             let text = fold(&unquote(word));
@@ -728,6 +781,60 @@ fn parse_test(word: &str) -> Option<Test> {
             Test::Anywhere(text)
         }
     })
+}
+
+/// Whether `name` is one of the fields search knows by its full name,
+/// which come before the DJ's tag groups.
+fn is_long_name(name: &str) -> bool {
+    matches!(
+        name,
+        "artist"
+            | "title"
+            | "album"
+            | "genre"
+            | "family"
+            | "comment"
+            | "grouping"
+            | "tag"
+            | "tags"
+            | "label"
+            | "location"
+            | "path"
+            | "directory"
+            | "folder"
+            | "publisher"
+            | "recordlabel"
+            | "composer"
+            | "remixer"
+    )
+}
+
+/// The full name of a field Mixxx also knows by a short one (`t:` for
+/// `title:`), so searches typed the Mixxx way work here.
+fn long_name(name: &str) -> &str {
+    match name {
+        "a" => "artist",
+        "t" => "title",
+        "al" => "album",
+        "g" => "genre",
+        "cm" => "comment",
+        "gr" => "grouping",
+        "cp" => "composer",
+        "lo" => "location",
+        "dir" => "directory",
+        "c" => "crate",
+        "k" => "key",
+        "b" => "bpm",
+        "~b" => "~bpm",
+        "~k" => "~key",
+        "r" => "rating",
+        "y" => "year",
+        "du" => "duration",
+        "pl" => "played",
+        "ad" | "dateadded" | "date_added" | "datetime_added" => "added",
+        "lpl" => "lastplayed",
+        n => n,
+    }
 }
 
 /// A tag group by its place (`tag2:`, or `user2:` as VirtualDJ's smart
@@ -884,11 +991,16 @@ impl Term {
                 TextField::Title => &text.title,
                 TextField::Album => &text.album,
                 TextField::Genre => &text.genre,
+                TextField::Family => &text.family,
                 TextField::Comment => &text.comment,
                 TextField::Grouping => &text.grouping,
                 TextField::Tag => &text.tags,
                 TextField::Key => "",
                 TextField::Location => &text.location,
+                TextField::Directory => text
+                    .location
+                    .rsplit_once(['/', '\\'])
+                    .map_or("", |(dir, _)| dir),
                 TextField::Publisher => &text.publisher,
                 TextField::Composer => &text.composer,
                 TextField::Remixer => &text.remixer,
@@ -940,6 +1052,15 @@ impl Term {
                 let x = match f {
                     NumberField::Bpm => t.bpm,
                     NumberField::Rating => t.rating as f64,
+                    NumberField::Energy => {
+                        match cx.places.map_or_else(
+                            || t.info.energy.map(opendj_engine::energy::rating),
+                            |p| p.get(t.id).energy,
+                        ) {
+                            Some(e) => f64::from(e),
+                            None => return false,
+                        }
+                    }
                     NumberField::Played => t.info.play_count as f64,
                     NumberField::Duration => t.duration,
                     NumberField::AddedDaysAgo if t.info.added <= 0 => return false,
@@ -1002,7 +1123,10 @@ impl Term {
                 }
             }
             Test::Stage(s) => t.info.stage == *s,
+            Test::SetStage(s) => cx.places.map(|p| p.get(t.id).stage) == Some(*s),
             Test::GridMode(m) => t.info.grid_mode() == *m,
+            Test::BpmLocked => t.info.grid_locked,
+            Test::BpmConstant => t.bpm > 0.0 && !t.grid.is_dynamic(),
             Test::Crate(want) => member(cx.crates.and_then(|c| c.get(&t.id)), want),
             Test::List(want) => member(cx.lists.and_then(|c| c.get(&t.id)), want),
             Test::InParent => true,
@@ -1237,6 +1361,61 @@ mod tests {
     }
 
     #[test]
+    fn mixxx_short_names_and_bpm_terms() {
+        let mut tracks = library();
+        let n = tracks.len();
+        assert_eq!(find(&tracks, "t:"), find(&tracks, "title:"));
+        assert_eq!(
+            find(&tracks, &format!("a:\"{}\"", tracks[0].artist)),
+            find(&tracks, &format!("artist:\"{}\"", tracks[0].artist))
+        );
+        assert_eq!(find(&tracks, "b:>0"), find(&tracks, "bpm:>0"));
+        assert_eq!(find(&tracks, "-g:house"), find(&tracks, "-genre:house"));
+
+        tracks[0].info.grid_locked = true;
+        assert_eq!(find(&tracks, "bpm:locked"), [tracks[0].id]);
+        assert_eq!(find(&tracks, "-bpm:LOCKED").len(), n - 1);
+
+        // A steady tempo counts as constant; a grid whose tempo changes,
+        // or no tempo at all, doesn't.
+        tracks[1].set_grid(opendj_engine::BeatGrid::new(vec![
+            opendj_engine::GridMarker {
+                seconds: 0.0,
+                bpm: 120.0,
+            },
+            opendj_engine::GridMarker {
+                seconds: 60.0,
+                bpm: 128.0,
+            },
+        ]));
+        assert!(tracks[1].grid.is_dynamic());
+        tracks[2].bpm = 0.0;
+        let constant = find(&tracks, "bpm:const");
+        assert!(!constant.contains(&tracks[1].id));
+        assert!(!constant.contains(&tracks[2].id));
+        assert!(constant.contains(&tracks[0].id));
+        assert_eq!(find(&tracks, "bpm:constant"), constant);
+    }
+
+    #[test]
+    fn unknown_names_are_plain_text() {
+        // A word with a colon that names no field is plain text.
+        assert_eq!(parse_test("zz:top"), Some(Test::Anywhere(fold("zz:top"))));
+    }
+
+    #[test]
+    fn directory_matches_the_folder_only() {
+        let mut tracks = library();
+        tracks[0].source = Source::File(PathBuf::from("/music/Deep Cuts/one.mp3"));
+        tracks[1].source = Source::File(PathBuf::from("/music/House/deep cuts.mp3"));
+        let id = tracks[0].id;
+        assert_eq!(find(&tracks, "directory:\"deep cuts\""), [id]);
+        assert_eq!(find(&tracks, "dir:\"deep cuts\""), [id]);
+        // The file name is part of the location, not of the folder.
+        assert_eq!(find(&tracks, "lo:\"deep cuts\"").len(), 2);
+    }
+
+    #[test]
     fn grid_modes() {
         use opendj_engine::GridMode;
         let mut tracks = library();
@@ -1267,6 +1446,31 @@ mod tests {
             .filter(|t| q.matches(t, &Indexed::new(t), cx))
             .map(|t| t.id)
             .collect()
+    }
+
+    #[test]
+    fn energy_and_set_stage() {
+        use crate::set_stage::{EnergyScale, Places};
+        // Twelve tracks from 70 to 125 BPM, energy rising with tempo.
+        let lib: Vec<Track> = (0..12)
+            .map(|i| {
+                let mut t = track(i + 1, "A", "B", 70.0 + 5.0 * i as f64, "8A");
+                t.info.energy = Some(0.085 * i as f32);
+                t
+            })
+            .collect();
+        // Without the browser's places: the fixed rating, no stages.
+        assert_eq!(find(&lib, "energy:>=8"), [10, 11, 12]);
+        assert!(find(&lib, "setstage:peak").is_empty());
+        let places = Places::new(&lib, EnergyScale::Fixed);
+        let cx = Context {
+            places: Some(&places),
+            ..Default::default()
+        };
+        assert_eq!(find_with(&lib, "setstage:warmup", &cx), [1, 2]);
+        assert_eq!(find_with(&lib, "stage:peak energy:>=9", &cx), [11, 12]);
+        assert!(find_with(&lib, "setstage:none", &cx).is_empty());
+        assert!(find_with(&lib, "setstage:closing", &cx).is_empty());
     }
 
     fn library() -> Vec<Track> {
@@ -1348,6 +1552,23 @@ mod tests {
     }
 
     #[test]
+    fn family_finds_every_genre_under_a_parent() {
+        let mut lib = library();
+        for (t, genre) in lib
+            .iter_mut()
+            .zip(["House", "deep-house", "DnB", "Sunrise Set"])
+        {
+            t.genre = genre.into();
+        }
+        assert_eq!(find(&lib, "family:=House"), [1, 2]);
+        assert_eq!(find(&lib, "family:=\"Drum & Bass\""), [3]);
+        assert_eq!(find(&lib, "family:house"), [1, 2]);
+        assert_eq!(find(&lib, "-family:=House"), [3, 4]);
+        // A genre the table doesn't know has no family.
+        assert_eq!(find(&lib, "family:\"\""), [4]);
+    }
+
+    #[test]
     fn words_fields_and_negation() {
         let lib = library();
         assert_eq!(find(&lib, ""), [1, 2, 3, 4]);
@@ -1379,12 +1600,14 @@ mod tests {
             .info
             .set_tags_in(1, ["Peak Time".into(), "dark".into()]);
         lib[1].info.set_tags_in(7, ["dusk".into()]);
+        lib[2].info.set_tags_in(8, ["4".into()]);
         lib[1].info.grouping = "4 PEAK".into();
         set_field_names(FieldNames {
             tags: vec![
                 TagGroup::new(1, "Mood"),
                 TagGroup::new(2, "Instrument"),
                 TagGroup::new(7, "Time of day"),
+                TagGroup::new(8, "R"),
             ],
             tags_revision: 0,
             tag_colors: Vec::new(),
@@ -1401,6 +1624,9 @@ mod tests {
         assert_eq!(find(&lib, "mood:dark"), [2]);
         assert_eq!(find(&lib, "timeofday:=dusk"), [2]);
         assert_eq!(find(&lib, "grouping:peak"), [2]);
+        // A group named like one of Mixxx's short names (`r:` for rating)
+        // keeps its search.
+        assert_eq!(find(&lib, "r:4"), [3]);
         set_field_names(FieldNames::default());
         assert_eq!(and_text("a | b", "c d | e"), "a c d | a e | b c d | b e");
         assert_eq!(
@@ -1462,6 +1688,7 @@ mod tests {
             health: None,
             crates: None,
             lists: None,
+            places: None,
         };
         assert_eq!(find_with(&lib, "~deck", &cx), [1, 3]);
         let playing_3 = Context {

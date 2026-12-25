@@ -62,7 +62,7 @@ export component NotesPanel inherits Rectangle {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
-                text: NotesUi.text == "" ? "" : dirty ? "Saving…" : "Saved";
+                text: NotesUi.text == "" ? "" : dirty ? @tr("Saving…") : @tr("Saved");
                 color: Theme.label;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -70,7 +70,7 @@ export component NotesPanel inherits Rectangle {
             if NotesUi.text != "": VerticalLayout {
                 alignment: center;
                 SmallButton {
-                    text: clearing ? "Clear all?" : "Clear";
+                    text: clearing ? @tr("Clear all?") : @tr("Clear");
                     lit: clearing;
                     clicked => {
                         if clearing {
@@ -122,7 +122,7 @@ export component NotesPanel inherits Rectangle {
                 x: 10px;
                 y: 8px;
                 width: parent.width - 20px;
-                text: "Notes for the gig: timings, names, what to play when. Kept as you type.";
+                text: @tr("Notes for the gig: timings, names, what to play when. Kept as you type.");
                 color: Theme.text-dim;
                 font-size: 13px;
                 wrap: word-wrap;
@@ -155,7 +155,7 @@ component KindBadge inherits Rectangle {
     border-radius: Theme.corner(4px);
     background: inks[kind].with-alpha(0.16);
     word := Text {
-        text: ["GUEST", "MUST", "SING", "NEVER"][kind];
+        text: [@tr("GUEST"), @tr("MUST"), @tr("SING"), @tr("NEVER")][kind];
         color: inks[kind];
         font-size: 9px;
         font-weight: 700;
@@ -195,7 +195,7 @@ export component RequestsPanel inherits Rectangle {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
-                text: RequestsUi.rows.length == 0 ? "" : RequestsUi.waiting + " to play · " + RequestsUi.rows.length + " in all";
+                text: RequestsUi.rows.length == 0 ? "" : @tr("{} to play · {} in all", RequestsUi.waiting, RequestsUi.rows.length);
                 color: Theme.label;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -204,14 +204,14 @@ export component RequestsPanel inherits Rectangle {
             if RequestsUi.rows.length > 0: VerticalLayout {
                 alignment: center;
                 SmallButton {
-                    text: "Clear Played";
+                    text: @tr("Clear Played");
                     clicked => { RequestsUi.clear-played(); }
                 }
             }
             VerticalLayout {
                 alignment: center;
                 SmallButton {
-                    text: adding ? "Cancel" : "+ Add";
+                    text: adding ? @tr("Cancel") : @tr("+ Add");
                     lit: !adding;
                     clicked => {
                         adding = !adding;
@@ -229,7 +229,7 @@ export component RequestsPanel inherits Rectangle {
             spacing: 6px;
             padding-bottom: 6px;
             text-field := LineEdit {
-                placeholder-text: "Artist - Title";
+                placeholder-text: @tr("Artist - Title");
                 font-size: 13px;
                 accepted => { add(); }
             }
@@ -241,14 +241,14 @@ export component RequestsPanel inherits Rectangle {
                 picked(v) => { new-kind = v; }
             }
             note-field := LineEdit {
-                placeholder-text: "Who asked, the singer, when";
+                placeholder-text: @tr("Who asked, the singer, when");
                 font-size: 13px;
                 accepted => { add(); }
             }
             HorizontalLayout {
                 alignment: end;
                 SmallButton {
-                    text: "Add";
+                    text: @tr("Add");
                     lit: true;
                     clicked => { add(); }
                 }
@@ -258,7 +258,7 @@ export component RequestsPanel inherits Rectangle {
         if RequestsUi.rows.length > 0 && !adding: MixChips {
             padding-left: 0;
             padding-right: 0;
-            names: ["All", "To play", "Played"];
+            names: [@tr("requests" => "All"), @tr("To play"), @tr("requests" => "Played")];
             current: show;
             picked(v) => { show = v; }
         }
@@ -338,9 +338,9 @@ export component RequestsPanel inherits Rectangle {
                                 alignment: center;
                                 Text {
                                     horizontal-alignment: right;
-                                    text: r.played ? "played " + r.when
-                                        : r.kind == 3 ? "do not play"
-                                        : r.found ? "● in library" : "● not found";
+                                    text: r.played ? @tr("played {}", r.when)
+                                        : r.kind == 3 ? @tr("do not play")
+                                        : r.found ? @tr("● in library") : @tr("● not found");
                                     color: r.played || r.kind == 3 ? Theme.text-dim : r.found ? #7fd49a : #e0b35a;
                                     font-size: 11px;
                                 }
@@ -353,7 +353,7 @@ export component RequestsPanel inherits Rectangle {
                 x: 8px;
                 y: 8px;
                 width: parent.width - 16px;
-                text: "No requests yet. Add what guests ask for, the songs that must play, the ones that must not, and who sings next.";
+                text: @tr("No requests yet. Add what guests ask for, the songs that must play, the ones that must not, and who sings next.");
                 color: Theme.text-dim;
                 font-size: 12px;
                 wrap: word-wrap;
@@ -372,19 +372,19 @@ export component RequestsPanel inherits Rectangle {
             padding: 6px;
             spacing: 2px;
             if row-menu.valid && RequestsUi.rows[selected].found: MenuLine {
-                text: "Load on a free deck";
+                text: @tr("Load on a free deck");
                 clicked => { RequestsUi.load(selected); row-menu.close(); }
             }
             MenuLine {
-                text: "Find in Library";
+                text: @tr("Find in Library");
                 clicked => { RequestsUi.find(selected); row-menu.close(); }
             }
             if valid && !RequestsUi.rows[selected].found: MenuLine {
-                text: "Add to Wanted";
+                text: @tr("Add to Wanted");
                 clicked => { RequestsUi.want(selected); row-menu.close(); }
             }
             MenuLine {
-                text: row-menu.valid && RequestsUi.rows[selected].played ? "Mark as Not Played" : "Mark as Played";
+                text: row-menu.valid && RequestsUi.rows[selected].played ? @tr("Mark as Not Played") : @tr("Mark as Played");
                 clicked => {
                     RequestsUi.set-played(selected, !(row-menu.valid && RequestsUi.rows[selected].played));
                     row-menu.close();
@@ -400,7 +400,7 @@ export component RequestsPanel inherits Rectangle {
             }
             MenuSeparator {}
             MenuLine {
-                text: "Remove";
+                text: @tr("Remove");
                 text-color: Theme.c-ff6961;
                 clicked => {
                     RequestsUi.remove(selected);

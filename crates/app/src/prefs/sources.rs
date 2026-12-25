@@ -1,6 +1,7 @@
 //! Settings › Sources: where music comes from, and which sources the rail shows.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Prefs {
     /// Settings › Sources: the cache every source shares, then each source
@@ -28,12 +29,12 @@ impl Prefs {
             ..item(
                 "sources_cache_gb",
                 MENU,
-                "Cache for played tracks",
+                &tr!("Cache for played tracks"),
                 &format!(
                     "{} used by tracks played from your servers; the oldest go first. \
                          Manage under Collection › Storage clears them.",
                     if used == 0 {
-                        "Nothing".to_string()
+                        tr_str!("Nothing").to_string()
                     } else {
                         size(used)
                     },
@@ -70,7 +71,7 @@ impl Prefs {
         let mut items = Vec::new();
         // openDJ's own sources, then everything outside it, as in the
         // rail's "..." menu.
-        items.push(item("", HEADING, "BUILT-IN", ""));
+        items.push(item("", HEADING, &tr!("Built-in"), ""));
         for name in ["Library", "Files", "Albums", "Recordings", "Jam"] {
             if let Some(i) = place(name) {
                 items.push(row(i, name, 0, "", ""));
@@ -78,38 +79,42 @@ impl Prefs {
         }
         // Everything else in one section: the streaming services, the DJ's
         // own servers, free music (the stores come later) and add-ons.
-        items.push(item("", HEADING, "STREAMING", ""));
+        items.push(item("", HEADING, &tr!("Streaming"), ""));
         if crate::browser::STREAMING_ENABLED {
             for &(source, name, id) in crate::browser::STREAMS.iter() {
                 let signed_in = crate::spotify::Saved::load(&format!("{id}.json"))
                     .is_some_and(|s| !s.refresh_token.is_empty());
                 let addon = self.behind_services.contains(&id);
                 let (status, detail) = if addon {
-                    (1, "Through its add-on".to_string())
+                    (1, tr!("Through its add-on"))
                 } else if signed_in {
-                    (1, "Signed in".to_string())
+                    (1, tr_str!("Signed in").to_string())
                 } else {
-                    (0, "Not signed in".to_string())
+                    (0, tr_str!("Not signed in").to_string())
                 };
                 // Nothing to open: the help sits behind ⓘ and Sign out on
                 // the row.
                 let help = if addon {
-                    format!(
-                        "An add-on signs in to {name} for you: sign in from {name} in the \
+                    tr!(
+                        "An add-on signs in to {} for you: sign in from {} in the \
                          rail. Your playlists and search show there, and a double-click, a \
-                         drag onto a deck or Download fetches a track into your Inbox."
+                         drag onto a deck or Download fetches a track into your Inbox.",
+                        name,
+                        name
                     )
                 } else {
-                    format!(
-                        "Sign in from {name} in the rail. Its playlists show there, and \
-                         tracks also in your library can be played. {name} is browse only: \
-                         nothing downloads and nothing is cached."
+                    tr!(
+                        "Sign in from {} in the rail. Its playlists show there, and \
+                         tracks also in your library can be played. {} is browse only: \
+                         nothing downloads and nothing is cached.",
+                        name,
+                        name
                     )
                 };
                 items.push(PrefItem {
                     choices: strings(&[help]),
                     choices2: if signed_in && !addon {
-                        strings(&["Sign out"])
+                        strings(&[tr!("Sign out")])
                     } else {
                         Default::default()
                     },
@@ -148,11 +153,11 @@ impl Prefs {
                 let config = settings::plugin_config(plugin.manifest().id);
                 let set_up = !crate::sources::needs_setup(&plugin.settings(), &config);
                 let mut detail = if !set_up {
-                    "Not set up".to_string()
+                    tr_str!("Not set up").to_string()
                 } else if self.plugin_plays[n] {
-                    "Set up".to_string()
+                    tr_str!("Set up").to_string()
                 } else {
-                    "Ready".to_string()
+                    opendj_i18n::tr_in!("state", "Ready")
                 };
                 let cached = each
                     .get(&crate::sources::cache_key(name))

@@ -2,6 +2,7 @@
 //! into its track, over the panel's (Automix's LENGTH and STYLE). The
 //! picks are kept by track id and handed to Automix when they change.
 
+use opendj_i18n::tr_static;
 use std::collections::HashMap;
 
 use super::Browser;
@@ -9,10 +10,21 @@ use crate::UpNextUi;
 
 /// What the panel's LENGTH menu calls each length, in `automix::LENGTHS` order.
 const LENGTHS: [&str; 7] = [
-    "0 s", "12 s", "15 s", "30 s", "16 bars", "32 bars", "Phrases",
+    "0 s",
+    "12 s",
+    "15 s",
+    "30 s",
+    tr_static!("16 bars"),
+    tr_static!("32 bars"),
+    tr_static!("Phrases"),
 ];
 /// And STYLE, in `automix::STYLES` order.
-const STYLES: [&str; 4] = ["Smooth", "Bass swap", "Filter", "Cut"];
+const STYLES: [&str; 4] = [
+    tr_static!("Smooth"),
+    tr_static!("Bass swap"),
+    tr_static!("Filter"),
+    tr_static!("Cut"),
+];
 
 /// A row's length and style, as indices; None follows the panel.
 pub(super) type Picks = (Option<usize>, Option<usize>);
@@ -25,6 +37,7 @@ pub(super) fn label(picks: Picks) -> String {
     ]
     .into_iter()
     .flatten()
+    .map(opendj_i18n::translate_str)
     .collect();
     parts.join(" · ")
 }

@@ -37,9 +37,9 @@ component KnobPicker inherits PopupWindow {
     VerticalLayout {
         padding: 8px;
         spacing: 6px;
-        Text { text: "Knob " + (knob + 1) + " turns"; color: Theme.text; font-size: 12px; font-weight: 600; }
+        Text { text: @tr("Knob {} turns", (knob + 1)); color: Theme.text; font-size: 12px; font-weight: 600; }
         LineEdit {
-            placeholder-text: "Search parameters";
+            placeholder-text: @tr("Search parameters");
             init => {
                 self.focus();
                 InstrumentsUi.search-params(inst, "");
@@ -47,7 +47,7 @@ component KnobPicker inherits PopupWindow {
             edited(text) => { InstrumentsUi.search-params(inst, text); }
         }
         if InstrumentsUi.slots[inst].knob-picked[knob]: GrooveMenuItem {
-            text: "The plugin's own choice";
+            text: @tr("The plugin's own choice");
             clicked => {
                 InstrumentsUi.pick-knob(inst, knob, -1);
                 root.close();
@@ -331,7 +331,7 @@ component InstrumentScope inherits Rectangle {
             }
             Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
             GrooveMenuItem {
-                text: "Hz labels";
+                text: @tr("Hz labels");
                 checked: InstrumentsUi.scope-labels;
                 clicked => {
                     InstrumentsUi.scope-labels = !InstrumentsUi.scope-labels;
@@ -339,7 +339,7 @@ component InstrumentScope inherits Rectangle {
                 }
             }
             GrooveMenuItem {
-                text: "Grid lines";
+                text: @tr("Grid lines");
                 checked: InstrumentsUi.scope-grid;
                 clicked => {
                     InstrumentsUi.scope-grid = !InstrumentsUi.scope-grid;
@@ -610,14 +610,14 @@ component ScaleMenu inherits PopupWindow {
             spacing: 8px;
             NoteFxLabel { text: "Key"; }
             NoteSeg {
-                options: ["Auto", "Pick"];
+                options: [@tr("Auto"), @tr("Pick")];
                 picked: mode == 0 ? -1 : mode - 1;
                 chose(i) => { Controls.set-value(mode-index, i + 1); }
             }
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Root"; }
+            NoteFxLabel { text: @tr("Root"); }
             HorizontalLayout {
                 spacing: 1px;
                 for n[r] in notes: Rectangle {
@@ -638,9 +638,9 @@ component ScaleMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Scale"; }
+            NoteFxLabel { text: @tr("Scale"); }
             NoteSeg {
-                options: ["Major", "Minor", "Pent", "m Pent", "Blues"];
+                options: [@tr("Major"), @tr("Minor"), @tr("Pent"), @tr("m Pent"), @tr("Blues")];
                 picked: mode != 2 ? -1 : picked-type < 4 ? picked-type : picked-type == 8 ? 4 : -1;
                 chose(i) => {
                     Controls.set-value(type-index, first-row[i]);
@@ -652,7 +652,7 @@ component ScaleMenu inherits PopupWindow {
             spacing: 8px;
             NoteFxLabel { text: ""; }
             NoteSeg {
-                options: ["Dorian", "Phrygian", "Mixolyd.", "Harm. min"];
+                options: [@tr("Dorian"), @tr("Phrygian"), @tr("Mixolyd."), @tr("Harm. min")];
                 picked: mode == 2 && picked-type >= 4 && picked-type <= 7 ? picked-type - 4 : -1;
                 chose(i) => {
                     Controls.set-value(type-index, second-row[i]);
@@ -662,9 +662,9 @@ component ScaleMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Off-scale"; }
+            NoteFxLabel { text: @tr("Off-scale"); }
             NoteSeg {
-                options: ["Snap", "Mute"];
+                options: [@tr("Snap"), @tr("Mute")];
                 picked: mute ? 1 : 0;
                 chose(i) => { Controls.set-value(off-index, i); }
             }
@@ -682,7 +682,7 @@ component ChordMenu inherits PopupWindow {
     property <int> learn-index: Controls.resolve(ig, "chord_learn");
     property <int> mode: Controls.value(mode-index, Controls.tick);
     property <bool> learning: Controls.value(learn-index, Controls.tick) > 0;
-    property <[string]> names: ["Off", "Triad", "Seventh", "Power", "Mine"];
+    property <[string]> names: ["Off", @tr("Triad"), @tr("Seventh"), @tr("Power"), @tr("Mine")];
     property <int> strum-index: Controls.resolve(ig, "chord_strum");
     property <int> crescendo-index: Controls.resolve(ig, "chord_crescendo");
     property <int> from-index: Controls.resolve(ig, "chord_strum_from");
@@ -707,9 +707,9 @@ component ChordMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Shape"; }
+            NoteFxLabel { text: @tr("Shape"); }
             NoteSeg {
-                options: ["Triad", "7th", "Power", "Mine"];
+                options: [@tr("Triad"), "7th", @tr("Power"), @tr("Mine")];
                 picked: learning ? -1 : mode - 1;
                 chose(i) => {
                     Controls.set-value(learn-index, 0);
@@ -719,9 +719,9 @@ component ChordMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Mine"; }
+            NoteFxLabel { text: @tr("Mine"); }
             NoteSeg {
-                options: [learning ? "Learning…" : "Learn a chord"];
+                options: [learning ? @tr("Learning…") : @tr("Learn a chord")];
                 picked: learning ? 0 : -1;
                 chose(i) => { Controls.set-value(learn-index, learning ? 0 : 1); }
             }
@@ -729,7 +729,7 @@ component ChordMenu inherits PopupWindow {
         // Strum: the chord's notes start one after another, like a guitar.
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Strum"; }
+            NoteFxLabel { text: @tr("Strum"); }
             NoteStepper {
                 text: strum == 0 ? "Off" : strum + " ms";
                 step(by) => { Controls.set-value(strum-index, max(0, min(200, strum + by * 10))); }
@@ -737,7 +737,7 @@ component ChordMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Crescendo"; }
+            NoteFxLabel { text: @tr("Crescendo"); }
             NoteStepper {
                 text: crescendo == 0 ? "0%" : (crescendo > 0 ? "+" : "") + crescendo + "%";
                 step(by) => { Controls.set-value(crescendo-index, max(-100, min(100, crescendo + by * 25)) / 100); }
@@ -745,9 +745,9 @@ component ChordMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Strum from"; }
+            NoteFxLabel { text: @tr("Strum from"); }
             NoteSeg {
-                options: ["Low", "High", "Alt"];
+                options: [@tr("pitch" => "Low"), @tr("High"), @tr("Alt")];
                 picked: from;
                 chose(i) => { Controls.set-value(from-index, i); }
             }
@@ -789,9 +789,9 @@ component ArpMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Order"; }
+            NoteFxLabel { text: @tr("Order"); }
             NoteSeg {
-                options: ["Up", "Down", "Up/Dn", "Rand", "Played"];
+                options: [@tr("Up"), @tr("Down"), @tr("Up/Dn"), @tr("Rand"), @tr("arp" => "Played")];
                 picked: mode;
                 chose(i) => {
                     Controls.set-value(mode-index, i);
@@ -801,7 +801,7 @@ component ArpMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Rate"; }
+            NoteFxLabel { text: @tr("Rate"); }
             NoteStepper {
                 text: rates[rate];
                 step(by) => { Controls.set-value(rate-index, max(0, min(5, rate + by))); }
@@ -809,7 +809,7 @@ component ArpMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Octaves"; }
+            NoteFxLabel { text: @tr("Octaves"); }
             NoteSeg {
                 options: ["1", "2", "3", "4"];
                 picked: octaves - 1;
@@ -818,7 +818,7 @@ component ArpMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Gate"; }
+            NoteFxLabel { text: @tr("Gate"); }
             NoteSeg {
                 options: ["25%", "50%", "75%", "100%"];
                 picked: abs(gate - 0.25) < 0.01 ? 0 : abs(gate - 0.5) < 0.01 ? 1 : abs(gate - 0.75) < 0.01 ? 2 : abs(gate - 1.0) < 0.01 ? 3 : -1;
@@ -827,7 +827,7 @@ component ArpMenu inherits PopupWindow {
         }
         HorizontalLayout {
             spacing: 8px;
-            NoteFxLabel { text: "Swing"; }
+            NoteFxLabel { text: @tr("Swing"); }
             NoteStepper {
                 text: swing <= 50 ? "Off" : swing + "%";
                 step(by) => { Controls.set-value(swing-index, max(50, min(75, swing + by * 2)) / 100); }
@@ -852,7 +852,7 @@ component ScaleButton inherits GrooveButton {
     property <[string]> kinds: ["", "m", " pent", "m pent", " Dorian", " Phrygian", " Mixolydian", " harm. minor", " blues"];
     property <string> now-name: now == 0 ? "" : notes[Math.mod(now - 1, 12)] + kinds[floor((now - 1) / 12)];
     icon: 1;
-    text: (mode == 0 ? "Off" : mode == 1 ? (now != 0 ? "Auto " + now-name : "Auto") : now-name) + " ▾";
+    text: (mode == 0 ? "Off" : mode == 1 ? (now != 0 ? @tr("Auto {}", now-name) : @tr("Auto")) : now-name) + " ▾";
     lit: mode != 0 && now != 0;
     clicked => { menu.show(); }
     menu := ScaleMenu { inst: root.inst;
@@ -869,9 +869,9 @@ component ChordButton inherits GrooveButton {
     property <int> learn-index: Controls.resolve(ig, "chord_learn");
     property <int> mode: Controls.value(mode-index, Controls.tick);
     property <bool> learning: Controls.value(learn-index, Controls.tick) > 0;
-    property <[string]> names: ["Off", "Triad", "7th", "Power", "Mine"];
+    property <[string]> names: ["Off", @tr("Triad"), "7th", @tr("Power"), @tr("Mine")];
     icon: 2;
-    text: (learning ? "Play one" : names[mode]) + " ▾";
+    text: (learning ? @tr("Play one") : names[mode]) + " ▾";
     lit: mode != 0 || learning;
     clicked => { menu.show(); }
     menu := ChordMenu { inst: root.inst;
@@ -1927,7 +1927,7 @@ export component GuitarRack inherits Rectangle {
                     alignment: end;
                     padding-top: 2px;
                     Text {
-                        text: GuitarUi.input-label != "" ? "● " + GuitarUi.input-label : "○ No input";
+                        text: GuitarUi.input-label != "" ? "● " + GuitarUi.input-label : @tr("○ No input");
                         color: GuitarUi.input-label != "" ? Theme.text-dim : Theme.c-ff9f0a;
                         font-size: 10px;
                         overflow: elide;
@@ -1965,7 +1965,7 @@ export component GuitarRack inherits Rectangle {
                     vertical-alignment: center;
                 }
                 Text {
-                    text: root.heard ? (Math.round(root.cents) > 0 ? "+" : "") + Math.round(root.cents) + " ¢" : "Play a string";
+                    text: root.heard ? (Math.round(root.cents) > 0 ? "+" : "") + Math.round(root.cents) + " ¢" : @tr("Play a string");
                     color: !root.heard ? Theme.text-dim : root.in-tune ? Theme.f-30d158 : Theme.f-ffb347;
                     font-size: 16px;
                     vertical-alignment: center;
@@ -2039,7 +2039,7 @@ export component GuitarRack inherits Rectangle {
                         }
                         TouchArea { mouse-cursor: pointer; clicked => { root.toggle("guitar_gate"); } }
                     }
-                    BarLabel { text: "Gate"; }
+                    BarLabel { text: @tr("Gate"); }
                 }
                 StepperPill {
                     width: root.narrow ? 72px : 84px;
@@ -2060,7 +2060,7 @@ export component GuitarRack inherits Rectangle {
                 opened => { GuitarUi.open-picker(1); }
                 Text {
                     vertical-stretch: 1;
-                    text: GuitarUi.amp-name != "" ? GuitarUi.amp-name : "Pick a capture";
+                    text: GuitarUi.amp-name != "" ? GuitarUi.amp-name : @tr("Pick a capture");
                     color: GuitarUi.amp-name != "" ? Theme.text : Theme.text-dim;
                     font-size: 13px;
                     vertical-alignment: center;
@@ -2076,7 +2076,7 @@ export component GuitarRack inherits Rectangle {
                 opened => { GuitarUi.open-picker(2); }
                 Text {
                     vertical-stretch: 1;
-                    text: GuitarUi.cab-name != "" ? GuitarUi.cab-name : "Pick an impulse response";
+                    text: GuitarUi.cab-name != "" ? GuitarUi.cab-name : @tr("Pick an impulse response");
                     color: GuitarUi.cab-name != "" ? Theme.text : Theme.text-dim;
                     font-size: 13px;
                     vertical-alignment: center;
@@ -2106,7 +2106,7 @@ export component GuitarRack inherits Rectangle {
                         }
                     }
                     Rectangle { width: 6px; }
-                    Text { text: "Mix"; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+                    Text { text: @tr("Mix"); color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
                     // Dragging along it sets the mix.
                     Rectangle {
                         horizontal-stretch: 1;
@@ -2307,7 +2307,7 @@ export component InstrumentRack inherits Rectangle {
                     padding-top: 2px;
                     Text {
                         property <bool> open: Controls.value(Controls.resolve(ig, "hardware_open"), Controls.tick) > 0;
-                        text: (open ? "● MIDI" : "○ No MIDI") + (HardwareUi.input-label != "" ? " · " + HardwareUi.input-label : " · No input");
+                        text: (open ? "● MIDI" : @tr("○ No MIDI")) + (HardwareUi.input-label != "" ? " · " + HardwareUi.input-label : " · " + @tr("No input"));
                         color: open ? Theme.text-dim : Theme.c-ff9f0a;
                         font-size: 10px;
                         overflow: elide;
@@ -2338,7 +2338,7 @@ export component InstrumentRack inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 spacing: 4px;
-                BarLabel { text: "Octave"; }
+                BarLabel { text: @tr("Octave"); }
                 StepperPill {
                     width: root.narrow ? 56px : 64px;
                     height: 26px;
@@ -2394,9 +2394,9 @@ export component LivePanel inherits Rectangle {
             LiveIcon { kind: InstrumentsUi.live-icon(live); tint: tint; size: 40px; }
         }
         Text {
-            text: InstrumentsUi.is-instrument(live) ? "Pick an instrument plugin to hear it."
-                : live == InstrumentsUi.session-live || live == InstrumentsUi.session-track-live ? "No Session playing. Open one in Jam to hear it here."
-                : "No input picked for it yet.";
+            text: InstrumentsUi.is-instrument(live) ? @tr("Pick an instrument plugin to hear it.")
+                : live == InstrumentsUi.session-live || live == InstrumentsUi.session-track-live ? @tr("No Session playing. Open one in Jam to hear it here.")
+                : @tr("No input picked for it yet.");
             color: Theme.c-ff9f0a;
             font-size: 13px;
             horizontal-alignment: center;
@@ -2405,7 +2405,7 @@ export component LivePanel inherits Rectangle {
         if live != InstrumentsUi.session-live && live != InstrumentsUi.session-track-live: HorizontalLayout {
             alignment: center;
             GrooveButton {
-                text: InstrumentsUi.is-instrument(live) ? "Settings › Instruments & plugins" : "Settings › Audio";
+                text: InstrumentsUi.is-instrument(live) ? @tr("Settings › Instruments & plugins") : @tr("Settings › Audio");
                 width: 150px;
                 clicked => {
                     if InstrumentsUi.is-instrument(live) {
@@ -2443,7 +2443,7 @@ export component LivePanel inherits Rectangle {
             if live != 3 && live != InstrumentsUi.session-live && live != InstrumentsUi.session-track-live: HorizontalLayout {
                 alignment: center;
                 GrooveButton {
-                    text: InstrumentsUi.route(live) != "" ? InstrumentsUi.route(live) : "Live input";
+                    text: InstrumentsUi.route(live) != "" ? InstrumentsUi.route(live) : @tr("Live input");
                     width: 150px;
                     height: 22px;
                     clicked => { InstrumentsUi.open-settings(InstrumentsUi.audio-page, 0); }
@@ -2467,10 +2467,10 @@ export component LivePanel inherits Rectangle {
                 }
             }
             if live != 3: Text {
-                text: live == InstrumentsUi.mixer-live ? "The aux inputs that are on, summed through this deck's EQ, filter, effects and fader."
-                    : live == InstrumentsUi.session-live ? "The Session's mix, through this deck's EQ, filter, effects and fader. Unload the deck to give it back its own channel."
-                    : live == InstrumentsUi.session-track-live ? "A Session track, out of the Session's mix and through this deck's EQ, filter, effects and fader, which is its fader in the Session too. Unload the deck to give it back."
-                    : "Live through this deck's EQ, filter, effects and fader.";
+                text: live == InstrumentsUi.mixer-live ? @tr("The aux inputs that are on, summed through this deck's EQ, filter, effects and fader.")
+                    : live == InstrumentsUi.session-live ? @tr("The Session's mix, through this deck's EQ, filter, effects and fader. Unload the deck to give it back its own channel.")
+                    : live == InstrumentsUi.session-track-live ? @tr("A Session track, out of the Session's mix and through this deck's EQ, filter, effects and fader, which is its fader in the Session too. Unload the deck to give it back.")
+                    : @tr("Live through this deck's EQ, filter, effects and fader.");
                 color: Theme.text-dim;
                 font-size: 11px;
                 horizontal-alignment: center;
@@ -2497,8 +2497,8 @@ export component LivePanel inherits Rectangle {
         VerticalLayout {
             alignment: center;
             spacing: 4px;
-            ControlKnob { group: group; key: "live_trim"; label: "Trim"; size: 28px; look: 4; arc-color: Theme.accent; }
-            ControlKnob { group: group; key: "live_pan"; label: "Pan"; size: 28px; bipolar: true; look: 4; arc-color: Theme.accent; }
+            ControlKnob { group: group; key: "live_trim"; label: @tr("Trim"); size: 28px; look: 4; arc-color: Theme.accent; }
+            ControlKnob { group: group; key: "live_pan"; label: @tr("Pan"); size: 28px; bipolar: true; look: 4; arc-color: Theme.accent; }
         }
         if InstrumentsUi.is-instrument(live): InstrumentKnobs { inst: root.inst; tint: tint; }
         if InstrumentsUi.is-instrument(live) && !titled: VerticalLayout {
@@ -2600,7 +2600,7 @@ export component LiveStrip inherits Rectangle {
         spacing: 6px;
         padding: 8px;
         Text {
-            text: root.instrumental ? "Pick an instrument plugin to hear it." : "No input picked for it yet.";
+            text: root.instrumental ? @tr("Pick an instrument plugin to hear it.") : @tr("No input picked for it yet.");
             color: Theme.c-ff9f0a;
             font-size: 12px;
             horizontal-alignment: center;
@@ -2609,7 +2609,7 @@ export component LiveStrip inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             GrooveButton {
-                text: root.instrumental ? "Settings › Instruments & plugins" : "Settings › Audio";
+                text: root.instrumental ? @tr("Settings › Instruments & plugins") : @tr("Settings › Audio");
                 width: 140px;
                 clicked => {
                     if root.instrumental {
@@ -2645,7 +2645,7 @@ export component LiveStrip inherits Rectangle {
         if live != 3 && root.slot < 0: HorizontalLayout {
             alignment: center;
             GrooveButton {
-                text: InstrumentsUi.route(live) != "" ? InstrumentsUi.route(live) : "Live input";
+                text: InstrumentsUi.route(live) != "" ? InstrumentsUi.route(live) : @tr("Live input");
                 width: 150px;
                 height: 22px;
                 clicked => { InstrumentsUi.open-settings(InstrumentsUi.audio-page, 0); }
@@ -2660,11 +2660,11 @@ export component LiveStrip inherits Rectangle {
             }
             VerticalLayout {
                 alignment: center;
-                ControlKnob { group: group; key: "live_trim"; label: "Trim"; size: 28px; look: 4; arc-color: Theme.accent; }
+                ControlKnob { group: group; key: "live_trim"; label: @tr("Trim"); size: 28px; look: 4; arc-color: Theme.accent; }
             }
             if live != 3: VerticalLayout {
                 alignment: center;
-                ControlKnob { group: group; key: "live_pan"; label: "Pan"; size: 28px; bipolar: true; look: 4; arc-color: Theme.accent; }
+                ControlKnob { group: group; key: "live_pan"; label: @tr("Pan"); size: 28px; bipolar: true; look: 4; arc-color: Theme.accent; }
             }
         }
     }

@@ -2,6 +2,7 @@
 //! list, the lists panel and the side panel's lists, for DJs who find the
 //! default hard to read. Rows grow with it (`ListText` in library_state.slint).
 
+use opendj_i18n::tr_static;
 use serde_json::json;
 use slint::ComponentHandle;
 
@@ -9,7 +10,12 @@ use crate::{settings, AppWindow, ListText};
 
 pub const KEY: &str = "list_text";
 /// In Settings order; the index is what's saved.
-pub const LABELS: [&str; 4] = ["Small", "Normal", "Large", "Extra large"];
+pub const LABELS: [&str; 4] = [
+    tr_static!("Small"),
+    tr_static!("Normal"),
+    tr_static!("Large"),
+    tr_static!("Extra large"),
+];
 const DEFAULT: usize = 1;
 
 /// The saved choice, as an index into [`LABELS`].

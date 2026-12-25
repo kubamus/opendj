@@ -2,16 +2,17 @@
 //! the import wizard.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Prefs {
-    /// The + or − under a list of folders, or a folder's reveal arrow. The
+    /// The + or − under a list of folders, or a folder's open arrow. The
     /// + opens the folder picker under the id the picked folder is handled by.
     pub(super) fn folder_list_pressed(&mut self, id: &str) -> bool {
         let Some((list, what)) = id.split_once('#') else {
             return false;
         };
         if let Some(path) = what.strip_prefix("reveal:") {
-            crate::files::reveal(Path::new(path));
+            crate::files::open_folder(Path::new(path));
             return true;
         }
         let remove = what
@@ -46,7 +47,7 @@ impl Prefs {
             } else {
                 choose(
                     list,
-                    "Choose where to keep backups",
+                    tr_str!("Choose where to keep backups"),
                     true,
                     self.chosen_tx.clone(),
                 );
@@ -62,7 +63,7 @@ impl Prefs {
             } else {
                 choose(
                     list,
-                    "Choose where to keep the now-playing files",
+                    tr_str!("Choose where to keep the now-playing files"),
                     true,
                     self.chosen_tx.clone(),
                 );
@@ -104,7 +105,7 @@ impl Prefs {
             plugin.configure(&settings::plugin_config(id));
             (self.plugin_changed)(id);
         }
-        self.library_note = "Updating… new tracks appear in your library as they are found.".into();
+        self.library_note = tr!("Updating… new tracks appear in your library as they are found.");
         self.refresh();
     }
 
@@ -112,7 +113,7 @@ impl Prefs {
     /// is in them and gives tracks their stage.
     pub(super) fn stages_changed(&mut self) {
         (self.rescan)();
-        self.library_note = "Updating… tracks in the stage folders get their stage.".into();
+        self.library_note = tr!("Updating… tracks in the stage folders get their stage.");
         self.refresh();
     }
 
@@ -121,7 +122,7 @@ impl Prefs {
         let env = std::env::var_os("OPENDJ_MUSIC").is_some();
         vec![folder_list(
             MUSIC_FOLDERS_LIST,
-            "Music folders",
+            tr_str!("Music folders"),
             if env {
                 "Set by OPENDJ_MUSIC for now."
             } else {
@@ -137,15 +138,15 @@ impl Prefs {
     /// collection folders, and what happens to files between them.
     pub(super) fn stage_items(&self) -> Vec<PrefItem> {
         let folders = settings::stage_folders();
-        let mut items = vec![item("", HEADING, "Stages", "")];
+        let mut items = vec![item("", HEADING, &tr!("Stages"), "")];
         items.push(PrefItem {
             chosen: STAGE_ICON_INBOX,
             ..folder_list(
                 settings::STAGE_INBOX,
                 "Inbox",
-                "Stages follow a track from new to ready to play. New music lands in the Inbox, \
+                tr_str!("Stages follow a track from new to ready to play. New music lands in the Inbox, \
                  you prepare it in In Prep (tags, cover, rating, tempo and key), and it ends up \
-                 in Play Ready.",
+                 in Play Ready."),
                 &folders.inbox,
                 true,
                 false,
@@ -156,7 +157,7 @@ impl Prefs {
             ..folder_list(
                 settings::STAGE_TRIAGE,
                 "In Prep",
-                "Where tracks you are preparing are kept.",
+                tr_str!("Where tracks you are preparing are kept."),
                 &folders.triage.into_iter().collect::<Vec<_>>(),
                 true,
                 false,
@@ -175,25 +176,25 @@ impl Prefs {
         });
         items.push(switch(
             settings::MOVE_FILES,
-            "Move files",
-            "Allow openDJ to move files between stage folders.",
+            &tr!("Move files"),
+            &tr!("Allow openDJ to move files between stage folders."),
             settings::move_files(),
         ));
         items.push(switch(
             settings::RENAME_TO_TRIAGE,
-            "Rename files",
-            "Allow openDJ to rename files when moving them to the In Prep folder.",
+            &tr!("Rename files"),
+            &tr!("Allow openDJ to rename files when moving them to the In Prep folder."),
             settings::rename_to_triage(),
         ));
         // With the Prep layout (v0.6).
         if crate::PREP_OFFERED {
-            items.push(item("", HEADING, "PREP CHECKLIST", ""));
+            items.push(item("", HEADING, &tr!("Prep checklist"), ""));
             items.push(item(
                 "",
                 NOTE,
                 "",
-                "What makes a track ready, in the Prep layout's Checklist tab. Play Ready lights up \
-                 when every line is ticked. The app ticks these itself when the track has them:",
+                &tr!("What makes a track ready, in the Prep layout's Checklist tab. Play Ready lights up \
+                 when every line is ticked. The app ticks these itself when the track has them:"),
             ));
             for (key, name) in settings::PREP_APP_LINES {
                 items.push(PrefItem {
@@ -205,27 +206,22 @@ impl Prefs {
                 "",
                 NOTE,
                 "",
-                "Your own lines, ticked by hand (Option+1–9 in Prep). Clear a line to take it away.",
+                &tr!("Your own lines, ticked by hand (Option+1–9 in Prep). Clear a line to take it away."),
             ));
             for (i, line) in settings::prep_lines_typed().iter().enumerate() {
                 items.push(PrefItem {
                     value: line.as_str().into(),
                     on: false,
-                    ..item(
-                        &format!("prep_line:{i}"),
-                        TEXT,
-                        &format!("Line {}", i + 1),
-                        "",
-                    )
+                    ..item(&format!("prep_line:{i}"), TEXT, &tr!("Line {}", i + 1), "")
                 });
             }
             items.push(PrefItem {
-                action: "Add a line".into(),
+                action: tr!("Add a line").into(),
                 ..item(
                     "prep_line_add",
                     BUTTON,
                     "",
-                    "Such as \"Vocals checked\" or \"Intro is clean\".",
+                    &tr!("Such as \"Vocals checked\" or \"Intro is clean\"."),
                 )
             });
         }
@@ -236,16 +232,18 @@ impl Prefs {
     /// Library Health's clean-up looks for.
     pub(super) fn health_items(&self, searching: bool) -> Vec<PrefItem> {
         let mut items = vec![
-            item("cover_art", HEADING, "ONLINE LOOKUP", ""),
+            item("cover_art", HEADING, &tr!("Online lookup"), ""),
             PrefItem {
                 value: settings::discogs_token().into(),
                 on: true,
                 ..item(
                     "discogs_token",
                     TEXT,
-                    "Discogs token",
-                    "Adds Discogs to cover search and Look up online. Make one on \
-                     discogs.com under Settings › Developers.",
+                    &tr!("Discogs token"),
+                    &tr!(
+                        "Adds Discogs to cover search and Look up online. Make one on \
+                     discogs.com under Settings › Developers."
+                    ),
                 )
             },
             PrefItem {
@@ -254,34 +252,40 @@ impl Prefs {
                 ..item(
                     "acoustid_key",
                     TEXT,
-                    "AcoustID key",
-                    "Recognizes tracks by their sound. A free key from acoustid.org under \
-                     My applications.",
+                    &tr!("AcoustID key"),
+                    &tr!(
+                        "Recognizes tracks by their sound. A free key from acoustid.org under \
+                     My applications."
+                    ),
                 )
             },
         ];
         if !crate::edition::LITE {
             items.push(switch(
                 crate::lrclib::ENABLED,
-                "Find lyrics online",
-                "Find in the Lyrics tab looks the track up on LRCLIB, a free lyrics \
+                &tr!("Find lyrics online"),
+                &tr!(
+                    "Find in the Lyrics tab looks the track up on LRCLIB, a free lyrics \
                  database, and saves what you pick as an .lrc file beside it. Sends only \
-                 the track's names and length.",
+                 the track's names and length."
+                ),
                 crate::lrclib::enabled(),
             ));
         }
         if crate::lrclib::enabled() {
             items.push(switch(
                 crate::lrclib::ON_ANALYZE,
-                "Find lyrics when analyzing",
-                "Analyze also saves the closest lyrics LRCLIB has for each track that has \
-                 none. Pick others with Find in the Lyrics tab.",
+                &tr!("Find lyrics when analyzing"),
+                &tr!(
+                    "Analyze also saves the closest lyrics LRCLIB has for each track that has \
+                 none. Pick others with Find in the Lyrics tab."
+                ),
                 crate::lrclib::on_analyze(),
             ));
         }
         items.push(PrefItem {
             action: if self.cleanup_open { "open" } else { "closed" }.into(),
-            ..item(CLEANUP_FOLD, HEADING, "CLEAN-UP", "")
+            ..item(CLEANUP_FOLD, HEADING, &tr!("Clean-up"), "")
         });
         if !self.cleanup_open && !searching {
             return items;
@@ -290,8 +294,8 @@ impl Prefs {
             "",
             NOTE,
             "",
-            "What Library Health's \"Junk in names\" looks for. Clean up shows every change before \
-             it is made.",
+            &tr!("What Library Health's \"Junk in names\" looks for. Clean up shows every change before \
+             it is made."),
         ));
         for (key, name, about, default) in opendj_library::cleanup::Rules::ALL {
             items.push(switch(key, name, about, settings::flag(key, default)));
@@ -346,7 +350,7 @@ impl Prefs {
         let found =
             |i: &dyn LibraryImport| settings::import_database(i).is_some_and(|d| d.exists());
         if self.adding_import {
-            let mut items = vec![back_row("Imports")];
+            let mut items = vec![back_row(&tr!("Imports"))];
             for (heading, want_found) in [("FOUND ON THIS COMPUTER", true), ("OTHER APPS", false)] {
                 let apps: Vec<_> = importers
                     .iter()
@@ -360,9 +364,9 @@ impl Prefs {
                 items.push(item("", HEADING, heading, ""));
                 for i in apps {
                     let detail = if want_found {
-                        "Ready to bring in"
+                        tr_str!("Ready to bring in")
                     } else {
-                        "Not found here: choose its library file"
+                        tr_str!("Not found here: choose its library file")
                     };
                     items.push(item(
                         &format!("import_add_app:{}", i.id()),
@@ -374,12 +378,13 @@ impl Prefs {
             }
             return items;
         }
-        let mut items = vec![item(
+        let mut items =
+            vec![item(
             "",
             NOTE,
             "",
-            "Bring in another DJ app's library: its tracks, cues, grids and lists join your \
-             library.",
+            &tr!("Bring in another DJ app's library: its tracks, cues, grids and lists join your \
+             library."),
         )];
         if !self.import_note.is_empty() {
             items.push(item("", NOTE, "", &self.import_note));
@@ -389,17 +394,19 @@ impl Prefs {
             .filter(|i| settings::import_enabled(i.id()))
             .collect();
         if !set_up.is_empty() {
-            items.push(item("", HEADING, "YOUR IMPORTS", ""));
+            items.push(item("", HEADING, &tr!("Your imports"), ""));
         }
         for importer in set_up {
             let (id, title) = (importer.id(), importer.title());
             let preset = PRESETS
                 .get(preset_of(importer.as_ref()))
-                .map_or("Custom", |(name, _)| name);
+                .map_or(tr_str!("Custom"), |(name, _)| {
+                    opendj_i18n::translate_str(name)
+                });
             let updates = if settings::import_once(id) {
-                "Imported once"
+                tr_str!("Imported once")
             } else {
-                "Keeps in sync"
+                tr_str!("Keeps in sync")
             };
             items.push(PrefItem {
                 on: true,
@@ -416,7 +423,7 @@ impl Prefs {
                     &format!("import_app:{id}"),
                     SOURCE_ROW,
                     title,
-                    &format!("{preset} · {updates}"),
+                    &tr!("{} · {}", preset, updates),
                 )
             });
         }
@@ -427,15 +434,15 @@ impl Prefs {
             .collect();
         items.push(item("", HEADING, "", ""));
         items.push(PrefItem {
-            action: "Add import…".into(),
+            action: tr!("Add import…").into(),
             ..item(
                 "import_add",
                 BUTTON,
-                "Add an app's library",
+                &tr!("Add an app's library"),
                 &if waiting.is_empty() {
                     String::new()
                 } else {
-                    format!("Found on this computer: {}", waiting.join(", "))
+                    tr!("Found on this computer: {}", waiting.join(", "))
                 },
             )
         });
@@ -450,7 +457,7 @@ impl Prefs {
         let limits: Vec<String> = STEMS_CACHE_GB
             .iter()
             .map(|&gb| match gb {
-                0.0 => "No limit".to_string(),
+                0.0 => tr_str!("No limit").to_string(),
                 gb if gb == DEFAULT_STEMS_CACHE_GB => format!("{gb} GB (default)"),
                 gb => format!("{gb} GB"),
             })
@@ -464,22 +471,22 @@ impl Prefs {
             }
         };
         vec![
-            item("stems", HEADING, "STEMS", ""),
+            item("stems", HEADING, &tr!("Stems"), ""),
             switch(
                 "stems_on_load",
-                "Stems on load",
-                "Each track gets quick stems a second or two after it loads, from the cue point, \
+                &tr!("Stems on load"),
+                &tr!("Each track gets quick stems a second or two after it loads, from the cue point, \
                  so the stem pads and knobs work at once. Off saves CPU on older computers; \
-                 Prepare High Quality Stems still works.",
+                 Prepare High Quality Stems still works."),
                 settings::flag("stems_on_load", true),
             ),
             switch(
                 "hq_stems_auto",
-                "High quality stems",
-                "Analyze Track and loading a track also make high quality stems in the \
+                &tr!("High quality stems"),
+                &tr!("Analyze Track and loading a track also make high quality stems in the \
                  background, a track on a deck first and from where it plays. Off: only \
                  Prepare High Quality Stems makes them. Skipped when only the CPU can run \
-                 them, and for mixed sets.",
+                 them, and for mixed sets."),
                 settings::flag("hq_stems_auto", true),
             ),
             PrefItem {
@@ -491,7 +498,7 @@ impl Prefs {
                 ..item(
                     "stems_cache_gb",
                     MENU,
-                    "High quality stems kept",
+                    &tr!("High quality stems kept"),
                     &format!(
                         "{count} {} · {}. The stems played longest ago make room for new ones; \
                          Manage under Collection › Storage clears them.",
@@ -504,11 +511,7 @@ impl Prefs {
                 "stem_models",
                 NOTE,
                 "",
-                &format!(
-                    "Quick stems model: {}. High quality model: {}.",
-                    state(separation::SPLEETER),
-                    state(separation::HTDEMUCS),
-                ),
+                &tr!("Quick stems model: {}. High quality model: {}.", state(separation::SPLEETER), state(separation::HTDEMUCS)),
             ),
         ]
     }
@@ -521,8 +524,10 @@ impl Prefs {
             folder_list(
                 settings::ALBUMS_FOLDER,
                 "Albums",
-                "One folder per album, or Artist › Album folders. Albums are in your library \
-                 and under Albums in the rail, where they play gapless.",
+                tr_str!(
+                    "One folder per album, or Artist › Album folders. Albums are in your library \
+                 and under Albums in the rail, where they play gapless."
+                ),
                 &settings::albums_folder().into_iter().collect::<Vec<_>>(),
                 true,
                 false,
@@ -530,7 +535,7 @@ impl Prefs {
             folder_list(
                 settings::MIXED_SETS_FOLDER,
                 "Recordings",
-                &format!(
+                &tr!(
                     "Whole DJ mixes, yours and others'. They stay out of your library and show \
                      under Recordings in the rail. Your recordings are saved in its \
                      \"{}\" folder.",
@@ -556,7 +561,7 @@ impl Prefs {
     pub(super) fn import_rows(&self, importer: &dyn LibraryImport) -> Vec<PrefItem> {
         let (id, title) = (importer.id(), importer.title());
         let on = settings::import_enabled(id);
-        let mut rows = vec![back_row("Imports")];
+        let mut rows = vec![back_row(&tr!("Imports"))];
         rows.push(PrefItem {
             on,
             chosen: i32::from(on),
@@ -571,10 +576,10 @@ impl Prefs {
                 &format!("import_app:{id}"),
                 SOURCE_ROW,
                 title,
-                if settings::import_once(id) {
-                    "Imported once"
+                &if settings::import_once(id) {
+                    tr!("Imported once")
                 } else {
-                    "Keeps in sync"
+                    tr!("Keeps in sync")
                 },
             )
         });
@@ -595,37 +600,40 @@ impl Prefs {
         if !self.import_note.is_empty() {
             rows.push(item("", NOTE, "", &self.import_note));
         }
-        rows.push(item("", HEADING, "OPTIONS", ""));
+        rows.push(item("", HEADING, &tr!("Options"), ""));
         let preset = preset_of(importer);
         rows.push(PrefItem {
-            choices: strings(&PRESETS.map(|(name, _)| name)),
+            choices: strings(&PRESETS.map(|(name, _)| opendj_i18n::translate_str(name))),
             // A mix of parts that matches no preset shows none picked.
             chosen: preset as i32,
             ..item(
                 &format!("import_preset:{id}"),
                 SEGMENTED,
-                "Bring in",
-                "Tracks and lists leaves cues and grids out. Prep only puts cues, loops and \
-                 grids on tracks you already have.",
+                &tr!("Bring in"),
+                &tr!(
+                    "Tracks and lists leaves cues and grids out. Prep only puts cues, loops and \
+                 grids on tracks you already have."
+                ),
             )
         });
         rows.push(PrefItem {
-            choices: strings(&["Keep in sync", "Import once"]),
+            choices: strings(&[tr!("Keep in sync"), tr!("Import once")]),
             chosen: i32::from(settings::import_once(id)),
             ..item(
                 &settings::import_once_key(id),
                 SEGMENTED,
-                "Updates",
-                &format!(
-                    "Keep in sync reads {title}'s library again each time openDJ starts after \
-                     it changed. Import once reads it now, and again only when you ask."
+                &tr!("Updates"),
+                &tr!(
+                    "Keep in sync reads {}'s library again each time openDJ starts after \
+                     it changed. Import once reads it now, and again only when you ask.",
+                    title
                 ),
             )
         });
         if !importer.list_groups().is_empty() {
             rows.push(PrefItem {
-                action: "Choose…".into(),
-                ..item(&format!("import_lists:{id}"), BUTTON, "Lists", "")
+                action: tr!("Choose…").into(),
+                ..item(&format!("import_lists:{id}"), BUTTON, &tr!("Lists"), "")
             });
         }
         let parts = settings::import_parts(importer);
@@ -636,24 +644,24 @@ impl Prefs {
             .map(ImportPart::title)
             .collect();
         let names = if names.is_empty() {
-            "Nothing".to_string()
+            tr_str!("Nothing").to_string()
         } else {
             names.join(", ")
         };
         rows.push(item(
             &format!("import_parts:{id}"),
             NAV_ROW,
-            "What comes in",
+            &tr!("What comes in"),
             &if preset < PRESETS.len() {
                 names
             } else {
-                format!("Custom: {names}")
+                opendj_i18n::tr!("Custom: {}", names)
             },
         ));
         rows.push(item(
             &format!("import_rules:{id}"),
             NAV_ROW,
-            "When both changed",
+            &tr!("When both changed"),
             &format!(
                 "Tags {} · Cues {} · Grids {}",
                 if settings::import_theirs_win(id) {
@@ -675,11 +683,11 @@ impl Prefs {
         rows.push(item("", HEADING, "", ""));
         if !on {
             rows.push(PrefItem {
-                action: "Import".into(),
+                action: tr!("Import").into(),
                 ..item(
                     &format!("import_start:{id}"),
                     BUTTON,
-                    &format!("Import from {title}"),
+                    &tr!("Import from {}", title),
                     "",
                 )
             });
@@ -687,26 +695,31 @@ impl Prefs {
         }
         if settings::import_once(id) {
             rows.push(PrefItem {
-                action: "Import again".into(),
+                action: tr!("Import again").into(),
                 ..item(
                     &format!("import_again:{id}"),
                     BUTTON,
-                    "Import again",
-                    &format!("Reads {title}'s library now."),
+                    &tr!("Import again"),
+                    &tr!("Reads {}'s library now.", title),
                 )
             });
         }
         let confirm = self.removing.as_deref() == Some(id);
         rows.push(PrefItem {
-            action: if confirm { "Remove" } else { "Remove…" }.into(),
+            action: if confirm {
+                tr_str!("Remove")
+            } else {
+                tr_str!("Remove…")
+            }
+            .into(),
             ..item(
                 &format!("import_remove:{id}"),
                 BUTTON,
-                "Remove import",
+                &tr!("Remove import"),
                 &if confirm {
-                    "Press again to remove. Tracks in your lists or music folder stay.".to_string()
+                    tr!("Press again to remove. Tracks in your lists or music folder stay.")
                 } else {
-                    "Takes out what came in; its switch only pauses it.".to_string()
+                    tr!("Takes out what came in; its switch only pauses it.")
                 },
             )
         });
@@ -719,7 +732,7 @@ impl Prefs {
         let (id, title) = (importer.id(), importer.title());
         self.open_import = Some(id.to_string());
         if settings::import_database(importer).is_none() {
-            self.import_note = format!("Choose {title}'s library first.");
+            self.import_note = tr!("Choose {}'s library first.", title);
             return;
         }
         settings::set(&settings::import_remove_key(id), json!(false));
@@ -727,8 +740,10 @@ impl Prefs {
         settings::set(&settings::import_lists_mine_key(id), json!(false));
         settings::set(&settings::import_enabled_key(id), json!(true));
         (self.rescan)();
-        self.library_note =
-            format!("Bringing in {title}… tracks appear in your library when it is done.");
+        self.library_note = tr!(
+            "Bringing in {}… tracks appear in your library when it is done.",
+            title
+        );
         self.import_note = self.library_note.clone();
     }
 
@@ -830,13 +845,13 @@ impl Prefs {
                 settings::set(&settings::import_enabled_key(i.id()), json!(false));
                 settings::set(&settings::import_remove_key(i.id()), json!(true));
                 (self.rescan)();
-                self.library_note = format!("Removing what came in from {}…", i.title());
+                self.library_note = tr!("Removing what came in from {}…", i.title());
                 self.import_note = self.library_note.clone();
             }
         } else if let Some(i) = id.strip_prefix("import_database:").and_then(importer) {
             choose(
                 id,
-                &format!("Choose {}'s database", i.title()),
+                &tr!("Choose {}'s database", i.title()),
                 false,
                 self.chosen_tx.clone(),
             );
@@ -845,7 +860,7 @@ impl Prefs {
             let title = self.wizard_importer().map(|i| i.title().to_string());
             choose(
                 id,
-                &format!("Choose {}'s database", title.unwrap_or_default()),
+                &tr!("Choose {}'s database", title.unwrap_or_default()),
                 false,
                 self.chosen_tx.clone(),
             );
@@ -882,7 +897,7 @@ impl Prefs {
                     if let Some(i) = importer(&w.importer) {
                         w.save_lists(i.as_ref());
                         (self.rescan)();
-                        self.library_note = "Updating what comes in from other apps…".into();
+                        self.library_note = tr!("Updating what comes in from other apps…");
                         self.import_note = self.library_note.clone();
                     }
                 }
@@ -948,7 +963,7 @@ impl Prefs {
         // Its settings open up on the Import tab, shown now.
         self.show_tab(IMPORT_TAB);
         (self.rescan)();
-        self.library_note = format!(
+        self.library_note = tr!(
             "Bringing in {}… tracks appear in your library when it is done.",
             i.title()
         );
@@ -960,7 +975,7 @@ impl Prefs {
 /// are the DJ's own mix, shown as Custom under What comes in.
 const PRESETS: [(&str, Preset); 3] = [
     (
-        "Everything",
+        opendj_i18n::tr_static!("Everything"),
         Preset {
             prep: true,
             library: true,
@@ -968,7 +983,7 @@ const PRESETS: [(&str, Preset); 3] = [
         },
     ),
     (
-        "Tracks and lists",
+        opendj_i18n::tr_static!("Tracks and lists"),
         Preset {
             prep: false,
             library: true,
@@ -976,7 +991,7 @@ const PRESETS: [(&str, Preset); 3] = [
         },
     ),
     (
-        "Prep only",
+        opendj_i18n::tr_static!("Prep only"),
         Preset {
             prep: true,
             library: false,
@@ -1036,7 +1051,10 @@ fn back_row(to: &str) -> PrefItem {
 /// its streamed tracks go to Wanted.
 fn import_part_rows(importer: &dyn LibraryImport) -> Vec<PrefItem> {
     let (id, title) = (importer.id(), importer.title());
-    let mut rows = vec![back_row(title), item("", HEADING, "WHAT COMES IN", "")];
+    let mut rows = vec![
+        back_row(title),
+        item("", HEADING, &tr!("What comes in"), ""),
+    ];
     let parts = settings::import_parts(importer);
     for part in importer.parts() {
         rows.push(switch(
@@ -1050,7 +1068,7 @@ fn import_part_rows(importer: &dyn LibraryImport) -> Vec<PrefItem> {
     if id != "mixxx" {
         rows.push(switch(
             &settings::import_wants_streamed_key(id),
-            "Add streamed tracks to Wanted",
+            &tr!("Add streamed tracks to Wanted"),
             "",
             settings::import_wants_streamed(id),
         ));
@@ -1065,7 +1083,7 @@ fn import_rule_rows(importer: &dyn LibraryImport) -> Vec<PrefItem> {
     let unless_edited = format!("{title} unless edited");
     vec![
         back_row(title),
-        item("", HEADING, "WHEN BOTH CHANGED", ""),
+        item("", HEADING, &tr!("When both changed"), ""),
         theirs_row(
             &settings::import_theirs_key(id),
             title,
@@ -1081,10 +1099,12 @@ fn import_rule_rows(importer: &dyn LibraryImport) -> Vec<PrefItem> {
             ..item(
                 &settings::import_cues_key(id),
                 SEGMENTED,
-                "Cues",
-                &format!(
-                    "Merge keeps cues you set here. {title} replaces them. openDJ only takes \
-                     {title}'s on tracks with no cues."
+                &tr!("Cues"),
+                &tr!(
+                    "Merge keeps cues you set here. {} replaces them. openDJ only takes \
+                     {}'s on tracks with no cues.",
+                    title,
+                    title
                 ),
             )
         },
@@ -1094,8 +1114,8 @@ fn import_rule_rows(importer: &dyn LibraryImport) -> Vec<PrefItem> {
             ..item(
                 &settings::import_grid_key(id),
                 SEGMENTED,
-                "Beat grids",
-                &format!("openDJ only takes {title}'s grid on tracks with none."),
+                &tr!("Beat grids"),
+                &tr!("openDJ only takes {}'s grid on tracks with none.", title),
             )
         },
     ]
@@ -1104,11 +1124,11 @@ fn import_rule_rows(importer: &dyn LibraryImport) -> Vec<PrefItem> {
 /// What a part brings in, under its switch.
 fn part_detail(part: ImportPart) -> &'static str {
     match part {
-        ImportPart::NewTracks => "Off, only tracks you already have get the rest.",
-        ImportPart::HotCues => "With their names and colors.",
-        ImportPart::Grids => "Come in locked; grids you edited here stay.",
-        ImportPart::Colors => "Track colors.",
-        ImportPart::Ratings => "Stars, play counts and when last played.",
+        ImportPart::NewTracks => tr_str!("Off, only tracks you already have get the rest."),
+        ImportPart::HotCues => tr_str!("With their names and colors."),
+        ImportPart::Grids => tr_str!("Come in locked; grids you edited here stay."),
+        ImportPart::Colors => tr_str!("Track colors."),
+        ImportPart::Ratings => tr_str!("Stars, play counts and when last played."),
         ImportPart::MemoryCues | ImportPart::Loops | ImportPart::Phrases => "",
     }
 }

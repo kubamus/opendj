@@ -819,3 +819,16 @@ fn the_independent_reader_refuses_broken_files() {
     long[first + 8..first + 12].copy_from_slice(&u32::MAX.to_be_bytes());
     assert!(check::anlz::parse(&long).is_err());
 }
+
+#[test]
+fn date_formats_unix_seconds_in_utc() {
+    assert_eq!(date(0), "1970-01-01");
+    assert_eq!(date(1_700_000_000), "2023-11-14");
+    assert_eq!(date(1_709_251_200), "2024-03-01");
+    assert_eq!(date(-86_400), "1969-12-31");
+    // Out-of-range timestamps fall back to today instead of panicking.
+    let fallback = date(i64::MAX);
+    assert_eq!(fallback.len(), 10);
+    assert_eq!(fallback.as_bytes()[4], b'-');
+    assert_eq!(fallback.as_bytes()[7], b'-');
+}

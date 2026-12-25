@@ -24,6 +24,7 @@ pub fn clean(s: &str) -> String {
 pub fn describe(info: &Info, h: &shm::Header, say: &dyn Fn(&str)) {
     say(&format!("name\t{}", clean(&info.name)));
     say(&format!("latency\t{}", info.latency));
+    h.latency.store(info.latency, Ordering::Release);
     for (i, p) in info.params.iter().enumerate() {
         shm::store_f32(&h.params[i], p.value as f32);
         say(&format!(
@@ -41,6 +42,15 @@ pub fn describe(info: &Info, h: &shm::Header, say: &dyn Fn(&str)) {
     }
     for name in &info.pages {
         say(&format!("page\t{}", clean(name)));
+    }
+}
+
+/// Passes on the plug-in's latency if it changed (see
+/// [`MainThread::latency`]); openDJ reads it with
+/// [`crate::client::Helper::latency`].
+pub fn serve_latency(m: &mut dyn MainThread, h: &shm::Header) {
+    if let Some(latency) = m.latency() {
+        h.latency.store(latency, Ordering::Release);
     }
 }
 
@@ -422,6 +432,7 @@ pub fn run_in_process(job: InProcess) {
             None => &mut no_main,
         };
         m.idle();
+        serve_latency(m, h);
         if serve_state(m, h, Some(&job.state), &say) {
             params.loaded(h);
         }

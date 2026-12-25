@@ -16,6 +16,7 @@
 //! Network calls run on a worker thread; the UI sends [`Request`]s and polls
 //! [`Event`]s.
 
+use opendj_i18n::{tr, tr_str};
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -353,7 +354,7 @@ impl Worker {
 
     fn run(mut self, requests: Receiver<Request>, saved: Option<Saved>) {
         if let Some(saved) = saved.filter(|s| !s.refresh_token.is_empty()) {
-            self.emit(Event::Status("Signing in…".into()));
+            self.emit(Event::Status(tr_str!("Signing in…").into()));
             let result = self
                 .refresh(&saved.client_id, &saved.refresh_token)
                 .and_then(|s| {
@@ -362,7 +363,7 @@ impl Worker {
                 });
             if let Err(e) = result {
                 self.session = None;
-                self.emit(Event::SignInFailed(format!("Couldn't sign in again: {e}")));
+                self.emit(Event::SignInFailed(tr!("Couldn't sign in again: {}", e)));
             }
         }
         for request in requests {
@@ -405,10 +406,10 @@ impl Worker {
                 Request::Playlists => {
                     let result = match self.session {
                         Some(_) => self.connected(),
-                        None => Err("Not signed in".into()),
+                        None => Err(tr!("Not signed in")),
                     };
                     if let Err(e) = result {
-                        self.emit(Event::SignInFailed(format!("Couldn't refresh: {e}")));
+                        self.emit(Event::SignInFailed(tr!("Couldn't refresh: {}", e)));
                     }
                 }
                 // Only TIDAL browses through an add-on, or searches the
@@ -440,7 +441,7 @@ impl Worker {
         let liked = self.get(&format!("{API}/me/tracks?limit=1"))?;
         let mut playlists = vec![Playlist {
             key: LIKED.into(),
-            name: "Liked Songs".into(),
+            name: tr!("Liked Songs"),
             total: liked["total"].as_u64().unwrap_or(0) as usize,
             ..Default::default()
         }];
@@ -492,7 +493,7 @@ impl Worker {
             }
         }
         if uris.is_empty() {
-            return Err("Spotify has none of these tracks.".into());
+            return Err(tr!("Spotify has none of these tracks."));
         }
         let body = json!({ "name": name, "description": description, "public": false });
         // Newer API versions make it for the signed-in user at /me.
@@ -501,13 +502,15 @@ impl Worker {
             Err(e) if e.contains(" 403") => return Err(e),
             Err(_) => {
                 let me = self.get(&format!("{API}/me"))?;
-                let user = me["id"].as_str().ok_or("Spotify didn't say who you are")?;
+                let user = me["id"]
+                    .as_str()
+                    .ok_or_else(|| tr!("Spotify didn't say who you are"))?;
                 self.send(&format!("{API}/users/{}/playlists", encode(user)), &body)?
             }
         };
         let id = made["id"]
             .as_str()
-            .ok_or("Spotify made no playlist")?
+            .ok_or_else(|| tr!("Spotify made no playlist"))?
             .to_string();
         let url = made["external_urls"]["spotify"]
             .as_str()
@@ -569,24 +572,28 @@ impl Worker {
 
     fn login(&mut self, client_id: &str) -> Result<Session, String> {
         if client_id.is_empty() {
-            return Err("Enter your Spotify app's client ID first.".into());
+            return Err(tr!("Enter your Spotify app's client ID first."));
         }
         if !is_client_id(client_id) {
-            return Err(
+            return Err(tr!(
                 "That isn't a Spotify client ID: copy the 32 letters and digits \
                         under Client ID on your app's page at developer.spotify.com."
-                    .into(),
-            );
+            ));
         }
-        let listener = TcpListener::bind(("127.0.0.1", PORT))
-            .map_err(|e| format!("Couldn't listen on port {PORT} for Spotify's reply: {e}"))?;
+        let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| {
+            tr!(
+                "Couldn't listen on port {} for Spotify's reply: {}",
+                PORT,
+                e
+            )
+        })?;
         let verifier = random_token(48);
         let state = random_token(12);
         let url = authorize_url(client_id, &code_challenge(&verifier), &state);
         if !open_in_browser(&url) {
             eprintln!("Open this address to sign in to Spotify: {url}");
         }
-        self.emit(Event::Status("Finish signing in in your browser…".into()));
+        self.emit(Event::Status(tr!("Finish signing in in your browser…")));
         let code = wait_for_code(&listener, &state, "Spotify")?;
         let response = self.token(&[
             ("grant_type", "authorization_code"),
@@ -635,7 +642,7 @@ impl Worker {
     ) -> Result<Session, String> {
         let access_token = v["access_token"]
             .as_str()
-            .ok_or("Spotify sent no access token")?
+            .ok_or(tr_str!("Spotify sent no access token"))?
             .to_string();
         let refresh_token = v["refresh_token"]
             .as_str()
@@ -658,7 +665,10 @@ impl Worker {
     }
 
     fn renew(&mut self) -> Result<(), String> {
-        let s = self.session.as_ref().ok_or("Not signed in to Spotify")?;
+        let s = self
+            .session
+            .as_ref()
+            .ok_or_else(|| tr!("Not signed in to Spotify"))?;
         let fresh = self.refresh(&s.client_id, &s.refresh_token)?;
         self.session = Some(fresh);
         Ok(())
@@ -677,7 +687,10 @@ impl Worker {
     fn call(&mut self, url: &str, body: Option<&Value>) -> Result<Value, String> {
         let mut renewed = false;
         for _ in 0..5 {
-            let s = self.session.as_ref().ok_or("Not signed in to Spotify")?;
+            let s = self
+                .session
+                .as_ref()
+                .ok_or_else(|| tr!("Not signed in to Spotify"))?;
             if !renewed && s.expires < Instant::now() + Duration::from_secs(60) {
                 self.renew()?;
                 renewed = true;
@@ -715,7 +728,7 @@ impl Worker {
                 _ => return Err(error_message(status, &body)),
             }
         }
-        Err("Spotify kept refusing the request".into())
+        Err(tr!("Spotify kept refusing the request"))
     }
 
     /// Follows a paged list to its end and returns all its items.
@@ -737,7 +750,7 @@ impl Worker {
 /// before openDJ could make playlists isn't allowed to.
 fn export_error(e: &str) -> String {
     if e.contains(" 403") {
-        "Spotify didn't let openDJ make a playlist. Sign out of Spotify in openDJ and sign in again to allow it, then export again.".into()
+        tr!("Spotify didn't let openDJ make a playlist. Sign out of Spotify in openDJ and sign in again to allow it, then export again.")
     } else {
         e.to_string()
     }
@@ -819,7 +832,7 @@ fn error_message(status: u16, body: &Value) -> String {
         .or(body["error_description"].as_str())
         .or(body["error"].as_str())
         .unwrap_or("no details");
-    format!("Spotify said {status}: {message}")
+    tr!("Spotify said {}: {}", status, message)
 }
 
 fn parse_playlist(p: &Value) -> Option<Playlist> {
@@ -979,6 +992,8 @@ fn authorize_url(client_id: &str, challenge: &str, state: &str) -> String {
 }
 
 pub fn open_in_browser(url: &str) -> bool {
+    // A docs page opens in the interface's language where there is one.
+    let url = &crate::language::docs_url(url);
     if cfg!(windows) {
         // `start` would cut the URL at its first "&".
         return std::process::Command::new("rundll32")
@@ -1056,7 +1071,7 @@ pub(crate) fn wait_for_code_after(
             respond(
                 &mut stream,
                 "400 Bad Request",
-                "This sign-in link is out of date. Try again from openDJ.",
+                tr_str!("This sign-in link is out of date. Try again from openDJ."),
             );
             continue;
         }
@@ -1064,7 +1079,10 @@ pub(crate) fn wait_for_code_after(
             respond(
                 &mut stream,
                 "200 OK",
-                &format!("Signed in to {service}. You can close this tab and go back to openDJ."),
+                &tr!(
+                    "Signed in to {}. You can close this tab and go back to openDJ.",
+                    service
+                ),
             );
             return Ok(code);
         }

@@ -1278,6 +1278,15 @@ pub fn put_sample(
     };
     let b = &mut rack.branches[i];
     b.name = name;
+    // A pad with a Drum Sampler keeps it and swaps its sample.
+    if let Some(s) = b.devices.iter_mut().find_map(|d| match d.builtin.as_mut() {
+        Some(Settings::DrumSampler(s)) => Some(s),
+        _ => None,
+    }) {
+        s.path = Some(path);
+        s.sample = Some(sample);
+        return Some(note);
+    }
     let simpler = b.devices.iter_mut().find_map(|d| match d.builtin.as_mut() {
         Some(Settings::Simpler(s)) => Some(s),
         _ => None,

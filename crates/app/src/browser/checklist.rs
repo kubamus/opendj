@@ -8,6 +8,7 @@
 //! Also the quick review clock: how long the track on the Prep deck has
 //! taken, and the average per track sent to Play Ready from Prep.
 
+use opendj_i18n::{tr, tr_str};
 use std::time::Instant;
 
 use opendj_engine::Track;
@@ -90,15 +91,15 @@ impl Browser {
                     let i = &t.info;
                     let analysed = matches!(i.grid_from.as_str(), "" | "analysis");
                     if t.bpm <= 0.0 && t.grid.is_empty() {
-                        (false, "No grid yet".into())
+                        (false, tr!("No grid yet"))
                     } else if i.grid_locked {
-                        (true, "Locked".into())
+                        (true, tr_str!("Locked").into())
                     } else if !analysed && !i.grid_unsure {
-                        (true, "Edited".into())
+                        (true, tr_str!("Edited").into())
                     } else if i.grid_unsure {
-                        (false, "The analysis wasn't sure: check it".into())
+                        (false, tr!("The analysis wasn't sure: check it"))
                     } else {
-                        (false, "Detected: check it, then lock it or tick it".into())
+                        (false, tr!("Detected: check it, then lock it or tick it"))
                     }
                 }
                 "cues" => {
@@ -108,7 +109,7 @@ impl Browser {
                 "genre" => (
                     !t.genre.trim().is_empty(),
                     if t.genre.trim().is_empty() {
-                        "No genre".into()
+                        tr!("No genre")
                     } else {
                         t.genre.clone()
                     },
@@ -118,13 +119,13 @@ impl Browser {
                     if t.rating > 0 {
                         "★".repeat(t.rating.min(5) as usize)
                     } else {
-                        "No rating".into()
+                        tr!("No rating")
                     },
                 ),
                 _ => match self.health.has_cover(t.id) {
                     Some(true) => (true, String::new()),
-                    Some(false) => (false, "No cover".into()),
-                    None => (false, "Not looked at yet (Library Health)".into()),
+                    Some(false) => (false, tr!("No cover")),
+                    None => (false, tr!("Not looked at yet (Library Health)")),
                 },
             };
             let hand_key = format!("app:{key}");
@@ -132,11 +133,7 @@ impl Browser {
             out.push(Line {
                 key: hand_key,
                 name: name.into(),
-                detail: if hand {
-                    "Ticked by hand".into()
-                } else {
-                    detail
-                },
+                detail: if hand { tr!("Ticked by hand") } else { detail },
                 auto,
                 ticked: auto || hand,
             });
@@ -184,6 +181,7 @@ impl Browser {
             } else {
                 Default::default()
             },
+            place: self.places.get(t.id),
             ..if ids.contains(&columns::PROBLEM) || ids.contains(&columns::FIX) {
                 let (problem, fix) = self.health_cells(t);
                 columns::PrepFacts {

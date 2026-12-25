@@ -7,6 +7,10 @@ output on channels 1-2 and the headphones on 3-4.
 The DDJ-400 works much like the DDJ-FLX4 that came after it, so most of
 what's on the [FLX4 page](pioneer-ddj-flx4.md) applies here too. The pads
 have four pages: **HOT CUE**, **BEAT LOOP**, **BEAT JUMP** and **SAMPLER**.
+Press a mode button to show its pads on that deck in openDJ. With **SHIFT**,
+the same buttons open **Keyboard**, **Pad FX 1**, **Pad FX 2** and **Key shift**,
+in that order.
+
 The **FILTER** knobs run each deck's filter, and the **BEAT FX** section on
 the right of the mixer runs the Beat FX.
 

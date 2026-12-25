@@ -3,6 +3,7 @@
 //! are added to and taken off every track at once, as one change Undo takes
 //! back, and the field's + offers the tags already in the collection.
 
+use opendj_i18n::tr;
 use std::collections::{BTreeMap, HashMap};
 
 use opendj_engine::{hashtags, same_tag as same, split_tags};
@@ -271,7 +272,14 @@ impl Browser {
         if changes.is_empty() {
             return None;
         }
-        let status = self.make_changes(changes, if add { "add tag" } else { "remove tag" });
+        let status = self.make_changes(
+            changes,
+            &if add {
+                tr!("add tag")
+            } else {
+                tr!("remove tag")
+            },
+        );
         self.refresh_tree();
         self.refresh_rows();
         self.refresh_side();

@@ -122,7 +122,7 @@ component GrooveDiceItems inherits VerticalLayout {
         { name: "Shift later", detail: "Every hit a step later" },
         { name: "Shift earlier", detail: "Every hit a step earlier" },
     ]: GrooveMenuItem {
-        text: track > 0 && i == 0 ? "New track" : item.name;
+        text: track > 0 && i == 0 ? @tr("New track") : item.name;
         detail: item.detail;
         clicked => {
             Controls.set-value(row-index, track);
@@ -152,15 +152,15 @@ component GrooveDice inherits GrooveButton {
             HorizontalLayout {
                 padding: 4px;
                 spacing: 8px;
-                ControlKnob { group: g; key: "vary"; label: "Vary"; size: 26px; look: 4; arc-color: Theme.accent; }
-                Text { text: "Lets the groove change by itself:\nweak hits drop out, ghost notes\ncome in, hits waver in loudness."; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+                ControlKnob { group: g; key: "vary"; label: @tr("Vary"); size: 26px; look: 4; arc-color: Theme.accent; }
+                Text { text: @tr("Lets the groove change by itself:\nweak hits drop out, ghost notes\ncome in, hits waver in loudness."); color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
             }
             Rectangle { height: 1px; background: Theme.border; }
-            Text { x: 8px; height: 22px; text: "Every unlocked track, on the next bar"; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+            Text { x: 8px; height: 22px; text: @tr("Every unlocked track, on the next bar"); color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
             GrooveDiceItems { g: g; track: 0; }
             Rectangle { height: 1px; background: Theme.border; }
             GrooveMenuItem {
-                text: can-undo ? "Undo" : "Nothing to undo";
+                text: can-undo ? @tr("Undo") : @tr("Nothing to undo");
                 clicked => { Controls.set-value(Controls.resolve(g, "dice_undo"), 1); }
             }
         }
@@ -214,12 +214,12 @@ component GrooveTrack inherits HorizontalLayout {
             GrooveMenuBackground { }
             VerticalLayout {
                 padding: 4px;
-                Text { x: 8px; height: 22px; text: "This track, on the next bar"; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+                Text { x: 8px; height: 22px; text: @tr("This track, on the next bar"); color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
                 GrooveDiceItems { g: groove-group; track: row-index + 1; }
                 Rectangle { height: 1px; background: Theme.border; }
                 GrooveMenuItem {
-                    text: "Lock";
-                    detail: "Keep this track when the Dice varies the others";
+                    text: @tr("Lock");
+                    detail: @tr("Keep this track when the Dice varies the others");
                     checked: locked;
                     clicked => { Controls.set-value(lock-index, locked ? 0 : 1); }
                 }
@@ -268,7 +268,7 @@ component GrooveTrack inherits HorizontalLayout {
                 }
             }
         }
-        TipWatch { hovered: ita.has-hover; pressed: ita.pressed; title: sound-name + (locked ? " (locked)" : ""); }
+        TipWatch { hovered: ita.has-hover; pressed: ita.pressed; title: locked ? @tr("{} (locked)", sound-name) : sound-name; }
     }
     for s in 16: Rectangle {
         property <bool> on: mod(floor(bits / pow(2, s)), 2) >= 1;
@@ -348,7 +348,7 @@ component GrooveKickKey inherits Rectangle {
         horizontal-alignment: center;
     }
     kkta := TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(index, mod(choice + 1, 3)); } }
-    TipWatch { hovered: kkta.has-hover; pressed: kkta.pressed; title: "Kick follows the key"; }
+    TipWatch { hovered: kkta.has-hover; pressed: kkta.pressed; title: @tr("Kick follows the key"); }
 }
 
 // The Groove Box's tempo in the top bar: lit while it follows the mix.
@@ -438,8 +438,8 @@ component GrooveTempo inherits Rectangle {
             spacing: 6px;
             MenuTitle { text: "Tempo"; }
             GrooveMenuItem {
-                text: "Follow the mix";
-                detail: "The playing track's tempo, else Link's";
+                text: @tr("Follow the mix");
+                detail: @tr("The playing track's tempo, else Link's");
                 checked: follow;
                 clicked => { Controls.set-value(follow-index, follow ? 0 : 1); }
             }
@@ -456,7 +456,7 @@ component GrooveTempo inherits Rectangle {
                 for s[i] in [0.5, 1, 2]: GrooveButton {
                     horizontal-stretch: 1;
                     height: 26px;
-                    text: i == 0 ? "Half time" : i == 1 ? "Normal" : "Double";
+                    text: i == 0 ? @tr("Half time") : i == 1 ? @tr("Normal") : @tr("Double");
                     lit: follow && abs(scale - s) < 0.01;
                     clicked => {
                         Controls.set-value(scale-index, s);
@@ -467,8 +467,8 @@ component GrooveTempo inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
-                ControlKnob { group: g; key: "swing"; label: "Swing"; size: 24px; look: 4; arc-color: Theme.accent; }
-                Text { text: "Every second 16th plays late,\nfor a shuffle."; color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
+                ControlKnob { group: g; key: "swing"; label: @tr("Swing"); size: 24px; look: 4; arc-color: Theme.accent; }
+                Text { text: @tr("Every second 16th plays late,\nfor a shuffle."); color: Theme.text-dim; font-size: 10px; vertical-alignment: center; }
             }
         }
     }
@@ -509,7 +509,7 @@ component GrooveVoice inherits VerticalLayout {
             GrooveMenuBackground { }
             VerticalLayout {
                 padding: 4px;
-                MenuTitle { text: "Sound"; }
+                MenuTitle { text: @tr("Sound"); }
                 for name[i] in GrooveUi.kits[kit].sounds: GrooveMenuItem {
                     text: name;
                     checked: i == sound;
@@ -523,15 +523,15 @@ component GrooveVoice inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: center;
-        ControlKnob { group: groove-group; key: rk + "_pitch"; label: "Pitch"; size: 26px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
+        ControlKnob { group: groove-group; key: rk + "_pitch"; label: @tr("Pitch"); size: 26px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
     }
     HorizontalLayout {
         alignment: center;
-        ControlKnob { group: groove-group; key: rk + "_decay"; label: "Decay"; size: 26px; tint: tint; look: 4; arc-color: tint; }
+        ControlKnob { group: groove-group; key: rk + "_decay"; label: @tr("Decay"); size: 26px; tint: tint; look: 4; arc-color: tint; }
     }
     HorizontalLayout {
         alignment: center;
-        ControlKnob { group: groove-group; key: rk + "_tone"; label: "Tone"; size: 26px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
+        ControlKnob { group: groove-group; key: rk + "_tone"; label: @tr("Tone"); size: 26px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
     }
     // The kick only: KEY tunes it to the playing track's root or fifth.
     if row-index == 0: GrooveKickKey { groove-group: groove-group; tint: tint; }
@@ -567,7 +567,7 @@ component GrooveStrip inherits VerticalLayout {
     }
     HorizontalLayout {
         alignment: center;
-        ControlKnob { group: groove-group; key: rk + "_pan"; label: "Pan"; size: 22px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
+        ControlKnob { group: groove-group; key: rk + "_pan"; label: @tr("Pan"); size: 22px; bipolar: true; tint: tint; look: 4; arc-color: tint; }
     }
     HorizontalLayout {
         vertical-stretch: 1;
@@ -734,7 +734,7 @@ component GrooveFillBar inherits HorizontalLayout {
     GrooveTab {
         width: 72px;
         height: 26px;
-        text: ["No fills", "Auto 1", "Auto 2"][auto];
+        text: [@tr("No fills"), @tr("Auto 1"), @tr("Auto 2")][auto];
         on: auto > 0;
         tint: tint;
         clicked => { Controls.set-value(auto-index, mod(auto + 1, 3)); }
@@ -745,7 +745,7 @@ component GrooveFillBar inherits HorizontalLayout {
         border-width: 1px;
         border-color: filling ? Theme.n-6e58a8 : fta.has-hover ? Theme.n-48484c : Theme.n-2c2c31;
         background: fta.pressed ? Theme.accent.with-alpha(0.3) : filling ? Theme.accent.with-alpha(0.12) : Theme.pill;
-        Text { text: "Fill"; color: filling ? Theme.lilac-text : Theme.text; font-size: 11.5px; font-weight: 500; }
+        Text { text: @tr("Fill"); color: filling ? Theme.lilac-text : Theme.text; font-size: 11.5px; font-weight: 500; }
         fta := TouchArea {
             mouse-cursor: pointer;
             pointer-event(e) => {
@@ -774,7 +774,7 @@ component GrooveFillBar inherits HorizontalLayout {
             }
         }
         Text {
-            text: level > 0 ? "Remix " + level : "Remix   hold and slide: hats · rolls · swap · all";
+            text: level > 0 ? "Remix " + level : @tr("Remix   hold and slide: hats · rolls · swap · all");
             color: level > 0 ? Theme.text : Theme.text-dim;
             font-size: 10.5px;
             font-weight: 500;
@@ -865,7 +865,7 @@ export component GrooveBox inherits Rectangle {
                     GrooveMenuBackground { }
                     VerticalLayout {
                         padding: 4px;
-                        MenuTitle { text: "Kit"; }
+                        MenuTitle { text: @tr("Kit"); }
                         for k[i] in GrooveUi.kits: GrooveMenuItem {
                             text: k.name;
                             detail: k.about;
@@ -909,7 +909,7 @@ export component GrooveBox inherits Rectangle {
                         Text { text: "·"; color: Theme.text-dim; font-size: 11.5px; vertical-alignment: center; }
                         Text {
                             min-width: 20px;
-                            text: pattern > 0 && pattern <= grooves.length ? grooves[pattern - 1].name : "Groove";
+                            text: pattern > 0 && pattern <= grooves.length ? grooves[pattern - 1].name : @tr("Groove");
                             color: groove-ta.has-hover ? Theme.n-ffffff : Theme.text;
                             font-size: 11.5px;
                             font-weight: 500;
@@ -924,7 +924,7 @@ export component GrooveBox inherits Rectangle {
                     width: 190px;
                     height: min(GrooveUi.genres.length * 24px + 34px, 340px);
                     GrooveMenuBackground { }
-                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: "Genre"; }
+                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: @tr("Genre"); }
                     ListView {
                         x: 4px;
                         y: 30px;
@@ -948,7 +948,7 @@ export component GrooveBox inherits Rectangle {
                     width: 300px;
                     height: min(grooves.length * 36px + 34px, 380px);
                     GrooveMenuBackground { }
-                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: "Pattern"; }
+                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: @tr("Pattern"); }
                     ListView {
                         x: 4px;
                         y: 30px;
@@ -979,7 +979,7 @@ export component GrooveBox inherits Rectangle {
                     width: 220px;
                     height: min((grooves.length + 1) * 24px + 34px, 340px);
                     GrooveMenuBackground { }
-                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: "Chain with"; }
+                    MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: @tr("Chain with"); }
                     ScrollView {
                         x: 4px;
                         y: 30px;
@@ -1073,7 +1073,7 @@ export component GrooveBox inherits Rectangle {
             SegmentBar {
                 height: 26px;
                 font-size: 11px;
-                choices: ["Sequencer", "Synth", "Mixer"];
+                choices: [@tr("Sequencer"), @tr("Synth"), "Mixer"];
                 chosen: tab;
                 picked(i) => { tab = i; }
             }

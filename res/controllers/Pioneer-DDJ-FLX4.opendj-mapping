@@ -525,9 +525,15 @@
     },
     {
       "midi": "B4 02",
-      "js": "PioneerDDJFLX4.beatFxLevelDepthRotate",
+      "js": "PioneerDDJFLX4.beatFxLevelDepthMSBRotate",
       "group": "[EffectRack1_EffectUnit5]",
-      "description": "BEAT FX LEVEL/DEPTH - rotate (MSB) - Adjust FX Level (mix) and BEAT FX Depth (meta) in the\n                    selected slot"
+      "description": "BEAT FX LEVEL/DEPTH - rotate (MSB) - the Beat FX depth (meta) in the selected slot"
+    },
+    {
+      "midi": "B4 22",
+      "js": "PioneerDDJFLX4.beatFxLevelDepthLSBRotate",
+      "group": "[EffectRack1_EffectUnit5]",
+      "description": "BEAT FX LEVEL/DEPTH - rotate (LSB) - the Beat FX depth (meta) in the selected slot"
     },
     {
       "control": "fx_on",
@@ -1409,25 +1415,25 @@
       "control": "deck1.pad7.beat_jump_shift",
       "js": "PioneerDDJFLX4.decreaseBeatjumpSizes",
       "group": "[Channel1]",
-      "description": "PAD 7 (DECK1) +SHift BEAT JUMP MODE - press - decrease Beatjump by a factor of 16"
+      "description": "PAD 7 (DECK1) +SHift BEAT JUMP MODE - press - halve the Beat Jump sizes"
     },
     {
       "control": "deck2.pad7.beat_jump_shift",
       "js": "PioneerDDJFLX4.decreaseBeatjumpSizes",
       "group": "[Channel2]",
-      "description": "PAD 7 (DECK2) +Shift BEAT JUMP MODE - press - decrease Beatjump by a factor of 16"
+      "description": "PAD 7 (DECK2) +Shift BEAT JUMP MODE - press - halve the Beat Jump sizes"
     },
     {
       "control": "deck1.pad8.beat_jump_shift",
       "js": "PioneerDDJFLX4.increaseBeatjumpSizes",
       "group": "[Channel1]",
-      "description": "PAD 8 (DECK1) +SHift BEAT JUMP MODE - press - increase Beatjump by a factor of 16"
+      "description": "PAD 8 (DECK1) +SHift BEAT JUMP MODE - press - double the Beat Jump sizes"
     },
     {
       "control": "deck2.pad8.beat_jump_shift",
       "js": "PioneerDDJFLX4.increaseBeatjumpSizes",
       "group": "[Channel2]",
-      "description": "PAD 8 (DECK2) +Shift BEAT JUMP MODE - press - increase Beatjump by a factor of 16"
+      "description": "PAD 8 (DECK2) +Shift BEAT JUMP MODE - press - double the Beat Jump sizes"
     },
     {
       "control": "deck1.pad1.sampler",
@@ -2092,13 +2098,13 @@
       "on_value": 127
     },
     {
-      "control": "deck1.play.shift",
+      "control": "deck1.cue.shift",
       "bind": "[Channel1],cue_indicator",
       "min": 0.5,
       "on_value": 127
     },
     {
-      "control": "deck2.play.shift",
+      "control": "deck2.cue.shift",
       "bind": "[Channel2],cue_indicator",
       "min": 0.5,
       "on_value": 127

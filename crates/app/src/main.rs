@@ -5,6 +5,7 @@
 // the log).
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+use opendj_i18n::{tr, tr_str};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -31,7 +32,7 @@ use opendj_waveform::{
     PhraseKind, ScopeBackdrop, TempoLabel, WaveformRenderer, WaveformView, GRID_SECTIONS,
     MAX_TEMPOS,
 };
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 use smooth::{FrameStats, FrameTimer, SmoothClock};
 
 // The built-in skin, compiled in its own crate (crates/ui) so that a change
@@ -82,6 +83,7 @@ mod instruments;
 mod karaoke_look;
 mod keep_going;
 mod knob_label;
+mod language;
 mod lastfm;
 mod layout_bands;
 mod layouts;
@@ -91,6 +93,7 @@ mod list_picker;
 mod list_text;
 mod live_trace;
 mod lookup;
+mod lost_release;
 mod lrclib;
 #[cfg(target_os = "macos")]
 mod mac_menu;
@@ -131,11 +134,13 @@ mod secondary_click;
 mod session;
 mod session_decks;
 mod session_faces;
+mod session_sample;
 mod settings;
 mod shortcuts;
 mod shutdown;
 mod single_instance;
 mod skin_fonts;
+mod skin_frames;
 mod skin_icons;
 mod skin_picture;
 mod skins;
@@ -242,7 +247,7 @@ fn install_audio_settings(app: &AppWindow, engine: Rc<AudioEngine>) {
                             role: Role::ALL.iter().position(|&x| x == role).unwrap_or(0) as i32,
                             name: name.into(),
                             device: 0,
-                            device_name: "None".into(),
+                            device_name: opendj_i18n::tr!("None").into(),
                             pair: 0,
                             pairs: pair_names(1),
                             single: true,
@@ -263,11 +268,11 @@ fn install_audio_settings(app: &AppWindow, engine: Rc<AudioEngine>) {
                             found.map_or(-1, |k| k as i32 + 2)
                         },
                         device_name: if r.device.is_empty() {
-                            "System default".into()
+                            opendj_i18n::tr!("System default").into()
                         } else if found.is_some() {
                             r.device.as_str().into()
                         } else {
-                            format!("{} (not connected)", r.device).into()
+                            opendj_i18n::tr!("{} (not connected)", r.device).into()
                         },
                         pair: r.pair as i32,
                         pairs: pair_names(pairs),
@@ -278,12 +283,12 @@ fn install_audio_settings(app: &AppWindow, engine: Rc<AudioEngine>) {
                 })
                 .collect();
             update_rows(&fixed_model, fixed);
-            let fixed_names: Vec<SharedString> = ["None", "System default"]
-                .into_iter()
-                .map(String::from)
-                .chain(devices.iter().map(|d| d.name.clone()))
-                .map(Into::into)
-                .collect();
+            let fixed_names: Vec<SharedString> =
+                [opendj_i18n::tr!("None"), opendj_i18n::tr!("System default")]
+                    .into_iter()
+                    .chain(devices.iter().map(|d| d.name.clone()))
+                    .map(Into::into)
+                    .collect();
             if fixed_names_model.iter().ne(fixed_names.iter().cloned()) {
                 fixed_names_model.set_vec(fixed_names);
             }
@@ -310,11 +315,11 @@ fn install_audio_settings(app: &AppWindow, engine: Rc<AudioEngine>) {
                             found.map_or(-1, |k| k as i32 + 1)
                         },
                         device_name: if r.device.is_empty() {
-                            "System default".into()
+                            opendj_i18n::tr!("System default").into()
                         } else if found.is_some() {
                             r.device.as_str().into()
                         } else {
-                            format!("{} (not connected)", r.device).into()
+                            opendj_i18n::tr!("{} (not connected)", r.device).into()
                         },
                         pair: r.pair as i32,
                         pairs: ModelRc::new(VecModel::from(
@@ -329,7 +334,7 @@ fn install_audio_settings(app: &AppWindow, engine: Rc<AudioEngine>) {
                     }
                 })
                 .collect();
-            let names: Vec<SharedString> = std::iter::once("System default".to_string())
+            let names: Vec<SharedString> = std::iter::once(opendj_i18n::tr!("System default"))
                 .chain(devices.iter().map(|d| d.name.clone()))
                 .map(Into::into)
                 .collect();
@@ -652,8 +657,20 @@ pub(crate) const LITE_LAYOUT: i32 = 4;
 /// layouts are redone: the code stays, the menu, its chooser and
 /// controllers leave it out, and a saved 2-Deck Basic opens 2-Deck.
 pub(crate) const LITE_OFFERED: bool = false;
+/// 4-Deck Compact: decks 1 and 2 in full either side of the mixer, slim
+/// decks 3 and 4 under them (compact.slint).
+pub(crate) const COMPACT_LAYOUT: i32 = 5;
+/// 4-Deck Grid: four equal decks in two rows, each with its own
+/// waveform (grid.slint).
+pub(crate) const GRID_LAYOUT: i32 = 6;
 /// The last layout the menu and controllers can pick.
-const LAST_LAYOUT: i32 = LITE_LAYOUT;
+const LAST_LAYOUT: i32 = GRID_LAYOUT;
+
+/// Whether `layout` shows all four decks: 4-Deck, 4-Deck Compact and
+/// 4-Deck Grid.
+pub(crate) fn shows_four_decks(layout: i32) -> bool {
+    layout == FOUR_DECK_LAYOUT || layout == COMPACT_LAYOUT || layout == GRID_LAYOUT
+}
 
 /// Whether `layout` is one the menu and controllers offer: Prep and
 /// 2-Deck Basic only while they are offered.
@@ -788,6 +805,8 @@ fn library_command(command: &str) -> i32 {
 fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>> {
     // openDJ Lite: the folders picked in earlier runs, readable again.
     sandbox::open_saved();
+    // Before the start-up steps say anything.
+    language::start();
     // Before any thread starts: Beat This! takes a few cores, not all.
     opendj_engine::background::configure();
     // Windows wakes sleeping threads only every 15.6 ms unless asked for
@@ -844,11 +863,11 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     let registry = ControlRegistry::new();
     // Not found yet (or the thread didn't start), the device lists are
     // scanned the first time they are read instead.
-    splash::step(&splash, "Finding audio devices", "", 0.05);
+    splash::step(&splash, tr_str!("Finding audio devices"), "", 0.05);
     if let Ok(scan) = device_scan {
         let _ = scan.join();
     }
-    splash::step(&splash, "Starting audio", "", 0.2);
+    splash::step(&splash, tr_str!("Starting audio"), "", 0.2);
     // An audio driver that ended the last run as it opened isn't opened
     // again: openDJ would only crash again on every start.
     let mut audio_setup = settings::audio_setup();
@@ -884,7 +903,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     let broadcast = broadcast::Broadcast::start(&registry, &engine);
     // The saved library, with the tracks it had last time; the built-in
     // samples until there is anything in it.
-    splash::step(&splash, "Opening the library", "", 0.35);
+    splash::step(&splash, tr_str!("Opening the library"), "", 0.35);
     let library_path = settings::config_dir().map(|d| opendj_library::default_path(&d));
     let db = library_path
         .as_deref()
@@ -918,9 +937,11 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     } else {
         splash::tracks(saved.len())
     };
-    splash::step(&splash, "Building the window", &tracks_found, 0.55);
+    splash::step(&splash, tr_str!("Building the window"), &tracks_found, 0.55);
     let library = if samples { sample_library() } else { saved };
     let app = AppWindow::new()?;
+    // The interface language, before anything is shown.
+    language::install();
     {
         use slint::winit_030::{EventResult, WinitWindowAccessor};
         #[cfg(target_os = "macos")]
@@ -945,16 +966,19 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         let theme_app = app.as_weak();
         // Control-click opens right-click menus on a Mac.
         let mut control_click = secondary_click::ControlClick::default();
+        let mut lost_release = lost_release::LostRelease::new(&app);
         app.window().on_winit_window_event(move |window, event| {
             file_drop.window_event(window, event);
             if control_click.window_event(window, event) == EventResult::PreventDefault {
                 return EventResult::PreventDefault;
             }
+            lost_release.window_event(window, event);
             // Moved to a screen with another scale: the interface scale
             // goes back on top of it.
             if let slint::winit_030::winit::event::WindowEvent::ScaleFactorChanged { .. } = event {
                 if let Some(app) = theme_app.upgrade() {
                     ui_scale::screen_changed(&app);
+                    skin_frames::scale_changed(&app);
                 }
             }
             // Back in front: a skin edited meanwhile shows.
@@ -985,14 +1009,16 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             EventResult::Propagate
         });
     }
-    // 2-Deck, Player, 4-Deck, Prep or 2-Deck Basic, as last picked.
+    // 2-Deck, Player, 4-Deck, Prep, 2-Deck Basic, 4-Deck Compact or 4-Deck
+    // Grid, as last picked.
     app.global::<PrepUi>().set_offered(PREP_OFFERED);
     // A layout no longer offered (Prep or 2-Deck Basic, while hidden) opens
     // 2-Deck.
     let layout = settings::number("layout", 0.0) as i32;
     app.set_layout(if layout_offered(layout) { layout } else { 0 });
     // `[Skin],layout` lets controllers and the tour set it by number: 0
-    // 2-Deck, 1 Player, 2 4-Deck, 3 Prep, 4 2-Deck Basic. Pressed as a
+    // 2-Deck, 1 Player, 2 4-Deck, 3 Prep, 4 2-Deck Basic, 5 4-Deck
+    // Compact, 6 4-Deck Grid. Pressed as a
     // toggle, it goes between 2-Deck and Player.
     let layout_control = registry.create(
         "[Skin]",
@@ -1012,7 +1038,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     let layers =
         opendj_controllers::LAYER_KEYS.map(|k| registry.toggle(opendj_controllers::LAYER_GROUP, k));
     let reset_layers = move |layout: i32| {
-        if layout != FOUR_DECK_LAYOUT {
+        if !shows_four_decks(layout) {
             layers.iter().for_each(|l| l.set_bool(false));
         }
     };
@@ -1025,6 +1051,10 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     // The FX bar, likewise.
     app.set_fx_bar_visible(settings::flag("fx_bar_visible", true));
     app.on_fx_bar_visible_changed(|on| settings::set("fx_bar_visible", serde_json::json!(on)));
+    // 4-Deck Compact's mixer: 0 "2+2", 1 "4".
+    let compact_mixer = app.global::<CompactMixer>();
+    compact_mixer.set_mixer(settings::number("compact_mixer", 0.0).clamp(0.0, 1.0) as i32);
+    compact_mixer.on_changed_mixer(|m| settings::set("compact_mixer", serde_json::json!(m)));
     // The pad grid in the decks (the PADS button), likewise.
     app.set_pads_visible(settings::flag("pads_visible", true));
     app.on_pads_visible_changed(|on| settings::set("pads_visible", serde_json::json!(on)));
@@ -1110,7 +1140,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     skin_fonts::paint(&app.global::<Theme>());
     install_audio_settings(&app, engine.clone());
 
-    let controls_version = bind_controls(&app, registry.clone());
+    let poll_controls = bind_controls(&app, registry.clone());
     app.global::<EffectList>()
         .set_names(ModelRc::new(VecModel::from(
             AVAILABLE_EFFECTS
@@ -1136,7 +1166,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         engine.clone(),
     )));
     if audio_plugins.borrow().scans_on_start() {
-        splash::step(&splash, "Looking for plugins", "", 0.75);
+        splash::step(&splash, tr_str!("Looking for plugins"), "", 0.75);
     }
     audio_plugins.borrow_mut().scan_on_start();
     {
@@ -1243,13 +1273,12 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                     );
                 }
                 if n > 0 {
-                    let what = if n == 1 {
-                        "the track".to_string()
-                    } else {
-                        format!("{n} tracks")
-                    };
-                    b.borrow_mut()
-                        .wanted_note(format!("Downloading {what} in {to}."));
+                    b.borrow_mut().wanted_note(opendj_i18n::trn!(
+                        "Downloading {0} track in {1}.",
+                        "Downloading {0} tracks in {1}.",
+                        n,
+                        to
+                    ));
                 }
             }
         };
@@ -1276,7 +1305,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 },
             );
             b.borrow_mut()
-                .wanted_note(format!("Downloading the playlist in {to}."));
+                .wanted_note(tr!("Downloading the playlist in {}.", to));
         });
         let (b, q) = (browser.clone(), queue.clone());
         ui.on_download_tracks(move |first, last| {
@@ -1397,7 +1426,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             },
         )));
     }
-    splash::step(&splash, "Connecting controllers", "", 0.85);
+    splash::step(&splash, tr_str!("Connecting controllers"), "", 0.85);
     let controllers = match opendj_controllers::default_mappings_dir() {
         Some(dir) => Some(Rc::new(opendj_controllers::Controllers::start_with_added(
             registry.clone(),
@@ -1498,12 +1527,11 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         engine.alert(note);
     }
     if graphics.on_cpu() {
-        engine.alert(
+        engine.alert(tr!(
             "No graphics card found that openDJ can use, so the processor draws the \
              screen and waveforms may stutter. Installing or updating the graphics \
              driver should fix it."
-                .into(),
-        );
+        ));
     }
     // Which MIDI keyboard plays the instrument: shown on the instrument
     // deck, and said once when a keyboard plays it for the first time, so a
@@ -2208,7 +2236,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 spotify::open_in_browser(&release.url);
             } else if installing.borrow().is_none() {
                 if let Some(app) = weak.upgrade() {
-                    app.set_update_status("Starting…".into());
+                    app.set_update_status(tr_str!("Starting…").into());
                 }
                 *installing.borrow_mut() = Some(update::install(release));
             }
@@ -2242,6 +2270,18 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
     let prep_shown = Cell::new(false);
     // Prep's metronome, on while its grid is open.
     let prep_click = RefCell::new(prep_click::PrepClick::new(&registry, "[Channel1]"));
+    let prep_loads = RefCell::new(prep_click::PrepLoads::new(&registry));
+    // How the Prep deck's metronome clicks is kept between runs.
+    let click_level = registry
+        .get("[Channel1]", "metronome_level")
+        .expect("missing control [Channel1],metronome_level");
+    let click_bars = registry
+        .get("[Channel1]", "metronome_bars")
+        .expect("missing control [Channel1],metronome_bars");
+    click_level.set(settings::number("metronome_level", 0.5).clamp(0.0, 1.0));
+    click_bars.set_bool(settings::flag("metronome_bars", false));
+    let click_changed = Cell::new(None::<Instant>);
+    let click_version = Cell::new(click_level.version() as u64 + click_bars.version() as u64);
     let put_back = Rc::new(RefCell::new(put_back::PutBack::new(&registry)));
     let instant_doubles = RefCell::new(opendj_engine::instant_double::InstantDoubles::new(
         &registry,
@@ -2266,12 +2306,16 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
         opendj_control::Behavior::Toggle,
     );
     let xfader_version = Cell::new(xfader_enabled.version());
+    // Each FX unit's Trails, remembered for next time however it changed.
+    let trails: Vec<_> = (1..=opendj_engine::NUM_EFFECT_UNITS)
+        .filter_map(|u| registry.get(&format!("[EffectRack1_EffectUnit{u}]"), "trails"))
+        .collect();
+    let trails_version = Cell::new(trails.iter().map(|c| c.version() as u64).sum::<u64>());
     // The big browser (the button above the browser), also from a controller
     // as Mixxx's `[Skin],show_maximized_library`.
     let big_browser = registry.toggle("[Skin]", "show_maximized_library");
     let big_browser_version = Cell::new(big_browser.version());
     // What the screen last showed, to redraw only when something changed.
-    let shown_controls = Cell::new(u64::MAX);
     let shown_tracks: RefCell<[Option<Arc<Track>>; NUM_DECKS]> = Default::default();
     let shown_positions: Cell<[f64; NUM_DECKS]> = Cell::new([f64::NAN; NUM_DECKS]);
     let deck_rows = Rc::new(VecModel::from(vec![DeckInfo::default(); NUM_DECKS]));
@@ -2310,8 +2354,6 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                 return;
             };
             ui_load::tick_start();
-            // The skin reads controls through `tick`; moving it makes
-            // every one of them look again, so only when one changed.
             for (h, frames) in &pad_requests {
                 if h.get() < 0.0 {
                     frames.set(0);
@@ -2322,12 +2364,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                     frames.set(frames.get() + 1);
                 }
             }
-            let version = controls_version();
-            let controls_changed = shown_controls.replace(version) != version;
-            if controls_changed {
-                app.global::<Controls>()
-                    .set_tick(app.global::<Controls>().get_tick().wrapping_add(1));
-            }
+            let controls_changed = poll_controls();
             app.global::<Controls>()
                 .set_blink(start.elapsed().as_millis() / 500 % 2 == 1);
             // VIEW: on to the next of the DJ's layouts, applied below.
@@ -2365,10 +2402,26 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                     settings::set("xfader_enabled", serde_json::json!(on));
                 }
             }
+            let version = trails.iter().map(|c| c.version() as u64).sum::<u64>();
+            if trails_version.replace(version) != version {
+                let on: Vec<usize> = (1..)
+                    .zip(&trails)
+                    .filter(|(_, c)| c.get_bool())
+                    .map(|(u, _)| u)
+                    .collect();
+                if prefs::fx_trails() != on {
+                    settings::set("fx_trails", serde_json::json!(on));
+                }
+            }
             // The newest alert shows for a while; a click closes it.
             if let Some(message) = alert_engine.take_alerts().pop() {
+                let stays = if opendj_engine::brief_alert(&message) {
+                    BRIEF_ALERT_SECONDS
+                } else {
+                    ALERT_SECONDS
+                };
                 app.set_alert(message.into());
-                alert_until.set(Some(Instant::now() + ALERT_SECONDS));
+                alert_until.set(Some(Instant::now() + stays));
             } else if let Some((device, target)) = opendj_controllers::browse::take_switches().pop()
             {
                 // A controller switched what its browse knob moves.
@@ -2388,11 +2441,11 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             if let Ok(release) = update_check.try_recv() {
                 app.set_update_action(
                     if release.asset.is_some() {
-                        "Install & restart".to_string()
+                        tr_str!("Install & restart").to_string()
                     } else if let Some(package) = &release.package {
-                        format!("Download {}", package.kind)
+                        tr!("Download {}", package.kind)
                     } else {
-                        "Download".to_string()
+                        tr_str!("Download").to_string()
                     }
                     .into(),
                 );
@@ -2412,7 +2465,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
                         r.asset = None;
                     }
                     app.set_update_status("".into());
-                    app.set_update_action("Download".into());
+                    app.set_update_action(tr_str!("Download").into());
                     app.set_alert(message.into());
                     alert_until.set(Some(Instant::now() + ALERT_SECONDS));
                 }
@@ -2422,7 +2475,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             opendj_engine::background::set_playing(playing);
             if update_ready.get() {
                 if playing {
-                    app.set_update_status("Restarts when the decks stop".into());
+                    app.set_update_status(tr!("Restarts when the decks stop").into());
                 } else {
                     update_ready.set(false);
                     update::relaunch();
@@ -2550,6 +2603,24 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             prep_click
                 .borrow_mut()
                 .tick(app.get_layout() == PREP_LAYOUT);
+            prep_loads
+                .borrow_mut()
+                .tick(app.get_layout() == PREP_LAYOUT);
+            let version = click_level.version() as u64 + click_bars.version() as u64;
+            // Saved once, half a second after a drag of the level has
+            // come to rest: a save rewrites the settings file.
+            if click_version.replace(version) != version {
+                click_changed.set(Some(Instant::now()));
+            } else if click_changed
+                .get()
+                .is_some_and(|at| at.elapsed() >= Duration::from_millis(500))
+            {
+                click_changed.set(None);
+                settings::set_many([
+                    ("metronome_level", serde_json::json!(click_level.get())),
+                    ("metronome_bars", serde_json::json!(click_bars.get_bool())),
+                ]);
+            }
             ui_load::lap("prep_click.tick");
             if let Some(c) = &controllers {
                 let names: Vec<String> = c.connected().into_iter().map(|c| c.port).collect();
@@ -2575,7 +2646,7 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             let camelot = app.global::<KeyNotation>().get_camelot();
             let mut b = browser.borrow_mut();
             b.set_camelot(camelot);
-            b.set_decks_shown(if app.get_layout() == FOUR_DECK_LAYOUT {
+            b.set_decks_shown(if shows_four_decks(app.get_layout()) {
                 4
             } else {
                 2
@@ -3056,28 +3127,67 @@ fn control_list() -> String {
         .collect()
 }
 
-/// Connects the `Controls` global used by every skin widget to the registry.
-/// Names are resolved to an index once; per-frame reads are atomic loads.
+/// A single shared notifier would invalidate every label and knob when
+/// just one meter moves. Each control is a one-row dependency instead: a
+/// `ModelNotify` with no model behind it, where `track_row_data_changes(0)`
+/// registers the binding being evaluated and `row_changed(0)` marks it dirty.
+struct WatchedControl {
+    handle: ControlHandle,
+    shown: Cell<u32>,
+    notify: ModelNotify,
+}
+
+impl WatchedControl {
+    fn new(handle: ControlHandle) -> Self {
+        Self {
+            shown: Cell::new(handle.version()),
+            handle,
+            notify: ModelNotify::default(),
+        }
+    }
+
+    fn read(&self) -> ControlHandle {
+        self.notify.track_row_data_changes(0);
+        self.handle.clone()
+    }
+
+    fn handle(&self) -> ControlHandle {
+        self.handle.clone()
+    }
+
+    fn poll(&self) -> bool {
+        let version = self.handle.version();
+        if self.shown.replace(version) == version {
+            return false;
+        }
+        self.notify.row_changed(0);
+        true
+    }
+}
+
 /// Resolved controls, indexed by the number handed to the UI.
 #[derive(Default)]
 struct Resolved {
-    handles: Vec<ControlHandle>,
+    handles: Vec<WatchedControl>,
     by_name: HashMap<(String, String), i32>,
 }
 
-/// Hooks the skin's controls up to the registry. Returns a count that goes
-/// up whenever any control the skin shows changes, so the UI only looks
-/// again (and redraws) when something did.
-fn bind_controls(app: &AppWindow, registry: Arc<ControlRegistry>) -> impl Fn() -> u64 {
+/// Hooks the skin's controls up to the registry. The poller returned notifies
+/// the skin of each control that changed since its last call, and says whether
+/// any did, so the UI only redraws when something changed.
+fn bind_controls(app: &AppWindow, registry: Arc<ControlRegistry>) -> impl Fn() -> bool {
     let handles: Rc<RefCell<Resolved>> = Default::default();
     let controls = app.global::<Controls>();
     controls.set_rate_ranges(ModelRc::new(VecModel::from(
         prefs::RATE_RANGES.map(|r| r as f32).to_vec(),
     )));
-    let get = {
+    let lookup = |access: fn(&WatchedControl) -> ControlHandle| {
         let handles = handles.clone();
-        move |i: i32| -> Option<ControlHandle> { handles.borrow().handles.get(i as usize).cloned() }
+        move |i: i32| handles.borrow().handles.get(i as usize).map(access)
     };
+    // Reads subscribe the binding being evaluated; setters must not.
+    let get = lookup(WatchedControl::read);
+    let handle = lookup(WatchedControl::handle);
     {
         let handles = handles.clone();
         controls.on_resolve(move |group, key| {
@@ -3091,7 +3201,7 @@ fn bind_controls(app: &AppWindow, registry: Arc<ControlRegistry>) -> impl Fn() -
                 return -1;
             };
             let i = h.handles.len() as i32;
-            h.handles.push(handle);
+            h.handles.push(WatchedControl::new(handle));
             h.by_name.insert(k, i);
             i
         });
@@ -3102,45 +3212,137 @@ fn bind_controls(app: &AppWindow, registry: Arc<ControlRegistry>) -> impl Fn() -
     controls.on_value(move |i, _| g(i).map(|c| c.get() as f32).unwrap_or(0.0));
     // Where a controller's knob or fader is while it waits to pick the
     // control up; -1 while it is where the control is, or not known.
-    let g = get.clone();
+    //
+    // Hardware positions live outside the registry, so these reads also
+    // subscribe to one notifier that moves with them. `Controls.tick` is
+    // left for the tablet app, which bumps it on every control change.
+    let pickup = Rc::new(ModelNotify::default());
+    let shown_pickup = Cell::new(opendj_controllers::pickup::version());
+    let p = pickup.clone();
     controls.on_hardware(move |i, _| {
-        g(i).and_then(|c| {
-            let hw = opendj_controllers::pickup::hardware_position(c.key())?;
-            ((hw - c.get_parameter()).abs() > opendj_controllers::pickup::THRESHOLD)
-                .then_some(hw as f32)
-        })
-        .unwrap_or(-1.0)
+        p.track_row_data_changes(0);
+        get(i)
+            .and_then(|c| {
+                let hw = opendj_controllers::pickup::hardware_position(c.key())?;
+                ((hw - c.get_parameter()).abs() > opendj_controllers::pickup::THRESHOLD)
+                    .then_some(hw as f32)
+            })
+            .unwrap_or(-1.0)
     });
-    let g = get.clone();
+    let h = handle.clone();
     controls.on_set_parameter(move |i, p| {
-        if let Some(c) = g(i) {
+        if let Some(c) = h(i) {
             c.set_parameter(p as f64)
         }
     });
-    let g = get.clone();
+    let h = handle.clone();
     controls.on_set_value(move |i, v| {
-        if let Some(c) = g(i) {
+        if let Some(c) = h(i) {
             c.set(v as f64)
         }
     });
-    let g = get.clone();
+    let h = handle.clone();
     controls.on_toggle(move |i| {
-        if let Some(c) = g(i) {
+        if let Some(c) = h(i) {
             c.toggle()
         }
     });
     controls.on_reset(move |i| {
-        if let Some(c) = get(i) {
+        if let Some(c) = handle(i) {
             c.reset()
         }
     });
     move || {
-        let h = handles.borrow();
-        // Each version only goes up, so their sum moves when any one does;
-        // a newly resolved control adds to it too.
-        h.handles.iter().map(|c| c.version() as u64).sum::<u64>()
-            + h.handles.len() as u64
-            + opendj_controllers::pickup::version()
+        let version = opendj_controllers::pickup::version();
+        let mut changed = shown_pickup.replace(version) != version;
+        if changed {
+            pickup.row_changed(0);
+        }
+        for c in &handles.borrow().handles {
+            changed |= c.poll();
+        }
+        changed
+    }
+}
+
+#[cfg(test)]
+mod watched_control_tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use opendj_control::ControlRegistry;
+    use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
+    use slint::platform::{Platform, PlatformError, WindowAdapter};
+
+    use super::WatchedControl;
+
+    slint::slint! {
+        export component Probe inherits Window {
+            pure callback value(index: int) -> float;
+            out property <float> first: value(0);
+            out property <float> second: value(1);
+        }
+    }
+
+    struct Headless(Rc<MinimalSoftwareWindow>);
+
+    impl Platform for Headless {
+        fn create_window_adapter(&self) -> Result<Rc<dyn WindowAdapter>, PlatformError> {
+            Ok(self.0.clone())
+        }
+    }
+
+    #[test]
+    fn only_changed_controls_notify_the_skin() {
+        let registry = ControlRegistry::new();
+        let a = WatchedControl::new(registry.toggle("[Channel1]", "play"));
+        let b = WatchedControl::new(registry.toggle("[Channel2]", "play"));
+        assert!(!a.poll());
+        a.handle().toggle();
+        assert!(a.poll());
+        assert!(!b.poll());
+        assert!(!a.poll());
+    }
+
+    #[test]
+    fn a_binding_is_evaluated_again_only_when_its_own_control_changes() {
+        let window = MinimalSoftwareWindow::new(RepaintBufferType::NewBuffer);
+        slint::platform::set_platform(Box::new(Headless(window))).unwrap();
+        let registry = ControlRegistry::new();
+        let controls = Rc::new([
+            WatchedControl::new(registry.toggle("[Channel1]", "play")),
+            WatchedControl::new(registry.toggle("[Channel2]", "play")),
+        ]);
+        let evaluated = Rc::new([Cell::new(0), Cell::new(0)]);
+        let probe = Probe::new().unwrap();
+        {
+            let (controls, evaluated) = (controls.clone(), evaluated.clone());
+            probe.on_value(move |i| {
+                let i = i as usize;
+                evaluated[i].set(evaluated[i].get() + 1);
+                controls[i].read().get() as f32
+            });
+        }
+        let poll = || {
+            for c in controls.iter() {
+                c.poll();
+            }
+        };
+        let evaluations = || [evaluated[0].get(), evaluated[1].get()];
+        assert_eq!((probe.get_first(), probe.get_second()), (0.0, 0.0));
+        assert_eq!(evaluations(), [1, 1]);
+
+        controls[0].handle().toggle();
+        // Nothing looks again until the UI tick polls.
+        assert_eq!(probe.get_first(), 0.0);
+        poll();
+        assert_eq!((probe.get_first(), probe.get_second()), (1.0, 0.0));
+        assert_eq!(evaluations(), [2, 1]);
+
+        controls[1].handle().toggle();
+        poll();
+        assert_eq!((probe.get_first(), probe.get_second()), (1.0, 1.0));
+        assert_eq!(evaluations(), [2, 2]);
     }
 }
 

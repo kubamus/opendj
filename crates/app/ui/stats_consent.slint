@@ -37,13 +37,13 @@ export component StatsDialog inherits Rectangle {
             padding: 20px;
             spacing: 12px;
             Text {
-                text: "Help improve openDJ?";
+                text: @tr("Help improve openDJ?");
                 color: Theme.text;
                 font-size: 16px;
                 font-weight: 700;
             }
             Text {
-                text: "Once a week, send anonymous totals: which layouts and features are used, and how stable the audio is. No tracks, files, searches or anything that identifies you or this Mac. You can change this in Settings › Help & Privacy.";
+                text: @tr("Once a week, send anonymous totals: which layouts and features are used, and how stable the audio is. No tracks, files, searches or anything that identifies you or this Mac. You can change this in Settings › Help & Privacy.");
                 color: Theme.n-c8c8cd;
                 font-size: 13px;
                 wrap: word-wrap;
@@ -51,8 +51,8 @@ export component StatsDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                Button { text: "Don't Send"; clicked => { StatsPrompt.decline(); } }
-                Button { text: "Send"; primary: true; clicked => { StatsPrompt.allow(); } }
+                Button { text: @tr("Don't Send"); clicked => { StatsPrompt.decline(); } }
+                Button { text: @tr("Send"); primary: true; clicked => { StatsPrompt.allow(); } }
             }
         }
     }

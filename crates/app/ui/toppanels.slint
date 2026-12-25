@@ -162,7 +162,7 @@ component LeaderRow inherits VerticalLayout {
     HorizontalLayout {
         spacing: 8px;
         Text {
-            text: "SYNC follows";
+            text: @tr("SYNC follows");
             color: Theme.text;
             font-size: 12px;
             font-weight: 600;
@@ -208,8 +208,8 @@ component LeaderRow inherits VerticalLayout {
         }
     }
     if source == 2: Text {
-        text: in-bpm <= 0 ? "No clock coming in: pick an input in Settings › Controllers"
-            : (round(in-bpm * 10) / 10) + " BPM in" + (in-running ? "" : ", stopped");
+        text: in-bpm <= 0 ? @tr("No clock coming in: pick an input in Settings › Controllers")
+            : in-running ? @tr("{} BPM in", round(in-bpm * 10) / 10) : @tr("{} BPM in, stopped", round(in-bpm * 10) / 10);
         color: in-bpm > 0 ? Theme.lilac-text : Theme.text-dim;
         font-size: 11px;
         overflow: elide;
@@ -256,7 +256,7 @@ component LinkRow inherits HorizontalLayout {
         if on: Text {
             text: (bpm > 0 ? (round(bpm * 10) / 10) + " BPM  ·  " : "")
                 + (master == 1 ? "Deck A  ·  " : master == 2 ? "Deck B  ·  " : "")
-                + (peers == 1 ? "1 peer" : peers + " peers");
+                + (peers == 1 ? @tr("1 peer") : @tr("{} peers", peers));
             color: on ? Theme.lilac-text : Theme.text-dim;
             font-size: 11px;
             overflow: elide;
@@ -280,12 +280,12 @@ component ClockRow inherits HorizontalLayout {
         horizontal-stretch: 1;
         alignment: center;
         spacing: 2px;
-        Text { text: "MIDI Clock"; color: Theme.text; font-size: 12px; font-weight: 600; }
+        Text { text: @tr("MIDI Clock"); color: Theme.text; font-size: 12px; font-weight: 600; }
         // Its state only while it is on.
         if on: Text {
-            text: outputs == 0 ? "No outputs: see Settings › Controllers"
-                : (bpm > 0 ? (round(bpm * 10) / 10) + " BPM" + (running ? "" : ", stopped") : "Starts with a deck")
-                + "  ·  " + (outputs == 1 ? "1 output" : outputs + " outputs");
+            text: outputs == 0 ? @tr("No outputs: see Settings › Controllers")
+                : (bpm > 0 ? (running ? (round(bpm * 10) / 10) + " BPM" : @tr("{} BPM, stopped", round(bpm * 10) / 10)) : @tr("Starts with a deck"))
+                + "  ·  " + @tr("{n} output" | "{n} outputs" % outputs);
             color: on ? Theme.lilac-text : Theme.text-dim;
             font-size: 11px;
             overflow: elide;
@@ -303,7 +303,7 @@ component ClockRow inherits HorizontalLayout {
             border-color: restart-ta.has-hover ? Theme.text-dim : Theme.border;
             background: restart-ta.pressed ? Theme.control-pressed : transparent;
             restart-text := Text {
-                text: "RESTART ON BAR";
+                text: @tr("RESTART ON BAR");
                 color: Theme.text;
                 font-size: 9px;
                 font-weight: 600;
@@ -339,8 +339,8 @@ export global Loudness {
     }
     // What the target is for, as chosen in Settings › Audio.
     public pure function target-name(target: float) -> string {
-        return target == -16 ? "Internet radio" : target == -18 ? "Podcast or talk"
-            : target == -14 ? "Livestream" : target == -23 ? "Broadcast (EBU R128)" : "Target";
+        return target == -16 ? @tr("Internet radio") : target == -18 ? @tr("Podcast or talk")
+            : target == -14 ? @tr("Livestream") : target == -23 ? @tr("Broadcast (EBU R128)") : @tr("Target");
     }
 }
 
@@ -384,9 +384,9 @@ component LoudnessSection inherits VerticalLayout {
     property <int> reset-index: Controls.resolve("[Master]", "loudness_reset");
     spacing: 8px;
     HorizontalLayout {
-        Text { text: "Loudness"; color: Theme.text; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
+        Text { text: @tr("Loudness"); color: Theme.text; font-size: 12px; font-weight: 600; horizontal-stretch: 1; }
         PanelLink {
-            text: "Reset";
+            text: @tr("Reset");
             clicked => {
                 Controls.set-value(reset-index, 1);
                 Controls.set-value(reset-index, 0);
@@ -410,7 +410,7 @@ component LoudnessSection inherits VerticalLayout {
         VerticalLayout {
             alignment: end;
             padding-bottom: 4px;
-            Text { text: "short-term"; color: Theme.text-dim; font-size: 11px; }
+            Text { text: @tr("short-term"); color: Theme.text-dim; font-size: 11px; }
         }
     }
     HorizontalLayout {
@@ -425,7 +425,7 @@ component LoudnessSection inherits VerticalLayout {
         }
     }
     Text {
-        text: "Target: " + Loudness.target-name(target) + ", " + Loudness.text(target) + " LUFS";
+        text: @tr("Target: {}, {} LUFS", Loudness.target-name(target), Loudness.text(target));
         color: Theme.text-dim;
         font-size: 11px;
         overflow: elide;
@@ -443,7 +443,7 @@ component ControllerRow inherits HorizontalLayout {
         horizontal-stretch: 1;
         alignment: center;
         spacing: 2px;
-        Text { text: "Controller"; color: Theme.text; font-size: 12px; font-weight: 600; }
+        Text { text: @tr("Controller"); color: Theme.text; font-size: 12px; font-weight: 600; }
         HorizontalLayout {
             spacing: 6px;
             if MapMode.connected: VerticalLayout {
@@ -456,7 +456,7 @@ component ControllerRow inherits HorizontalLayout {
                 }
             }
             Text {
-                text: !MapMode.connected ? "None plugged in"
+                text: !MapMode.connected ? @tr("None plugged in")
                     : MapMode.device + (MapMode.mapping != "" ? "  ·  " + MapMode.mapping : "");
                 color: Theme.text-dim;
                 font-size: 11px;
@@ -476,7 +476,7 @@ component ControllerRow inherits HorizontalLayout {
         ml := HorizontalLayout {
             padding-left: 10px;
             padding-right: 10px;
-            Text { text: "MIDI Map"; color: Theme.lilac-text; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+            Text { text: @tr("MIDI Map"); color: Theme.lilac-text; font-size: 11px; font-weight: 700; vertical-alignment: center; }
         }
         mta := TouchArea {
             mouse-cursor: pointer;
@@ -516,7 +516,7 @@ export component MasterPanel inherits PopupWindow {
         if AudioSettings.booth: LevelRow { name: "Booth"; key: "booth_gain"; }
         VerticalLayout {
             spacing: 4px;
-            Text { text: "Cue / Mix"; color: Theme.text; font-size: 12px; font-weight: 600; }
+            Text { text: @tr("Cue / Mix"); color: Theme.text; font-size: 12px; font-weight: 600; }
             HorizontalLayout {
                 spacing: 8px;
                 Caption { text: "CUE"; vertical-alignment: center; width: 22px; }
@@ -527,11 +527,11 @@ export component MasterPanel inherits PopupWindow {
         // The main output's Room EQ: its preset while one is on, and Setup.
         HorizontalLayout {
             spacing: 8px;
-            Text { text: "Room EQ"; color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
+            Text { text: @tr("Room EQ"); color: Theme.text; font-size: 12px; font-weight: 600; vertical-alignment: center; }
             // Its preset only while one is on.
-            Text { text: RoomEqUi.master-text == "Off" ? "" : RoomEqUi.master-text; color: Theme.lilac-text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+            Text { text: RoomEqUi.master-text == @tr("Off") ? "" : RoomEqUi.master-text; color: Theme.lilac-text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
             PanelLink {
-                text: "Setup";
+                text: @tr("Setup");
                 vertical-alignment: center;
                 clicked => {
                     root.close();
@@ -547,7 +547,7 @@ export component MasterPanel inherits PopupWindow {
         EdgeLine { line-color: Theme.border; }
         ControllerRow { close => { root.close(); } }
         PanelLink {
-            text: "Audio Settings…";
+            text: @tr("Audio Settings…");
             clicked => {
                 root.close();
                 Preferences.show(Preferences.audio-page);
@@ -566,7 +566,7 @@ component InputSection inherits VerticalLayout {
     in property <string> on-key;
     in property <color> tint;
     // Shown while nothing feeds it.
-    in property <string> hint: "Choose an input in Audio Settings";
+    in property <string> hint: @tr("Choose an input in Audio Settings");
     property <string> eq: "[EqualizerRack1_" + group + "_Effect1]";
     property <bool> configured: Controls.value(Controls.resolve(group, "input_configured"), Controls.tick) > 0;
     spacing: 8px;
@@ -617,7 +617,7 @@ component MicFxSlot inherits HorizontalLayout {
     // The plugin's own window.
     if loaded > EffectList.builtin-count && loaded <= EffectList.names.length: HorizontalLayout {
         padding-left: 4px;
-        ControlButton { group: "[EffectRack1_EffectUnit" + (EffectList.mic-unit + 1) + "_Effect" + (slot + 1) + "]"; key: "show_editor"; text: "EDIT"; tint: Theme.mic; width: 34px; height: 22px; font-size: 9px; outline-when-lit: true; }
+        ControlButton { group: "[EffectRack1_EffectUnit" + (EffectList.mic-unit + 1) + "_Effect" + (slot + 1) + "]"; key: "show_editor"; text: @tr("EDIT"); tint: Theme.mic; width: 34px; height: 22px; font-size: 9px; outline-when-lit: true; }
     }
 }
 
@@ -638,7 +638,7 @@ export component MicPanel inherits PopupWindow {
             MicFxSlot { slot: 0; }
         }
         PanelLink {
-            text: "Audio Settings…";
+            text: @tr("Audio Settings…");
             clicked => {
                 root.close();
                 Preferences.show(Preferences.audio-page);
@@ -705,7 +705,7 @@ component StationRow inherits HorizontalLayout {
         Text { text: station.name; color: Theme.text; font-size: 12px; font-weight: 600; overflow: elide; }
         Text {
             text: station.message != "" ? station.message
-                : station.state == 2 ? "On air" : station.state == 1 ? "Connecting…" : station.state == 3 ? "Failed" : "Off";
+                : station.state == 2 ? @tr("On air") : station.state == 1 ? @tr("Connecting…") : station.state == 3 ? @tr("Failed") : "Off";
             color: station.state == 3 ? Theme.c-ff6b6b : Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -714,7 +714,7 @@ component StationRow inherits HorizontalLayout {
     if station.listeners >= 0: VerticalLayout {
         alignment: center;
         Text {
-            text: station.listeners + (station.listeners == 1 ? " listener" : " listeners");
+            text: @tr("{n} listener" | "{n} listeners" % station.listeners);
             color: Theme.text-dim;
             font-size: 11px;
         }
@@ -734,7 +734,7 @@ export component OnAirPanel inherits PopupWindow {
         padding: 16px;
         spacing: 12px;
         HorizontalLayout {
-            Text { text: "Broadcast"; color: Theme.text; font-size: 17px; font-weight: 700; horizontal-stretch: 1; }
+            Text { text: @tr("Broadcast"); color: Theme.text; font-size: 17px; font-weight: 700; horizontal-stretch: 1; }
             if on: Text { text: AirTime.text(seconds); color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; }
         }
         // The big switch.
@@ -745,7 +745,7 @@ export component OnAirPanel inherits PopupWindow {
             border-width: 1px;
             border-color: on ? Theme.f-e5484d : transparent;
             Text {
-                text: on ? "Go off air" : "Go on air";
+                text: on ? @tr("Go off air") : @tr("Go on air");
                 color: !on && !BroadcastState.ready ? Theme.text-dim : Theme.text;
                 font-size: 14px;
                 font-weight: 700;
@@ -757,7 +757,7 @@ export component OnAirPanel inherits PopupWindow {
             }
         }
         if !on && !BroadcastState.ready: Text {
-            text: "Add a station in Settings › Audio › Broadcast and switch it on to go on air.";
+            text: @tr("Add a station in Settings › Audio › Broadcast and switch it on to go on air.");
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -775,7 +775,7 @@ export component OnAirPanel inherits PopupWindow {
         EdgeLine { line-color: Theme.border; }
         LoudnessSection { }
         PanelLink {
-            text: "Broadcast Settings…";
+            text: @tr("Broadcast Settings…");
             clicked => {
                 root.close();
                 Preferences.show-tab(Preferences.broadcast-page, Preferences.broadcast-tab);
@@ -798,7 +798,7 @@ export component MicStrip inherits Rectangle {
         Text { text: "MIC"; color: Theme.text-dim; font-size: 10px; font-weight: 700; letter-spacing: 0.6px; vertical-alignment: center; width: 62px; }
         VerticalLayout { alignment: center; ControlButton { group: group; key: "talkover"; text: "ON"; tint: Theme.mic; fill-when-lit: true; width: 40px; height: 22px; font-size: 10px; } }
         VerticalLayout { alignment: center; CueHeadphones { group: group; tint: Theme.mic; width: 32px; } }
-        if !configured: Text { text: "Choose an input in Audio Settings"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+        if !configured: Text { text: @tr("Choose an input in Audio Settings"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
         HorizontalLayout {
             spacing: 10px;
             opacity: configured ? 1 : 0.4;

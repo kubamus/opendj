@@ -35,14 +35,20 @@ pub const HTDEMUCS_COREML: &str = "htdemucs.mlpackage.zip";
 pub const HTDEMUCS: &str = "htdemucs.safetensors";
 /// HTDemucs's network as an ONNX graph for the CPU, with its weights in
 /// [`HTDEMUCS_ONNX_WEIGHTS`] (`scripts/models/convert_htdemucs_onnx.py
-/// --split`, from [`HTDEMUCS`]).
-pub const HTDEMUCS_ONNX: &str = "htdemucs.onnx";
+/// --split`, from [`HTDEMUCS`]). Its GELU, GLU and GroupNorm are single
+/// operators, a quarter faster on rten than [`HTDEMUCS_ONNX_FIRST`], with
+/// the same weights file.
+pub const HTDEMUCS_ONNX: &str = "htdemucs-fused.onnx";
+/// The first ONNX graph of HTDemucs (elementwise steps), the same network:
+/// used when [`HTDEMUCS_ONNX`] can't be had, and kept on the release for
+/// older versions.
+pub const HTDEMUCS_ONNX_FIRST: &str = "htdemucs.onnx";
 /// The weights of [`HTDEMUCS_ONNX`], in fp16 as [`HTDEMUCS`] has them.
 pub const HTDEMUCS_ONNX_WEIGHTS: &str = "htdemucs.f16";
 
 /// Each model file and its SHA-256, as the `stem-models` release of openDJ
 /// has them (`.github/workflows/stem-models.yml`).
-pub const MODELS: [(&str, &str); 6] = [
+pub const MODELS: [(&str, &str); 7] = [
     (
         SPLEETER,
         "4f3c1011feda8f2cccaef9735fad04f272c87bd5ad0a93dd53a3d622c4ed31c5",
@@ -61,6 +67,10 @@ pub const MODELS: [(&str, &str); 6] = [
     ),
     (
         HTDEMUCS_ONNX,
+        "ea8d2c160277d65d8e4093dbca78c212c7c302498ab74cd411f03743f09ddc81",
+    ),
+    (
+        HTDEMUCS_ONNX_FIRST,
         "0078a6c2b0f8d9fb239b5815bf501160a0bc316a2150428e408cbcb4d16a433c",
     ),
     (
@@ -659,7 +669,10 @@ fn with_cpu_onnx<T>(
 ) -> Result<T, String> {
     let mut model = CPU_ONNX.lock().unwrap_or_else(|e| e.into_inner());
     if model.is_none() {
-        let graph = model_or_fetch(HTDEMUCS_ONNX, &MODELS)?;
+        let graph = model_or_fetch(HTDEMUCS_ONNX, &MODELS).or_else(|e| {
+            eprintln!("HTDemucs as ONNX on the CPU: {e}; using {HTDEMUCS_ONNX_FIRST}");
+            model_or_fetch(HTDEMUCS_ONNX_FIRST, &MODELS)
+        })?;
         let weights = model_or_fetch(HTDEMUCS_ONNX_WEIGHTS, &MODELS)?;
         *model = Some(opendj_separation::htdemucs::onnx::Net::load(
             &graph, &weights,

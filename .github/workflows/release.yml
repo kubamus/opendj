@@ -448,9 +448,16 @@ jobs:
         # The container is capped at 12 GB of memory, with the rest in swap,
         # so the runner's own agent stays resident while rustc swaps (a run
         # without the cap lost the runner), as ci.yml's app-build cgroup.
+        #
+        # GGML_NATIVE=OFF (whisper-rs-sys hands GGML_* to whisper.cpp's CMake):
+        # by default whisper.cpp builds for the CPU of the build machine, so
+        # the download could need instructions a user's CPU lacks, and on a
+        # runner with a newer Arm CPU it asked for -march flags Debian 12's
+        # assembler doesn't know, which failed the arm64 build.
         run: |
           docker run --rm --memory 12g --memory-swap -1 -v "$PWD:/src" -w /src \
             -e CARGO_HOME=/src/.cargo-home -e RUSTUP_HOME=/src/.rustup -e OPENDJ_NIGHTLY \
+            -e GGML_NATIVE=OFF \
             -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
             debian:12 bash -euc '
               apt-get update

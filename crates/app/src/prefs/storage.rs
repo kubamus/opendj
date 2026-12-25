@@ -1,6 +1,7 @@
 //! Settings › Library › Storage: the storage bar and its Manage menu.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Prefs {
     /// Settings › Library › Storage: fills StorageUi with the
@@ -29,20 +30,20 @@ impl Prefs {
         let rgb = slint::Color::from_rgb_u8;
         let mut parts = vec![
             match music {
-                Some(bytes) => part("Music", bytes, rgb(0xb6, 0x9c, 0xff)),
+                Some(bytes) => part(tr_str!("Music"), bytes, rgb(0xb6, 0x9c, 0xff)),
                 None => StoragePart {
                     size: "measuring…".into(),
-                    ..part("Music", 0, rgb(0xb6, 0x9c, 0xff))
+                    ..part(tr_str!("Music"), 0, rgb(0xb6, 0x9c, 0xff))
                 },
             },
-            part("Analysis", analysis, rgb(0x5a, 0xc8, 0xfa)),
-            part("Stems", stems, rgb(0xff, 0x9f, 0x0a)),
-            part("Played tracks", played, rgb(0x30, 0xd1, 0x58)),
+            part(tr_str!("Analysis"), analysis, rgb(0x5a, 0xc8, 0xfa)),
+            part(tr_str!("Stems"), stems, rgb(0xff, 0x9f, 0x0a)),
+            part(tr_str!("Played tracks"), played, rgb(0x30, 0xd1, 0x58)),
         ];
         let mut summary = String::new();
         if let Some((total, free)) = disk {
             let other = total.saturating_sub(free).saturating_sub(ours);
-            parts.push(part("Other", other, rgb(0x63, 0x63, 0x66)));
+            parts.push(part(tr_str!("Other"), other, rgb(0x63, 0x63, 0x66)));
             summary = format!("{} free of {}", size(free), size(total));
         }
         if let Some(app) = self.app.upgrade() {
@@ -50,32 +51,40 @@ impl Prefs {
             g.set_free_share((1.0 - parts.iter().map(|p| p.share).sum::<f32>()).max(0.0));
             g.set_parts(ModelRc::new(VecModel::from(parts)));
             g.set_summary(summary.into());
-            g.set_actions(strings(&STORAGE_ACTIONS));
+            g.set_actions(choices(&STORAGE_ACTIONS));
             let (confirm, warning, label) = match self.storage_pending {
                 Some(0) => (
-                    format!("Clear the analysis cache ({})?", size(analysis)),
-                    "Every track is analyzed again when it next loads: its waveform, tempo \
-                     and key. Cues and tags stay in your library.",
-                    "Clear",
+                    tr!("Clear the analysis cache ({})?", size(analysis)),
+                    tr_str!(
+                        "Every track is analyzed again when it next loads: its waveform, tempo \
+                     and key. Cues and tags stay in your library."
+                    ),
+                    tr_str!("Clear"),
                 ),
                 Some(1) => (
-                    format!("Clear high quality stems ({})?", size(stems)),
-                    "Preparing them again takes a while for each track. Tracks still get \
-                     quick stems when they load.",
-                    "Clear",
+                    tr!("Clear high quality stems ({})?", size(stems)),
+                    tr_str!(
+                        "Preparing them again takes a while for each track. Tracks still get \
+                     quick stems when they load."
+                    ),
+                    tr_str!("Clear"),
                 ),
                 Some(2) => (
-                    format!("Clear played tracks ({})?", size(played)),
-                    "Tracks played from your servers download again when next played. \
-                     Tracks you added to your library stay.",
-                    "Clear",
+                    tr!("Clear played tracks ({})?", size(played)),
+                    tr_str!(
+                        "Tracks played from your servers download again when next played. \
+                     Tracks you added to your library stay."
+                    ),
+                    tr_str!("Clear"),
                 ),
                 Some(3) => (
-                    "Clear analyses of files gone?".to_string(),
-                    "Waveforms, tempo and key kept for files no longer in your library, \
+                    tr!("Clear analyses of files gone?"),
+                    tr_str!(
+                        "Waveforms, tempo and key kept for files no longer in your library, \
                      deleted or changed, untouched for a month. Your library's tracks keep \
-                     theirs.",
-                    "Clear",
+                     theirs."
+                    ),
+                    tr_str!("Clear"),
                 ),
                 _ => (String::new(), "", ""),
             };
@@ -87,8 +96,8 @@ impl Prefs {
         item(
             "storage_manage",
             STORAGE,
-            "Storage",
-            "Clear the analysis cache, stems and played tracks",
+            &tr!("Storage"),
+            &tr!("Clear the analysis cache, stems and played tracks"),
         )
     }
 
@@ -119,18 +128,20 @@ impl Prefs {
         self.storage_note = match index {
             0 => {
                 let n = cache::clear_analysis();
-                format!(
-                    "Cleared {} from {n} {}.",
-                    size(before),
-                    if n == 1 { "analysis" } else { "analyses" }
+                opendj_i18n::trn!(
+                    "Cleared {1} from {0} analysis.",
+                    "Cleared {1} from {0} analyses.",
+                    n,
+                    size(before)
                 )
             }
             1 => {
                 let n = cache::clear_stems();
-                format!(
-                    "Cleared {} of stems from {n} {}.",
-                    size(before),
-                    if n == 1 { "track" } else { "tracks" }
+                opendj_i18n::trn!(
+                    "Cleared {1} of stems from {0} track.",
+                    "Cleared {1} of stems from {0} tracks.",
+                    n,
+                    size(before)
                 )
             }
             3 => {
@@ -144,17 +155,18 @@ impl Prefs {
                     })
                     .collect();
                 match cache::clear_unused_analysis(&keep, 30) {
-                    (0, _) => "No analyses of files gone.".into(),
-                    (n, bytes) => format!(
-                        "Cleared {} from {n} {}.",
-                        size(bytes),
-                        if n == 1 { "analysis" } else { "analyses" }
+                    (0, _) => tr!("No analyses of files gone."),
+                    (n, bytes) => opendj_i18n::trn!(
+                        "Cleared {1} from {0} analysis.",
+                        "Cleared {1} from {0} analyses.",
+                        n,
+                        size(bytes)
                     ),
                 }
             }
             _ => match crate::sources::clear_cache() {
-                0 => "There were no played tracks to clear.".into(),
-                freed => format!("Cleared {} of played tracks.", size(freed)),
+                0 => tr!("There were no played tracks to clear."),
+                freed => tr!("Cleared {} of played tracks.", size(freed)),
             },
         };
         self.refresh();

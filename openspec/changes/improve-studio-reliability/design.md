@@ -1,0 +1,44 @@
+# Design
+
+## Crash recovery
+
+- **Where:** `Recovery/<id>/` in Studio's settings folder, one folder per open set: `set.odset` (the same format as a saved set, written the same way: a temporary file, then a rename), `origin` (the path it was opened from, empty for an unsaved set, plus that file's length and modified time), `lock` (held with an operating-system file lock while the set is open, so a crashed Studio's lock is free and a reused process id can't mislead).
+- **When:** Studio has no changed mark today (the saved text is compared only on open and close), so the writer watches `controls.version()`: when it moves, a background thread writes the newest state at most once every 5 seconds, Nothing is written while the set is unchanged. The audio thread is not involved: the snapshot is the UI's own copy of the set, as Save uses.
+- **Plug-in settings:** a snapshot uses each plug-in's last fetched state. `save_state` can block for up to 5 seconds and is only called on Save today, so a state is fetched only for a plug-in whose parameters changed or whose window closed, on the recovery thread, one plug-in at a time, and no more often than every 30 seconds each. Step 1.2 measures dropouts while this runs under playback; if any show, fetching waits for the transport to stop.
+- **Recordings:** takes are already files (audio takes arrive with the open Live-export pull request, so these steps follow it). A take cut off by a crash has its WAV header repaired from the file's length on recovery. A set that was never saved records into `Recovery/<id>/Recorded/`, and moves them beside the set on first save.
+- **Clean exit:** Save, or closing with Don't Save, removes the folder.
+- **Next start:** folders whose `lock` names no running Studio are offered one by one: Recover (opens the copy as an unsaved change over the original path) or Discard (moved to `Recovery/Discarded/`, emptied after 7 days). If the original changed after the copy was written, the prompt says so.
+- **Two windows:** a live lock is left alone, so a second Studio never offers the first one's set.
+- **Session deck:** the module lives in `opendj-studio-engine` and is handed its folder (the settings folder is the app's business), so openDJ's Session deck can keep a recovery copy of its Session the same way (a later step).
+
+## Delay compensation
+
+- **First, latency that changes:** plug-in latency is read once at load today (CLAP's `changed` callback is empty, VST3 reads once). The helper reports changes to the client before anything is compensated.
+- **Latency of a track:** the sum along its chain of `Device::latency()`, each plug-in's reported latency, and for a rack the largest of its chains (shorter chains are delayed inside the rack so they stay in phase).
+- **One rule, delay everything:** each track's output passes through a delay line of `largest - own` frames, so every track is heard exactly `largest` frames after its clips play. Nothing reads ahead. Delay lines are allocated when the chain changes, off the audio thread, and handed over through the command queue like other device edits.
+- **Mixer automation:** volume, pan and send lanes act after the delay line, so they are read `largest` frames late and stay on the sound they were drawn against. Device lanes act inside the chain and need no change.
+- **Returns, cue and other outputs:** a send is tapped after the track's alignment delay; a return's own latency counts towards the largest. The cue bus, deck lanes and Ext outputs take the aligned signal too.
+- **Sidechain:** the compressor's sidechain arrives with the open Live-export pull request; its key is delayed to match the compressor's place in its chain. That step follows that pull request.
+- **Live monitoring:** a track with Monitor In, or armed with Auto, skips its alignment delay, and so do its sends, as playing through 20 ms of someone else's limiter is worse than being early against it.
+- **Changes while playing:** a latency change crossfades between the old and new delay over 10 ms; no clicks, checked by the device kit's click test.
+- **Clock:** the metronome is a source like any track and gets the full delay. MIDI clock out, Push lights, the playhead and the Link phase Studio reports are moved `largest` frames late to match what is heard. Export, freeze and `--render` drop the leading `largest` frames.
+- **Limit:** 2^18 frames (about 5.5 s at 48 kHz) per track; a plug-in that reports more is left uncompensated and marked in its device bar. The first step ships a fixed line of 2^14 frames (341 ms) per track, made with the track; a chain that reports more is left uncompensated until step 2.12 hands longer lines over on chain changes.
+- **Session deck:** the Session renders one buffer ahead of openDJ's master. Rendering further ahead would mean predicting scratches and tempo moves, and would jump when a device is added live. So in openDJ the Session's tracks are aligned with each other, and its total latency against the decks is a separate step (2.9) that first compares two options: leave it and show the figure, or delay the decks' monitor path. No behaviour changes on the Session deck before that.
+- **Cost target:** under 0.05% of a core per compensated track at 48 kHz, 256 frames, no allocation in `process`.
+
+## Recording latency
+
+- **Measure first:** Studio's input and output are two separate streams joined by a ring buffer, and their callbacks ignore cpal's timing today. What cpal's timestamps include differs by driver (converter and safety-offset latency may be missing on ASIO and PipeWire; unverified). Step 3.1 is a loopback spike on Core Audio, WASAPI, ASIO and PipeWire that records reported against real latency, and the design below is confirmed or changed by its numbers. The tool is `opendj-studio --latency-check [--out-channel N] [--in-channel N]`: it opens the devices and buffer from Settings as Studio does, reads the input queue from the output callback as a take does, and prints a Markdown table (five sweeps, the measured round trip, each stream's reported latency, the queue's average depth).
+- **Reading:** a small cpal-free type (`ReportedLatency`, in `opendj-engine` beside `inputs.rs`) is fed durations from each stream's callback: how long after an output callback its first frame is heard, how long before an input callback its first frame was captured. It keeps the last report and a steady figure (the usual full-period report over the last second), because WASAPI shared mode reports jump between callbacks.
+- **Placing a take:** a recorded audio take starts `input + ring fill + output` frames earlier than the transport position at which its first frame reached the engine, where ring fill is the frames waiting in the ring at that moment; a recorded MIDI note is moved by `output` only. This replaces the one-buffer shift.
+- **Settings › Audio:** shows "In 5.3 ms · Out 7.1 ms", an Offset field in ms per device pair, and Measure: play a sweep out, record it back through a cable, find the lag by cross-correlation, and fill Offset with the difference from the reported figure. Measure is the ground truth where a driver reports wrongly.
+- **openDJ:** the Session deck's inputs (Mic, Aux 1-8) and the looper (#491) read the same type from openDJ's streams.
+- **Depends on:** audio recording into slots and Arrangement Record, on the open Live-export pull request; steps 3.3 onward start when that lands.
+
+## Plug-in check
+
+- **Command:** `opendj plugins check [--only <text>] [--out <folder>] [--timeout <s>] [--json]`, over the plug-ins openDJ's scan already lists. The scan-list reader moves from `crates/studio` into `opendj-plugin-host` (`scan_list`) so the command (in `opendj-mcp`, which gains that dependency) and Studio share it.
+- **Per plug-in, in helpers of its own with a limit on every wait (10 s to load, 60 s per play or `--timeout`, 5 s to save):** load; play 2 s of noise or a held note plus 1 s of tail (fails on not-a-number, on silence from an instrument, on a level over +24 dBFS); save its sound, load it in a fresh helper and play again (fails when that errors, crashes or goes silent; a render that differs by more than 1e-4 is only noted, since free-running modulation differs between two runs of a healthy plug-in); the reported latency beside the lag measured by cross-correlation, where the output still resembles the input; count parameters.
+- **Output:** `results.md` and `results.json`: plug-in, format, maker, version, each step as pass, fail, timed out or crashed, the latency reported and measured, and the helper's last log lines on a failure.
+- **Safety:** the check only reads the scan list and never opens a plug-in window; the user's settings, sets and plug-in list are not changed.
+- **CI:** `opendj-plugin-host`'s tests run the check on the repository's test plug-in.

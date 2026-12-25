@@ -3,6 +3,7 @@
 //! [`opendj_engine::vinyl`]). The deck's timecode input itself is an input
 //! route ([`InputRole::Vinyl1`] to `Vinyl4`) among the other inputs.
 
+use opendj_i18n::{tr_static, tr_str};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -17,6 +18,124 @@ use crate::{settings, AppWindow, Preferences, VinylScopeUi};
 /// The record a deck starts with: Serato Control Vinyl, side A, the most
 /// common control record.
 pub const DEFAULT_TIMECODE: &str = "serato_2a";
+
+/// A mixer or interface with built-in DVS inputs: which input channels carry
+/// each deck's timecode, so one pick sets up every deck.
+#[derive(Debug, PartialEq)]
+pub struct MixerPreset {
+    pub name: &'static str,
+    /// Lower-case pieces of the device's name as the system lists it.
+    pub matches: &'static [&'static str],
+    /// The first input channel (0-based) of each deck's stereo pair.
+    pub firsts: &'static [u16],
+    /// Whether the signal arrives at phono level (no preamp in between).
+    pub phono: bool,
+    /// What to set on the hardware, shown after the pick.
+    pub hint: &'static str,
+}
+
+/// Mixers with a known timecode layout, from their manuals.
+pub const MIXERS: &[MixerPreset] = &[
+    // Sixty-Eight manual 2.5: USB-1 to USB-4 record = inputs 1 to 4, pre-source.
+    MixerPreset {
+        name: "Rane Sixty-Eight",
+        matches: &["sixty-eight", "sixty eight", "sl68"],
+        firsts: &[0, 2, 4, 6],
+        phono: false,
+        hint: tr_static!("Set each channel's rear switch to PH for turntables or CD for CDJs."),
+    },
+    // Xone:24C user guide: DVS PRO mode sends CH1 RCA to USB in 1/2, CH2 to 3/4.
+    MixerPreset {
+        name: "Allen & Heath Xone:24C (DVS Pro mode)",
+        matches: &["xone:24c", "xone 24c", "xone24c"],
+        firsts: &[0, 2],
+        phono: true,
+        hint: tr_static!(
+            "Set the CH1 and CH2 USB switches to PH for turntables, LN for CDJs, \
+               and Input level to match."
+        ),
+    },
+    // Same guide, STREAM mode: CH1 to USB in 3/4, CH2 to 5/6.
+    MixerPreset {
+        name: "Allen & Heath Xone:24C (Stream mode)",
+        matches: &["xone:24c", "xone 24c", "xone24c"],
+        firsts: &[2, 4],
+        phono: true,
+        hint: tr_static!(
+            "Set the CH1 and CH2 USB switches to PH for turntables, LN for CDJs, \
+               and Input level to match."
+        ),
+    },
+    // DJM setting utility: USB channel outputs 1/2 and 3/4 carry CH1 and CH2
+    // control tone.
+    MixerPreset {
+        name: "Pioneer DJ DJM-S11",
+        matches: &["djm-s11"],
+        firsts: &[0, 2],
+        phono: false,
+        hint: tr_static!(
+            "In the DJM Setting Utility set USB outputs 1/2 and 3/4 to PHONO or CD \
+               control tone, and the channel selectors to USB."
+        ),
+    },
+    MixerPreset {
+        name: "Pioneer DJ DJM-S9",
+        matches: &["djm-s9"],
+        firsts: &[0, 2],
+        phono: false,
+        hint: tr_static!(
+            "In the DJM Setting Utility set USB outputs 1/2 and 3/4 to PHONO or CD \
+               control tone, and the channel selectors to USB."
+        ),
+    },
+    MixerPreset {
+        name: "Pioneer DJ DJM-250MK2",
+        matches: &["djm-250mk2"],
+        firsts: &[0, 2],
+        phono: false,
+        hint: tr_static!(
+            "In the DJM Setting Utility set USB outputs 1/2 and 3/4 to PHONO or CD \
+               control tone, and the channel selectors to USB."
+        ),
+    },
+    MixerPreset {
+        name: "Pioneer DJ DJM-450",
+        matches: &["djm-450"],
+        firsts: &[0, 2],
+        phono: false,
+        hint: tr_static!(
+            "In the DJM Setting Utility set USB outputs 1/2 and 3/4 to PHONO or CD \
+               control tone, and the channel selectors to USB."
+        ),
+    },
+    // Traktor Audio 6 / 10: inputs A to D are stereo pairs in order.
+    MixerPreset {
+        name: "Native Instruments Traktor Audio 10",
+        matches: &["traktor audio 10"],
+        firsts: &[0, 2, 4, 6],
+        phono: false,
+        hint: tr_static!("Set each input to Phono or Line in the Traktor Audio control panel."),
+    },
+    MixerPreset {
+        name: "Native Instruments Traktor Audio 6",
+        matches: &["traktor audio 6"],
+        firsts: &[0, 2],
+        phono: false,
+        hint: tr_static!("Set each input to Phono or Line in the Traktor Audio control panel."),
+    },
+];
+
+/// The connected input device a preset is for, among `devices` (names as
+/// the system lists them).
+pub fn preset_device<'a>(preset: &MixerPreset, devices: &'a [String]) -> Option<&'a str> {
+    devices
+        .iter()
+        .find(|d| {
+            let d = d.to_lowercase();
+            preset.matches.iter().any(|m| d.contains(m))
+        })
+        .map(String::as_str)
+}
 
 /// One deck's vinyl settings.
 #[derive(Clone, Debug, PartialEq)]
@@ -187,7 +306,7 @@ fn scope_path(frames: &[[f32; 2]]) -> String {
 fn reading(scope: &VinylScope) -> String {
     let db = scope.level_db();
     if !db.is_finite() || db < -60.0 {
-        return "No signal".to_string();
+        return tr_str!("No signal").to_string();
     }
     format!(
         "Speed {:+.1} %\nLevel {db:.0} dB",
@@ -223,6 +342,30 @@ pub fn install_scope(app: &AppWindow, page: i32, tab: i32) -> slint::Timer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mixer_presets_find_their_device_and_fit_the_decks() {
+        let devices = vec![
+            "MacBook Pro Microphone".to_string(),
+            "Rane SIXTY-EIGHT".to_string(),
+            "XONE:24C".to_string(),
+        ];
+        let by = |n: &str| MIXERS.iter().find(|m| m.name.contains(n)).unwrap();
+        assert_eq!(
+            preset_device(by("Sixty-Eight"), &devices),
+            Some("Rane SIXTY-EIGHT")
+        );
+        assert_eq!(preset_device(by("Stream"), &devices), Some("XONE:24C"));
+        assert_eq!(preset_device(by("DJM-S11"), &devices), None);
+        for m in MIXERS {
+            assert!(
+                !m.firsts.is_empty() && m.firsts.len() <= NUM_DECKS,
+                "{}",
+                m.name
+            );
+            assert!(m.firsts.iter().all(|f| f % 2 == 0), "{}", m.name);
+        }
+    }
 
     #[test]
     fn settings_round_trip_and_fill_in_defaults() {

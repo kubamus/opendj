@@ -7,6 +7,7 @@
 //! Play Album puts an album on the Automix list and plays it through
 //! gaplessly.
 
+use opendj_i18n::tr;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 
@@ -76,7 +77,7 @@ pub(super) fn album_title(
     let mains: Vec<&str> = artists.iter().map(|a| main_artist(a)).collect();
     let artist = most(&mains)
         .or(folder_artist)
-        .unwrap_or_else(|| "Various Artists".into());
+        .unwrap_or_else(|| tr!("Various Artists"));
     (name, artist)
 }
 

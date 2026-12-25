@@ -2,7 +2,7 @@
 """Builds the ONNX version of HTDemucs 4-stem from openDJ's safetensors file.
 
     pip install numpy safetensors onnx
-    python3 convert_htdemucs_onnx.py htdemucs.safetensors htdemucs.onnx
+    python3 convert_htdemucs_onnx.py htdemucs.safetensors htdemucs-fused.onnx
 
 The same network as `convert_htdemucs_coreml.py` (whose `Net` it reuses), with
 the same inputs and outputs, written as an ONNX graph instead of Core ML, for
@@ -14,8 +14,11 @@ model: the spectrograms and normalizing stay in Rust in fp32.
     outputs  freq_out  [1, 16, 2048, 336]  4 stems x CaC, before denormalizing
              time_out  [1, 8, 343980]      4 stems x stereo
 
-Weights are fp32. Opset 17, using only common operators, so ONNX Runtime and
-rten both run it.
+Weights are fp32. Opset 20, using only common operators, so ONNX Runtime and
+rten both run it. Each GELU, GLU and whole-sample GroupNorm is one operator
+(Gelu, Split, InstanceNormalization) rather than the elementwise steps they
+are made of: the same results, with about a quarter less time on rten, where
+those steps took over 40% of the time.
 
 With `--split`, the weights (fp16 in the safetensors file, so nothing is
 lost) go to `htdemucs.f16` beside the graph instead, half the download: the
@@ -45,6 +48,13 @@ class T:
     def __init__(self, name, shape):
         self.name = name
         self.shape = tuple(int(d) for d in shape)
+
+
+class OnnxNet(Net):
+    """Net with GLU as one Split (Net's slices are two copies)."""
+
+    def glu(self, x):
+        return self.o.glu(x)
 
 
 class Onnx:
@@ -109,9 +119,15 @@ class Onnx:
         return self._node("Sigmoid", [x], x.shape)
 
     def gelu(self, x):
-        # Exact GELU from Erf (the Gelu operator is opset 20).
-        e = self._node("Erf", [self.mul(x, np.float32(1.0 / math.sqrt(2.0)))], x.shape)
-        return self.mul(self.mul(x, np.float32(0.5)), self.add(e, np.float32(1.0)))
+        return self._node("Gelu", [x], x.shape)
+
+    def glu(self, x):
+        """GLU over the channels: the first half times the sigmoid of the second."""
+        h = x.shape[1] // 2
+        a, g = self._name("split"), self._name("split")
+        self.nodes.append(self.helper.make_node("Split", [x.name, self._ints([h, h]).name], [a, g], axis=1))
+        half = [x.shape[0], h, *x.shape[2:]]
+        return self.mul(T(a, half), self.sigmoid(T(g, half)))
 
     def reshape(self, x, shape):
         shape = list(shape)
@@ -131,6 +147,15 @@ class Onnx:
         axes = sorted(a % nd for a in axes)
         if axes == list(range(axes[0], nd)) and gamma is not None:
             return self._node("LayerNormalization", [x, gamma, beta], x.shape, axis=axes[0], epsilon=EPS)
+        if axes == list(range(1, nd)) and gamma is None:
+            # Over everything but the batch (GroupNorm with one group): one
+            # InstanceNormalization on a single channel. rten's
+            # LayerNormalization wants a scale the size of what it normalizes.
+            n = int(np.prod(x.shape[1:]))
+            one = np.ones([1], np.float32)
+            y = self.reshape(x, [x.shape[0], 1, n])
+            y = self._node("InstanceNormalization", [y, one, np.zeros([1], np.float32)], y.shape, epsilon=EPS)
+            return self.reshape(y, list(x.shape))
         kept = [1 if i in axes else d for i, d in enumerate(x.shape)]
         m = self._node("ReduceMean", [x], kept, axes=axes, keepdims=1)
         c = self._bin("Sub", x, m)
@@ -186,7 +211,7 @@ def build(w):
     ops = Onnx()
     freq = T("freq", (1, 4, BINS, FRAMES))
     time = T("time", (1, 2, SEGMENT))
-    f, t = Net(w, ops).forward(freq, time)
+    f, t = OnnxNet(w, ops).forward(freq, time)
     ops.nodes.append(helper.make_node("Identity", [f.name], ["freq_out"]))
     ops.nodes.append(helper.make_node("Identity", [t.name], ["time_out"]))
     graph = helper.make_graph(
@@ -202,7 +227,7 @@ def build(w):
         ],
         ops.inits,
     )
-    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 17)], producer_name="openDJ")
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", 20)], producer_name="openDJ")
     model.doc_string = "HTDemucs 4-stem network (Meta) for openDJ's high-quality stems; stems drums,bass,other,vocals"
     onnx.checker.check_model(model)
     return model

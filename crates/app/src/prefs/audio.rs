@@ -2,6 +2,7 @@
 //! the mixer's general rows, and audio health.
 
 use super::*;
+use opendj_i18n::{tr, tr_str, trn};
 
 impl Prefs {
     pub(super) fn mixer_general(&self) -> Vec<PrefItem> {
@@ -19,11 +20,11 @@ impl Prefs {
             })
             .collect();
         let mut items = vec![
-            item("", HEADING, "Gain", ""),
+            item("", HEADING, &tr!("Gain"), ""),
             switch(
                 "auto_gain",
-                "Auto gain",
-                "Levels every track to the same loudness, measured when it is analysed. The gain knob still trims on top.",
+                &tr!("Auto gain"),
+                &tr!("Levels every track to the same loudness, measured when it is analysed. The gain knob still trims on top."),
                 settings::flag("auto_gain", true),
             ),
             PrefItem {
@@ -35,28 +36,28 @@ impl Prefs {
                 ..item(
                     "auto_gain_target",
                     MENU,
-                    "Auto gain level",
-                    "Louder levels leave less headroom before the master limiter.",
+                    &tr!("Auto gain level"),
+                    &tr!("Louder levels leave less headroom before the master limiter."),
                 )
             },
         ];
         items.extend([
-            item("", HEADING, "Crossfader", ""),
+            item("", HEADING, &tr!("Crossfader"), ""),
             switch(
                 "xfader_enabled",
-                "Use crossfader",
-                "Off: the crossfader does nothing and every deck plays through. Right-click the crossfader to switch it too.",
+                &tr!("Use crossfader"),
+                &tr!("Off: the crossfader does nothing and every deck plays through. Right-click the crossfader to switch it too."),
                 settings::flag("xfader_enabled", true),
             ),
             PrefItem {
-                choices: strings(&["Smooth", "Linear", "Scratch"]),
+                choices: strings(&[tr!("Smooth"), tr!("Linear"), tr!("Scratch")]),
                 chosen: settings::number("xfader_shape", 0.0) as i32,
                 action: "pics:xfader".into(),
                 ..item(
                     "xfader_shape",
                     SEGMENTED,
-                    "Crossfader curve",
-                    "Smooth for blends; Scratch cuts in sharply at the ends.",
+                    &tr!("Crossfader curve"),
+                    &tr!("Smooth for blends; Scratch cuts in sharply at the ends."),
                 )
             },
         ]);
@@ -72,35 +73,37 @@ impl Prefs {
                 ..item(
                     "xfader_cut_in",
                     SEGMENTED,
-                    "Cut-in",
-                    "How far from the end the crossfader opens a side fully, as a share of \
-                     its travel. 2% is under a millimetre on most controllers.",
+                    &tr!("Cut-in"),
+                    &tr!(
+                        "How far from the end the crossfader opens a side fully, as a share of \
+                     its travel. 2% is under a millimetre on most controllers."
+                    ),
                 )
             });
         }
         items.extend([
             switch(
                 "xfader_reverse",
-                "Reverse crossfader",
-                "Hamster style: the left side plays the right deck.",
+                &tr!("Reverse crossfader"),
+                &tr!("Hamster style: the left side plays the right deck."),
                 settings::flag("xfader_reverse", false),
             ),
             switch(
                 "head_split",
-                "Split cue",
-                "Cue in the left ear and master in the right, both in mono.",
+                &tr!("Split cue"),
+                &tr!("Cue in the left ear and master in the right, both in mono."),
                 settings::flag("head_split", false),
             ),
-            item("", HEADING, "MIC", ""),
+            item("", HEADING, &tr!("Mic"), ""),
             PrefItem {
-                choices: strings(&["Off", "Auto", "Manual"]),
+                choices: strings(&[tr!("Off"), tr!("Auto"), tr!("Manual")]),
                 chosen: settings::number("talkover_ducking", DUCK_AUTO) as i32,
                 ..item(
                     "talkover_ducking",
                     SEGMENTED,
-                    "Talkover ducking",
-                    "Auto turns the music down while you talk into the mic; \
-                     Manual whenever the mic is on.",
+                    &tr!("Talkover ducking"),
+                    &tr!("Auto turns the music down while you talk into the mic; \
+                     Manual whenever the mic is on."),
                 )
             },
             {
@@ -115,8 +118,8 @@ impl Prefs {
                     ..item(
                         "duck_strength",
                         MENU,
-                        "Ducking depth",
-                        "How far the music goes down under the mic.",
+                        &tr!("Ducking depth"),
+                        &tr!("How far the music goes down under the mic."),
                     )
                 }
             },
@@ -133,19 +136,19 @@ impl Prefs {
     pub(super) fn sample_rate_item(&self) -> PrefItem {
         let running = self.running_rate();
         let chosen = settings::audio_setup().sample_rate;
-        let mut names = vec!["Device default".to_string()];
+        let mut names = vec![tr!("Device default")];
         names.extend(
             SAMPLE_RATES
                 .iter()
                 .map(|&r| format!("{} kHz", r as f64 / 1000.0)),
         );
         let detail = match chosen {
-            Some(r) if r as f64 != running => format!(
+            Some(r) if r as f64 != running => tr!(
                 "Runs at {} kHz now; {} kHz from the next start, if the device plays it.",
                 running / 1000.0,
                 r as f64 / 1000.0
             ),
-            _ => format!(
+            _ => tr!(
                 "Runs at {} kHz now. A change applies the next time openDJ starts.",
                 running / 1000.0
             ),
@@ -155,7 +158,7 @@ impl Prefs {
             chosen: chosen
                 .and_then(|r| SAMPLE_RATES.iter().position(|&x| x == r))
                 .map_or(0, |i| i + 1) as i32,
-            ..item("sample_rate", MENU, "Sample rate", &detail)
+            ..item("sample_rate", MENU, &tr!("Sample rate"), &detail)
         }
     }
 
@@ -184,7 +187,7 @@ impl Prefs {
             let saved = setup.inputs.iter().find(|r| r.role == role);
             // "None", then each input device.
             let mut names = vec![String::new()];
-            let mut shown = vec!["None".to_string()];
+            let mut shown = vec![tr!("None")];
             for d in devices.iter().filter(|d| d.channels >= 1) {
                 names.push(d.name.clone());
                 shown.push(d.name.clone());
@@ -205,7 +208,7 @@ impl Prefs {
                     }
                     None => {
                         let name = if r.device.is_empty() {
-                            "System default"
+                            tr_str!("System default")
                         } else {
                             &r.device
                         };
@@ -215,7 +218,7 @@ impl Prefs {
                         if r.device == opendj_engine::inputs::GROOVE_BOX {
                             shown.push(name.to_string());
                         } else {
-                            shown.push(format!("{name} (not connected)"));
+                            shown.push(tr!("{} (not connected)", name));
                             missing = true;
                         }
                         device = names.len() - 1;
@@ -237,7 +240,7 @@ impl Prefs {
                     .iter()
                     .map(|&(c, mono)| {
                         if mono && role.can_be_stereo() {
-                            format!("{} · mono", channel_names(c, 1))
+                            tr!("{} · mono", channel_names(c, 1))
                         } else {
                             channel_names(c, if mono { 1 } else { 2 })
                         }
@@ -253,10 +256,10 @@ impl Prefs {
                 .filter(|name| !name.is_empty());
             rows.push(InputRow {
                 name: match n {
-                    0 => "Microphone".to_string(),
+                    0 => tr!("Microphone"),
                     _ if own.is_some() => own.unwrap_or_default(),
-                    _ if extra == 0 => "Auxiliary".to_string(),
-                    _ => format!("Auxiliary {n}"),
+                    _ if extra == 0 => tr!("Auxiliary"),
+                    _ => tr!("Auxiliary {}", n),
                 }
                 .into(),
                 devices: strings(&shown),
@@ -350,7 +353,7 @@ impl Prefs {
 
     pub(super) fn buffer_item(&self) -> PrefItem {
         let running = self.running_rate();
-        let mut names = vec!["Device default".to_string()];
+        let mut names = vec![tr!("Device default")];
         names.extend(
             BUFFER_SIZES
                 .iter()
@@ -365,8 +368,8 @@ impl Prefs {
             ..item(
                 "buffer_frames",
                 MENU,
-                "Buffer size",
-                &format!(
+                &tr!("Buffer size"),
+                &tr!(
                     "Smaller reacts faster to the controls; larger is safer from dropouts \
                      on a busy computer. {}",
                     self.audio_health()
@@ -380,23 +383,33 @@ impl Prefs {
     /// interface for a moment, so while a deck plays it asks first.
     pub(super) fn refresh_devices_item(&self) -> PrefItem {
         let (action, detail) = if opendj_engine::devices_scanning() {
-            ("Refresh", "Looking for audio devices…")
+            (tr_str!("Refresh"), tr_str!("Looking for audio devices…"))
         } else if self.refresh_pending {
             (
-                "Refresh anyway",
-                "A deck is playing, and loading ASIO drivers can stop the sound. Press again.",
+                tr_str!("Refresh anyway"),
+                tr_str!(
+                    "A deck is playing, and loading ASIO drivers can stop the sound. Press again."
+                ),
             )
         } else if cfg!(windows) {
             (
-                "Refresh",
-                "Finds devices plugged in later. Loading ASIO drivers can stop the sound.",
+                tr_str!("Refresh"),
+                tr_str!("Finds devices plugged in later. Loading ASIO drivers can stop the sound."),
             )
         } else {
-            ("Refresh", "Finds devices plugged in after openDJ started.")
+            (
+                tr_str!("Refresh"),
+                tr_str!("Finds devices plugged in after openDJ started."),
+            )
         };
         PrefItem {
             action: action.into(),
-            ..item("audio_devices_refresh", BUTTON, "Refresh devices", detail)
+            ..item(
+                "audio_devices_refresh",
+                BUTTON,
+                &tr!("Refresh devices"),
+                detail,
+            )
         }
     }
 
@@ -412,15 +425,17 @@ impl Prefs {
     pub(super) fn audio_health(&self) -> String {
         let get = |k: &str| self.registry.get("[App]", k).map_or(0.0, |c| c.get());
         let dropouts = get("audio_latency_overload_count") as u64;
-        format!(
-            "Audio load {:.0}% now, {:.0}% at most; {}.",
-            get("audio_latency_usage"),
-            get("audio_latency_peak"),
-            match dropouts {
-                0 => "no dropouts".to_string(),
-                1 => "1 dropout".to_string(),
-                n => format!("{n} dropouts"),
-            }
-        )
+        let now = format!("{:.0}", get("audio_latency_usage"));
+        let most = format!("{:.0}", get("audio_latency_peak"));
+        match dropouts {
+            0 => tr!("Audio load {}% now, {}% at most; no dropouts.", now, most),
+            n => trn!(
+                "Audio load {1}% now, {2}% at most; {0} dropout.",
+                "Audio load {1}% now, {2}% at most; {0} dropouts.",
+                n,
+                now,
+                most
+            ),
+        }
     }
 }

@@ -10,22 +10,23 @@
 
 ## 2. Faces follow the scheme
 
-- [ ] 2.1 `var(--token)` colours in face SVGs, filled in per scheme; warnings for unknown tokens; Circuit's knob face uses it
+- [x] 2.1 `var(--token)` colours in face SVGs, filled in per scheme; warnings for unknown tokens; Circuit's knob face uses it
 
 ## 3. Frames and button faces
 
-- [ ] 3.1 Nine-slice frame part and `Frames` global; `frames/*.svg` for deck, mixer, FX slot, card, library, top bar and waveforms
-- [ ] 3.2 Button, pill, pad, play, cue, sync and tab faces with hover, on and pressed versions
+- [x] 3.1 Nine-slice frame part and `Frames` global; `frames/*.svg` for deck, mixer, FX slot, card, library, top bar and waveforms
+- [x] 3.2 Button, pill, pad, play, cue, sync and tab faces with hover, on and pressed versions
 
 ## 4. Deck canvas
 
-- [ ] 4.1 `[deck.canvas]` in layout files: parse, check, schema
-- [ ] 4.2 The deck draws placed parts on the canvas background, mirrored for right-hand decks
+- [x] 4.1 `[deck.canvas]` in layout files: parse, check, schema
+- [x] 4.2 The deck draws placed parts on the canvas background, mirrored for right-hand decks
 
 ## 5. Sharing
 
-- [ ] 5.1 `opendj skin validate`, skin-wasm and the gallery list frames, button faces and canvases
-- [ ] 5.2 Skins guide, `website/skins/llms.md` and the Circuit sample cover shapes
+- [x] 5.1 `opendj skin validate`, skin-wasm and the gallery list frames and button faces; the gallery page draws faces, frames and button faces in each scheme
+- [x] 5.2 Skins guide, `website/skins/llms.md` and the Circuit sample cover faces, frames and button faces
+- [x] 5.3 Validate, the gallery, the guide, `llms.md` and the Circuit sample cover deck canvases (with section 4)
 
 ## 6. Shaped window (later stage)
 

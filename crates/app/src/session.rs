@@ -21,6 +21,7 @@
 //! looked for while a set is open (`opendj_push`), with the same modes as in
 //! openDJ Studio.
 
+use opendj_i18n::{tr, tr_str};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -30,8 +31,10 @@ use std::time::Duration;
 use opendj_control::ControlRegistry;
 use opendj_engine::AudioEngine;
 use opendj_studio_engine::als;
-use opendj_studio_engine::clip::{MidiFrom, Sound, Track, SCENES};
-use opendj_studio_engine::control::{pan_text, Controls, Mix, UNITY};
+use opendj_studio_engine::clip::{Clip, MidiFrom, Scene, Sound, Track, MAX_SCENES, SCENES};
+use opendj_studio_engine::control::{
+    is_instrument, is_midi_effect, landing, pan_text, Controls, Landing, Mix, UNITY,
+};
 use opendj_studio_engine::devices::Settings;
 use opendj_studio_engine::engine::{MidiOut, Quantize, SlotState, Studio, Trash};
 use opendj_studio_engine::plugins::{Plugins, State};
@@ -41,8 +44,8 @@ use opendj_studio_engine::set_file::{self, SetFile};
 use slint::{Color, ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{
-    AppWindow, SessionDevice, SessionInner, SessionKnob, SessionRecent, SessionSlot, SessionTrack,
-    SessionUi,
+    AppWindow, SessionDevice, SessionInner, SessionKnob, SessionLaunch, SessionRecent,
+    SessionScene, SessionSlot, SessionTrack, SessionUi,
 };
 
 /// How often the grid reads the studio's states and meters.
@@ -53,6 +56,8 @@ struct Opened {
     tracks: Vec<Track>,
     tempo: f64,
     scenes: usize,
+    /// The scenes' names and colours (none: numbered).
+    scene_list: Vec<Scene>,
     name: String,
     note: String,
     /// Returns A and B (a new Session has them; a Live set's own returns
@@ -97,6 +102,8 @@ pub(crate) struct Running {
     missing: Vec<Vec<String>>,
     /// Each track's Drum Rack or Simpler samples came in.
     kits: Vec<bool>,
+    /// The sample editor, in the device bar's place while a clip is open.
+    pub(crate) sample: crate::session_sample::Panel,
     /// Ticks since the tracks' marks were last checked.
     pub(crate) checked: u32,
     /// The device bar: its rows, each device's knobs, what they show, and
@@ -142,6 +149,7 @@ impl Running {
         }
         let mut file = SetFile::new(tracks, c.monitor.tempo());
         file.main_volume = c.main_volume();
+        file.scenes = c.scenes();
         file.decks = self.decks.saved(self.tracks);
         file.returns = self
             .returns
@@ -158,6 +166,8 @@ fn track_of(r: &Running, track: i32) -> Option<usize> {
 }
 
 thread_local! {
+    /// A clip copied or cut, to paste.
+    static CLIP_BOARD: RefCell<Option<Clip>> = const { RefCell::new(None) };
     /// A track copied or cut, to paste.
     static CLIPBOARD: RefCell<Option<(Track, Vec<String>)>> = const { RefCell::new(None) };
     static RUNNING: RefCell<Option<Running>> = const { RefCell::new(None) };
@@ -314,6 +324,8 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, registry: Arc<ControlRe
         })
     });
     install_device_bar(&ui);
+    install_clip_editing(app);
+    crate::session_sample::install(app);
     ui.on_track_payload(crate::instruments::session_track_payload);
     ui.on_track_item(|data| {
         data.plain_text()
@@ -321,18 +333,56 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, registry: Arc<ControlRe
             .and_then(|t| crate::instruments::parse_for_track(&t))
             .unwrap_or(-1)
     });
-    ui.on_drop_device(|track, item| {
+    let weak = app.as_weak();
+    ui.on_drop_device(move |track, item| {
+        let mut made = None;
         with_running(|r| {
-            let Some(t) = track_of(r, track) else { return };
+            let Ok(to) = usize::try_from(track) else {
+                return;
+            };
             let Some(device) = crate::instruments::track_device(item) else {
                 return;
+            };
+            // After the last track, or an instrument on an audio track: a
+            // new track takes it, named after it.
+            let audio: Vec<bool> = r.controls.tracks().iter().map(|t| t.audio()).collect();
+            let plays_notes = is_instrument(&device) || is_midi_effect(&device);
+            let t = match landing(&audio, to, plays_notes) {
+                Landing::Track(t) => {
+                    // A MIDI track still called MIDI takes the name of the
+                    // instrument it gets.
+                    let unnamed = r.controls.tracks().get(t).is_some_and(|i| i.name == "MIDI");
+                    if unnamed && is_instrument(&device) {
+                        r.controls.set_track_name(t, &device.name);
+                        if let Some(mut lane) = r.lanes.row_data(t) {
+                            lane.name = device.name.as_str().into();
+                            r.lanes.set_row_data(t, lane);
+                        }
+                    }
+                    t
+                }
+                Landing::NewTrack { at, audio } => {
+                    let mut track = new_track(audio);
+                    track.name = device.name.clone();
+                    let Some(t) = r.add(at, track, Vec::new()) else {
+                        return;
+                    };
+                    made = Some(t);
+                    t
+                }
             };
             // It starts in its helper; the track's mark shows it loading.
             if r.plugins.drop_new(t, None, device).is_some() {
                 r.controls.select_track(t);
                 r.checked = 0;
             }
-        })
+            if made.is_some() {
+                r.controls.bump();
+            }
+        });
+        if let (Some(t), Some(app)) = (made, weak.upgrade()) {
+            app.global::<SessionUi>().set_focus_track(t as i32);
+        }
     });
     let weak = app.as_weak();
     ui.on_drop_on_deck(move |deck, item| {
@@ -382,23 +432,50 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, registry: Arc<ControlRe
     ui.on_set_input(|track, index| {
         with_running(|r| {
             let Some(t) = track_of(r, track) else { return };
-            let midi = r
+            let audio = r
                 .controls
                 .tracks()
                 .get(t)
-                .is_some_and(|i| i.sound != Sound::Audio);
-            if !midi {
-                return;
-            }
-            let from = if index == 0 {
-                MidiFrom::All
+                .is_some_and(|i| i.sound == Sound::Audio);
+            let text = if audio {
+                // 0 is No input, then openDJ's inputs, a stereo pair each.
+                let audio_in = usize::try_from(index)
+                    .ok()
+                    .filter(|&k| (1..=AUDIO_INPUTS.len()).contains(&k))
+                    .map(|k| (2 * (k - 1) as u16, true));
+                r.controls.edit_io(t, |io| io.audio_in = audio_in);
+                audio_input_text(audio_in)
             } else {
-                MidiFrom::None
+                let from = if index == 0 {
+                    MidiFrom::All
+                } else {
+                    MidiFrom::None
+                };
+                r.controls.edit_io(t, |io| io.midi_from = from.clone());
+                match from {
+                    MidiFrom::All => tr!("All MIDI"),
+                    _ => tr!("No input"),
+                }
             };
-            r.controls.edit_io(t, |io| io.midi_from = from.clone());
             if let Some(mut lane) = r.lanes.row_data(t) {
-                lane.input = input_text(true, &from).into();
+                lane.input = text.into();
                 r.lanes.set_row_data(t, lane);
+            }
+        })
+    });
+    ui.on_toggle_arm(|track| {
+        with_running(|r| {
+            let Some(t) = track_of(r, track) else { return };
+            r.controls.toggle_arm(t);
+            // Arming is one track at a time: the others may have let go.
+            for k in 0..r.lanes.row_count() {
+                if let Some(mut lane) = r.lanes.row_data(k) {
+                    let armed = lane.can_arm && r.controls.io(k).armed;
+                    if lane.armed != armed {
+                        lane.armed = armed;
+                        r.lanes.set_row_data(k, lane);
+                    }
+                }
             }
         })
     });
@@ -495,8 +572,10 @@ fn lane_of(t: &Track, i: usize) -> SessionTrack {
         send_a: t.sends[0],
         send_b: t.sends[1],
         peak: NO_PEAK,
-        input: input_text(t.sound != Sound::Audio, &t.io.midi_from).into(),
+        input: input_text(t).into(),
         inputs: input_choices(t.sound != Sound::Audio),
+        armed: t.io.armed && t.sound == Sound::Audio,
+        can_arm: t.sound == Sound::Audio,
         ..SessionTrack::default()
     }
 }
@@ -505,22 +584,39 @@ fn lane_of(t: &Track, i: usize) -> SessionTrack {
 const NO_PEAK: f32 = -200.0;
 
 /// What the input picker says a track listens to.
-fn input_text(midi: bool, from: &MidiFrom) -> String {
-    match from {
-        _ if !midi => "No input".into(),
-        MidiFrom::All => "All MIDI".into(),
+fn input_text(t: &Track) -> String {
+    match &t.io.midi_from {
+        _ if t.sound == Sound::Audio => audio_input_text(t.io.audio_in),
+        MidiFrom::All => tr!("All MIDI"),
         MidiFrom::Port(name) => name.clone(),
-        MidiFrom::None => "No input".into(),
+        MidiFrom::None => tr!("No input"),
     }
 }
 
+/// openDJ's inputs as an audio track picks them, in the order the Session
+/// hears them (`opendj_engine::inputs::SESSION_HEARS`): each a stereo pair.
+const AUDIO_INPUTS: [&str; session::INPUT_CHANNELS / 2] = [
+    "Mic", "Aux 1", "Aux 2", "Aux 3", "Aux 4", "Aux 5", "Aux 6", "Aux 7", "Aux 8",
+];
+
+/// An audio track's input by name: openDJ's input whose pair holds its
+/// first channel (a Live set's "1/2" is the mic, "3/4" Aux 1).
+fn audio_input_text(audio_in: Option<(u16, bool)>) -> String {
+    audio_in
+        .and_then(|(c, _)| AUDIO_INPUTS.get(c as usize / 2))
+        .map_or_else(|| tr!("No input"), |n| (*n).into())
+}
+
 /// The input picker's choices: a MIDI track plays the MIDI keyboards (while
-/// it is the picked track) or nothing. An audio track takes no input yet.
+/// it is the picked track) or nothing; an audio track takes one of
+/// openDJ's inputs, or none.
 fn input_choices(midi: bool) -> ModelRc<SharedString> {
     let choices: Vec<SharedString> = if midi {
-        vec!["All MIDI".into(), "No input".into()]
+        vec![tr!("All MIDI").into(), tr!("No input").into()]
     } else {
-        vec!["No input".into()]
+        std::iter::once(SharedString::from(tr!("No input")))
+            .chain(AUDIO_INPUTS.iter().map(|n| SharedString::from(*n)))
+            .collect()
     };
     ModelRc::new(VecModel::from(choices))
 }
@@ -591,18 +687,8 @@ impl Running {
     /// The grid's slots again, after tracks came or went; their states
     /// follow on the next tick.
     fn relist_slots(&mut self) {
-        let c = &self.controls;
-        let rows: Vec<SessionSlot> = (0..self.scenes)
-            .flat_map(|s| (0..self.tracks).map(move |t| (t, s)))
-            .map(|(t, s)| {
-                let name = c.clip_info(t, s).map(|(n, _)| n);
-                SessionSlot {
-                    state: i32::from(name.is_some()),
-                    name: name.map_or(SharedString::new(), |n| n.as_str().into()),
-                }
-            })
-            .collect();
-        self.slots.set_vec(rows);
+        self.slots
+            .set_vec(slot_rows(&self.controls, self.tracks, self.scenes));
         self.checked = 0;
     }
 }
@@ -744,7 +830,7 @@ pub(crate) fn device_rows(
             // fill the card.
             let file = match info.builtin.as_ref().and_then(|b| b.file_label()) {
                 Some(_) if file_error.is_some_and(|e| e.0 == t && e.1 == d) => {
-                    "Can't play that file".into()
+                    tr!("Can't play that file")
                 }
                 label => label.unwrap_or_default(),
             };
@@ -752,7 +838,7 @@ pub(crate) fn device_rows(
                 Some(State::Running) => String::new(),
                 Some(state) => state.text(),
                 None if info.builtin.is_none() && info.plugin.is_none() => {
-                    "No built-in match yet: not played".into()
+                    tr!("No built-in match yet: not played")
                 }
                 None => String::new(),
             };
@@ -969,8 +1055,8 @@ fn inner_param(
 /// one that plays it, keeping its knobs.
 fn pick_device_file(t: usize, d: usize, settings: Settings) {
     let prompt = match settings {
-        Settings::Amp(_) => "Pick an amp capture (.nam)",
-        _ => "Pick a cabinet impulse response",
+        Settings::Amp(_) => tr_str!("Pick an amp capture (.nam)"),
+        _ => tr_str!("Pick a cabinet impulse response"),
     };
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -1267,7 +1353,7 @@ pub(crate) fn load_deck_sound(
 pub fn open_dialog(app: &AppWindow) {
     let weak = app.as_weak();
     crate::prefs::choose_file(
-        "Open a Session (.odset) or a Live Set (.als)",
+        tr_str!("Open a Session (.odset) or a Live Set (.als)"),
         move |path| {
             let _ = weak.upgrade_in_event_loop(move |app| {
                 let is_set = path.extension().is_some_and(|e| {
@@ -1276,8 +1362,9 @@ pub fn open_dialog(app: &AppWindow) {
                 if is_set {
                     open(&app, path);
                 } else {
-                    app.global::<SessionUi>()
-                        .set_error("That isn't a Session (.odset) or a Live set (.als).".into());
+                    app.global::<SessionUi>().set_error(
+                        tr!("That isn't a Session (.odset) or a Live set (.als).").into(),
+                    );
                     show(&app);
                 }
             });
@@ -1359,6 +1446,7 @@ pub fn new_session(app: &AppWindow) {
             tracks: blank_tracks(),
             tempo: 120.0,
             scenes: SCENES,
+            scene_list: Vec::new(),
             name: UNSAVED.into(),
             note: String::new(),
             returns: true,
@@ -1442,10 +1530,11 @@ fn read(path: &Path, rate: f64) -> Result<Opened, String> {
     let mut set = als::read(path)?;
     let (missing, mut notes) = load_sounds(&mut set.tracks, rate);
     if !set.left_out.is_empty() {
-        notes.push("Arrangement and some parts left out".into());
+        notes.push(tr!("Arrangement and some parts left out"));
     }
     Ok(Opened {
-        scenes: set.scenes.clamp(1, SCENES),
+        scenes: set.scenes.clamp(1, MAX_SCENES),
+        scene_list: set.scene_list,
         tempo: set.tempo,
         tracks: set.tracks,
         name: path
@@ -1521,10 +1610,17 @@ fn read_session(path: &Path, rate: f64) -> Result<Opened, String> {
         path.file_stem()
             .map_or(String::new(), |n| n.to_string_lossy().into())
     };
+    let scenes = tracks
+        .iter()
+        .map(|t| t.slots.len())
+        .max()
+        .unwrap_or(SCENES)
+        .clamp(1, MAX_SCENES);
     Ok(Opened {
         tracks,
         tempo: file.tempo,
-        scenes: SCENES,
+        scenes,
+        scene_list: file.scenes,
         name,
         note: notes.join(" · "),
         returns: !file.returns.is_empty(),
@@ -1615,17 +1711,17 @@ fn save_named(app: &AppWindow, name: &str) {
     let ui = app.global::<SessionUi>();
     let stem = file_name(name);
     if stem.is_empty() {
-        ui.set_name_error("Give the Session a name.".into());
+        ui.set_name_error(tr!("Give the Session a name.").into());
         return;
     }
     let folder = sessions_folder();
     if let Err(e) = std::fs::create_dir_all(&folder) {
-        ui.set_name_error(format!("Can't make {}: {e}", folder.display()).into());
+        ui.set_name_error(tr!("Can't make {}: {}", folder.display(), e).into());
         return;
     }
     let path = folder.join(format!("{stem}.{}", set_file::EXTENSION));
     if path.exists() && save_path().as_ref() != Some(&path) {
-        ui.set_name_error(format!("There's already a Session called {stem}.").into());
+        ui.set_name_error(tr!("There's already a Session called {}.", stem).into());
         return;
     }
     match write_to(app, &path) {
@@ -1650,7 +1746,7 @@ fn write_to(app: &AppWindow, path: &Path) -> Result<(), String> {
             .map(|r| (r.snapshot(), r.controls.version()))
     });
     let Some((file, version)) = file else {
-        return Err("No Session is open.".into());
+        return Err(tr!("No Session is open."));
     };
     set_file::write(path, &file)?;
     with_running(|r| r.saved = version);
@@ -1704,6 +1800,7 @@ fn start(app: &AppWindow, opened: Opened, rate: f64) {
         tracks,
         tempo,
         scenes,
+        scene_list,
         name,
         note,
         returns,
@@ -1732,16 +1829,6 @@ fn start(app: &AppWindow, opened: Opened, rate: f64) {
     } else {
         Vec::new()
     };
-    let mut slots = Vec::with_capacity(scenes * tracks.len());
-    for s in 0..scenes {
-        for t in &tracks {
-            let clip = t.slots.get(s).and_then(Option::as_ref);
-            slots.push(SessionSlot {
-                name: clip.map_or(SharedString::new(), |c| c.name.clone().into()),
-                state: if clip.is_some() { 1 } else { 0 },
-            });
-        }
-    }
     let count = tracks.len();
     let (mut studio, remote) = Studio::new(&tracks, rate, tempo);
     if returns {
@@ -1757,6 +1844,13 @@ fn start(app: &AppWindow, opened: Opened, rate: f64) {
     ));
     // The set's main fader, from the first block.
     controls.set_main_volume(main_volume);
+    if !scene_list.is_empty() {
+        controls.set_scenes(scene_list);
+    }
+    let scenes = controls.scene_count().max(scenes.min(MAX_SCENES));
+    // Audio recorded into slots goes beside the saved Sessions.
+    controls.set_take_folder(sessions_folder().join("Recorded"));
+    let slots = slot_rows(&controls, count, scenes);
     // The set's plug-ins, each in a helper process of its own, so one that
     // crashes takes only itself down; they join the tracks as they start.
     let plugins = Plugins::start(&tracks, rate as u32, controls.clone());
@@ -1766,7 +1860,7 @@ fn start(app: &AppWindow, opened: Opened, rate: f64) {
         Ok(started) => started,
         Err(e) => {
             app.global::<SessionUi>()
-                .set_error(format!("The Session couldn't start: {e}").into());
+                .set_error(tr!("The Session couldn't start: {}", e).into());
             return;
         }
     };
@@ -1783,6 +1877,7 @@ fn start(app: &AppWindow, opened: Opened, rate: f64) {
     ui.set_name(name.into());
     ui.set_note(note.into());
     ui.set_scenes(scenes as i32);
+    ui.set_scene_rows(scene_rows(&controls, scenes));
     ui.set_main_volume(main_volume);
     ui.set_main_level(0.0);
     ui.set_main_level_r(0.0);
@@ -1833,6 +1928,7 @@ fn start(app: &AppWindow, opened: Opened, rate: f64) {
             plugins,
             missing,
             kits,
+            sample: crate::session_sample::Panel::default(),
             checked: 0,
             devices,
             knob_models: Vec::new(),
@@ -1953,6 +2049,22 @@ fn tick(app: &AppWindow) {
         let version = c.version();
         let changed = version != r.seen;
         r.seen = version;
+        if changed {
+            // Scenes put in or taken out (here or on Push), their names
+            // and colours, the picked slot and the clipboard.
+            let ui = app.global::<SessionUi>();
+            let scenes = c.scene_count();
+            if scenes != r.scenes {
+                r.scenes = scenes;
+                ui.set_scenes(scenes as i32);
+                r.relist_slots();
+            }
+            ui.set_scene_rows(scene_rows(&c, scenes));
+            ui.set_sel_track(c.selected_track() as i32);
+            ui.set_sel_scene(c.selected_scene().map_or(-1, |s| s as i32));
+            ui.set_can_paste_clip(CLIP_BOARD.with(|b| b.borrow().is_some()));
+        }
+        r.sample.tick(app, &c, changed);
         for s in 0..r.scenes {
             for t in 0..r.tracks {
                 let i = s * r.tracks + t;
@@ -1965,16 +2077,18 @@ fn tick(app: &AppWindow) {
                     SlotState::Queued => 2,
                     SlotState::Playing => 3,
                 };
-                // Clips Push recorded, made or removed.
-                let name: SharedString = if changed {
-                    c.clip_info(t, s)
-                        .map_or(SharedString::new(), |(n, _)| n.as_str().into())
+                // Clips recorded, made, moved, renamed or coloured.
+                let fresh = if changed {
+                    slot_of(&c, t, s)
                 } else {
-                    slot.name.clone()
+                    slot.clone()
                 };
-                if slot.state != state || slot.name != name {
-                    slot.state = state;
-                    slot.name = name;
+                if slot.state != state
+                    || slot.name != fresh.name
+                    || slot.own != fresh.own
+                    || slot.color != fresh.color
+                {
+                    slot = SessionSlot { state, ..fresh };
                     r.slots.set_row_data(i, slot);
                 }
             }
@@ -2239,7 +2353,7 @@ fn marks(
         Sound::Lead => "built-in Lead".into(),
     };
     for path in missing.get(t).into_iter().flatten() {
-        lines.push(format!("Not found: {}", file_name_of(path)));
+        lines.push(tr!("Not found: {}", file_name_of(path)));
     }
     (stand_in, lines.join("\n"), loading)
 }
@@ -2265,6 +2379,233 @@ fn closed(app: &AppWindow) {
     ui.set_slots(ModelRc::default());
     ui.set_returns(ModelRc::default());
     ui.set_deck_faces(ModelRc::default());
+    app.global::<crate::SessionSample>().set_shown(false);
+}
+
+/// A slot as the grid shows it; its state comes from the next tick.
+fn slot_of(c: &Controls, t: usize, s: usize) -> SessionSlot {
+    match c.slot_view(t, s) {
+        Some((name, _, own)) => SessionSlot {
+            name: name.into(),
+            state: 1,
+            color: own.map_or(Color::default(), color),
+            own: own.is_some(),
+        },
+        None => SessionSlot::default(),
+    }
+}
+
+/// Every slot, scene by scene.
+fn slot_rows(c: &Controls, tracks: usize, scenes: usize) -> Vec<SessionSlot> {
+    (0..scenes)
+        .flat_map(|s| (0..tracks).map(move |t| slot_of(c, t, s)))
+        .collect()
+}
+
+/// The scenes' names (or numbers) and colours.
+fn scene_rows(c: &Controls, scenes: usize) -> ModelRc<SessionScene> {
+    let list = c.scenes();
+    ModelRc::new(VecModel::from(
+        (0..scenes)
+            .map(|s| {
+                let own = list.get(s).and_then(|x| x.color);
+                SessionScene {
+                    name: c.scene_name(s).into(),
+                    color: own.map_or(Color::default(), color),
+                    own: own.is_some(),
+                }
+            })
+            .collect::<Vec<_>>(),
+    ))
+}
+
+/// A clip's launch settings for its Launch Settings menu.
+fn launch_of(c: &Controls, t: usize, s: usize) -> SessionLaunch {
+    let launch = c.clip(t, s).map(|c| c.launch).unwrap_or_default();
+    let f = launch.follow.unwrap_or_default();
+    SessionLaunch {
+        mode: opendj_studio_engine::clip::LaunchMode::ALL
+            .iter()
+            .position(|m| *m == launch.mode)
+            .unwrap_or(0) as i32,
+        quantize: launch.quantize_label().into(),
+        legato: launch.legato,
+        follow: launch.follow.is_some(),
+        after: f.time_label().into(),
+        a: f.a.label().into(),
+        b: f.b.label().into(),
+        chance: format!(
+            "{}% A · {}% B",
+            (f.chance_a * 100.0).round(),
+            100.0 - (f.chance_a * 100.0).round()
+        )
+        .into(),
+    }
+}
+
+/// A palette colour by index; None for -1 (or out of range).
+fn palette_color(index: i32) -> Option<u32> {
+    usize::try_from(index)
+        .ok()
+        .and_then(|i| als::PALETTE.get(i))
+        .copied()
+}
+
+/// The clip, scene and launch editing the grid does (as Studio's Session
+/// view).
+fn install_clip_editing(app: &AppWindow) {
+    let ui = app.global::<SessionUi>();
+    ui.on_release(|track, scene| {
+        with_running(|r| {
+            if let (Some(t), Ok(s)) = (track_of(r, track), usize::try_from(scene)) {
+                r.controls.release(t, s);
+            }
+        })
+    });
+    ui.on_pick_slot(|track, scene| {
+        with_running(|r| {
+            if let (Some(t), Ok(s)) = (track_of(r, track), usize::try_from(scene)) {
+                r.controls.select(t, Some(s));
+            }
+        })
+    });
+    let weak = app.as_weak();
+    ui.on_clip_action(move |track, scene, action| {
+        let Some(app) = weak.upgrade() else { return };
+        with_running(|r| {
+            let (Some(t), Ok(s)) = (track_of(r, track), usize::try_from(scene)) else {
+                return;
+            };
+            let c = &r.controls;
+            match action.as_str() {
+                "copy" | "cut" => {
+                    if let Some(clip) = c.clip(t, s) {
+                        CLIP_BOARD.with(|b| *b.borrow_mut() = Some(clip));
+                        if action == "cut" {
+                            c.put_clip(t, s, None);
+                        }
+                        c.bump();
+                    }
+                }
+                "paste" => {
+                    if let Some(clip) = CLIP_BOARD.with(|b| b.borrow().clone()) {
+                        c.put_clip(t, s, Some(clip));
+                    }
+                }
+                "duplicate" => {
+                    c.duplicate_clip(t, s);
+                }
+                "delete" => {
+                    c.put_clip(t, s, None);
+                }
+                "double" => {
+                    c.double_loop(t, s);
+                }
+                "insert-scene" => {
+                    c.insert_scene(s + 1);
+                }
+                "rename" => {
+                    if let Some(clip) = c.clip(t, s) {
+                        let ui = app.global::<SessionUi>();
+                        ui.set_rename_kind(1);
+                        ui.set_rename_row(s as i32);
+                        ui.set_rename_text(clip.name.into());
+                        ui.set_renaming(t as i32);
+                    }
+                }
+                _ => {}
+            }
+        })
+    });
+    ui.on_scene_action(|scene, action| {
+        let Ok(s) = usize::try_from(scene) else {
+            return;
+        };
+        with_running(|r| {
+            let c = &r.controls;
+            match action.as_str() {
+                "launch" => c.launch_scene(s),
+                "insert" => {
+                    c.insert_scene(s + 1);
+                }
+                "duplicate" => {
+                    c.duplicate_scene(s);
+                }
+                "delete" => {
+                    c.delete_scene(s);
+                }
+                _ => {}
+            }
+        })
+    });
+    ui.on_move_clip(|ft, fs, tt, ts, copy| {
+        with_running(|r| {
+            let (Some(ft), Some(tt)) = (track_of(r, ft), track_of(r, tt)) else {
+                return;
+            };
+            let (Ok(fs), Ok(ts)) = (usize::try_from(fs), usize::try_from(ts)) else {
+                return;
+            };
+            if r.controls.move_clip((ft, fs), (tt, ts), copy) {
+                r.controls.select(tt, Some(ts));
+            }
+        })
+    });
+    ui.on_rename_clip(|track, scene, name| {
+        with_running(|r| {
+            if let (Some(t), Ok(s)) = (track_of(r, track), usize::try_from(scene)) {
+                r.controls.rename_clip(t, s, &name);
+            }
+        })
+    });
+    ui.on_rename_scene(|scene, name| {
+        with_running(|r| {
+            if let Ok(s) = usize::try_from(scene) {
+                r.controls.rename_scene(s, &name);
+            }
+        })
+    });
+    ui.on_set_clip_color(|track, scene, index| {
+        with_running(|r| {
+            if let (Some(t), Ok(s)) = (track_of(r, track), usize::try_from(scene)) {
+                r.controls.set_clip_color(t, s, palette_color(index));
+            }
+        })
+    });
+    ui.on_set_scene_color(|scene, index| {
+        with_running(|r| {
+            if let Ok(s) = usize::try_from(scene) {
+                r.controls.set_scene_color(s, palette_color(index));
+            }
+        })
+    });
+    let weak = app.as_weak();
+    ui.on_launch_opened(move |track, scene| {
+        let Some(app) = weak.upgrade() else { return };
+        with_running(|r| {
+            if let (Some(t), Ok(s)) = (track_of(r, track), usize::try_from(scene)) {
+                app.global::<SessionUi>()
+                    .set_clip_launch(launch_of(&r.controls, t, s));
+            }
+        })
+    });
+    let weak = app.as_weak();
+    ui.on_launch_set(move |track, scene, what, step| {
+        let Some(app) = weak.upgrade() else { return };
+        with_running(|r| {
+            let (Some(t), Ok(s)) = (track_of(r, track), usize::try_from(scene)) else {
+                return;
+            };
+            let c = &r.controls;
+            // A follow action jumps to another clip of the track.
+            let jumps: Vec<usize> = (0..c.scene_count())
+                .filter(|&k| k != s && c.has_clip(t, k))
+                .collect();
+            c.set_launch(t, s, |l| l.step(what.as_str(), step, &jumps));
+            app.global::<SessionUi>()
+                .set_clip_launch(launch_of(c, t, s));
+        })
+    });
 }
 
 #[cfg(test)]

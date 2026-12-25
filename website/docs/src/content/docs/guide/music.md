@@ -405,7 +405,11 @@ Click the pencil again or press **Esc** to finish editing. Editing keeps
 whatever zoom the waveform is at, and loading another track finishes it.
 In the [Prep layout](layouts.md) the grid is always open for editing while
 it is unlocked, and the metronome turns on by itself there and back off
-once the grid is locked. Controllers and keyboard shortcuts can use
+once the grid is locked. Prep's **Metronome** group turns it on and
+off (**M**), has it click on every beat or on bar 1 only, and sets its
+level. Click the BPM in the **BPM** group to type the tempo yourself, then
+press **Return**. Loading a track in Prep always replaces the one on its
+deck, even while it plays. Controllers and keyboard shortcuts can use
 `edit_grid` (the `beats_edit` control), and set the grid mode with
 `beats_mode` (0 Auto, 1 Fixed, 2 Flexible).
 
@@ -415,7 +419,10 @@ list, folder or stage and choose **Analyze All**. **Analyze Track**
 analyses the tracks again from scratch in the background, one at a time:
 tempo, beat grid, key, loudness, mini waveform and phrases. **Analyze All**
 skips that work for tracks analysed before, which keep their analysis, so
-running it again on a folder only analyses what is new. A grid you edited
+running it again on a folder only analyses what is new. It leaves out
+recordings over 30 minutes (sets, podcasts, audiobooks), which would hold
+the queue for a long time: use **Analyze Track** on those you want
+analysed. A grid you edited
 and a key you typed in or got from the tags stay as they are. While it runs, each waiting
 track has a gray dot by its title (lilac and pulsing while it is being
 analysed), and the footer's ring shows how far along it is (see

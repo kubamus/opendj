@@ -5,17 +5,18 @@
 use opendj_controllers::format::{Light, OpenDjMapping};
 use opendj_controllers::lights::{self, Follow, Palette};
 use opendj_controllers::probe::MessageKey;
+use opendj_i18n::tr_static;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
 use crate::{AppWindow, LightEdit};
 
 /// The meters a light can follow, as the popover names them.
 const SOURCES: [(&str, &str); 5] = [
-    ("Deck 1", "[Channel1]"),
-    ("Deck 2", "[Channel2]"),
-    ("Deck 3", "[Channel3]"),
-    ("Deck 4", "[Channel4]"),
-    ("Main", "[Main]"),
+    (tr_static!("Deck 1"), "[Channel1]"),
+    (tr_static!("Deck 2"), "[Channel2]"),
+    (tr_static!("Deck 3"), "[Channel3]"),
+    (tr_static!("Deck 4"), "[Channel4]"),
+    (tr_static!("Main"), "[Main]"),
 ];
 /// The levels a meter light comes on above.
 const LEVELS: [(&str, f64); 7] = [
@@ -59,7 +60,7 @@ pub fn open(app: &AppWindow, for_map: bool, label: &str, palette: &Palette, has_
     g.set_sources(ModelRc::new(VecModel::from(
         SOURCES
             .iter()
-            .map(|s| SharedString::from(s.0))
+            .map(|s| SharedString::from(opendj_i18n::translate(s.0)))
             .collect::<Vec<_>>(),
     )));
     g.set_levels(ModelRc::new(VecModel::from(

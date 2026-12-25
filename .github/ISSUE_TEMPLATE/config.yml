@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Suggest a feature
+    url: https://github.com/openwave-studio/opendj/discussions/new?category=ideas
+    about: Ideas start in Discussions; accepted ones become issues.
   - name: Security problem
     url: https://github.com/openwave-studio/opendj/security/advisories/new
     about: Please report security problems privately.

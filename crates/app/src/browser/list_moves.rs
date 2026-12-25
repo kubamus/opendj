@@ -2,6 +2,7 @@
 //! (⌥-drag), taking them out and putting a playlist in a new order, each
 //! followed by a note with Undo.
 
+use opendj_i18n::tr;
 use std::collections::HashSet;
 
 use slint::{ComponentHandle, DataTransfer};
@@ -69,7 +70,7 @@ impl Browser {
                 let lists = self.db.as_ref()?.playlists().ok()?;
                 lists.into_iter().find(|p| p.id == list).map(|p| p.name)
             })
-            .unwrap_or_else(|| "the list".to_string())
+            .unwrap_or_else(|| tr!("the list"))
     }
 
     fn is_crate(&self, list: i64) -> bool {
@@ -154,12 +155,12 @@ impl Browser {
         self.again = (!skipped.is_empty() && !self.is_crate(list)).then(|| (list, skipped.clone()));
         let name = self.note_name(Some(list));
         let done = match (new.len(), skipped.len()) {
-            (n, 0) => format!("Added {} to {name}", tracks(n)),
-            (0, 1) => format!("Already in {name}"),
-            (0, s) => format!("All {s} already in {name}"),
-            (n, s) => format!("Added {} to {name}, {s} already there", tracks(n)),
+            (n, 0) => tr!("Added {} to {}", tracks(n), name),
+            (0, 1) => tr!("Already in {}", name),
+            (0, s) => tr!("All {} already in {}", s, name),
+            (n, s) => tr!("Added {} to {}, {} already there", tracks(n), name, s),
         };
-        let undo = format!("Undo Add to {name} ({})", tracks(new.len()));
+        let undo = tr!("Undo Add to {} ({})", name, tracks(new.len()));
         self.note(done, undo, if new.is_empty() { Vec::new() } else { before });
     }
 
@@ -173,8 +174,8 @@ impl Browser {
         self.lists_changed();
         let name = self.note_name(Some(list));
         self.note(
-            format!("Added {} again to {name}", tracks(indices.len())),
-            format!("Undo Add to {name} ({})", tracks(indices.len())),
+            tr!("Added {} again to {}", tracks(indices.len()), name),
+            tr!("Undo Add to {} ({})", name, tracks(indices.len())),
             before,
         );
     }
@@ -270,8 +271,8 @@ impl Browser {
         self.lists_changed();
         let name = self.note_name(Some(list));
         self.note(
-            format!("Took {} out of {name}", tracks(rows.len())),
-            format!("Undo Remove from {name} ({})", tracks(rows.len())),
+            tr!("Took {} out of {}", tracks(rows.len()), name),
+            tr!("Undo Remove from {} ({})", name, tracks(rows.len())),
             before,
         );
     }
@@ -372,8 +373,8 @@ impl Browser {
         if added > 0 {
             let name = self.note_name(list);
             self.note(
-                format!("Added {} to {name}", tracks(added)),
-                format!("Undo Add to {name} ({})", tracks(added)),
+                tr!("Added {} to {}", tracks(added), name),
+                tr!("Undo Add to {} ({})", name, tracks(added)),
                 before,
             );
         }
@@ -458,8 +459,8 @@ impl Browser {
         self.lists_changed();
         let name = self.note_name(Some(list));
         self.note(
-            format!("Moved {} in {name}", tracks(rows.len())),
-            format!("Undo Reorder {name}"),
+            tr!("Moved {} in {}", tracks(rows.len()), name),
+            tr!("Undo Reorder {}", name),
             before,
         );
     }
@@ -472,7 +473,11 @@ impl Browser {
             _ if dragged(data).is_none() => return String::new(),
             Some(TrackTarget::List(list)) => list,
             Some(TrackTarget::NewIn { crates, .. }) => {
-                return if crates { "New crate" } else { "New playlist" }.to_string();
+                return if crates {
+                    tr!("New crate")
+                } else {
+                    tr!("New playlist")
+                };
             }
             Some(TrackTarget::Refused(why)) => return why.to_string(),
             None => return String::new(),
@@ -486,8 +491,8 @@ impl Browser {
         let source = self.source_of(data).filter(|_| moving);
         match source {
             Some(s) if self.source_list(&s) == Some(list) => String::new(),
-            Some(_) => format!("Move {n}"),
-            None => format!("Add {n}"),
+            Some(_) => tr!("Move {}", n),
+            None => tr!("Add {}", n),
         }
     }
 
@@ -502,8 +507,8 @@ impl Browser {
         self.side_changed(SIDELIST_TAB);
         self.refresh_side();
         self.note(
-            format!("Cleared {} from Picks", tracks(n)),
-            "Undo Clear Picks".to_string(),
+            tr!("Cleared {} from Picks", tracks(n)),
+            tr!("Undo Clear Picks"),
             before,
         );
     }
@@ -525,8 +530,8 @@ impl Browser {
         self.refresh_side();
         let name = self.note_name(list);
         self.note(
-            format!("Removed {} from {name}", tracks(end - first)),
-            format!("Undo Remove from {name}"),
+            tr!("Removed {} from {}", tracks(end - first), name),
+            tr!("Undo Remove from {}", name),
             before,
         );
     }

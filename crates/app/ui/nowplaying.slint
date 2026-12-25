@@ -96,7 +96,7 @@ export component NowPlayingView inherits Rectangle {
             }
             Rectangle { height: 14px; }
             Text {
-                text: NowPlayingUi.loaded ? NowPlayingUi.title : "Nothing playing";
+                text: NowPlayingUi.loaded ? NowPlayingUi.title : @tr("Nothing playing");
                 color: Theme.text;
                 font-size: 28px;
                 font-weight: 800;
@@ -116,7 +116,7 @@ export component NowPlayingView inherits Rectangle {
                 overflow: elide;
             }
             if !NowPlayingUi.loaded: Text {
-                text: "Pick a track and press play: it shows here, with its lyrics.";
+                text: @tr("Pick a track and press play: it shows here, with its lyrics.");
                 color: Theme.text-dim;
                 font-size: 14px;
                 wrap: word-wrap;
@@ -155,7 +155,7 @@ export component NowPlayingView inherits Rectangle {
     SmallButton {
         x: parent.width - self.width - 20px;
         y: 14px;
-        text: LyricsUi.karaoke ? "Close Karaoke Screen" : "Karaoke Screen";
+        text: LyricsUi.karaoke ? @tr("Close Karaoke Screen") : @tr("Karaoke Screen");
         primary: LyricsUi.karaoke;
         clicked => { LyricsUi.set-karaoke(!LyricsUi.karaoke); }
     }

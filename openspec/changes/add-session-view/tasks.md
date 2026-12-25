@@ -22,10 +22,13 @@
 - [x] 2.9 Jam always has a Session: the one open last time, or a new one (2 MIDI tracks, 2 audio tracks, returns A and B, Main); File › New Session
 - [x] 2.10 Returns A (reverb) and B (delay) with a send knob for each on every track, and their strips beside Main; a Live set's own returns come in later
 - [x] 2.11 The Session bar in the header in place of the Session | Instrument tabs: set menu, BPM (follows the master deck), key, launch quantize, play, stop, record, bar.beat.sixteenth position with beat lights, and Session | Arrange (Arrange greyed until it exists)
+- [x] 2.12 The Session deck edits like openDJ Studio's Session view (`add-opendj-studio` 3.4-3.6): up to 128 scenes and 32 tracks, scenes renamed and coloured from a scene menu, clips cut, copied, pasted, duplicated, deleted, renamed and coloured from a right-click (or long-press) menu and the same keys, dragged to another slot (Option copies), and each clip's launch settings (mode, quantize, legato, follow actions) in its menu; Gate and Repeat stop on release
+- [x] 2.13 Session audio tracks take openDJ's inputs: an input picker (Mic, Aux 1-8, No input) and record arm on each audio track; the Session hears each input as it comes in, before its gain, EQ and effects, monitors it while armed and records it into the picked slot, moved back by the buffer the Session renders ahead
+- [x] 2.14 The Session deck's sample editor (`add-opendj-studio` 4.5): double-click an audio clip, or Edit Sample on its menu, and its Clip View shows in the device bar's place, laid out as Live's and the same as openDJ Studio's (Start, End, Loop, Position, Length, BPM ÷2 ×2, Gain, Pitch, the waveform with the loop brace and start marker to drag); it follows the picked audio clip and its close button goes back to the devices
 
 ## 3. Adding to the Session
 
-- [ ] 3.1 Dragging instruments, presets and effects onto a track, slot or new track
+- [x] 3.1 Dragging instruments, presets and effects onto a track, slot or new track (the empty space after the last track; an instrument on an audio track gets a MIDI track beside it)
 - [ ] 3.2 A library track dropped on a slot: one warped clip from the first downbeat
 - [ ] 3.3 A deck's active loop or next 8 bars dragged onto a slot
 - [ ] 3.4 The clip loop editor: bracket, 1 to 32 bars or whole, nudge by bars, loop on or off

@@ -2,6 +2,7 @@
 //! waveforms for rows, and polling the streams.
 
 use super::*;
+use opendj_i18n::tr;
 
 impl Browser {
     /// Lists a streaming service's playlists as tree nodes, keeping the
@@ -73,7 +74,7 @@ impl Browser {
             return;
         }
         st.state.fresh.clear();
-        st.status = "Refreshing playlists…".into();
+        st.status = tr!("Refreshing playlists…");
         st.service.send(Request::Playlists);
         self.show_stream();
     }
@@ -307,7 +308,7 @@ impl Browser {
                     Event::SignInFailed(error) => {
                         st.state.loading.clear();
                         st.status = if st.state.connected {
-                            format!("{error} Showing your playlists from last time.")
+                            opendj_i18n::tr!("{} Showing your playlists from last time.", error)
                         } else {
                             error
                         };
@@ -357,7 +358,7 @@ impl Browser {
                         st.state.loading.remove(&key);
                         if st.state.tracks.contains_key(&key) {
                             // The tracks from last time stay.
-                            st.status = format!("Couldn't refresh this playlist: {error}");
+                            st.status = tr!("Couldn't refresh this playlist: {}", error);
                         } else {
                             st.state.errors.insert(key.clone(), error);
                         }
@@ -373,7 +374,7 @@ impl Browser {
                         missing,
                     } => self.exported(list, &url, added, &missing),
                     Event::ExportFailed { list, error } => {
-                        self.export_status(list, format!("Couldn't export to Spotify: {error}"))
+                        self.export_status(list, tr!("Couldn't export to Spotify: {}", error))
                     }
                     Event::Disconnected => {
                         st.state = StreamState::default();

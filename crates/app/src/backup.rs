@@ -7,6 +7,7 @@
 //! settings, then put in place at the next start ([`apply_pending`]),
 //! before anything opens the library.
 
+use opendj_i18n::{tr, tr_str, trn};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -111,22 +112,21 @@ impl Summary {
     pub fn describe(&self) -> String {
         let mut parts = Vec::new();
         if self.collection {
-            parts.push("the library".to_string());
+            parts.push(tr!("the library"));
         }
         if self.settings {
-            parts.push("settings".to_string());
+            parts.push(tr!("settings"));
         }
         match self.mappings {
             0 => {}
-            1 => parts.push("1 controller mapping".into()),
-            n => parts.push(format!("{n} controller mappings")),
+            n => parts.push(trn!("{} controller mapping", "{} controller mappings", n)),
         }
         match parts.len() {
-            0 => "nothing".into(),
+            0 => tr!("nothing"),
             1 => parts.remove(0),
             _ => {
                 let last = parts.pop().unwrap_or_default();
-                format!("{} and {last}", parts.join(", "))
+                tr!("{} and {}", parts.join(", "), last)
             }
         }
     }
@@ -177,7 +177,7 @@ pub fn write(config: &Path, to: &Path) -> Result<Summary, String> {
             let _ = std::fs::remove_file(&snapshot);
             eprintln!("backup: can't snapshot the library ({e}), copying it as it is");
             std::fs::copy(&library, &snapshot)
-                .map_err(|e| format!("Couldn't copy the library: {e}"))?;
+                .map_err(|e| tr!("Couldn't copy the library: {}", e))?;
         }
     }
     let result = (|| -> Result<(), String> {
@@ -308,8 +308,8 @@ fn due(last: Option<SystemTime>, every: Duration, now: SystemTime) -> bool {
 
 /// Backs up now into the backup folder; returns the file.
 pub fn back_up_now() -> Result<PathBuf, String> {
-    let config = settings::config_dir().ok_or("There is no settings folder.")?;
-    let dir = folder().ok_or("There is no backup folder.")?;
+    let config = settings::config_dir().ok_or(tr_str!("There is no settings folder."))?;
+    let dir = folder().ok_or(tr_str!("There is no backup folder."))?;
     let to = back_up_into(&config, &dir, AUTO_PREFIX)?;
     prune(&dir, KEEP);
     Ok(to)
@@ -362,7 +362,7 @@ fn wanted(name: &str) -> Option<PathBuf> {
 /// Checks the backup at `file` and unpacks it to be put in place at the
 /// next start. Replaces a restore already waiting.
 pub fn stage_restore(config: &Path, file: &Path) -> Result<Summary, String> {
-    let bad = |what: &str| format!("This isn't an openDJ backup: {what}");
+    let bad = |what: &str| tr!("This isn't an openDJ backup: {}", what);
     let f = std::fs::File::open(file).map_err(|e| format!("{}: {e}", file.display()))?;
     let mut archive = zip::ZipArchive::new(f).map_err(|e| bad(&e.to_string()))?;
     {
@@ -530,22 +530,21 @@ fn folder_moves(
 /// folders now point at this computer's.
 fn restored_note(from_os: &str, moves: &[(String, PathBuf)]) -> String {
     let mut note =
-        "Restored the backup. How things were before is saved in the backup folder.".to_string();
+        tr!("Restored the backup. How things were before is saved in the backup folder.");
     if !from_os.is_empty() && from_os != std::env::consts::OS {
-        note.push_str(&format!(" It came from {}.", os_name(from_os)));
+        note.push_str(&tr!(" It came from {}.", os_name(from_os)));
     }
     if !moves.is_empty() {
         let list: Vec<String> = moves
             .iter()
             .map(|(from, to)| format!("{from} → {}", to.display()))
             .collect();
-        note.push_str(&format!(
-            " Folders now on this computer: {}.",
-            list.join(", ")
-        ));
+        note.push_str(&tr!(" Folders now on this computer: {}.", list.join(", ")));
     }
     if (!from_os.is_empty() && from_os != std::env::consts::OS) || !moves.is_empty() {
-        note.push_str(" Tracks still not found are in Library Health, Missing files.");
+        note.push_str(&tr!(
+            " Tracks still not found are in Library Health, Missing files."
+        ));
     }
     note
 }
@@ -562,8 +561,9 @@ pub fn apply_pending(config: &Path, backups: Option<&Path>) -> Option<String> {
     let before = backups.map(|dir| back_up_into(config, dir, "Before restore "));
     if let Some(Err(e)) = &before {
         // Nothing is replaced without a way back.
-        return Some(format!(
-            "The backup wasn't restored: couldn't save how things are now first ({e})."
+        return Some(tr!(
+            "The backup wasn't restored: couldn't save how things are now first ({}).",
+            e
         ));
     }
     let from_os = settings::load_from(&pending.join(MANIFEST))["os"]
@@ -610,7 +610,7 @@ pub fn apply_pending(config: &Path, backups: Option<&Path>) -> Option<String> {
     let _ = std::fs::remove_dir_all(&pending);
     Some(match result {
         Ok(()) => restored_note(&from_os, &moves),
-        Err(e) => format!("Part of the backup couldn't be restored: {e}"),
+        Err(e) => tr!("Part of the backup couldn't be restored: {}", e),
     })
 }
 

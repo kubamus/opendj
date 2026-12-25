@@ -243,7 +243,7 @@ mod cursor {
             })
         });
         let scale = window.scale_factor();
-        ok.then(|| (x as f64 / scale, y as f64 / scale))
+        ok.then_some((x as f64 / scale, y as f64 / scale))
     }
 }
 

@@ -19,11 +19,15 @@ impl Surface {
         let (row, col) = (index / 8, index % 8);
         match self.view {
             View::Session => {
-                if velocity == 0 {
+                let (track, scene) = (bank(c) + col, 7 - row);
+                if track >= c.tracks().len() || scene >= c.scene_count() {
                     return;
                 }
-                let (track, scene) = (bank(c) + col, 7 - row);
-                if track >= c.tracks().len() || scene >= SCENES {
+                if velocity == 0 {
+                    // A Gate or Repeat clip stops when its pad is let go.
+                    if self.dup.is_none() && !self.shift {
+                        c.release(track, scene);
+                    }
                     return;
                 }
                 // Duplicate held: the first pad picks the clip, the next

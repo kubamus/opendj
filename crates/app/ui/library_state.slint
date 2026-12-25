@@ -620,8 +620,11 @@ export global LibraryEdit {
     // sidebar row as M3U8 files; asks where first.
     callback export-m3u(row: int);
     // Opens the recording made during the history session at a row of the
-    // tree in openDJ Studio.
+    // tree in openDJ Studio, else its tracks as a mix.
     callback open-session-in-studio(row: int);
+    // Opens the playlist or crate at a row of the tree in openDJ Studio as
+    // a mix of its tracks.
+    callback open-list-in-studio(row: int);
     // Saves the Collection (every track and list) or a list or folder at a
     // sidebar row as a rekordbox XML file; asks where first.
     callback export-rekordbox(row: int);
@@ -691,7 +694,7 @@ export global AlbumsUi {
     // An album is open: "‹ Albums" (or "‹ Artist") goes back to covers.
     in property <bool> opened;
     // Where back goes: the album's artist, or "Albums".
-    in property <string> back-to: "Albums";
+    in property <string> back-to: @tr("Albums");
     in property <[AlbumTile]> tiles;
     callback set-covers(on: bool);
     // Opens the album at `index` of `tiles`: its tracks in the list.
@@ -818,6 +821,12 @@ export struct HealthReview {
     artist: string,
     problem: string,
     fix: string,
+    // A missing track with a file to relink to: title, artist and fix
+    // again, with the words the track and the file's name share colored.
+    marked: bool,
+    title-marked: styled-text,
+    artist-marked: styled-text,
+    fix-marked: styled-text,
     // What Return does, or "" when the check has no fix for one track.
     action: string,
     // Every listed track was seen; `next` names the area after, if any.
@@ -979,8 +988,11 @@ export struct GenreRow {
     name: string,
     count: int,
     picked: bool,
-    // Spelled like another genre but for case, spaces or punctuation.
+    // Spelled like another name, or meaning the same genre.
     alike: bool,
+    // The spelling a roll-up or Fix would give it; empty when it keeps
+    // its own.
+    into: string,
 }
 
 // A card on Library Health's Tags page: the genres, or one tag group.
@@ -1016,13 +1028,26 @@ export global CleanupUi {
     in property <[TagGroupCard]> tag-groups;
     in property <int> tag-group;
     callback pick-tag-group(i: int);
-    // Show tab: every name, spelled like another, used once; and how many.
+    // Show tab: every name, like another, used once and, for genres, not
+    // known and combined; and how many. A set shows as many tabs as it has counts.
     in property <int> tag-show;
     in property <[int]> tag-counts;
     callback show-tags(i: int);
     // Names the picked set's roll-up merges into another spelling.
     in property <int> roll-ups;
     callback roll-up();
+    // Unknown genres Fix would give a known genre's spelling: the ticked
+    // ones, or all on the Not known tab.
+    in property <int> fixes;
+    callback fix-unknown();
+    // Combined genres Split would take apart: the ticked ones, or all on
+    // the Combined tab. The other genres go to the picked tag group as
+    // tags: 0 keeps none, then the groups listed.
+    in property <int> splits;
+    in property <[string]> split-groups;
+    in property <int> split-group;
+    callback pick-split-group(i: int);
+    callback split();
     // How many genres there are, and how many look like another.
     in property <int> genre-count;
     in property <int> alike;

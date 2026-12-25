@@ -97,6 +97,7 @@ def bases(path=None, const="pub const BASES"):
 
 
 LAYOUT_RS = ROOT / "crates/skin/src/layout.rs"
+CANVAS_RS = ROOT / "crates/skin/src/canvas.rs"
 
 
 def layout_words():
@@ -119,6 +120,7 @@ def layout_words():
         "knobs": words(block("pub const MIXER_KNOBS")),
         "choices": choices,
         "switches": words(block("const DECK_SWITCHES")),
+        "parts": words(CANVAS_RS.read_text()[CANVAS_RS.read_text().index("pub const CANVAS_PARTS"):].split("];")[0]),
     }
 
 
@@ -139,6 +141,32 @@ def layout_schema(common):
     deck.update({k: {"type": "boolean"} for k in w["switches"]})
     deck["header"] = {"type": "array", "items": {"enum": w["header"]}, "uniqueItems": True,
                       "description": "Labelled sync buttons in each deck's header."}
+    pair = {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2}
+    deck["canvas"] = {
+        "type": "object",
+        "description": "2-Deck's decks place their parts freely on a background, in design units scaled to each deck.",
+        "required": ["size", "place"],
+        "properties": {
+            "size": {**pair, "description": "Width and height in design units, such as [800, 200]."},
+            "background": {"type": "string", "pattern": "\\.svg$",
+                           "description": "An SVG in the skin, such as \"canvas/deck.svg\"; its colours can name tokens."},
+            "mirror": {"type": "boolean", "default": True, "description": "Flip the canvas on the right-hand deck."},
+            "place": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "required": ["part", "at", "size"],
+                    "properties": {
+                        "part": {"enum": w["parts"]},
+                        "at": {**pair, "description": "Top-left corner in design units."},
+                        "size": {**pair, "description": "Width and height in design units."},
+                    },
+                    "additionalProperties": False,
+                },
+            },
+        },
+        "additionalProperties": False,
+    }
     return {
         **common,
         "$id": f"{SITE}/schema/skin/1/layout.json",

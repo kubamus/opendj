@@ -1,12 +1,18 @@
 [workspace]
 resolver = "2"
-members = ["crates/control", "crates/mcp", "crates/engine", "crates/controllers", "crates/mapping", "crates/mapping-wasm", "crates/waveform", "crates/library", "crates/library-bench", "crates/export", "crates/plugins", "crates/plugin-host", "crates/plugin-host/test-plugin", "crates/plugin-host/test-vst3", "crates/separation", "crates/stem-bench", "crates/phrase-bench", "crates/beat-refs", "crates/script", "crates/skin", "crates/skin-wasm", "crates/remote", "crates/osc", "crates/timecode", "crates/broadcast", "crates/app", "crates/ui", "crates/karaoke-render", "crates/tablet", "crates/studio", "crates/studio-engine", "crates/push", "crates/screens"]
+members = ["crates/control", "crates/mcp", "crates/engine", "crates/controllers", "crates/mapping", "crates/mapping-wasm", "crates/waveform", "crates/library", "crates/library-bench", "crates/export", "crates/plugins", "crates/plugin-host", "crates/plugin-host/test-plugin", "crates/plugin-host/test-vst3", "crates/separation", "crates/stem-bench", "crates/phrase-bench", "crates/beat-bench", "crates/beat-refs", "crates/script", "crates/skin", "crates/i18n", "crates/skin-wasm", "crates/remote", "crates/osc", "crates/timecode", "crates/broadcast", "crates/app", "crates/ui", "crates/karaoke-render", "crates/tablet", "crates/studio", "crates/studio-engine", "crates/push", "crates/screens"]
 exclude = ["third_party"]
 
 [workspace.package]
 version = "0.9.9-dev"
 edition = "2021"
 license = "GPL-2.0-or-later"
+
+# The generated UI is close to a million lines. Full debug info pushes its
+# rlib past the 4 GB COFF archive limit on Windows, so the app's test binary
+# cannot link; line tables keep backtraces and stay far smaller.
+[profile.dev.package.opendj-ui]
+debug = "line-tables-only"
 
 # Decoding, analysis and synthesis are far too slow unoptimised, even in tests.
 [profile.dev.package.opendj-engine]

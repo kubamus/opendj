@@ -204,7 +204,8 @@ impl Splash {
     /// for [`MIN_SHOWN`]. Keep the timer returned until it has fired.
     pub fn close_after(self, delay: Duration) -> Timer {
         self.window.set_progress(1.0);
-        self.window.set_status("Ready".into());
+        self.window
+            .set_status(opendj_i18n::tr_in!("state", "Ready").into());
         self.window.set_detail("".into());
         let delay = close_delay(self.opened.elapsed(), delay);
         let timer = Timer::default();

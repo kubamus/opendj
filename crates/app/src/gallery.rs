@@ -9,6 +9,7 @@
 //! Preview downloads it the same way but only shows it, until the preview
 //! ends or a choice is picked (see `skins::set_preview`).
 
+use opendj_i18n::{tr, tr_in, tr_str};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -174,8 +175,19 @@ fn item(v: &Value) -> Option<Item> {
 
 /// "Updated Dec 9, 2026" from the site's ISO time; empty when unreadable.
 fn updated_text(iso: &str) -> String {
-    const MONTHS: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    let months = [
+        tr_in!("month", "Jan"),
+        tr_in!("month", "Feb"),
+        tr_in!("month", "Mar"),
+        tr_in!("month", "Apr"),
+        tr_in!("month", "May"),
+        tr_in!("month", "Jun"),
+        tr_in!("month", "Jul"),
+        tr_in!("month", "Aug"),
+        tr_in!("month", "Sep"),
+        tr_in!("month", "Oct"),
+        tr_in!("month", "Nov"),
+        tr_in!("month", "Dec"),
     ];
     let mut parts = iso.get(..10).unwrap_or("").split('-');
     let (Some(y), Some(m), Some(d)) = (parts.next(), parts.next(), parts.next()) else {
@@ -184,8 +196,8 @@ fn updated_text(iso: &str) -> String {
     let (Ok(m), Ok(d)) = (m.parse::<usize>(), d.parse::<u32>()) else {
         return String::new();
     };
-    match MONTHS.get(m.wrapping_sub(1)) {
-        Some(name) if y.len() == 4 => format!("Updated {name} {d}, {y}"),
+    match months.get(m.wrapping_sub(1)) {
+        Some(name) if y.len() == 4 => tr!("Updated {} {}, {}", name, d, y),
         _ => String::new(),
     }
 }
@@ -219,9 +231,9 @@ fn fetch(query: &str, sort: i32) -> (Vec<Item>, String) {
                 .collect();
             let status = if items.is_empty() {
                 if query.trim().is_empty() {
-                    "No skins in the gallery yet.".into()
+                    tr!("No skins in the gallery yet.")
                 } else {
-                    "No skins match.".into()
+                    tr!("No skins match.")
                 }
             } else {
                 String::new()
@@ -232,7 +244,7 @@ fn fetch(query: &str, sort: i32) -> (Vec<Item>, String) {
             eprintln!("gallery: {url}: {e}");
             (
                 Vec::new(),
-                "Couldn't reach opendj.app. Check the connection and try again.".into(),
+                tr!("Couldn't reach opendj.app. Check the connection and try again."),
             )
         }
     }
@@ -397,7 +409,7 @@ pub fn get(app: &AppWindow, slug: String, link: bool) {
     }
     STATE.with_borrow_mut(|s| s.getting.push(slug.clone()));
     if link {
-        set_status(app, "Getting the skin from opendj.app…");
+        set_status(app, tr_str!("Getting the skin from opendj.app…"));
     } else {
         show(app);
     }
@@ -425,7 +437,7 @@ pub fn get(app: &AppWindow, slug: String, link: bool) {
                 }
                 Err(e) => {
                     eprintln!("gallery: get {slug}: {e}");
-                    STATE.with_borrow_mut(|s| s.status = format!("Couldn't get the skin: {e}."));
+                    STATE.with_borrow_mut(|s| s.status = tr!("Couldn't get the skin: {}.", e));
                 }
             }
             show(&app);
@@ -434,7 +446,7 @@ pub fn get(app: &AppWindow, slug: String, link: bool) {
 }
 
 fn preview(app: &AppWindow, slug: String) {
-    set_status(app, "Getting a preview…");
+    set_status(app, tr_str!("Getting a preview…"));
     let weak = app.as_weak();
     std::thread::spawn(move || {
         let got = download(&slug, true);
@@ -460,7 +472,7 @@ fn preview(app: &AppWindow, slug: String) {
                 }
                 Err(e) => {
                     eprintln!("gallery: preview {slug}: {e}");
-                    STATE.with_borrow_mut(|s| s.status = format!("Couldn't preview the skin: {e}."));
+                    STATE.with_borrow_mut(|s| s.status = tr!("Couldn't preview the skin: {}.", e));
                 }
             }
             show(&app);

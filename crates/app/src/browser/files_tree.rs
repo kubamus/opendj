@@ -2,6 +2,7 @@
 //! browsed or cached files into the library.
 
 use super::*;
+use opendj_i18n::tr;
 
 impl Browser {
     /// Lists the Spotify playlists as tree nodes, keeping the selection.
@@ -140,9 +141,9 @@ impl Browser {
                     if done {
                         let n = std::mem::take(&mut self.files.added);
                         self.set_files_status(match n {
-                            0 => "Everything there is in the library already.".into(),
-                            1 => "Added 1 track to the library.".into(),
-                            n => format!("Added {n} tracks to the library."),
+                            0 => tr!("Everything there is in the library already."),
+                            1 => tr!("Added 1 track to the library."),
+                            n => tr!("Added {} tracks to the library.", n),
                         });
                     }
                     changed = true;

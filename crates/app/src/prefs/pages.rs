@@ -2,6 +2,7 @@
 //! rows, and refreshing the shown page.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Prefs {
     /// A page was opened or the search changed.
@@ -61,8 +62,18 @@ impl Prefs {
                 })
                 .filter(|item| item.kind != NOTE && item.kind != HEADING && !item.title.is_empty())
                 .filter(|item| {
-                    let text =
-                        format!("{} {} {}", item.title, item.detail, item.page_name).to_lowercase();
+                    // In another language, the English name of a setting
+                    // (as a guide or a video says it) finds it too.
+                    let english = |shown: &str| opendj_i18n::english(shown).unwrap_or_default();
+                    let text = format!(
+                        "{} {} {} {} {}",
+                        item.title,
+                        item.detail,
+                        item.page_name,
+                        english(&item.title),
+                        english(&item.detail)
+                    )
+                    .to_lowercase();
                     words.iter().all(|w| text.contains(w))
                 })
                 .collect()
@@ -99,29 +110,31 @@ impl Prefs {
                     .filter(|i| i.id == "outputs" || i.id == "levels")
                     .collect();
                 items.push(PrefItem {
-                    action: "Play".into(),
+                    action: tr!("Play").into(),
                     ..item(
                         "tour_tone:1",
                         BUTTON,
-                        "Test the speakers",
-                        "A short beep in the master.",
+                        &tr!("Test the speakers"),
+                        &tr!("A short beep in the master."),
                     )
                 });
                 items.push(PrefItem {
-                    action: "Play".into(),
+                    action: tr!("Play").into(),
                     ..item(
                         "tour_tone:2",
                         BUTTON,
-                        "Test the headphones",
-                        "A short beep in the headphones.",
+                        &tr!("Test the headphones"),
+                        &tr!("A short beep in the headphones."),
                     )
                 });
                 items.push(item(
                     "",
                     NOTE,
                     "",
-                    "Controller with a sound card, such as the DDJ-FLX4: pick it for both, on \
-                     channels 1 & 2 and 3 & 4.",
+                    &tr!(
+                        "Controller with a sound card, such as the DDJ-FLX4: pick it for both, on \
+                     channels 1 & 2 and 3 & 4."
+                    ),
                 ));
                 items
             }
@@ -131,7 +144,7 @@ impl Prefs {
                     NOTE,
                     "",
                     if heard.is_empty() {
-                        "Press a button or move a knob to check it's working."
+                        tr_str!("Press a button or move a knob to check it's working.")
                     } else {
                         heard
                     },
@@ -141,7 +154,7 @@ impl Prefs {
             }
             Part::Library => {
                 let mut items = self.music_folder_items();
-                items.push(item("", HEADING, "IMPORT", ""));
+                items.push(item("", HEADING, &tr!("Import"), ""));
                 let mut found = false;
                 let importers = crate::stores::importers();
                 for i in &importers {
@@ -154,17 +167,17 @@ impl Prefs {
                         items.push(item(
                             "",
                             NOTE,
-                            &format!("Importing from {title}"),
-                            "Kept up to date.",
+                            &tr!("Importing from {}", title),
+                            &tr!("Kept up to date."),
                         ));
                     } else {
                         items.push(PrefItem {
-                            action: "Set up…".into(),
+                            action: tr!("Set up…").into(),
                             ..item(
                                 &format!("import_start:{}", i.id()),
                                 BUTTON,
-                                &format!("Import from {title}"),
-                                "Tracks, cues, grids and lists.",
+                                &tr!("Import from {}", title),
+                                &tr!("Tracks, cues, grids and lists."),
                             )
                         });
                     }
@@ -175,12 +188,12 @@ impl Prefs {
                     }
                     found = true;
                     items.push(PrefItem {
-                        value: "Coming soon".into(),
+                        value: tr!("Coming soon").into(),
                         ..item(
                             "",
                             BUTTON,
-                            &format!("Import from {app_name}"),
-                            "Found on this computer.",
+                            &tr!("Import from {}", app_name),
+                            &tr!("Found on this computer."),
                         )
                     });
                 }
@@ -189,7 +202,7 @@ impl Prefs {
                         "",
                         NOTE,
                         "",
-                        "No other DJ app found. Settings › Library › Import has them later.",
+                        &tr!("No other DJ app found. Settings › Library › Import has them later."),
                     ));
                 }
                 if !self.library_note.is_empty() {
@@ -198,7 +211,7 @@ impl Prefs {
                 // Usage stats are on from the start, so the first run says so
                 // with the switch at hand (Settings › Privacy has it too).
                 if crate::usage::allowed() {
-                    items.push(item("", HEADING, "PRIVACY", ""));
+                    items.push(item("", HEADING, &tr!("Privacy"), ""));
                     items.extend(
                         self.privacy_items()
                             .into_iter()
@@ -249,7 +262,7 @@ impl Prefs {
                     items.extend([
                         PrefItem {
                             value: if external { "" } else { "add-output" }.into(),
-                            ..item("", HEADING, "Outputs", "")
+                            ..item("", HEADING, &tr!("Outputs"), "")
                         },
                         item("outputs", OUTPUTS, "", ""),
                     ]);
@@ -257,10 +270,10 @@ impl Prefs {
                     items.extend([
                         PrefItem {
                             value: "add-input".into(),
-                            ..item("inputs", HEADING, "Inputs", "")
+                            ..item("inputs", HEADING, &tr!("Inputs"), "")
                         },
                         self.inputs_item(),
-                        item("", HEADING, "Timing", ""),
+                        item("", HEADING, &tr!("Timing"), ""),
                         rate,
                         buffer,
                         item("", NOTE, "", &self.audio_health()),
@@ -281,8 +294,8 @@ impl Prefs {
                                 ..item(
                                     "recording_format",
                                     MENU,
-                                    "Format",
-                                    "FLAC is lossless and about half the size of WAV.",
+                                    &tr!("Format"),
+                                    &tr!("FLAC is lossless and about half the size of WAV."),
                                 )
                             }
                         },
@@ -293,8 +306,8 @@ impl Prefs {
                     items.push(item(
                         "room_eq",
                         ROOM_EQ,
-                        "Room EQ",
-                        "Corrects the room the main output or the booth plays into.",
+                        &tr!("Room EQ"),
+                        &tr!("Corrects the room the main output or the booth plays into."),
                     ));
                 }
                 items
@@ -331,27 +344,29 @@ impl Prefs {
                         ..item(
                             "bpm_range",
                             MENU,
-                            "BPM range",
-                            "Where tempos are looked for in newly analysed tracks. \
+                            &tr!("BPM range"),
+                            &tr!("Where tempos are looked for in newly analysed tracks. \
                              A track tagged with a genre known for its tempo, like \
-                             drum & bass or hip-hop, is read at that genre's tempo instead.",
+                             drum & bass or hip-hop, is read at that genre's tempo instead."),
                         )
                     },
                     PrefItem {
-                        choices: strings(&["Standard", "Beat This!"]),
+                        choices: strings(&[tr!("Standard"), tr!("Beat This!")]),
                         chosen: i32::from(settings::flag("neural_beats", true)),
                         ..item(
                             "beat_detector",
                             SEGMENTED,
-                            "Beat detection",
-                            "Beat This! (an open-source neural network) finds downbeats, \
+                            &tr!("Beat detection"),
+                            &tr!(
+                                "Beat This! (an open-source neural network) finds downbeats, \
                              so bar 1 starts on one. \
                              It takes a few seconds more per track, after the waveform. \
-                             Edited and imported grids stay.",
+                             Edited and imported grids stay."
+                            ),
                         )
                     },
                     PrefItem {
-                        choices: strings(&["Fixed", "Auto", "Flexible"]),
+                        choices: strings(&[tr!("Fixed"), tr!("Auto"), tr!("Flexible")]),
                         chosen: GridMode::ALL
                             .iter()
                             .position(|&m| m == grid_mode())
@@ -359,24 +374,49 @@ impl Prefs {
                         ..item(
                             "grid_mode",
                             SEGMENTED,
-                            "Grids",
-                            "How grids follow the tempo. Auto keeps one tempo unless the \
+                            &tr!("Grids"),
+                            &tr!(
+                                "How grids follow the tempo. Auto keeps one tempo unless the \
                              track drifts for a while. Fixed always keeps one. Flexible \
                              follows the beats bar by bar, for live drums. \
                              A track can have its own in Edit Grid or its right-click menu. \
-                             Edited and locked grids stay.",
+                             Edited and locked grids stay."
+                            ),
                         )
                     },
                     PrefItem {
-                        choices: strings(&["Standard", "Neural", "Compact"]),
+                        choices: strings(&[tr!("Standard"), tr!("Neural"), tr!("Compact")]),
                         chosen: key_detector().id() as i32,
                         ..item(
                             "key_detector",
                             SEGMENTED,
-                            "Key detection",
-                            "Compact, the default, is a small network: about as accurate \
+                            &tr!("Key detection"),
+                            &tr!(
+                                "Compact, the default, is a small network: about as accurate \
                              as Neural at a third of its time. Standard needs no network. \
-                             Keys from tags stay.",
+                             Keys from tags stay."
+                            ),
+                        )
+                    },
+                    PrefItem {
+                        choices: strings(&[tr!("Off"), tr!("Fixed"), tr!("My library")]),
+                        chosen: match settings::energy_scale() {
+                            None => 0,
+                            Some(opendj_library::set_stage::EnergyScale::Fixed) => 1,
+                            Some(opendj_library::set_stage::EnergyScale::Library) => 2,
+                        },
+                        ..item(
+                            settings::ENERGY_SCALE,
+                            SEGMENTED,
+                            &tr!("Energy"),
+                            &tr!(
+                                "Energy 1-10 and Set Stage columns. Fixed rates every track \
+                             on the same scale, set on dance music. My library spreads \
+                             your own tracks from 1 to 10. Off measures nothing. \
+                             Estimated cost: 1-2 min more analysis per 1,000 tracks; \
+                             turning it on re-reads tracks already analysed in the \
+                             background, about 4-5 min per 1,000."
+                            ),
                         )
                     },
                 ]
@@ -397,58 +437,63 @@ impl Prefs {
                 if shows(0) {
                     items.extend([
                         PrefItem {
-                            choices: strings(&["Hold to preview", "Set and return"]),
+                            choices: strings(&[tr!("Hold to preview"), tr!("Set and return")]),
                             chosen: CUE_MODES.iter().position(|&m| m == cue).unwrap_or(0) as i32,
                             action: "pics:cue".into(),
                 ..item(
                                 "cue_mode",
                                 SEGMENTED,
-                                "CUE button",
-                                "Hold to preview plays while CUE is held, as on club players.",
+                                &tr!("CUE button"),
+                                &tr!("Hold to preview plays while CUE is held, as on club players."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&["Hold to preview", "Tap to play"]),
+                            choices: strings(&[tr!("Hold to preview"), tr!("Tap to play")]),
                             chosen: HOTCUE_MODES.iter().position(|&m| m == hotcue).unwrap_or(1) as i32,
                             ..item(
                                 "hotcue_mode",
                                 SEGMENTED,
-                                "Paused hot cues",
-                                "Hold to preview plays from the hot cue while you hold the pad, then goes \
+                                &tr!("Paused hot cues"),
+                                &tr!("Hold to preview plays from the hot cue while you hold the pad, then goes \
                                  back and stops; press PLAY while holding to keep it playing. Tap to play \
-                                 plays from the hot cue and keeps playing. A playing deck always jumps.",
+                                 plays from the hot cue and keeps playing. A playing deck always jumps."),
                             )
                         },
                         switch(
                             "quantize",
-                            "Quantize",
-                            "Decks start with quantize on: cues, loops, play and jumps land on the beat. \
-                             Right-click a deck's SYNC to switch it for that deck.",
+                            &tr!("Quantize"),
+                            &tr!("Decks start with quantize on: cues, loops, play and jumps land on the beat. \
+                             Right-click a deck's SYNC to switch it for that deck."),
                             settings::flag("quantize", true),
                         ),
                         switch(
                             "vinyl_mode",
-                            "Vinyl mode",
-                            "Touching the top of a controller's jog grabs the record to scratch. \
-                             Off, the top bends the tempo like the rim, as CDJ mode does.",
+                            &tr!("Vinyl mode"),
+                            &tr!("Touching the top of a controller's jog grabs the record to scratch. \
+                             Off, the top bends the tempo like the rim, as CDJ mode does."),
                             settings::flag("vinyl_mode", true),
                         ),
                         switch(
                             "protect_playing",
-                            "Protect playing decks",
-                            "A track can't be loaded onto a deck while it plays.",
+                            &tr!("Protect playing decks"),
+                            &tr!("A track can't be loaded onto a deck while it plays."),
                             settings::flag("protect_playing", true),
                         ),
                         switch(
                             "pfl_on_load",
-                            "Headphones follow the loaded deck",
-                            "Loading a track cues its deck in the headphones and takes the other decks out of the cue. What the room hears doesn't change, and automix leaves the cue alone.",
+                            &tr!("Headphones follow the loaded deck"),
+                            &tr!("Loading a track cues its deck in the headphones and takes the other decks out of the cue. What the room hears doesn't change, and automix leaves the cue alone."),
                             settings::flag("pfl_on_load", true),
                         ),
-                        item("auto_reset", HEADING, "AUTO RESET ON LOAD", ""),
+                        item("auto_reset", HEADING, &tr!("Auto reset on load"), ""),
                     ]);
                     items.extend(AUTO_RESETS.map(|(id, title, detail)| {
-                        switch(id, title, detail, settings::flag(id, true))
+                        switch(
+                            id,
+                            &opendj_i18n::translate(title),
+                            &opendj_i18n::translate(detail),
+                            settings::flag(id, true),
+                        )
                     }));
                 }
                 if shows(1) {
@@ -463,33 +508,33 @@ impl Prefs {
                             ..item(
                                 "rate_range",
                                 MENU,
-                                "Tempo fader range",
-                                "How far the tempo fader changes the speed, either way.",
+                                &tr!("Tempo fader range"),
+                                &tr!("How far the tempo fader changes the speed, either way."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&["Up slows down", "Up speeds up"]),
+                            choices: strings(&[tr!("Up slows down"), tr!("Up speeds up")]),
                             chosen: if settings::flag("tempo_up_faster", false) { 1 } else { 0 },
                             ..item(
                                 "tempo_direction",
                                 SEGMENTED,
-                                "Tempo fader direction",
-                                "Which way the tempo faders, on screen and on controllers, speed \
-                                 the deck up. Club players slow down as the fader goes up.",
+                                &tr!("Tempo fader direction"),
+                                &tr!("Which way the tempo faders, on screen and on controllers, speed \
+                                 the deck up. Club players slow down as the fader goes up."),
                             )
                         },
                         switch(
                             "keylock_default",
-                            "Key lock on at start",
-                            "Tempo changes keep the key. Right-click a deck's tempo fader to switch it; its line turns lilac while on.",
+                            &tr!("Key lock on at start"),
+                            &tr!("Tempo changes keep the key. Right-click a deck's tempo fader to switch it; its line turns lilac while on."),
                             settings::flag("keylock_default", true),
                         ),
                         PrefItem {
                             choices: strings(&[
-                                "Camelot · 8A",
-                                "Open Key · 1m",
-                                "Sharps · A#m",
-                                "Flats · Bbm",
+                                tr!("Camelot · 8A"),
+                                tr!("Open Key · 1m"),
+                                tr!("Sharps · A#m"),
+                                tr!("Flats · Bbm"),
                             ]),
                             chosen: match (camelot, key::notation()) {
                                 (true, key::Notation::OpenKey) => 1,
@@ -500,47 +545,47 @@ impl Prefs {
                             ..item(
                                 "key_notation",
                                 MENU,
-                                "Key notation",
-                                "How keys are written on the decks and in the track list. \
+                                &tr!("Key notation"),
+                                &tr!("How keys are written on the decks and in the track list. \
                                  Clicking a deck's key switches between the wheel and notes. \
-                                 Keys in your files' tags stay as they are.",
+                                 Keys in your files' tags stay as they are."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&["Harmonic · 4 keys", "Fuzzy · 6 keys"]),
+                            choices: strings(&[tr!("Harmonic · 4 keys"), tr!("Fuzzy · 6 keys")]),
                             chosen: key_mixing().id() as i32,
                             ..item(
                                 "key_mixing",
                                 SEGMENTED,
-                                "Key mixing",
-                                "Which keys the track list marks in lilac as mixing with the track \
+                                &tr!("Key mixing"),
+                                &tr!("Which keys the track list marks in lilac as mixing with the track \
                                  playing. Harmonic: the same number, or the next one with the same \
                                  letter (8A: 8A, 8B, 7A, 9A). Fuzzy ignores the letter, so 7B and 9B \
-                                 mix too.",
+                                 mix too."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&["Off", "±1 semitone", "±2 semitones"]),
+                            choices: strings(&[tr!("Off"), tr!("±1 semitone"), tr!("±2 semitones")]),
                             chosen: key_match_range() as i32,
                             ..item(
                                 "key_match_on_load",
                                 SEGMENTED,
-                                "Match key on load",
-                                "A track loaded while another deck plays is shifted up or down to \
+                                &tr!("Match key on load"),
+                                &tr!("A track loaded while another deck plays is shifted up or down to \
                                  mix with it, with key lock on. The track list marks those tracks with \
-                                 the shift they'd get.",
+                                 the shift they'd get."),
                             )
                         },
                         switch(
                             "bpm_match_on_load",
-                            "Match tempo on load",
-                            "A track loaded while another deck plays takes its tempo (or half or double it), without syncing.",
+                            &tr!("Match tempo on load"),
+                            &tr!("A track loaded while another deck plays takes its tempo (or half or double it), without syncing."),
                             settings::flag("bpm_match_on_load", false),
                         ),
                         switch(
                             "sync_on_play",
-                            "Sync on play",
-                            "Pressing PLAY on a deck that isn't synced lines its beats up with the other deck once.",
+                            &tr!("Sync on play"),
+                            &tr!("Pressing PLAY on a deck that isn't synced lines its beats up with the other deck once."),
                             settings::flag("sync_on_play", false),
                         ),
                     ]);
@@ -548,46 +593,46 @@ impl Prefs {
                 if shows(2) {
                     items.extend([
                         PrefItem {
-                            choices: strings(&["Off", "Beats", "Beats and phrases"]),
+                            choices: strings(&[tr!("Off"), tr!("Beats"), tr!("Beats and phrases")]),
                             chosen: beat_counter_mode(),
                             ..item(
                                 "beat_counter",
                                 SEGMENTED,
-                                "Beat counter",
-                                "Squares in each deck header light up beat by beat, the first of \
+                                &tr!("Beat counter"),
+                                &tr!("Squares in each deck header light up beat by beat, the first of \
                                  the bar brighter, with the bars of the phrase under them. With \
                                  phrases, the header also counts down the bars to the next phrase \
-                                 and names it.",
+                                 and names it."),
                             )
                         },
                         switch(
                             "phase_meter",
-                            "Phase meter",
-                            "In 2-Deck, a line under each overview shows how early or late the \
+                            &tr!("Phase meter"),
+                            &tr!("In 2-Deck, a line under each overview shows how early or late the \
                              deck's beats land against the master deck's, with arrows for which \
-                             way to move the tempo fader.",
+                             way to move the tempo fader."),
                             settings::flag("phase_meter", false),
                         ),
                         PrefItem {
-                            choices: strings(&crate::track_end::LABELS),
+                            choices: choices(&crate::track_end::LABELS),
                             chosen: crate::track_end::chosen() as i32,
                             ..item(
                                 crate::track_end::KEY,
                                 MENU,
-                                "Track end warning",
-                                "A playing deck's remaining time blinks red this long before the \
-                                 track ends. Not while a loop plays.",
+                                &tr!("Track end warning"),
+                                &tr!("A playing deck's remaining time blinks red this long before the \
+                                 track ends. Not while a loop plays."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&crate::track_end::STYLE_LABELS),
+                            choices: choices(&crate::track_end::STYLE_LABELS),
                             chosen: crate::track_end::style() as i32,
                             ..item(
                                 crate::track_end::STYLE_KEY,
                                 SEGMENTED,
-                                "Warning type",
-                                "What blinks near the track's end: the remaining time in red, the \
-                                 ring round the deck's jog in its color, or both.",
+                                &tr!("Warning type"),
+                                &tr!("What blinks near the track's end: the remaining time in red, the \
+                                 ring round the deck's jog in its color, or both."),
                             )
                         },
                     ]);
@@ -596,24 +641,26 @@ impl Prefs {
                     let on = crate::browser::smart_cues_chosen().is_some();
                     items.push(switch(
                         "smart_cues",
-                        "Smart Cues",
-                        "Hot cues placed from each track's phrases when it loads: Start, Intro \
+                        &tr!("Smart Cues"),
+                        &tr!("Hot cues placed from each track's phrases when it loads: Start, Intro \
                          end, All in, Build, Drop, Break, Drop 2 and Outro, always on the same \
-                         pads. Your own cues stay. Smart cues aren't saved until you change one.",
+                         pads. Your own cues stay. Smart cues aren't saved until you change one."),
                         on,
                     ));
                     if on {
                         items.extend([
                             PrefItem {
-                                choices: strings(&["Bank A", "Bank B"]),
+                                choices: strings(&[tr!("Bank A"), tr!("Bank B")]),
                                 chosen: settings::number("smart_cues_bank", 1.0).clamp(0.0, 1.0)
                                     as i32,
                                 ..item(
                                     "smart_cues_bank",
                                     SEGMENTED,
-                                    "Bank",
-                                    "Bank B keeps pads 1-8 for your own cues. A pad with your \
-                                     own cue keeps it, unless Hide own cues is on.",
+                                    &tr!("Bank"),
+                                    &tr!(
+                                        "Bank B keeps pads 1-8 for your own cues. A pad with your \
+                                     own cue keeps it, unless Hide own cues is on."
+                                    ),
                                 )
                             },
                             PrefItem {
@@ -624,16 +671,18 @@ impl Prefs {
                                 ..item(
                                     "smart_cues_count",
                                     MENU,
-                                    "Number of cues",
-                                    "How many of the eight to place, from Start on.",
+                                    &tr!("Number of cues"),
+                                    &tr!("How many of the eight to place, from Start on."),
                                 )
                             },
                             switch(
                                 "smart_cues_hide",
-                                "Hide own cues",
-                                "Smart cues take every pad of their bank. Your own cues there \
+                                &tr!("Hide own cues"),
+                                &tr!(
+                                    "Smart cues take every pad of their bank. Your own cues there \
                                  come back when Smart Cues are off, and become memory cues if \
-                                 you keep the Smart cues.",
+                                 you keep the Smart cues."
+                                ),
                                 settings::flag("smart_cues_hide", false),
                             ),
                         ]);
@@ -650,7 +699,7 @@ impl Prefs {
                 if shows(0) {
                     items.extend(self.broadcast_page());
                     items.extend([
-                        item("loudness", HEADING, "LOUDNESS", ""),
+                        item("loudness", HEADING, &tr!("Loudness"), ""),
                         loudness_target_item(),
                     ]);
                 }
@@ -679,9 +728,9 @@ impl Prefs {
                             ..item(
                                 wl::COLOR_KEY,
                                 SEGMENTED,
-                                "Style",
-                                "How the deck waveforms are colored. The colors of each \
-                                 style are picked in the waveform menu.",
+                                &tr!("Style"),
+                                &tr!("How the deck waveforms are colored. The colors of each \
+                                 style are picked in the waveform menu."),
                             )
                         },
                         PrefItem {
@@ -690,38 +739,43 @@ impl Prefs {
                             ..item(
                                 wl::HALF_KEY,
                                 SEGMENTED,
-                                "Size",
-                                "Half draws the waveforms from the bottom up.",
+                                &tr!("Size"),
+                                &tr!("Half draws the waveforms from the bottom up."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&["Center", "Left"]),
+                            choices: strings(&[
+                                opendj_i18n::tr_in!("needle", "Center"),
+                                tr!("Left"),
+                            ]),
                             chosen: wl::needle_left() as i32,
                             ..item(
                                 wl::NEEDLE_KEY,
                                 SEGMENTED,
-                                "Needle",
-                                "Where the play line sits in the large waveforms. Left \
-                                 shows more of what is coming.",
+                                &tr!("Needle"),
+                                &tr!("Where the play line sits in the large waveforms. Left \
+                                 shows more of what is coming."),
                             )
                         },
                         switch(
                             crate::wave_look::GAIN_KEY,
-                            "Size follows gain",
-                            "A deck's gain knob makes its large waveform taller or shorter.",
+                            &tr!("Size follows gain"),
+                            &tr!("A deck's gain knob makes its large waveform taller or shorter."),
                             settings::flag(crate::wave_look::GAIN_KEY, true),
                         ),
                     ]);
                     {
                         use crate::wave_quality as wq;
                         items.push(PrefItem {
-                            choices: strings(&wq::LABELS),
+                            choices: strings(
+                                &wq::LABELS.map(|l| opendj_i18n::translate_here("quality", l)),
+                            ),
                             chosen: wq::choice() as i32,
                             ..item(
                                 wq::KEY,
                                 SEGMENTED,
-                                "Quality",
-                                &format!(
+                                &tr!("Quality"),
+                                &tr!(
                                     "Low draws less, for computers that stutter: no close-up \
                                      wave or white attacks, the large waveforms at standard \
                                      resolution and at most 60 frames a second. Auto switches \
@@ -737,48 +791,57 @@ impl Prefs {
                     let on = app.global::<crate::WaveLook>().get_phrases() > 0;
                     items.push(switch(
                         wl::PHRASES_ON_KEY,
-                        "Phrases",
-                        "Shows the phrases (intro, build, drop and so on) as a bar under \
+                        &tr!("Phrases"),
+                        &tr!(
+                            "Shows the phrases (intro, build, drop and so on) as a bar under \
                          each overview and as flags on the large waveforms. The same \
-                         switch as PHRASES in the waveform menu.",
+                         switch as PHRASES in the waveform menu."
+                        ),
                         on,
                     ));
                     if on {
                         items.push(PrefItem {
-                            choices: strings(&wl::PHRASE_LABELS),
+                            choices: choices(&wl::PHRASE_LABELS),
                             chosen: wl::phrase_label() as i32,
                             ..item(
                                 wl::PHRASE_LABELS_KEY,
                                 SEGMENTED,
-                                "Phrase labels",
-                                "What each block of the 2-Deck phrase bar says: its type, \
+                                &tr!("Phrase labels"),
+                                &tr!("What each block of the 2-Deck phrase bar says: its type, \
                                  its length in bars, or both. The flags on the large \
-                                 waveforms always name the next phrase.",
+                                 waveforms always name the next phrase."),
                             )
                         });
                     }
                 }
                 if shows(THEME_TAB) {
                     items.extend([PrefItem {
-                        choices: strings(&crate::appearance::LABELS),
+                        choices: strings(
+                            &crate::appearance::LABELS
+                                .map(|l| opendj_i18n::translate_here("theme", l)),
+                        ),
                         chosen: crate::appearance::mode() as i32,
                         ..item(
                             crate::appearance::KEY,
                             SEGMENTED,
-                            "Appearance",
-                            "Light is easier to read in daylight and at outdoor gigs; the \
+                            &tr!("Appearance"),
+                            &tr!(
+                                "Light is easier to read in daylight and at outdoor gigs; the \
                                  waveforms stay on black in both. Match system follows your \
-                                 computer's light or dark setting.",
+                                 computer's light or dark setting."
+                            ),
                         )
                     }]);
                     items.push(item(
                         crate::appearance::ACCENT_KEY,
                         ACCENT,
-                        "Accent color",
-                        "The color of lit buttons, selected rows and highlights, in Dark \
+                        &tr!("Accent color"),
+                        &tr!(
+                            "The color of lit buttons, selected rows and highlights, in Dark \
                          and Light. Skin's accent uses the color the skin in use comes \
                          with; + picks any color, and the last one you picked stays in \
-                         the row.",
+                         the row."
+                        ),
                     ));
                     items.extend([PrefItem {
                         choices: strings(&crate::ui_scale::LABELS),
@@ -786,17 +849,35 @@ impl Prefs {
                         ..item(
                             crate::ui_scale::KEY,
                             SEGMENTED,
-                            "Interface scale",
-                            "Makes everything smaller to fit a small screen, or larger to \
+                            &tr!("Interface scale"),
+                            &tr!(
+                                "Makes everything smaller to fit a small screen, or larger to \
                              read from further away. A step too large for this screen \
-                             uses the largest that fits.",
+                             uses the largest that fits."
+                            ),
                         )
                     }]);
+                    items.push(PrefItem {
+                        choices: strings(&crate::language::labels()),
+                        chosen: crate::language::chosen() as i32,
+                        ..item(
+                            crate::language::KEY,
+                            MENU,
+                            &opendj_i18n::tr!("Language"),
+                            &opendj_i18n::tr!(
+                                "The language of the interface. Match system follows your \
+                                 computer's language. Text with no translation yet shows \
+                                 in English."
+                            ),
+                        )
+                    });
                     items.push(switch(
                         crate::splash::KEY,
-                        "Splash screen",
-                        "Shows the openDJ logo, the version and each startup step while \
-                         openDJ opens.",
+                        &tr!("Splash screen"),
+                        &tr!(
+                            "Shows the openDJ logo, the version and each startup step while \
+                         openDJ opens."
+                        ),
                         crate::splash::enabled(),
                     ));
                 }
@@ -804,72 +885,78 @@ impl Prefs {
                     items.push(item(
                         "skins",
                         SKINS,
-                        "Skins",
-                        "The skin in use and the skins you have. A skin can change colors, \
+                        &tr!("Skins"),
+                        &tr!(
+                            "The skin in use and the skins you have. A skin can change colors, \
                          icons, the font, control faces and the layout; Theme's \
-                         appearance, accent and scale stay yours.",
+                         appearance, accent and scale stay yours."
+                        ),
                     ));
                 }
                 if shows(2) {
                     items.extend([PrefItem {
-                        choices: strings(&crate::appearance::BUTTON_LABELS),
+                        choices: choices(&crate::appearance::BUTTON_LABELS),
                         chosen: crate::appearance::buttons() as i32,
                         ..item(
                             crate::appearance::BUTTONS_KEY,
                             SEGMENTED,
-                            "Buttons",
-                            "Flat draws the deck's pads, tabs and bars as plain fills. Raised \
-                             lights them from above, with a platter under the jog.",
+                            &tr!("Buttons"),
+                            &tr!(
+                                "Flat draws the deck's pads, tabs and bars as plain fills. Raised \
+                             lights them from above, with a platter under the jog."
+                            ),
                         )
                     }]);
                 }
                 if shows(3) {
                     items.extend([PrefItem {
-                        choices: strings(&crate::list_text::LABELS),
+                        choices: choices(&crate::list_text::LABELS),
                         chosen: crate::list_text::size() as i32,
                         ..item(
                             crate::list_text::KEY,
                             SEGMENTED,
-                            "List text",
-                            "Larger text in the track list, the lists and the side panel, \
-                             with taller rows to match.",
+                            &tr!("List text"),
+                            &tr!(
+                                "Larger text in the track list, the lists and the side panel, \
+                             with taller rows to match."
+                            ),
                         )
                     }]);
                     items.extend([
                         PrefItem {
-                            choices: strings(&["Dot", "Strip", "Tint", "Off"]),
+                            choices: strings(&[tr!("Dot"), tr!("Strip"), tr!("Tint"), tr!("Off")]),
                             chosen: settings::track_color().unwrap_or(0) as i32,
                             action: "pics:trackcolor".into(),
                             ..item(
                                 "track_color",
                                 SEGMENTED,
-                                "Track color",
-                                "How a track's color shows in the track list.",
+                                &tr!("Track color"),
+                                &tr!("How a track's color shows in the track list."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&["Accent", "Camelot"]),
+                            choices: strings(&[tr!("Accent"), tr!("Camelot")]),
                             chosen: i32::from(settings::key_colors()),
                             ..item(
                                 "key_colors",
                                 SEGMENTED,
-                                "Key color",
-                                "Accent: keys are white, and while a track plays the keys \
+                                &tr!("Key color"),
+                                &tr!("Accent: keys are white, and while a track plays the keys \
                                  that mix with it light up in your accent color. Camelot: \
                                  every key takes its color from the Camelot wheel, so keys \
-                                 that mix sit in neighboring colors; 8A and 8B share one.",
+                                 that mix sit in neighboring colors; 8A and 8B share one."),
                             )
                         },
                         PrefItem {
-                            choices: strings(&crate::waves::STYLES),
+                            choices: choices(&crate::waves::STYLES),
                             chosen: crate::waves::style() as i32,
                             ..item(
                                 crate::waves::STYLE_KEY,
                                 MENU,
-                                "List waveforms",
-                                "The small waveforms in the track list: shades of lilac, \
+                                &tr!("List waveforms"),
+                                &tr!("The small waveforms in the track list: shades of lilac, \
                                  or the full color of the deck waveforms (deep red lows, \
-                                 amber mids, ice-blue highs).",
+                                 amber mids, ice-blue highs)."),
                             )
                         },
                     ]);
@@ -889,6 +976,8 @@ impl Prefs {
         if tabs.len() < 2 {
             return Vec::new();
         }
-        tabs.iter().map(|(name, _)| name.to_string()).collect()
+        tabs.iter()
+            .map(|(name, _)| opendj_i18n::translate_here("tab", name))
+            .collect()
     }
 }

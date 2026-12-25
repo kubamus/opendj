@@ -289,7 +289,7 @@ fn track(n: Node, file: PathBuf) -> Track {
         let seconds = start / 1000.0;
         let kind = number(Some(c), "TYPE").unwrap_or(0.0) as i64;
         let len = number(Some(c), "LEN").unwrap_or(0.0);
-        let end = (kind == LOOP && len > 0.0).then(|| (start + len) / 1000.0);
+        let end = (kind == LOOP && len > 0.0).then_some((start + len) / 1000.0);
         let name = text(Some(c), "NAME");
         // Traktor names cues it set itself "n.n.", grids "AutoGrid".
         let name = if name == "n.n." || name == "AutoGrid" {

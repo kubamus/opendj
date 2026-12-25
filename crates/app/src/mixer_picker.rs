@@ -7,6 +7,7 @@
 //! The popup's own timer asks for fresh levels (`InstrumentsUi.picker-tick`)
 //! while it is open; once those stop, the interface is no longer metered.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -235,9 +236,9 @@ fn show(app: &AppWindow, p: &Picker, setup: &AudioSetup, clock: &str, delay: Opt
             .any(|r| r.role == role && r.device == GROOVE_BOX),
     );
     let header = if p.device.is_empty() && p.choices.is_empty() {
-        "No input device".to_string()
+        tr!("No input device")
     } else if p.device.is_empty() {
-        "System default".to_string()
+        tr!("System default")
     } else if own_clock(&p.device, clock) {
         format!("{} · own clock, may drift", p.device)
     } else {

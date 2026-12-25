@@ -61,6 +61,8 @@ pub struct DeckStyle {
     pub transport: Option<String>,
     pub jog_bpm: Option<bool>,
     pub tempo: Option<String>,
+    /// `[deck.canvas]`: the deck's parts placed on a background.
+    pub canvas: Option<crate::DeckCanvas>,
 }
 
 /// A typed option shown in Settings › Appearance.
@@ -313,6 +315,14 @@ pub fn parse_layout(file: &str, text: &str) -> Result<(SkinLayout, Vec<String>),
                     Some(on) if k == "pad-times" => deck.pad_times = Some(on),
                     Some(on) => deck.jog_bpm = Some(on),
                     None => warn.push(at(file, l, &format!("{k} is true or false"))),
+                }
+            } else if k == "canvas" {
+                match val.as_table() {
+                    Some(c) => {
+                        let at = |l: usize, m: &str| at(file, l, m);
+                        deck.canvas = crate::canvas::read_canvas(c, &base, text, &mut warn, &at);
+                    }
+                    None => warn.push(at(file, l, "canvas is a [deck.canvas] table")),
                 }
             } else if k == "header" {
                 let mut header = Vec::new();

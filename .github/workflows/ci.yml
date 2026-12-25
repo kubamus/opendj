@@ -2,13 +2,14 @@ name: CI
 
 # Pull requests run the Linux checks (format, clippy, tests), the dependency
 # check, and the macOS app build so each pull request can be tried on a Mac.
+# The app's own tests run on a pull request only when it changes the app,
+# its UI or what they are built from (the `app` filter below).
 # The Windows checks and the Windows app build run after a merge to main, or
 # for any branch from the Actions tab (Run workflow).
 # A merge queue (merge_group) would run the same Linux checks and the
 # dependency check on the pull request rebased on the latest main, skipping
-# the app builds, which run again after the merge. GitHub offers merge
-# queues only to repositories owned by an organization, so this waits for
-# that.
+# the app builds, which run again after the merge. No merge queue is turned
+# on yet.
 # Releases build every platform in release.yml.
 on:
   push:
@@ -32,6 +33,9 @@ jobs:
     outputs:
       code: ${{ (github.event_name != 'pull_request' && github.event_name != 'merge_group') || steps.filter.outputs.code == 'true' }}
       waveform: ${{ steps.filter.outputs.waveform == 'true' }}
+      grids: ${{ steps.filter.outputs.grids == 'true' }}
+      # Whether to build and run the app's own tests (see the `app` step).
+      app: ${{ github.event_name != 'pull_request' || steps.app.outputs.app == 'true' }}
     steps:
       # The merge queue has no pull request to ask for its files, so it
       # compares the queued commit with the main it was rebased on.
@@ -54,6 +58,36 @@ jobs:
               - "!**/*.md"
             waveform:
               - "crates/waveform/**"
+            # One pattern: with predicate-quantifier every, a file must
+            # match all of a filter's patterns.
+            grids:
+              - "crates/{beat-bench/**,engine/src/{analysis,barphase,beatphase,beats,beatthis,decode,gridfit}.rs}"
+      # The app's tests take about 20 minutes, most of it compiling the UI
+      # a second time. A pull request runs them only when it changes
+      # something they are built from or read: the app, its UI, the
+      # dependency versions, the bundled files or this workflow. Any other
+      # pull request still gets the app's clippy step, which catches a
+      # change in another crate that stops the app compiling. The app's
+      # tests always run on main, in a merge queue and for Run workflow, so
+      # a change in another crate that breaks one of them shows there.
+      - uses: dorny/paths-filter@v4
+        id: app
+        if: github.event_name == 'pull_request'
+        with:
+          filters: |
+            app:
+              - "crates/app/**"
+              - "crates/ui/**"
+              - "crates/skin/**"
+              - "crates/i18n/**"
+              - "res/**"
+              - "third_party/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - ".cargo/**"
+              - "rust-toolchain*"
+              - "website/docs/supported-controls.txt"
+              - ".github/workflows/ci.yml"
 
   test:
     needs: changes
@@ -101,6 +135,9 @@ jobs:
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --all --check
+      # Every language file parses and keeps its English line's {} holes;
+      # untranslated and new lines are only counted (see the job summary).
+      - run: python3 scripts/translations.py check
       - name: Karaoke web page regression tests
         run: node --test crates/remote/tests/*.test.cjs
       - run: cargo clippy --workspace --exclude opendj --exclude opendj-ui --all-targets -- -D warnings
@@ -132,6 +169,7 @@ jobs:
       # Includes the check that website/docs/supported-controls.txt matches
       # `opendj --list-controls` (control_list_tests in crates/app).
       - name: cargo test -p opendj
+        if: needs.changes.outputs.app == 'true'
         run: |
           echo $$ | sudo tee /sys/fs/cgroup/app-build/cgroup.procs
           cargo test -p opendj
@@ -188,6 +226,71 @@ jobs:
           fi
           python3 scripts/waveform-bench-compare.py \
             --base "$RUNNER_TEMP"/main-*.json --head "$RUNNER_TEMP"/pr-*.json
+
+  beat-bench:
+    # Scores beat grids (crates/beat-bench) for main and for the pull request
+    # on the same machine: the rendered tracks, whose every beat is known,
+    # and 30 hand-marked GTZAN excerpts (downloaded, never committed). Fails
+    # if any grid gets worse on any track: tempo or bar 1 no longer right, or
+    # beats, bars or CMLt down by more than 0.02 (`beat-bench compare`).
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.grids == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Install system libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libudev-dev libpipewire-0.3-dev libspa-0.2-dev libdbus-1-dev libclang-dev
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - name: GTZAN excerpts
+        run: |
+          # Beat This!'s models land here on the first run (from the
+          # stem-models release), for both builds.
+          mkdir -p "$RUNNER_TEMP/models"
+          echo "OPENDJ_MODELS=$RUNNER_TEMP/models" >> "$GITHUB_ENV"
+          for attempt in 1 2 3 4; do
+            sh crates/beat-bench/fetch-gtzan.sh "$RUNNER_TEMP/gtzan" && break
+            sleep $((attempt * 20))
+          done
+      - name: Build the bench for main and for this pull request
+        run: |
+          head=$(git rev-parse HEAD)
+          git checkout -q ${{ github.event.pull_request.base.sha }}
+          if [ -d crates/beat-bench ]; then
+            cargo build --release -p beat-bench
+            cp target/release/beat-bench "$RUNNER_TEMP/bench-main"
+          fi
+          git checkout -q "$head"
+          cargo build --release -p beat-bench
+          cp target/release/beat-bench "$RUNNER_TEMP/bench-pr"
+      - name: Score main and this pull request
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ -x bench-main ]; then ./bench-main --csv --dir gtzan > main.csv; fi
+          ./bench-pr --csv --dir gtzan > pr.csv
+      - name: Compare
+        run: |
+          cd "$RUNNER_TEMP"
+          if [ ! -s main.csv ]; then
+            echo "main has no beat bench yet: nothing to compare."
+            exit 0
+          fi
+          ./bench-pr compare main.csv pr.csv
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: beat-bench
+          path: |
+            ${{ runner.temp }}/main.csv
+            ${{ runner.temp }}/pr.csv
+          retention-days: 7
 
   windows:
     if: github.event_name != 'pull_request' && github.event_name != 'merge_group'

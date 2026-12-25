@@ -6,6 +6,7 @@
 //! every frame without reading the settings file; [`version`] changes with
 //! every pick so the renderer applies it once.
 
+use opendj_i18n::tr_static;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use opendj_waveform::{Palette, StemLayout, Style, BAND_PALETTES};
@@ -50,7 +51,12 @@ const PHRASE_FLAGS_KEY: &str = "phrase_flags_visible";
 /// What the 2-Deck phrase bar's blocks say (Settings › Appearance ›
 /// Phrases); the large waveforms' flags always name the next phrase.
 pub const PHRASE_LABELS_KEY: &str = "phrase_labels";
-pub const PHRASE_LABELS: [&str; 4] = ["Off", "Type", "Type + length", "Length"];
+pub const PHRASE_LABELS: [&str; 4] = [
+    tr_static!("Off"),
+    tr_static!("Type"),
+    tr_static!("Type + length"),
+    tr_static!("Length"),
+];
 /// Settings' Phrases switch: on shows the phrase bar and the flags.
 pub const PHRASES_ON_KEY: &str = "phrases";
 

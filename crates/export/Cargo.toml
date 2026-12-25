@@ -6,13 +6,13 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
-opendj-engine = { path = "../engine" }
+opendj-engine = { path = "../engine", default-features = false }
 rbox-devlib = "0.3.0"
 rbox-onelib = { version = "0.3.0", default-features = false }
 rbox-anlz = "0.3.0"
 rbox-db = { version = "0.3.0", default-features = false }
 diesel = { version = "2.3", default-features = false, features = ["sqlite"] }
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 lofty = "0.25"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 unicode-normalization = "0.1"

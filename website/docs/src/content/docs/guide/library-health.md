@@ -128,16 +128,37 @@ as they are.
 
 **Tags**, under Organization, shows how your genres and each of your tag
 groups are used. Each has a card: the share of tracks with at least one,
-the most used names, how many names are spelled like another (but for
+the most used names, how many names are like another (the same but for
 capitals, spaces or punctuation, such as `Deep House` and `Deep-House`) and
 how many are used on one track only. The sidebar's count is the names a
 roll-up would merge.
 
 Pick a card to list its names, with **Show** tabs for every name, the ones
-spelled alike (lilac) and the ones used once.
+alike (lilac) and the ones used once.
 
-- **Roll up** merges each set of names spelled alike into its most used
+Genres also count as alike when they are the same genre written another way: `Drum &
+Bass`, `Drum and Bass` and `DnB`, or `Psy-Trance` and `Psytrance`. openDJ
+knows these from a list of about 870 genres and the ways they are written,
+which comes with the app. A name that is a genre of its own, such as
+`Garage` beside `UK Garage`, is never taken for another. Each name a roll-up
+would change shows the spelling it would get.
+
+- **Roll up** merges each set of names that are alike into its most used
   spelling, in one go.
+- **Not known** (genres only) lists the genres that aren't in openDJ's
+  list. A slip such as `Deep Huose` shows the genre it was most likely
+  meant to be, in the spelling your library already uses; **Fix** gives
+  every such genre its suggestion, or only the ones you ticked. Placeholders
+  such as `Other` and genres of your own get no suggestion and are left
+  alone: merge them by hand if you want.
+- **Combined** (genres only) lists genres that hold several, such as
+  `House / Techno` or `Disco, Funk`. **Split** keeps the first as the
+  track's genre. The button beside it says where the others go: pick a
+  tag group to add them to the track's tags there, beside the ones it has,
+  or **Drop the others**. Groups that hold one tag a track aren't
+  offered. Split opens a table of every track's change first: untick what
+  you don't want, then apply. A name that is one genre, such as `Drum &
+  Bass`, is never split.
 - Or tick names that mean the same, type the name to keep (the most used
   one is filled in) and **Merge**.
 

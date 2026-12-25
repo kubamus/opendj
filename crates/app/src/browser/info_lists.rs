@@ -2,6 +2,7 @@
 //! shown are in (chips, with a + menu to add them to another or a new
 //! one) and their stage (Inbox, In Prep or Play Ready, from a ▾).
 
+use opendj_i18n::{tr, tr_static};
 use std::collections::BTreeMap;
 
 use opendj_library::query::COLOR_NAMES;
@@ -14,9 +15,9 @@ use crate::{InfoField, TagChip, TrackInfo, ValueChoice};
 
 /// The stages the picker offers, in order, as the track menu names them.
 const STAGES: [(Stage, &str); 3] = [
-    (Stage::Inbox, "Inbox"),
-    (Stage::Triage, "In Prep"),
-    (Stage::Collection, "Play Ready"),
+    (Stage::Inbox, tr_static!("Inbox")),
+    (Stage::Triage, tr_static!("In Prep")),
+    (Stage::Collection, tr_static!("Play Ready")),
 ];
 
 /// What the picker calls stage `name` (as the library keeps it).
@@ -24,7 +25,7 @@ pub(super) fn stage_label(name: &str) -> &'static str {
     STAGES
         .iter()
         .find(|(s, _)| s.name() == name)
-        .map_or("", |(_, label)| label)
+        .map_or("", |(_, label)| opendj_i18n::translate_str(label))
 }
 
 /// `chosen` crates of `all` (name, how many tracks), most used first,
@@ -100,7 +101,7 @@ impl Browser {
                 })
             };
             out.push(InfoField {
-                hint: "Not in a stage".into(),
+                hint: tr!("Not in a stage").into(),
                 ..super::info::tags_field(STAGE_ID, "STAGE", value, super::info::PICK)
             });
         }
@@ -136,7 +137,10 @@ impl Browser {
     /// those containing `find` for crates.
     pub(super) fn list_choices(&self, id: &str, find: &str) -> Vec<(String, i32)> {
         if id == STAGE_ID {
-            return STAGES.iter().map(|(_, l)| (l.to_string(), -1)).collect();
+            return STAGES
+                .iter()
+                .map(|(_, l)| (opendj_i18n::translate(l), -1))
+                .collect();
         }
         // Crates every track shown is in already aren't offered again.
         let n = self.info_tracks().len();
@@ -169,7 +173,10 @@ impl Browser {
 
     /// Moves the tracks shown to the stage the picker calls `label`.
     pub(super) fn info_set_stage(&mut self, label: &str) {
-        let Some((stage, _)) = STAGES.iter().find(|(_, l)| *l == label) else {
+        let Some((stage, _)) = STAGES
+            .iter()
+            .find(|(_, l)| opendj_i18n::translate_str(l) == label)
+        else {
             return;
         };
         let indices: Vec<usize> = self.info_tracks().iter().map(|(i, _)| *i).collect();

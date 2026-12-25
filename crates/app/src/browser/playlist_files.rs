@@ -3,6 +3,7 @@
 //! the Playlists + menu (M3U, M3U8, PLS and XSPF). The file reading and
 //! writing is in `opendj_library::playlist_files`.
 
+use opendj_i18n::{tr, tr_str};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -68,7 +69,7 @@ impl Browser {
         let lists = self.m3u_lists(node);
         if lists.iter().all(|l| l.entries.is_empty()) {
             if let Contents::Playlist(id) = self.nodes[node].contents {
-                self.export_status(id, "Nothing to export: the list is empty.".into());
+                self.export_status(id, tr!("Nothing to export: the list is empty."));
             }
             return;
         }
@@ -80,7 +81,7 @@ impl Browser {
         let ticket = self.playlist_files.next;
         self.playlist_files.waiting = Some((ticket, lists, list));
         let tx = self.playlist_files.export_tx.clone();
-        let prompt = format!("Choose where to save \"{}\"", self.node_title(node));
+        let prompt = tr!("Choose where to save \"{}\"", self.node_title(node));
         crate::prefs::choose_folder(&prompt, move |dir| {
             let _ = tx.send((ticket, dir));
         });
@@ -153,9 +154,12 @@ impl Browser {
 
     fn pick_playlist_file(&mut self) {
         let tx = self.playlist_files.import_tx.clone();
-        crate::prefs::choose_file("Choose a playlist file (M3U, PLS or XSPF)", move |path| {
-            let _ = tx.send(path);
-        });
+        crate::prefs::choose_file(
+            tr_str!("Choose a playlist file (M3U, PLS or XSPF)"),
+            move |path| {
+                let _ = tx.send(path);
+            },
+        );
     }
 
     /// Writes exports and reads imports the dialogs have answered.
@@ -175,9 +179,9 @@ impl Browser {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    format!("Saved {name}")
+                    tr!("Saved {}", name)
                 }
-                Err(e) => format!("Couldn't save the playlist file: {e}"),
+                Err(e) => tr!("Couldn't save the playlist file: {}", e),
             };
             if let Some(id) = list {
                 self.export_status(id, note);
@@ -263,7 +267,7 @@ impl Browser {
         };
         self.reload_tree(Some(id));
         self.refresh_tree();
-        let mut note = format!("Imported {} tracks", ids.len());
+        let mut note = tr!("Imported {} tracks", ids.len());
         if !missing.is_empty() {
             let names: Vec<&str> = missing.iter().take(3).map(String::as_str).collect();
             let more = missing.len() - names.len();

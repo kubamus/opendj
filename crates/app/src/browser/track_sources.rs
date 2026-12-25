@@ -17,7 +17,48 @@ impl Browser {
             health: Some(&self.health),
             crates: Some(&self.crates),
             lists: Some(&self.lists),
+            places: Some(&self.places),
         }
+    }
+
+    /// Works out the tracks' energy and set stages again when what they
+    /// come from changed: a tempo, an energy or loudness measured, the
+    /// tracks themselves or the Energy scale. Hashing what they come from
+    /// is quick next to sorting a large library's tempos again.
+    pub(super) fn update_places(&mut self) {
+        use std::hash::{Hash, Hasher};
+        let scale = crate::settings::energy_scale();
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        scale
+            .map(|s| s == opendj_library::set_stage::EnergyScale::Library)
+            .hash(&mut h);
+        for t in &self.library {
+            t.id.hash(&mut h);
+            t.bpm.to_bits().hash(&mut h);
+            let i = &t.info;
+            for v in [i.energy, i.lufs, i.loudness_range] {
+                v.map(f32::to_bits).hash(&mut h);
+            }
+        }
+        let from = h.finish();
+        if from != self.places_from {
+            // Off: no energy or stage anywhere; stored values stay for later.
+            self.places = match scale {
+                Some(scale) => opendj_library::set_stage::Places::new(
+                    self.library.iter().map(|t| t.as_ref()),
+                    scale,
+                ),
+                None => Default::default(),
+            };
+            self.places_from = from;
+            self.places_scale = scale;
+        }
+    }
+
+    /// Whether the Energy scale changed in the settings since the list
+    /// was last filled.
+    pub(super) fn energy_scale_changed(&self) -> bool {
+        crate::settings::energy_scale() != self.places_scale
     }
 
     /// The tracks (indices into `library`) that `q` finds, among `within`

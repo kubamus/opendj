@@ -5,6 +5,7 @@
 //! the screen (`InstrumentsUi.drop`), which sets the deck's controls; the
 //! engine does the rest (`[ChannelN],live_input`, `[GrooveN],enabled`).
 
+use opendj_i18n::{tr, tr_static, tr_static_in, tr_str, translate_here, translate_str, trn};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
@@ -239,6 +240,9 @@ struct State {
     presets: Vec<Preset>,
     /// The values picked in each of the side's filter menus.
     picks: Vec<HashSet<String>>,
+    /// The language the Kind picks were made in: its values are shown
+    /// translated, so a pick doesn't outlive a change of language.
+    lang: &'static str,
     /// The filter menus open.
     open_facets: HashSet<usize>,
     /// The rows opened (or, while a search or preset pick opens them all,
@@ -867,13 +871,13 @@ pub fn show_effects(app: &AppWindow, effects: Vec<Effect>) {
 fn plugin_kind(features: &[String]) -> &'static str {
     let has = |word: &str| features.iter().any(|f| f.to_lowercase().contains(word));
     if has("drum") {
-        "Drums"
+        tr_static!("Drums")
     } else if has("sampler") {
-        "Sampler"
+        tr_static!("Sampler")
     } else if has("synth") {
-        "Synth"
+        tr_static!("Synth")
     } else {
-        "Instrument"
+        tr_static!("Instrument")
     }
 }
 
@@ -906,14 +910,14 @@ const CATEGORIES: usize = 8;
 /// list's rows (instruments, effects); the rest its presets, which a row
 /// opens to. A menu shows only while some row has a value for it.
 const FACETS: [&str; 8] = [
-    "Kind",
-    "Maker",
-    "Format",
-    "Sound type",
-    "Subtype",
-    "Genre",
-    "Style",
-    "Character",
+    tr_static_in!("instruments", "Kind"),
+    tr_static!("Maker"),
+    tr_static!("Format"),
+    tr_static!("Sound type"),
+    tr_static!("Subtype"),
+    tr_static!("Genre"),
+    tr_static!("Style"),
+    tr_static!("Character"),
 ];
 const ITEM_FACETS: usize = 3;
 const F_KIND: usize = 0;
@@ -938,16 +942,20 @@ const TINT_HARDWARE: i32 = 6;
 const TINT_EFFECT: i32 = 7;
 const TINT_MIDI: i32 = 8;
 const KINDS: [&str; 7] = [
-    "Synths",
-    "Drums",
-    "Keys and samplers",
-    "Tools",
-    "Pd patches",
-    "Inputs",
-    "Hardware synths",
+    tr_static!("Synths"),
+    tr_static!("Drums"),
+    tr_static!("Keys and samplers"),
+    tr_static!("Tools"),
+    tr_static!("Pd patches"),
+    tr_static!("Inputs"),
+    tr_static!("Hardware synths"),
 ];
 /// Audio effects' kinds, after the instruments' in the Kind menu.
-const FX_KINDS: [&str; 3] = ["Built in", "Plug-ins", "Pd effects"];
+const FX_KINDS: [&str; 3] = [
+    tr_static_in!("effects", "Built in"),
+    tr_static!("Plug-ins"),
+    tr_static!("Pd effects"),
+];
 
 fn plugin_tint(p: &Plugin) -> i32 {
     if p.format == "Pd" {
@@ -1029,7 +1037,7 @@ fn entries(s: &State) -> Vec<Entry> {
                 name: name.into(),
                 r#type: what.into(),
                 maker: "openDJ".into(),
-                format: "Built in".into(),
+                format: tr!("Built in").into(),
                 tint,
                 ..LiveItem::default()
             },
@@ -1039,9 +1047,9 @@ fn entries(s: &State) -> Vec<Entry> {
                 CAT_INSTRUMENTS
             },
             vec![
-                vec![KINDS[tint as usize].into()],
+                vec![translate_str(KINDS[tint as usize]).into()],
                 vec!["openDJ".into()],
-                vec!["Built in".into()],
+                vec![tr!("Built in")],
             ],
         );
         if kind == KIT {
@@ -1050,10 +1058,10 @@ fn entries(s: &State) -> Vec<Entry> {
         e
     };
     let mut out = vec![
-        built_in(KIT, "Groove Box", "Drum machine", TINT_DRUMS),
+        built_in(KIT, "Groove Box", tr_str!("Drum machine"), TINT_DRUMS),
         built_in(LOOPER, "Looper", "Looper", TINT_TOOLS),
-        built_in(REMIX, "Remix", "Remix effects", TINT_TOOLS),
-        built_in(GUITAR, "Guitar", "Amp and pedals", TINT_INPUTS),
+        built_in(REMIX, "Remix", tr_str!("Remix effects"), TINT_TOOLS),
+        built_in(GUITAR, "Guitar", tr_str!("Amp and pedals"), TINT_INPUTS),
     ];
     let preferred = preferred_format();
     for g in plugin_groups(s) {
@@ -1072,7 +1080,7 @@ fn entries(s: &State) -> Vec<Entry> {
                 } else {
                     Vec::new()
                 })),
-                r#type: p.kind.into(),
+                r#type: translate_str(p.kind).into(),
                 maker: p.maker.as_str().into(),
                 format: p.format.into(),
                 tint,
@@ -1084,7 +1092,7 @@ fn entries(s: &State) -> Vec<Entry> {
                 CAT_INSTRUMENTS
             },
             vec![
-                vec![KINDS[tint as usize].into()],
+                vec![translate_str(KINDS[tint as usize]).into()],
                 vec![maker(p).into()],
                 vec![p.format.into()],
             ],
@@ -1098,8 +1106,13 @@ fn entries(s: &State) -> Vec<Entry> {
                 kind: HARDWARE,
                 index: i as i32,
                 name: h.name.as_str().into(),
-                r#type: "Hardware synth".into(),
-                problem: if h.plugged_in { "" } else { "Not plugged in" }.into(),
+                r#type: tr!("Hardware synth").into(),
+                problem: if h.plugged_in {
+                    ""
+                } else {
+                    tr_str!("Not plugged in")
+                }
+                .into(),
                 maker: h.maker.as_str().into(),
                 format: "MIDI".into(),
                 tint: TINT_HARDWARE,
@@ -1107,7 +1120,7 @@ fn entries(s: &State) -> Vec<Entry> {
             },
             CAT_INSTRUMENTS,
             vec![
-                vec![KINDS[TINT_HARDWARE as usize].into()],
+                vec![translate_str(KINDS[TINT_HARDWARE as usize]).into()],
                 vec![h.maker.clone()],
                 vec!["MIDI".into()],
             ],
@@ -1120,11 +1133,16 @@ fn entries(s: &State) -> Vec<Entry> {
                 kind,
                 index,
                 name: name.into(),
-                r#type: if kind == MIC { "Microphone" } else { "Mixer" }.into(),
+                r#type: if kind == MIC {
+                    tr_str!("Microphone")
+                } else {
+                    "Mixer"
+                }
+                .into(),
                 problem: match (route.is_empty(), kind) {
                     (false, _) => "",
-                    (true, MIC) => "No input picked",
-                    (true, _) => "No inputs picked",
+                    (true, MIC) => tr_str!("No input picked"),
+                    (true, _) => tr_str!("No inputs picked"),
                 }
                 .into(),
                 maker: route.into(),
@@ -1132,7 +1150,7 @@ fn entries(s: &State) -> Vec<Entry> {
                 ..LiveItem::default()
             },
             CAT_INSTRUMENTS,
-            vec![vec![KINDS[TINT_INPUTS as usize].into()]],
+            vec![vec![translate_str(KINDS[TINT_INPUTS as usize]).into()]],
         )
     }));
     // The Session's effects, then the plugins' and Pd's.
@@ -1142,17 +1160,17 @@ fn entries(s: &State) -> Vec<Entry> {
                 kind: FX,
                 index: i as i32,
                 name: name.into(),
-                r#type: "Audio effect".into(),
+                r#type: tr!("Audio effect").into(),
                 maker: "openDJ".into(),
-                format: "Built in".into(),
+                format: tr!("Built in").into(),
                 tint: TINT_EFFECT,
                 ..LiveItem::default()
             },
             CAT_AUDIO_FX,
             vec![
-                vec![FX_KINDS[0].into()],
+                vec![translate_here("effects", FX_KINDS[0])],
                 vec!["openDJ".into()],
-                vec!["Built in".into()],
+                vec![tr!("Built in")],
             ],
         )
     }));
@@ -1168,7 +1186,7 @@ fn entries(s: &State) -> Vec<Entry> {
                 kind: FX_PLUGIN,
                 index: i as i32,
                 name: f.name.as_str().into(),
-                r#type: "Audio effect".into(),
+                r#type: tr!("Audio effect").into(),
                 maker: f.maker.as_str().into(),
                 format: f.format.as_str().into(),
                 tint: if pd { TINT_PD } else { TINT_EFFECT },
@@ -1176,7 +1194,7 @@ fn entries(s: &State) -> Vec<Entry> {
             },
             CAT_AUDIO_FX,
             vec![
-                vec![FX_KINDS[if pd { 2 } else { 1 }].into()],
+                vec![translate_here("effects", FX_KINDS[if pd { 2 } else { 1 }])],
                 vec![made_by.into()],
                 vec![f.format.clone()],
             ],
@@ -1190,17 +1208,17 @@ fn entries(s: &State) -> Vec<Entry> {
                 name: name.into(),
                 r#type: match name {
                     "MIDI Effect Rack" => "Rack",
-                    opendj_studio_engine::rack::SCALE_CHORD_ARP => "Rack preset",
-                    _ => "MIDI effect",
+                    opendj_studio_engine::rack::SCALE_CHORD_ARP => tr_str!("Rack preset"),
+                    _ => tr_str!("MIDI effect"),
                 }
                 .into(),
                 maker: "openDJ".into(),
-                format: "Built in".into(),
+                format: tr!("Built in").into(),
                 tint: TINT_MIDI,
                 ..LiveItem::default()
             },
             CAT_MIDI_FX,
-            vec![Vec::new(), vec!["openDJ".into()], vec!["Built in".into()]],
+            vec![Vec::new(), vec!["openDJ".into()], vec![tr!("Built in")]],
         )
     }));
     // Each preset after everything, under its instrument: a plugin's own
@@ -1272,9 +1290,9 @@ fn entries(s: &State) -> Vec<Entry> {
                 index: i as i32,
                 name: p.name.as_str().into(),
                 r#type: if p.from_plugin {
-                    "Plugin preset"
+                    tr_str!("Plugin preset")
                 } else {
-                    "Preset"
+                    tr_str!("Preset")
                 }
                 .into(),
                 maker: p.instrument_name.as_str().into(),
@@ -1315,14 +1333,19 @@ fn entries(s: &State) -> Vec<Entry> {
 
 /// The order a menu's values come in: the tag lists' own for tags and
 /// kinds, name order for the rest.
-fn value_order(facet: usize) -> Vec<&'static str> {
+fn value_order(facet: usize) -> Vec<String> {
+    let own = |v: &[&str]| v.iter().map(|s| s.to_string()).collect();
     match facet {
-        F_KIND => KINDS.iter().chain(FX_KINDS.iter()).copied().collect(),
-        F_TYPE => presets::TYPES.to_vec(),
-        SUBTYPE => presets::subtypes().collect(),
-        F_GENRE => presets::GENRES.to_vec(),
-        F_STYLE => presets::STYLES.to_vec(),
-        F_CHARACTER => presets::CHARACTERS.to_vec(),
+        F_KIND => KINDS
+            .iter()
+            .map(|k| translate_str(k).to_string())
+            .chain(FX_KINDS.iter().map(|k| translate_here("effects", k)))
+            .collect(),
+        F_TYPE => own(&presets::TYPES),
+        SUBTYPE => presets::subtypes().map(str::to_string).collect(),
+        F_GENRE => own(&presets::GENRES),
+        F_STYLE => own(&presets::STYLES),
+        F_CHARACTER => own(&presets::CHARACTERS),
         _ => Vec::new(),
     }
 }
@@ -1643,16 +1666,16 @@ fn keep_subtypes(s: &mut State) {
 
 /// What the count line calls `n` of what a category lists.
 fn count_text(category: i32, n: usize, presets: usize) -> String {
-    let (one, many) = match category {
-        CAT_INSTRUMENTS => ("instrument", "instruments"),
-        CAT_DRUMS => ("drum instrument", "drum instruments"),
-        CAT_AUDIO_FX | CAT_MIDI_FX => ("effect", "effects"),
-        _ => ("item", "items"),
-    };
     let rows = n - presets;
-    let mut text = format!("{rows} {}", if rows == 1 { one } else { many });
+    let mut text = match category {
+        CAT_INSTRUMENTS => trn!("{} instrument", "{} instruments", rows),
+        CAT_DRUMS => trn!("{} drum instrument", "{} drum instruments", rows),
+        CAT_AUDIO_FX | CAT_MIDI_FX => trn!("{} effect", "{} effects", rows),
+        _ => trn!("{} item", "{} items", rows),
+    };
     if presets > 0 {
-        text += &format!(" · {presets} preset{}", if presets == 1 { "" } else { "s" });
+        text += " · ";
+        text += &trn!("{} preset", "{} presets", presets);
     }
     text
 }
@@ -1665,6 +1688,10 @@ pub(crate) fn refresh(app: &AppWindow) {
         s.presets = found;
         star_liked(s);
         s.picks.resize(FACETS.len(), HashSet::new());
+        if s.lang != opendj_i18n::current() {
+            s.lang = opendj_i18n::current();
+            s.picks[F_KIND].clear();
+        }
         let Listing {
             rows,
             facets,
@@ -1675,19 +1702,23 @@ pub(crate) fn refresh(app: &AppWindow) {
         let (empty, page, tab) = if !rows.is_empty() {
             ("", -1, 0)
         } else if picked {
-            ("Nothing has every pick. Clear some filters.", -1, 0)
+            (
+                tr_str!("Nothing has every pick. Clear some filters."),
+                -1,
+                0,
+            )
         } else if !s.search.is_empty() {
-            ("Nothing matches the search.", -1, 0)
+            (tr_str!("Nothing matches the search."), -1, 0)
         } else {
             match s.category {
-                CAT_FAVORITES => ("Nothing starred yet. Click ☆ on a row.", -1, 0),
+                CAT_FAVORITES => (tr_str!("Nothing starred yet. Click ☆ on a row."), -1, 0),
                 CAT_RECENT => (
-                    "Nothing played yet. What goes onto a deck shows here.",
+                    tr_str!("Nothing played yet. What goes onto a deck shows here."),
                     -1,
                     0,
                 ),
                 CAT_DRUMS => (
-                    "No drum plugins yet. Tick them in Settings › Instruments & plugins…",
+                    tr_str!("No drum plugins yet. Tick them in Settings › Instruments & plugins…"),
                     crate::prefs::PLUGINS_PAGE,
                     crate::prefs::PLUGIN_INSTRUMENTS_TAB,
                 ),
@@ -1724,8 +1755,8 @@ pub(crate) fn refresh(app: &AppWindow) {
                     }
                 }
                 JamFacet {
-                    label: menu_label(facet.name, &picks).into(),
-                    name: facet.name.into(),
+                    label: menu_label(&translate_here("instruments", facet.name), &picks).into(),
+                    name: translate_here("instruments", facet.name).into(),
                     shown: !facet.values.is_empty() && f != SUBTYPE,
                     open: s.open_facets.contains(&f),
                     picked: picks.len() as i32,
@@ -1810,7 +1841,7 @@ fn strips(status: &[String], names: &[String], colors: &[i32], clock: &str) -> V
                             if groove {
                                 "Groove".to_string()
                             } else {
-                                format!("Ch {}", n + 1)
+                                tr!("Ch {}", n + 1)
                             }
                         },
                         String::from,
@@ -1923,6 +1954,22 @@ mod tests {
         assert_eq!(parse(&payload(PRESET, ITEM)), None);
         assert_eq!(parse("opendj-live:11:0"), None);
         assert_eq!(parse("opendj-live:1:x"), None);
+    }
+
+    /// The kind is matched by the tint and the Drums category, so it stays
+    /// the English word; the row translates it where it is shown.
+    #[test]
+    fn a_plugin_kind_is_the_same_in_every_language() {
+        let drums = Plugin {
+            key: "clap:kit".into(),
+            base: "Kit".into(),
+            maker: "M".into(),
+            format: "CLAP",
+            kind: plugin_kind(&["Drum-Machine".to_string()]),
+        };
+        assert_eq!(drums.kind, "Drums");
+        assert_eq!(plugin_tint(&drums), TINT_DRUMS);
+        assert_eq!(plugin_kind(&["sampler".to_string()]), "Sampler");
     }
 
     fn state(category: i32) -> State {

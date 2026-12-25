@@ -283,11 +283,59 @@ SVG file each:
 | `jog/ring.svg` | the jog's platter, turning with the record |
 | `jog/center.svg` | the jog's centre, under its readouts; it stays still |
 
-Faces keep their own colours. Draw them square for knobs and the jog; caps
+A face can name its colours instead of fixing them: write
+`var(--raised)`, `var(--accent)` or any base colour or [token](/docs/dev/skin-tokens)
+name, and openDJ fills in the colour of the scheme showing, so one picture
+follows Dark, Light and every scheme. `var(--deck)` gives the accent for
+now. A name openDJ doesn't know draws in the text colour, and
+`opendj skin validate` says which. Draw them square for knobs and the jog; caps
 are fitted into the space the built-in cap takes. The arcs round knobs,
 the jog's progress ring and the fader tracks stay, drawn in your scheme's
 colours. Leave a file out and that control keeps its built-in look. The
 same checks as icons apply.
+
+### Frames and button faces
+
+A skin can give panels and buttons their own shapes: bevels, chamfered
+corners, a hardware-style edge. Each is one SVG that openDJ stretches to
+the panel's or button's size in nine slices, so its corners keep their
+size and only the edges and the middle stretch. Say how wide the corners
+are with `data-slice` on the `<svg>` element, in the picture's own units:
+one number for all four sides, two (top and bottom, then the sides) or
+four (top, right, bottom, left).
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" data-slice="14">…</svg>
+```
+
+| File | Draws |
+| --- | --- |
+| `frames/deck.svg` | the deck's body (under the pads, jog and transport) |
+| `frames/mixer.svg` | the mixer |
+| `frames/fx-slot.svg` | each effect in the FX bar |
+| `frames/card.svg` | the cards in Settings |
+| `frames/top-bar.svg` | the top bar |
+| `frames/library.svg` | an edge round the library, drawn over it |
+| `frames/waveform.svg` | an edge round the waveforms, drawn over them |
+| `buttons/button.svg` | plain buttons |
+| `buttons/pill.svg` | lit pills (SYNC's look and the like) |
+| `buttons/pad.svg` | performance pads |
+| `buttons/play.svg`, `buttons/cue.svg`, `buttons/sync.svg` | the transport buttons |
+| `buttons/tab.svg` | the pad mode tabs |
+
+Each button can have `-hover`, `-on` and `-pressed` versions too
+(`buttons/button-on.svg`); a missing one uses the plain face, and pressed
+uses the on face. Labels and icons stay on top in your scheme's colours.
+The library and waveform frames are drawn over their panel, so leave
+their middle empty: rows and waves keep their own solid fill. Name
+colours with `var(--token)` as for control faces so frames follow every
+scheme. Leave a file out and that panel or button keeps openDJ's look.
+A card's rows share one frame, each showing its part, so keep the
+middle of `frames/card.svg` one flat colour. A lit button shows its `-on`
+face with white or near-black text (whichever reads on your `selection`
+colour), so give `-on` a `var(--selection)` fill; the deck's own colour
+on lit buttons (CUE, SYNC) gives way to the face for now.
+Circuit's chamfered panels and buttons are an example.
 
 ### Background and logo
 
@@ -406,8 +454,53 @@ controls = "band.mic.show"
 A layout only arranges parts openDJ already has, and holds no code. A
 misspelt or unknown name is a warning with its file and line, and the base
 layout fills in. Starting with **Shift** (safe start) skips skin layouts.
-The Circuit sample skin comes with one, Circuit Stage: copy it to see the
-file.
+The Circuit sample skin comes with two, Circuit Stage and Circuit Console:
+copy them to see the files.
+
+#### Deck canvas
+
+In a 2-Deck layout, `[deck.canvas]` places each deck's own parts freely on
+a picture of your own, like a hardware unit's faceplate. Draw the left
+deck, with the mixer on its right; the right-hand deck shows it flipped.
+
+```toml
+[deck.canvas]
+size = [800, 200]                # design units
+background = "canvas/deck.svg"   # optional
+
+[[deck.canvas.place]]
+part = "jog"
+at = [438, 4]                    # top-left corner
+size = [180, 150]
+
+[[deck.canvas.place]]
+part = "play"
+at = [532, 158]
+size = [88, 36]
+```
+
+- `size` is the canvas in design units. openDJ scales it to each deck at
+  the largest size that fits, keeping its shape, and centres it. A deck's
+  body is about four times as wide as it is tall, so a shape near
+  `[800, 200]` fills it without gaps at the sides.
+- `background` is an SVG in the skin. Like frames, its colours can name
+  tokens such as `var(--panel)` or `var(--accent)`, so it follows the
+  scheme showing.
+- Each `[[deck.canvas.place]]` puts one `part` at `at` with `size`, both in
+  design units. The parts are `jog`, `play`, `cue`, `sync`, `tempo`,
+  `pads`, `loop`, `bpm`, `key` and `time`; each works as it does on the
+  usual deck and lays itself out in the box it gets.
+- `mirror = false` keeps the right-hand deck the same way round.
+
+The deck's header, with its title and overview, stays above the canvas. A
+part you don't place is left off the deck (a controller still reaches it),
+so place everything a DJ needs. A part placed twice, an unknown part or a
+part reaching past the canvas is a warning; a part bigger than its box is
+cut off at its edge. Keep Play, CUE and SYNC big enough to hit in a dark
+booth. The right-hand deck flips the background too, so keep words and
+logos out of it or set `mirror = false`. Under a canvas, the `[deck]`
+styles `tempo` and `transport` do nothing. Only `base = "2-deck"` layouts
+take a canvas; 4-Deck keeps its strips.
 
 ### Making a skin with an AI assistant
 
@@ -437,8 +530,11 @@ It takes a skin's name in the Skins folder, a folder or a `.opendjskin`
 file, and prints one line per problem, `file:line: message`: an unknown or
 misspelt name, a renamed token (with its new name), a value that can't be
 read, text with contrast under 4.5:1 against what it sits on, a preview
-over 2 MB, or an icon with no built-in icon of its name or that openDJ
-refuses. These are warnings: the rest of the skin still applies. It exits
+over 2 MB, an icon with no built-in icon of its name or that openDJ
+refuses, or a frame or button face without a usable `data-slice` or with
+a colour name openDJ doesn't know. A last line lists what the skin brings
+(icons, control faces, frames, button faces with their states, fonts,
+layouts, pictures). These are warnings: the rest of the skin still applies. It exits
 with 1 only when the skin can't load at all (no `id`, `name`, `license` or
 `skin_api`, or files it can't read).
 
@@ -455,7 +551,10 @@ a copy of another app's.
 
 To list it in the gallery, sign in with GitHub and use **Share a skin** on
 [opendj.app/skins](https://opendj.app/skins/). The upload is checked like
-`opendj skin validate`: errors stop it, warnings show on its page. The
+`opendj skin validate`: errors stop it, warnings show on its page.
+The page also draws the skin's control faces, frames and button faces
+(each button with its hover, on and pressed faces) in the scheme picked
+under the preview, so people see its shapes before they get it. The
 gallery takes open licences only (CC0, CC BY, CC BY-SA, GPL, MIT, OFL) and
 original looks: a skin named after another DJ app isn't listed. The id in
 `skin.toml` is yours once uploaded. To publish a new version, raise

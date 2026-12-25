@@ -1115,13 +1115,21 @@
             </control>
 
             <control>
-                <description>BEAT FX LEVEL/DEPTH - rotate (MSB) - Adjust FX Level (mix) and BEAT FX Depth (meta) in the
-                    selected slot
-                </description>
+                <description>BEAT FX LEVEL/DEPTH - rotate (MSB) - the Beat FX depth (meta) in the selected slot</description>
                 <group>[EffectRack1_EffectUnit5]</group>
-                <key>PioneerDDJFLX4.beatFxLevelDepthRotate</key>
+                <key>PioneerDDJFLX4.beatFxLevelDepthMSBRotate</key>
                 <status>0xB4</status>
                 <midino>0x02</midino>
+                <options>
+                    <Script-Binding/>
+                </options>
+            </control>
+            <control>
+                <description>BEAT FX LEVEL/DEPTH - rotate (LSB) - the Beat FX depth (meta) in the selected slot</description>
+                <group>[EffectRack1_EffectUnit5]</group>
+                <key>PioneerDDJFLX4.beatFxLevelDepthLSBRotate</key>
+                <status>0xB4</status>
+                <midino>0x22</midino>
                 <options>
                     <Script-Binding/>
                 </options>
@@ -3824,7 +3832,7 @@
                 <group>[Channel1]</group>
                 <key>play_indicator</key>
                 <status>0x90</status>  <!-- First byte sent to device -->
-                <midino>0x47</midino>  <!-- Second byte -->
+                <midino>0x0E</midino>  <!-- Second byte -->
                 <on>0x7F</on>
                 <minimum>0.5</minimum>
             </output>
@@ -3832,7 +3840,7 @@
                 <group>[Channel2]</group>
                 <key>play_indicator</key>
                 <status>0x91</status>  <!-- First byte sent to device -->
-                <midino>0x47</midino>  <!-- Second byte -->
+                <midino>0x0E</midino>  <!-- Second byte -->
                 <on>0x7F</on>
                 <minimum>0.5</minimum>
             </output>
@@ -3860,7 +3868,7 @@
                 <group>[Channel1]</group>
                 <key>cue_indicator</key>
                 <status>0x90</status>
-                <midino>0x47</midino>
+                <midino>0x48</midino>
                 <on>0x7F</on>
                 <minimum>0.5</minimum>
             </output>
@@ -3868,7 +3876,7 @@
                 <group>[Channel2]</group>
                 <key>cue_indicator</key>
                 <status>0x91</status>
-                <midino>0x47</midino>
+                <midino>0x48</midino>
                 <on>0x7F</on>
                 <minimum>0.5</minimum>
             </output>

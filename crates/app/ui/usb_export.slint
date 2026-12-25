@@ -125,7 +125,7 @@ export component UsbExportDialog inherits Rectangle {
             HorizontalLayout {
                 spacing: 8px;
                 Text {
-                    text: "Export to USB";
+                    text: @tr("Export to USB");
                     color: Theme.text;
                     font-size: 16px;
                     font-weight: 700;
@@ -149,7 +149,7 @@ export component UsbExportDialog inherits Rectangle {
                 Rectangle { }
             }
             Text {
-                text: UsbExport.what + " · " + UsbExport.track-count + (UsbExport.track-count == 1 ? " track" : " tracks");
+                text: UsbExport.what + " · " + @tr("{n} track" | "{n} tracks" % UsbExport.track-count);
                 color: Theme.text;
                 font-size: 13px;
                 wrap: word-wrap;
@@ -162,7 +162,7 @@ export component UsbExportDialog inherits Rectangle {
                     Heading { text: "DRIVE"; vertical-alignment: center; }
                     Rectangle { }
                     Text {
-                        text: "Refresh";
+                        text: @tr("Refresh");
                         color: Theme.lilac-text;
                         font-size: 11px;
                         TouchArea {
@@ -172,7 +172,7 @@ export component UsbExportDialog inherits Rectangle {
                     }
                 }
                 if UsbExport.drives.length == 0: Text {
-                    text: "No drives found. Plug in a USB stick formatted FAT32 or exFAT, then Refresh.";
+                    text: @tr("No drives found. Plug in a USB stick formatted FAT32 or exFAT, then Refresh.");
                     color: Theme.text-dim;
                     font-size: 12px;
                     wrap: word-wrap;
@@ -190,38 +190,38 @@ export component UsbExportDialog inherits Rectangle {
                 VerticalLayout {
                     spacing: 2px;
                     Choice {
-                        text: "All Pioneer DJ players";
-                        detail: "Writes both Pioneer libraries below.";
+                        text: @tr("All Pioneer DJ players");
+                        detail: @tr("Writes both Pioneer libraries below.");
                         picked: UsbExport.format == 0;
                         clicked => { UsbExport.format = 0; }
                     }
                     Choice {
-                        text: "CDJ-3000, NXS2 and older, XDJ-XZ, XDJ-RX3";
-                        detail: "Device Library (export.pdb).";
+                        text: @tr("CDJ-3000, NXS2 and older, XDJ-XZ, XDJ-RX3");
+                        detail: @tr("Device Library (export.pdb).");
                         picked: UsbExport.format == 1;
                         clicked => { UsbExport.format = 1; }
                     }
                     Choice {
                         text: "CDJ-3000X, XDJ-AZ, OPUS-QUAD, OMNIS-DUO";
-                        detail: "OneLibrary (exportLibrary.db).";
+                        detail: @tr("OneLibrary (exportLibrary.db).");
                         picked: UsbExport.format == 2;
                         clicked => { UsbExport.format = 2; }
                     }
                     Choice {
-                        text: "Denon DJ Prime and SC, Numark, Rane";
-                        detail: "Engine DJ library (Engine Library/Database2/m.db).";
+                        text: @tr("Denon DJ Prime and SC, Numark, Rane");
+                        detail: @tr("Engine DJ library (Engine Library/Database2/m.db).");
                         picked: UsbExport.format == 3;
                         clicked => { UsbExport.format = 3; }
                     }
                     Choice {
-                        text: "Pioneer DJ and Engine DJ players";
-                        detail: "Writes all three libraries. The music is on the stick once.";
+                        text: @tr("Pioneer DJ and Engine DJ players");
+                        detail: @tr("Writes all three libraries. The music is on the stick once.");
                         picked: UsbExport.format == 4;
                         clicked => { UsbExport.format = 4; }
                     }
                 }
                 Text {
-                    text: "The stick's playlists are replaced by these. Music already on it stays, and isn't copied again. This hasn't been tried on a player yet, so check the stick before a gig.";
+                    text: @tr("The stick's playlists are replaced by these. Music already on it stays, and isn't copied again. This hasn't been tried on a player yet, so check the stick before a gig.");
                     color: Theme.text-dim;
                     font-size: 11px;
                     wrap: word-wrap;
@@ -262,15 +262,15 @@ export component UsbExportDialog inherits Rectangle {
                 alignment: end;
                 spacing: 8px;
                 if UsbExport.running: ExportButton {
-                    text: "Stop";
+                    text: @tr("Stop");
                     clicked => { UsbExport.cancel(); }
                 }
                 if !UsbExport.running: ExportButton {
-                    text: UsbExport.result == "" ? "Cancel" : "Close";
+                    text: UsbExport.result == "" ? @tr("Cancel") : @tr("Close");
                     clicked => { UsbExport.open = false; }
                 }
                 if UsbExport.result == "" && !UsbExport.running: ExportButton {
-                    text: "Export";
+                    text: @tr("Export");
                     primary: true;
                     enabled: UsbExport.drive >= 0 && UsbExport.track-count > 0;
                     clicked => { UsbExport.start(); }

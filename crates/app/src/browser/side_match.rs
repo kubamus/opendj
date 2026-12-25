@@ -4,6 +4,7 @@
 //! best with it, by the fewest key steps and the smallest tempo change
 //! (Keep going's measure). A track dropped on the tab is linked to it.
 
+use opendj_i18n::tr_str;
 use std::collections::HashSet;
 
 use super::track_menu::main_artist;
@@ -97,8 +98,8 @@ impl Browser {
         let mut rows = Vec::new();
         for (heading, ids) in [
             ("Versions", &linked),
-            ("Played with", &history),
-            ("Mixes well", &suggested),
+            (tr_str!("Played with"), &history),
+            (tr_str!("Mixes well"), &suggested),
         ] {
             if ids.is_empty() {
                 continue;

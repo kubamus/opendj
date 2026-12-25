@@ -7,7 +7,10 @@
 
 mod apply;
 mod base;
+mod canvas;
 mod check;
+mod face_colors;
+mod frames;
 mod icons;
 mod layout;
 mod pack;
@@ -19,9 +22,14 @@ mod svg;
 mod tweaks;
 
 pub use base::{resolve_in, resolve_with, shift, Overrides, BASES};
+pub use canvas::{CanvasPlace, DeckCanvas, CANVAS_PARTS};
 pub use check::{
     contrast, line_of, low_contrast, low_contrast_in, renamed, validate, Report, CONTRAST_PAIRS,
     MAX_PREVIEW, MIN_CONTRAST, RENAMED,
+};
+pub use face_colors::{face_tokens, fill_tokens, token_for, DECK_TOKEN};
+pub use frames::{
+    button_names, frame_names, slice_of, svg_size, Art, BUTTONS, BUTTON_STATES, FRAMES, FRAMES_OVER,
 };
 pub use layout::{
     parse_layout, BandSettings, DeckStyle, LayoutOption, SkinLayout, BAND_HEIGHTS, DECK_HEADER,

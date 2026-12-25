@@ -256,6 +256,7 @@ tick-played	11x11	one-colour
 tick-step	10x8	one-colour
 tip-arrow-left	6x12	one-colour
 tip-arrow-right	6x12	one-colour
+trails	20x12	one-colour
 triangle-left	8x10	one-colour
 triangle-right	8x10	one-colour
 up-down	7x11	one-colour

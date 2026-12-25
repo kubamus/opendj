@@ -363,7 +363,7 @@ fn track(c: &DjmdContentView, file: PathBuf, mut cues: Vec<rbox_masterdb::DjmdCu
     let mut memory = MEMORY_CUE;
     for q in &cues {
         let seconds = q.in_msec as f64 / 1000.0;
-        let end = (q.out_msec > q.in_msec).then(|| q.out_msec as f64 / 1000.0);
+        let end = (q.out_msec > q.in_msec).then_some(q.out_msec as f64 / 1000.0);
         let label = q.comment.clone().unwrap_or_default();
         if q.kind == 0 {
             hotcues.push(Hotcue {

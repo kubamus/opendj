@@ -1,0 +1,286 @@
+// 4-Deck Grid: four equal decks in two rows, 1 | 2 over 3 | 4, each row's
+// two channels in a mixer between its decks, and the crossfader in a thin
+// bar between the rows. Each deck carries its own scrolling waveform over
+// its overview, no lanes over the decks. A deck: the cover, title, time,
+// the BPM over the key and the big deck number along the top; the phase
+// strip (when the phase meter is on), the waveform and the overview, with
+// the tempo column on the right (tempo ▾, fader, key lock); along the
+// foot PLAY, CUE, the loop (IN, OUT, ‹ length ›), Instrumental | Acapella,
+// four hot cues and SYNC under the tempo column. The FX bar under the
+// decks keeps FX 1 under the left decks, Beat FX under the mixers and
+// FX 2 under the right decks.
+import { TrackDrag } from "library.slint";
+import { InstrumentsUi } from "instruments.slint";
+import { SkinPicture } from "skin_picture.slint";
+import { Theme } from "theme.slint";
+import { ControlButton, ControlFader, Controls, CueHeadphones, PillMeter, SyncButton } from "controls.slint";
+import { BeatCounter, DeckClock, DeckClocks, DeckInfo, HotcueCell, PlayButton } from "deck.slint";
+import { LoopUnit, StemMixButtons } from "deck_pads.slint";
+import { Pitch } from "deck_tempo.slint";
+import { BeatStrip, DeckCover, KeyLabel, KeyStepper } from "deck_header.slint";
+import { Knob, ModeStack, SideKnob } from "mixer.slint";
+import { Waveform } from "wave_view.slint";
+import { FourCrossfader } from "four_crossfader.slint";
+import { Icons } from "icons.slint";
+
+export global GridUi {
+    // A deck's height, header to foot.
+    out property <length> deck-height: 228px;
+    // The bar between the rows.
+    out property <length> bar-height: 32px;
+    // The scrolling waveform's height in each deck.
+    out property <length> wave-height: 62px;
+}
+
+// The overview: a click jumps there, a drag moves through the track.
+component GridOverview inherits Rectangle {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <image> overview;
+    property <int> position-index: Controls.resolve(group, "playposition");
+    background: Theme.well;
+    clip: true;
+    Image { width: parent.width; height: parent.height; source: overview; image-fit: fill; }
+    TouchArea {
+        enabled: info.loaded;
+        mouse-cursor: info.loaded ? MouseCursor.ew-resize : MouseCursor.default;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                Controls.set-value(position-index, clamp(self.mouse-x / self.width, 0, 1));
+            }
+        }
+        moved => {
+            if self.pressed {
+                Controls.set-value(position-index, clamp(self.mouse-x / self.width, 0, 1));
+            }
+        }
+    }
+}
+
+// A cell of the deck's foot row.
+component Cell inherits Rectangle {
+    border-radius: Theme.small-radius;
+    background: Theme.pill;
+    border-width: 1px;
+    border-color: Theme.n-2c2c31;
+    clip: true;
+}
+
+// One deck of the grid.
+export component GridDeck inherits Rectangle {
+    in property <int> deck;
+    in property <DeckInfo> info;
+    in property <image> wave;
+    in property <image> overview;
+    out property <length> wave-width: wv.width;
+    out property <length> overview-width: ov.width;
+    out property <length> overview-height: ov.height;
+    property <string> group: "[Channel" + (deck + 1) + "]";
+    property <color> tint: Theme.deck-color(deck);
+    property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
+    property <DeckClock> clock: DeckClocks.of(group);
+    property <length> tempo-w: 66px;
+    // Nothing loaded: a drop area in place of the waveforms, the foot row
+    // dimmed; the number, tempo and SYNC stay.
+    property <bool> empty: !info.loaded && !info.fetching;
+    background: SkinPicture.in-decks ? Theme.well.with-alpha(0.5) : Theme.well;
+    // Files dragged in from Finder or a file manager (see TrackDrag.files-over).
+    property <bool> under-files: TrackDrag.files-x >= self.absolute-position.x && TrackDrag.files-x < self.absolute-position.x + self.width
+        && TrackDrag.files-y >= self.absolute-position.y && TrackDrag.files-y < self.absolute-position.y + self.height;
+    property <bool> files-here: TrackDrag.files-over && under-files;
+    property <int> files-dropped: TrackDrag.files-dropped;
+    changed files-dropped => {
+        if under-files {
+            TrackDrag.drop-files(deck);
+        }
+    }
+    // Tracks dragged from the browser load here, as on the other layouts.
+    drop := DropArea {
+        can-drop(e) => { TrackDrag.accepts(e.data) || InstrumentsUi.item(e.data) >= 0 ? DragAction.copy : DragAction.none }
+        dropped(e) => {
+            if InstrumentsUi.item(e.data) >= 0 {
+                InstrumentsUi.drop(deck, InstrumentsUi.item(e.data));
+            } else {
+                TrackDrag.drop(deck, e.data);
+            }
+            TrackDrag.active = false;
+            InstrumentsUi.dragging = false;
+            DragAction.copy
+        }
+    }
+    VerticalLayout {
+        padding: 6px;
+        spacing: 4px;
+        // Cover, title and artist, the time, the BPM over the key, and the
+        // deck's number in its colour.
+        HorizontalLayout {
+            height: 40px;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: center;
+                if !empty: DeckCover { size: 34px; deck: deck; tint: tint; info: info; compact: true; occupied: info.loaded; playing: playing; }
+                if empty: Rectangle { width: 34px; height: 34px; border-radius: Theme.corner(4px); border-width: 1px; border-color: Theme.n-48484c; }
+            }
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                Text { text: info.loaded || info.fetching ? info.title : @tr("Empty"); color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                Text { text: info.loaded ? info.artist : @tr("No track loaded"); color: Theme.text-dim; font-size: 11px; overflow: elide; }
+            }
+            if !empty: VerticalLayout {
+                alignment: center;
+                Text {
+                    text: info.loaded ? "-" + clock.remaining-seconds : "-0:00";
+                    color: clock.end-flash-time ? Theme.danger : Theme.text;
+                    font-size: 20px;
+                    font-weight: 500;
+                    horizontal-alignment: right;
+                }
+            }
+            if !empty: VerticalLayout {
+                alignment: center;
+                spacing: 1px;
+                Text { text: info.loaded ? info.bpm : "– –"; color: Theme.text; font-size: 16px; font-weight: 600; font-family: Theme.number-font; horizontal-alignment: center; }
+                HorizontalLayout { alignment: center; spacing: 2px; KeyStepper { group: group; info: info; compact: true; } KeyLabel { group: group; info: info; compact: true; } }
+            }
+            Text {
+                width: tempo-w - 10px;
+                text: deck + 1;
+                color: tint;
+                font-size: 34px;
+                font-weight: 500;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        // The phase strip, the waveform and the overview, the tempo
+        // column beside them.
+        HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 6px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                if BeatCounter.phase-meter && !empty: BeatStrip { count: BeatCounter.decks[deck]; loaded: info.loaded; }
+                // Kept while empty, at no height, so the renderer's sizes
+                // stay valid.
+                wv := Waveform { height: empty ? 0px : GridUi.wave-height; visible: !empty; source: wave; group: group; info: info; deck: deck; first: deck == 0; }
+                ov := GridOverview { vertical-stretch: empty ? 0 : 1; max-height: empty ? 0px : 1000px; visible: !empty; group: group; info: info; overview: overview; }
+                if empty: Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: Theme.corner(6px);
+                    border-width: 1px;
+                    border-color: Theme.n-48484c;
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        HorizontalLayout { alignment: center; Image { width: 18px; height: 18px; source: Icons.download; colorize: Theme.text-dim; } }
+                        Text { text: @tr("Drop a track on deck {}", (deck + 1)); color: Theme.text-dim; font-size: 14px; horizontal-alignment: center; }
+                        Text { text: @tr("or right-click a track › Load on Deck"); color: Theme.n-6e6e73; font-size: 11px; horizontal-alignment: center; }
+                    }
+                }
+            }
+            Pitch { width: tempo-w; group: group; info: info; tint: tint; sync: false; }
+        }
+        // The foot row, dimmed while the deck is empty (SYNC stays).
+        HorizontalLayout {
+            height: 34px;
+            spacing: 4px;
+            HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 4px;
+                opacity: empty ? 0.35 : 1;
+                PlayButton { width: 54px; group: group; tint: tint; tour-id: group + ",play"; }
+                ControlButton { width: 54px; group: group; key: "cue_default"; text: "CUE"; momentary: true; tint: Theme.cue-lit; outline-when-lit: true; font-size: 12px; tour-id: group + ",cue_default"; }
+                LoopUnit { group: group; info: info; }
+                Cell { width: 73px; StemMixButtons { deck: deck; flat: true; height: parent.height; } }
+                // The room left over, so the deck can grow with the window.
+                Rectangle { horizontal-stretch: 1; min-width: 0px; }
+                for i in 4: HotcueCell {
+                    group: group;
+                    deck: deck;
+                    number: i + 1;
+                    tint: Theme.hotcues[i];
+                    width: 34px;
+                }
+            }
+            SyncButton { width: tempo-w; group: group; tint: tint; font-size: 11px; radius: Theme.small-radius; menu-right-aligned: true; tour-id: group + ",sync_enabled"; }
+        }
+    }
+    if TrackDrag.active || InstrumentsUi.dragging || TrackDrag.files-over || drop.has-drag: Rectangle {
+        border-radius: Theme.radius + Theme.corner(2px);
+        border-width: drop.has-drag || files-here ? 3px : 2px;
+        border-color: drop.has-drag || files-here ? tint : tint.transparentize(0.55);
+        background: drop.has-drag || files-here ? tint.transparentize(0.9) : transparent;
+    }
+}
+
+// HIGH, MID and LOW (or the stems or sculpt knobs) over the meter, the
+// headphone cue under it.
+component GridEqColumn inherits VerticalLayout {
+    in property <int> deck;
+    width: 50px;
+    SideKnob { height: 42px; deck: deck; place: 0; size: 29px; caps: true; }
+    SideKnob { height: 42px; deck: deck; place: 1; size: 29px; caps: true; }
+    SideKnob { height: 42px; deck: deck; place: 2; size: 29px; caps: true; }
+    HorizontalLayout {
+        vertical-stretch: 1;
+        alignment: center;
+        padding-top: 6px;
+        padding-bottom: 6px;
+        PillMeter { group: "[Channel" + (deck + 1) + "]"; }
+    }
+    HorizontalLayout { height: 20px; alignment: center; CueHeadphones { group: "[Channel" + (deck + 1) + "]"; tint: Theme.deck-color(deck); tour-id: "[Channel" + (deck + 1) + "],pfl"; } }
+}
+
+// One channel of a row's mixer: on the outer side the knob mode, the
+// filter, GAIN, then the fader to the foot; on the inner side HIGH, MID,
+// LOW, the meter and the headphone cue.
+component GridChannel inherits HorizontalLayout {
+    in property <int> deck;
+    in property <bool> on-right;
+    property <string> group: "[Channel" + (deck + 1) + "]";
+    spacing: 4px;
+    if on-right: GridEqColumn { deck: deck; }
+    VerticalLayout {
+        width: 58px;
+        spacing: 2px;
+        ModeStack { }
+        SideKnob { height: 42px; deck: deck; place: 3; size: 27px; caps: true; cfx-menu-left: on-right; }
+        Knob { group: group; key: "pregain"; label: "Gain"; size: 25px; look: 4; readout: 1; caps: true; arc-color: Theme.accent; }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            alignment: center;
+            ControlFader { group: group; key: "volume"; tint: Theme.play-lit; ticks: 5; width: 30px; look: 1; tour-id: group + ",volume"; }
+        }
+    }
+    if !on-right: GridEqColumn { deck: deck; }
+}
+
+// A row's mixer, as wide as the 2-Deck mixer, so the Beat FX under it
+// lines up.
+export component GridMixer inherits Rectangle {
+    in property <int> left;
+    in property <int> right;
+    background: SkinPicture.plate;
+    border-width: SkinPicture.plate-edge-width;
+    border-color: SkinPicture.plate-edge;
+    width: 254px;
+    HorizontalLayout {
+        padding: 6px;
+        spacing: 4px;
+        alignment: space-between;
+        GridChannel { deck: left; }
+        Rectangle { width: 1px; background: Theme.n-2c2c31; }
+        GridChannel { deck: right; on-right: true; }
+    }
+}
+
+// The bar between the rows: the crossfader in the middle, the decks on
+// each side as chips at its ends.
+export component GridBar inherits Rectangle {
+    background: SkinPicture.plate;
+    height: GridUi.bar-height;
+    FourCrossfader { x: (parent.width - self.width) / 2; width: min(420px, parent.width - 24px); height: 28px; y: 2px; }
+}

@@ -3,9 +3,11 @@
 //! the footer's ring and the panel it opens, with Pause, Stop and Do next;
 //! and the track list's Stems column.
 
+use opendj_i18n::tr_str;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use opendj_engine::background::{self, Task, WhilePlaying};
@@ -34,7 +36,8 @@ pub(super) struct Shown {
     at: Option<Instant>,
     done_until: Option<Instant>,
     had_tasks: bool,
-    rows: Vec<TaskRow>,
+    /// The panel's rows, updated in place (see [`show_rows`]).
+    rows: Option<Rc<VecModel<TaskRow>>>,
     stems: StemsBatch,
     /// The separations as last put in the Stems column.
     stems_cells: HashMap<PathBuf, SharedString>,
@@ -75,19 +78,33 @@ fn label(t: &Track) -> String {
     }
 }
 
-/// Whether two sets of rows show the same. A row's `next` is a model, and
-/// models compare by pointer, so `==` always differed while a task had
-/// tracks waiting: the panel's rows were replaced and the window redrawn
-/// four times a second.
-fn same_rows(a: &[TaskRow], b: &[TaskRow]) -> bool {
-    let bare = |r: &TaskRow| TaskRow {
-        next: Default::default(),
-        ..r.clone()
-    };
-    a.len() == b.len()
-        && a.iter()
-            .zip(b)
-            .all(|(x, y)| bare(x) == bare(y) && x.next.iter().eq(y.next.iter()))
+/// Shows `rows` in the panel's `model`, touching only the rows that
+/// changed and keeping each row's place. Replacing the whole model builds
+/// every row's buttons again, and a click whose press and release fall
+/// either side of that is lost: with a task that counts up several times a
+/// second, Pause and Do next took a few tries. A row's `next` is a model
+/// too, and models compare by pointer, so the one shown is kept while it
+/// lists the same tracks. Returns the rows it touched.
+fn show_rows(model: &VecModel<TaskRow>, rows: Vec<TaskRow>) -> Vec<usize> {
+    let mut touched = Vec::new();
+    for i in (rows.len()..model.row_count()).rev() {
+        model.remove(i);
+    }
+    for (i, mut row) in rows.into_iter().enumerate() {
+        let Some(old) = model.row_data(i) else {
+            model.push(row);
+            touched.push(i);
+            continue;
+        };
+        if old.next.iter().eq(row.next.iter()) {
+            row.next = old.next.clone();
+        }
+        if row != old {
+            model.set_row_data(i, row);
+            touched.push(i);
+        }
+    }
+    touched
 }
 
 fn next_model(next: Vec<TaskWaiting>) -> ModelRc<TaskWaiting> {
@@ -204,10 +221,12 @@ impl Browser {
         let all_paused = !rows.is_empty() && rows.iter().all(|r| r.paused);
         ui.set_overall(overall);
         ui.set_all_paused(all_paused);
-        if !same_rows(&rows, &shown.rows) {
-            ui.set_tasks(ModelRc::new(VecModel::from(rows.clone())));
-            shown.rows = rows;
-        }
+        let model = shown.rows.get_or_insert_with(|| {
+            let model = Rc::new(VecModel::default());
+            ui.set_tasks(model.clone().into());
+            model
+        });
+        let _ = show_rows(model, rows);
     }
 
     /// A row for each kind of task with work to do.
@@ -222,7 +241,7 @@ impl Browser {
             let waiting = self.analysis.len() - usize::from(running.is_some());
             rows.push(TaskRow {
                 kind: Task::Analyze as i32,
-                name: "Analyze".into(),
+                name: tr_str!("Analyze").into(),
                 count: format!("{n} of {total}").into(),
                 progress: (n.saturating_sub(1)) as f32 / total.max(1) as f32,
                 left: time_left(self.analysis.time_left()).into(),
@@ -252,7 +271,7 @@ impl Browser {
         if let Some((id, stage, progress)) = self.lyrics_task() {
             rows.push(TaskRow {
                 kind: Task::Lyrics as i32,
-                name: "Lyrics".into(),
+                name: tr_str!("Lyrics").into(),
                 count: stage.into(),
                 progress,
                 left: SharedString::new(),
@@ -270,10 +289,10 @@ impl Browser {
         for (task, name, progress) in [
             (
                 Task::SoundCheck,
-                "Health: duplicates",
+                tr_str!("Health: duplicates"),
                 self.sound_scan.progress(),
             ),
-            (Task::Covers, "Covers", self.cover_scan.progress()),
+            (Task::Covers, tr_str!("Covers"), self.cover_scan.progress()),
         ] {
             if let Some((done, total)) = progress {
                 rows.push(TaskRow {
@@ -397,17 +416,17 @@ impl Browser {
         };
         let paused = background::held(Task::Stems);
         match stems::separation(path) {
-            Some(stems::Separation::Waiting) if paused => "Paused".into(),
-            Some(stems::Separation::Waiting) => "Waiting".into(),
-            Some(stems::Separation::Running) if paused => "Paused".into(),
+            Some(stems::Separation::Waiting) if paused => tr_str!("Paused").into(),
+            Some(stems::Separation::Waiting) => tr_str!("Waiting").into(),
+            Some(stems::Separation::Running) if paused => tr_str!("Paused").into(),
             Some(stems::Separation::Running) => {
                 let f = stems::separating()
                     .filter(|(p, _)| p == path)
                     .map_or(0.0, |(_, f)| f);
                 format!("{:.0}%", f * 100.0).into()
             }
-            Some(stems::Separation::Failed(_)) => "Failed".into(),
-            Some(stems::Separation::Done) => "Ready".into(),
+            Some(stems::Separation::Failed(_)) => tr_str!("Failed").into(),
+            Some(stems::Separation::Done) => opendj_i18n::tr_in!("stems", "Ready").into(),
             None => {
                 let ready = *self
                     .tasks_shown
@@ -416,7 +435,7 @@ impl Browser {
                     .entry(t.id)
                     .or_insert_with(|| stems::find(path).is_some());
                 if ready {
-                    "Ready".into()
+                    opendj_i18n::tr_in!("stems", "Ready").into()
                 } else {
                     SharedString::new()
                 }
@@ -528,6 +547,68 @@ impl Browser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn row(kind: Task, count: &str, next: &[i32]) -> TaskRow {
+        TaskRow {
+            kind: kind as i32,
+            count: count.into(),
+            next: next_model(
+                next.iter()
+                    .map(|&id| TaskWaiting {
+                        id,
+                        title: SharedString::new(),
+                    })
+                    .collect(),
+            ),
+            ..Default::default()
+        }
+    }
+
+    /// A task counting up must not build the other rows (or its own)
+    /// again: a click on Pause whose press and release fall either side
+    /// of that is lost (pausing Health: duplicates took several tries).
+    #[test]
+    fn a_task_counting_up_only_touches_its_row() {
+        let model = VecModel::default();
+        show_rows(
+            &model,
+            vec![
+                row(Task::Analyze, "3 of 2002", &[7, 8]),
+                row(Task::SoundCheck, "31 of 2012", &[]),
+                row(Task::Covers, "12 of 2015", &[]),
+            ],
+        );
+        let waiting = model.row_data(0).unwrap().next;
+        let touched = show_rows(
+            &model,
+            vec![
+                row(Task::Analyze, "3 of 2002", &[7, 8]),
+                row(Task::SoundCheck, "32 of 2012", &[]),
+                row(Task::Covers, "12 of 2015", &[]),
+            ],
+        );
+        assert_eq!(touched, [1]);
+        assert_eq!(model.row_data(1).unwrap().count, "32 of 2012");
+        // The tracks waiting are the same: their Do next buttons stay.
+        assert!(model.row_data(0).unwrap().next == waiting);
+    }
+
+    #[test]
+    fn finished_tasks_leave_the_panel() {
+        let model = VecModel::default();
+        show_rows(
+            &model,
+            vec![
+                row(Task::Analyze, "1 of 2", &[7]),
+                row(Task::Covers, "1 of 9", &[]),
+            ],
+        );
+        show_rows(&model, vec![row(Task::Covers, "2 of 9", &[])]);
+        assert_eq!(model.row_count(), 1);
+        assert_eq!(model.row_data(0).unwrap().kind, Task::Covers as i32);
+        show_rows(&model, vec![row(Task::Analyze, "1 of 2", &[8])]);
+        assert_eq!(model.row_data(0).unwrap().next.row_data(0).unwrap().id, 8);
+    }
 
     #[test]
     fn time_left_rounds_up_to_minutes() {

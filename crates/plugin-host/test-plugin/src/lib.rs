@@ -1,5 +1,6 @@
 //! A tiny CLAP effect for the plugin-host tests: a stereo gain with one
-//! parameter ("Gain", 0 to 2, default 1) and a reported latency of 64 frames,
+//! parameter ("Gain", 0 to 2, default 1) and a reported latency of 64 frames
+//! (128 once its "Loud" preset is loaded, which it tells the host),
 //! plus a second parameter ("Tempo out") that copies the host's tempo into the
 //! left channel's first sample, and the key of the block's first note-on
 //! into its second, so tests can check the transport and notes arrive.
@@ -21,7 +22,7 @@ use clack_extensions::audio_ports::{
     AudioPortFlags, AudioPortInfo, AudioPortInfoWriter, AudioPortType, PluginAudioPorts,
     PluginAudioPortsImpl,
 };
-use clack_extensions::latency::{PluginLatency, PluginLatencyImpl};
+use clack_extensions::latency::{HostLatency, PluginLatency, PluginLatencyImpl};
 use clack_extensions::params::{
     ParamDisplayWriter, ParamInfo, ParamInfoFlags, ParamInfoWriter, PluginAudioProcessorParams,
     PluginMainThreadParams, PluginParams,
@@ -83,6 +84,9 @@ impl<'a> PluginShared<'a> for Shared {}
 
 pub struct MainThread<'a> {
     shared: &'a Shared,
+    host: HostMainThreadHandle<'a>,
+    /// 64 frames, or 128 once the "Loud" preset is loaded.
+    latency: std::cell::Cell<u32>,
 }
 
 impl<'a> PluginMainThread<'a, Shared> for MainThread<'a> {}
@@ -119,10 +123,14 @@ impl DefaultPluginFactory for TestGain {
     }
 
     fn new_main_thread<'a>(
-        _host: HostMainThreadHandle<'a>,
+        host: HostMainThreadHandle<'a>,
         shared: &'a Shared,
     ) -> Result<MainThread<'a>, PluginError> {
-        Ok(MainThread { shared })
+        Ok(MainThread {
+            shared,
+            host,
+            latency: std::cell::Cell::new(64),
+        })
     }
 }
 
@@ -265,7 +273,7 @@ impl PluginMainThreadParams for MainThread<'_> {
 
 impl PluginLatencyImpl for MainThread<'_> {
     fn get(&self) -> u32 {
-        64
+        self.latency.get()
     }
 }
 
@@ -416,6 +424,13 @@ impl PluginPresetLoadImpl for MainThread<'_> {
                 .ok_or(PluginError::Message("a bad preset file"))?,
         };
         self.shared.gain.store(gain.to_bits(), Ordering::Relaxed);
+        // "Loud" looks further ahead, and says so.
+        if matches!(location, Location::Plugin) && gain == 1.5 && self.latency.get() != 128 {
+            self.latency.set(128);
+            if let Some(ext) = self.host.get_extension::<HostLatency>() {
+                ext.changed(&self.host);
+            }
+        }
         Ok(())
     }
 }

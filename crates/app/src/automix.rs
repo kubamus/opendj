@@ -13,6 +13,7 @@
 //! follows the deck's tempo and pauses when the deck does.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
 use opendj_control::{ControlHandle, ControlRegistry};
@@ -20,6 +21,15 @@ use opendj_engine::{deck_group, eq_group, quick_effect_group, Track, NUM_DECKS};
 
 use crate::automix_phrases::{self, Plan, Start};
 use crate::AppWindow;
+use opendj_i18n::{tr, tr_static};
+
+/// Whether the panel last showed a mix under way, for the tutorials.
+static MIXING: AtomicBool = AtomicBool::new(false);
+
+/// Whether Automix is mixing two tracks right now, as last shown.
+pub fn mixing_shown() -> bool {
+    MIXING.load(Ordering::Relaxed)
+}
 
 /// What Automix needs from the rest of the app: the Automix list and a way
 /// to put tracks on decks.
@@ -49,7 +59,8 @@ pub trait Host {
 pub const PLAYED_AFTER: f64 = 5.0;
 
 /// Automix's line while a hardware mixer does the mixing.
-const NEEDS_MIXER: &str = "Automix needs openDJ's mixer: set Mixer to openDJ in Settings › Mixer.";
+const NEEDS_MIXER: &str =
+    tr_static!("Automix needs openDJ's mixer: set Mixer to openDJ in Settings › Mixer.");
 
 /// Mix lengths offered, in the order the panel shows them.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -602,7 +613,7 @@ impl AutoMix {
             .collect();
         if playing.is_empty() {
             if self.upcoming(host).is_none() {
-                self.stop("Add tracks to the Automix list first.");
+                self.stop(tr_static!("Add tracks to the Automix list first."));
                 return;
             }
             self.phase = Phase::Opening {
@@ -690,7 +701,7 @@ impl AutoMix {
             Phase::Opening { deck, next } => {
                 let next = self.prepare(deck, next, host, tracks);
                 match next {
-                    None => self.stop("Add tracks to the Automix list first."),
+                    None => self.stop(tr_static!("Add tracks to the Automix list first.")),
                     Some(Next { id, cued: true }) => {
                         self.glide_to(self.side(deck));
                         let d = &self.decks[deck];
@@ -757,7 +768,7 @@ impl AutoMix {
         let ended = self.remaining(live, tracks) < if self.gapless() { 1e-3 } else { 0.3 };
         if ended || !self.decks[live].play.get_bool() {
             if !ended {
-                self.stop("Stopped: the deck was paused.");
+                self.stop(tr_static!("Stopped: the deck was paused."));
             } else if next.is_some() || self.upcoming(host).is_some() {
                 // The track ran out before the next one was ready: start that
                 // one as soon as it is.
@@ -765,7 +776,7 @@ impl AutoMix {
                 self.phase = Phase::Opening { deck: other, next };
             } else {
                 self.decks[live].play.set_bool(false);
-                self.stop("The Automix list has finished.");
+                self.stop(tr_static!("The Automix list has finished."));
             }
             return;
         }
@@ -1174,29 +1185,24 @@ impl AutoMix {
                 .map(|t| t.title.clone())
                 .unwrap_or_default()
         };
-        let status = match &self.phase {
-            Phase::Off => self.note.clone(),
-            Phase::Opening { .. } => "Starting…".to_string(),
+        match &self.phase {
+            // Notes are kept in English (one is compared) and shown translated.
+            Phase::Off => opendj_i18n::translate(&self.note),
+            Phase::Opening { .. } => tr!("Starting…"),
             Phase::Playing { live, next } => match next {
                 Some(Next { cued: true, .. }) => {
                     let left = self.seconds_to_mix(tracks).unwrap_or(0.0);
-                    format!(
-                        "Mixing into {}{} in {}",
-                        title(1 - live),
-                        self.how(*live, tracks),
-                        fmt_countdown(left)
-                    )
+                    self.coming(*live, tracks, &title(1 - live), &fmt_countdown(left))
                 }
-                Some(_) => "Loading the next track…".to_string(),
-                None if queued == 0 => "Last track. Add more to keep going.".to_string(),
+                Some(_) => tr!("Loading the next track…"),
+                None if queued == 0 => tr!("Last track. Add more to keep going."),
                 None => String::new(),
             },
             Phase::Mixing(m) if m.start_incoming || !self.decks[m.to].play.get_bool() => {
                 String::new()
             }
-            Phase::Mixing(m) => format!("Mixing into {}", title(m.to)),
-        };
-        status
+            Phase::Mixing(m) => tr!("Mixing into {}", title(m.to)),
+        }
     }
 
     /// Seconds before the next mix starts, while a track waits cued on the
@@ -1218,20 +1224,38 @@ impl AutoMix {
 
     /// How the next mix goes, for the status line, when Phrases is chosen:
     /// where it starts, or why it falls back to bars or seconds.
-    fn how(&self, live: usize, tracks: &[Option<Arc<Track>>; NUM_DECKS]) -> &'static str {
+    /// The line while the next track waits: its title, how the mix was
+    /// chosen when Phrases picked it, and the time left.
+    fn coming(
+        &self,
+        live: usize,
+        tracks: &[Option<Arc<Track>>; NUM_DECKS],
+        title: &str,
+        left: &str,
+    ) -> String {
         if self.mix_length() != Length::Phrases {
-            return "";
+            return tr!("Mixing into {} in {}", title, left);
         }
         match (self.length_for(live, tracks), self.current_plan()) {
             (Length::Phrases, Some(p)) => match p.from {
-                Start::Outro => " at the outro",
-                Start::Phrase => " on a phrase",
-                Start::Imported => " at its mix point",
-                Start::Paired => " as you mixed it before",
+                Start::Outro => tr!("Mixing into {} at the outro in {}", title, left),
+                Start::Phrase => tr!("Mixing into {} on a phrase in {}", title, left),
+                Start::Imported => tr!("Mixing into {} at its mix point in {}", title, left),
+                Start::Paired => tr!("Mixing into {} as you mixed it before in {}", title, left),
             },
-            (Length::Seconds(_), _) => " (15 s: tempos too far apart)",
-            _ => " (16 bars: no phrases)",
+            (Length::Seconds(_), _) => tr!(
+                "Mixing into {} (15 s: tempos too far apart) in {}",
+                title,
+                left
+            ),
+            _ => tr!("Mixing into {} (16 bars: no phrases) in {}", title, left),
         }
+    }
+
+    /// Whether a mix is under way and its line shows.
+    pub fn mixing_now(&self) -> bool {
+        matches!(&self.phase, Phase::Mixing(m)
+            if !(m.start_incoming || !self.decks[m.to].play.get_bool()))
     }
 
     /// The title of the track Automix plays next (cued, or being mixed in)
@@ -1321,6 +1345,7 @@ impl AutoMix {
     /// Shows Automix's state on the panel.
     pub fn show(&self, app: &AppWindow, tracks: &[Option<Arc<Track>>; NUM_DECKS]) {
         let status = self.status(tracks);
+        MIXING.store(self.mixing_now(), Ordering::Relaxed);
         let on = self.is_on();
         if app.get_automix_on() != on {
             app.set_automix_on(on);
@@ -1812,6 +1837,27 @@ mod tests {
             assert!((m.start - start).abs() < 0.6, "{} vs {start}", m.start);
             assert!(m.beat_match);
         }
+    }
+
+    #[test]
+    fn mixing_now_is_the_mix_not_the_countdown() {
+        let mut r = Rig::new(vec![track(0, 96.0), track(1, 96.0)]);
+        r.ctl("[AutoDJ]", "enabled").set(1.0);
+        r.run(3.0);
+        // The next track waits: a countdown shows, no mix yet.
+        assert!(!r.automix.status(&r.host.tracks.clone()).is_empty());
+        assert!(!r.automix.mixing_now());
+        for _ in 0..200 {
+            if r.automix.mixing_into() == Some(1) {
+                break;
+            }
+            r.run(0.5);
+        }
+        assert!(r.automix.mixing_into() == Some(1));
+        r.run(0.5);
+        // While mixing, the line shows exactly when a mix is under way.
+        let status = r.automix.status(&r.host.tracks.clone());
+        assert_eq!(r.automix.mixing_now(), !status.is_empty(), "{status}");
     }
 
     #[test]

@@ -64,7 +64,7 @@ PioneerDDJFLX4.lights = {
         },
         shiftPlayPause: {
             status: 0x90,
-            data1: 0x47,
+            data1: 0x0E,
         },
         cue: {
             status: 0x90,
@@ -109,7 +109,7 @@ PioneerDDJFLX4.lights = {
     },
     deck2: {
         vuMeter: {
-            status: 0xB0,
+            status: 0xB1,
             data1: 0x02,
         },
         playPause: {
@@ -118,7 +118,7 @@ PioneerDDJFLX4.lights = {
         },
         shiftPlayPause: {
             status: 0x91,
-            data1: 0x47,
+            data1: 0x0E,
         },
         cue: {
             status: 0x91,
@@ -396,8 +396,22 @@ PioneerDDJFLX4.toggleFxLight = function(_value, _group, _control) {
     PioneerDDJFLX4.toggleLight(PioneerDDJFLX4.lights.shiftBeatFx, enabled);
 };
 
+// The DDJ-800 sends LEVEL/DEPTH as 7 bits and its mapping binds this handler.
 PioneerDDJFLX4.beatFxLevelDepthRotate = function(_channel, _control, value) {
     engine.setParameter(PioneerDDJFLX4.beatFxSlot, "meta", value / 0x7F);
+};
+
+// LEVEL/DEPTH is 14 bits: B4 02 is the MSB and B4 22 the LSB, sent in that
+// order, so the value is applied when the LSB arrives.
+PioneerDDJFLX4.beatFxLevelDepthMSB = 0;
+
+PioneerDDJFLX4.beatFxLevelDepthMSBRotate = function(_channel, _control, value) {
+    PioneerDDJFLX4.beatFxLevelDepthMSB = value;
+};
+
+PioneerDDJFLX4.beatFxLevelDepthLSBRotate = function(_channel, _control, value) {
+    const fullValue = (PioneerDDJFLX4.beatFxLevelDepthMSB << 7) + value;
+    engine.setParameter(PioneerDDJFLX4.beatFxSlot, "meta", fullValue / 0x3FFF);
 };
 
 PioneerDDJFLX4.beatFxSelectPressed = function(_channel, _control, value) {
@@ -460,16 +474,29 @@ PioneerDDJFLX4.beatFxOnOffShiftPressed = function(_channel, _control, value) {
     PioneerDDJFLX4.pushBeatFxUnit("release");
 };
 
-// CH SELECT: the switch sends a note on for the position it moves to (and
-// a note off for the one it leaves). That position alone sets the Beat FX
-// unit's route: deck 1 or deck 2. The note off is ignored, so the effect
-// never drops off the deck the switch now points at.
+// CH SELECT: each position sends the state of both deck notes (0x10 on
+// 0x94 for deck 1, 0x11 on 0x95 for deck 2): CH1 is 7F/00, CH2 is 00/7F
+// and CH1&CH2 is 7F/7F. The two notes are tracked together, so the second
+// of a CH1&CH2 pair doesn't overwrite the first. A state with neither deck
+// on is only part-way through a move and changes nothing.
+PioneerDDJFLX4.beatFxChannelOn = {1: false, 2: false};
+
 PioneerDDJFLX4.beatFxChannel = function(_channel, control, value) {
-    if (value === 0x00) { return; }
-    const route = {0x10: 1, 0x11: 2}[control];
-    if (route !== undefined) {
-        engine.setValue(PioneerDDJFLX4.beatFxUnit, "route", route);
+    const deck = {0x10: 1, 0x11: 2}[control];
+    if (deck === undefined) { return; }
+    const on = PioneerDDJFLX4.beatFxChannelOn;
+    on[deck] = value !== 0x00;
+    let route;
+    if (on[1] && on[2]) {
+        route = 5;
+    } else if (on[1]) {
+        route = 1;
+    } else if (on[2]) {
+        route = 2;
+    } else {
+        return;
     }
+    engine.setValue(PioneerDDJFLX4.beatFxUnit, "route", route);
 };
 
 //
@@ -706,37 +733,34 @@ PioneerDDJFLX4.tempoSliderLSB = function(channel, control, value, status, group)
 //
 // Beat Jump mode
 //
-// Note that when we increase/decrease the sizes on the pad buttons, we use the
-// value of the first pad (0x21) as an upper/lower limit beyond which we don't
-// allow further increasing/decreasing of all the values.
-//
 
 PioneerDDJFLX4.beatjumpPadPressed = function(_channel, control, value, _status, group) {
     if (value === 0) {
         return;
     }
-    engine.setValue(group, "beatjump_size", Math.abs(PioneerDDJFLX4.beatjumpSizeForPad[control]));
-    engine.setValue(group, "beatjump", PioneerDDJFLX4.beatjumpSizeForPad[control]);
+    // The deck's size step halves or doubles every pad, as on screen.
+    const size = PioneerDDJFLX4.beatjumpSizeForPad[control] * Math.pow(2, Math.round(engine.getValue(group, "beatjump_step")));
+    engine.setValue(group, "beatjump_size", Math.abs(size));
+    engine.setValue(group, "beatjump", size);
 };
 
-PioneerDDJFLX4.increaseBeatjumpSizes = function(_channel, control, value, _status, group) {
-    if (value === 0 || PioneerDDJFLX4.beatjumpSizeForPad[0x21] * 16 > 16) {
+// SHIFT + pad 8 and SHIFT + pad 7: every pad's jump doubled or halved, from
+// 4-32 beats down to 1/2-4 and up to 8-64 (the deck's beatjump_step, which
+// the pads on screen show).
+PioneerDDJFLX4.increaseBeatjumpSizes = function(_channel, _control, value, _status, group) {
+    const step = Math.round(engine.getValue(group, "beatjump_step"));
+    if (value === 0 || step >= 1) {
         return;
     }
-    Object.keys(PioneerDDJFLX4.beatjumpSizeForPad).forEach(function(pad) {
-        PioneerDDJFLX4.beatjumpSizeForPad[pad] = PioneerDDJFLX4.beatjumpSizeForPad[pad] * 16;
-    });
-    engine.setValue(group, "beatjump_size", PioneerDDJFLX4.beatjumpSizeForPad[0x21]);
+    engine.setValue(group, "beatjump_step", step + 1);
 };
 
-PioneerDDJFLX4.decreaseBeatjumpSizes = function(_channel, control, value, _status, group) {
-    if (value === 0 || PioneerDDJFLX4.beatjumpSizeForPad[0x21] / 16 < 1/16) {
+PioneerDDJFLX4.decreaseBeatjumpSizes = function(_channel, _control, value, _status, group) {
+    const step = Math.round(engine.getValue(group, "beatjump_step"));
+    if (value === 0 || step <= -3) {
         return;
     }
-    Object.keys(PioneerDDJFLX4.beatjumpSizeForPad).forEach(function(pad) {
-        PioneerDDJFLX4.beatjumpSizeForPad[pad] = PioneerDDJFLX4.beatjumpSizeForPad[pad] / 16;
-    });
-    engine.setValue(group, "beatjump_size", PioneerDDJFLX4.beatjumpSizeForPad[0x21]);
+    engine.setValue(group, "beatjump_step", step - 1);
 };
 
 //

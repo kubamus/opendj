@@ -1,0 +1,61 @@
+#:schema https://opendj.app/schema/skin/1/layout.json
+# Circuit Console: a sample deck canvas. Each deck's controls sit on a
+# circuit board: the tempo fader on the outside, the pads with the loop,
+# SYNC and BPM under them, and the jog over CUE and Play by the mixer,
+# with the key and time beside it. The right-hand deck is the mirror image.
+name = "Circuit Console"
+base = "2-deck"
+
+[deck.canvas]
+size = [800, 200]
+background = "canvas/deck.svg"
+
+[[deck.canvas.place]]
+part = "tempo"
+at = [10, 8]
+size = [62, 184]
+
+[[deck.canvas.place]]
+part = "pads"
+at = [84, 8]
+size = [340, 128]
+
+[[deck.canvas.place]]
+part = "loop"
+at = [84, 146]
+size = [170, 46]
+
+[[deck.canvas.place]]
+part = "sync"
+at = [262, 146]
+size = [70, 46]
+
+[[deck.canvas.place]]
+part = "bpm"
+at = [340, 146]
+size = [84, 46]
+
+[[deck.canvas.place]]
+part = "jog"
+at = [438, 4]
+size = [180, 150]
+
+[[deck.canvas.place]]
+part = "cue"
+at = [436, 158]
+size = [88, 36]
+
+[[deck.canvas.place]]
+part = "play"
+at = [532, 158]
+size = [88, 36]
+
+[[deck.canvas.place]]
+part = "key"
+at = [634, 10]
+size = [156, 34]
+
+[[deck.canvas.place]]
+part = "time"
+at = [634, 52]
+size = [156, 34]

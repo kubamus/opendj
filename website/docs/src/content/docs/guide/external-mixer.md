@@ -5,7 +5,7 @@ title: External mixer
 With an external mixer (a Pioneer DJM, Allen & Heath Xone, Rane and the
 like), the hardware does the EQ, faders, crossfader and headphone cue. openDJ
 only plays the decks, each into its own mixer channel. This is also how
-timecode vinyl rigs are wired.
+[timecode vinyl](timecode-vinyl.md) rigs are wired.
 
 You need an audio interface with an output pair for each deck: many mixers
 have one built in (USB on the mixer itself), or use a 4- or 8-output

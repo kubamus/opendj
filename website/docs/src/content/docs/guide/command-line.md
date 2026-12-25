@@ -79,6 +79,22 @@ what the app would report, for conditions that read it.
 | `opendj skin validate Sunset` | Checks a skin folder, `.opendjskin` file or a skin's name in the Skins folder. Prints each problem as `file:line: message`: unknown or renamed names, wrong values, text under 4.5:1 against its background, previews over 2 MB. Exits with 1 only when the skin can't load. |
 | `opendj skin list` | The skins in openDJ's Skins folder, with their warnings counted. |
 
+### Checking your plug-ins
+
+`opendj plugins check` tries every plug-in in openDJ's scan list (Settings › Plugins) and writes a table of what happened. Run it when a plug-in misbehaves, and attach `results.md` to your report.
+
+```sh
+opendj plugins check                    # every plug-in, results.md and results.json in this folder
+opendj plugins check --only reverb      # plug-ins with that in their name, maker or format
+opendj plugins check --out ~/Desktop/plugin-check
+```
+
+Each plug-in is loaded, played for two seconds (a note for an instrument), asked for its sound, and played again from that saved sound in a fresh helper. A plug-in that crashes or hangs ends its own row and the check goes on. No plug-in window opens, and your settings and sets aren't changed. The table also shows the latency each plug-in reports and, for effects, the latency measured.
+
+Run it while openDJ isn't playing. It isn't in openDJ Lite. `--timeout 120` gives slow plug-ins longer than the usual 60 seconds.
+
+"pass (sounds different)" under Save and reload is normal for plug-ins with free-running modulation or noise.
+
 ### Analysis and stems wait while you play
 
 `analyze` and `stems` never run while a deck plays in openDJ. Start a batch

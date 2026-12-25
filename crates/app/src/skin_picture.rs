@@ -2,6 +2,7 @@
 //! once, off the UI thread, and handed to the `SkinPicture` global. Slint
 //! has no backdrop blur, so the blur goes into the picture itself.
 
+use opendj_i18n::tr_str;
 use std::cell::RefCell;
 use std::path::PathBuf;
 
@@ -209,7 +210,7 @@ pub fn install_ui(app: &AppWindow) {
     let names = ["skin", "own", "none"];
     {
         let redo = redo.clone();
-        let choose = choose(PICTURE_KEY, "Choose a picture (PNG or JPG)");
+        let choose = choose(PICTURE_KEY, tr_str!("Choose a picture (PNG or JPG)"));
         ui.on_picture_use_picked(move |i| {
             match names.get(i as usize) {
                 Some(&"own") => return choose(),
@@ -221,7 +222,10 @@ pub fn install_ui(app: &AppWindow) {
             redo();
         });
     }
-    ui.on_picture_own(choose(PICTURE_KEY, "Choose a picture (PNG or JPG)"));
+    ui.on_picture_own(choose(
+        PICTURE_KEY,
+        tr_str!("Choose a picture (PNG or JPG)"),
+    ));
     {
         let redo = redo.clone();
         ui.on_picture_where_picked(move |i| {
@@ -271,7 +275,7 @@ pub fn install_ui(app: &AppWindow) {
     }
     {
         let redo = redo.clone();
-        let choose = choose(LOGO_KEY, "Choose a logo (SVG or PNG)");
+        let choose = choose(LOGO_KEY, tr_str!("Choose a logo (SVG or PNG)"));
         ui.on_logo_use_picked(move |i| {
             match names.get(i as usize) {
                 Some(&"own") => return choose(),
@@ -283,7 +287,7 @@ pub fn install_ui(app: &AppWindow) {
             redo();
         });
     }
-    ui.on_logo_own(choose(LOGO_KEY, "Choose a logo (SVG or PNG)"));
+    ui.on_logo_own(choose(LOGO_KEY, tr_str!("Choose a logo (SVG or PNG)")));
     ui.on_logo_show(move |place, on| {
         let place = place.to_string();
         save_pref(LOGO_KEY, |m| {

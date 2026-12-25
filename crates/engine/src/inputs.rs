@@ -149,7 +149,35 @@ pub trait SessionSource: Send {
         let n = out.len().min(cue.len());
         cue[..n].fill([0.0; 2]);
     }
+
+    /// Hears this buffer of the inputs a Session audio track can record,
+    /// [`SESSION_HEARS`] in order, as they came in (before their gain, EQ
+    /// and effects), each as long as the buffer. Called just before
+    /// [`SessionSource::render_lanes`]; a source that records nothing
+    /// lets them go.
+    fn hear(&mut self, inputs: &SessionInputs) {
+        let _ = inputs;
+    }
 }
+
+/// The inputs the Session hears, in the order its tracks number them:
+/// the microphone, then the auxiliary inputs. Each is a stereo pair, so a
+/// track takes input `k` as channels `2k` and `2k + 1`.
+pub const SESSION_HEARS: [usize; 1 + NUM_AUXILIARIES] = [
+    MICROPHONE,
+    AUXILIARY,
+    AUXILIARY_2,
+    AUXILIARY_3,
+    AUXILIARY_4,
+    AUXILIARY_5,
+    AUXILIARY_6,
+    AUXILIARY_7,
+    AUXILIARY_8,
+];
+const _: () = assert!(SESSION > AUXILIARY_8 && SESSION > MICROPHONE);
+
+/// One buffer of each of [`SESSION_HEARS`].
+pub type SessionInputs<'a> = [&'a [[f32; 2]]; SESSION_HEARS.len()];
 
 /// What the Session plays into each deck's lane: one track each.
 pub type SessionLanes = [Vec<[f32; 2]>; crate::NUM_DECKS];
@@ -715,6 +743,18 @@ impl Input {
 
     /// Plays the Session from `source` from now on, or nothing. Returns the
     /// old source, to be dropped off the audio thread.
+    /// Gives the Session this buffer's inputs (see [`SessionSource::hear`]).
+    pub(crate) fn hear(&mut self, inputs: &SessionInputs) {
+        if let Some(source) = &mut self.source {
+            source.hear(inputs);
+        }
+    }
+
+    /// This buffer's sound as it came in, after [`Input::render`].
+    pub(crate) fn heard(&self, frames: usize) -> &[[f32; 2]] {
+        &self.raw[..frames.min(self.raw.len())]
+    }
+
     pub(crate) fn set_source(
         &mut self,
         source: Option<Box<dyn SessionSource>>,

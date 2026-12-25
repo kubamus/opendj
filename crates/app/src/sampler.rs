@@ -7,6 +7,7 @@
 //! kept per pack in `settings.json` under `sampler`, never in the pack's
 //! files, so Reset to Pack Sample just forgets it.
 
+use opendj_i18n::{tr, tr_str};
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -857,7 +858,7 @@ impl Sampler {
                 self.save_choice();
                 self.apply_pack();
             }
-            Err(e) => self.engine.alert(format!("Couldn't make the pack: {e}")),
+            Err(e) => self.engine.alert(tr!("Couldn't make the pack: {}", e)),
         }
     }
 
@@ -878,7 +879,7 @@ impl Sampler {
             return;
         }
         if let Err(e) = rename_pack(&folder, name) {
-            self.engine.alert(format!("Couldn't rename the pack: {e}"));
+            self.engine.alert(tr!("Couldn't rename the pack: {}", e));
             return;
         }
         self.packs[self.pack].name = name.to_owned();
@@ -892,7 +893,7 @@ impl Sampler {
             return;
         };
         if let Err(e) = delete_pack(&folder) {
-            self.engine.alert(format!("Couldn't delete the pack: {e}"));
+            self.engine.alert(tr!("Couldn't delete the pack: {}", e));
             return;
         }
         let id = self.pack().id.clone();
@@ -935,14 +936,14 @@ impl Sampler {
             }
             Err(e) => {
                 let _ = std::fs::remove_file(&to);
-                self.engine.alert(format!("Couldn't export the pack: {e}"));
+                self.engine.alert(tr!("Couldn't export the pack: {}", e));
             }
         }
     }
 
     fn pick_pack_file(&self) {
         let tx = self.import_tx.clone();
-        crate::prefs::choose_file("Choose a sample pack (.opendjpack)", move |path| {
+        crate::prefs::choose_file(tr_str!("Choose a sample pack (.opendjpack)"), move |path| {
             let _ = tx.send(path);
         });
     }
@@ -1073,7 +1074,7 @@ impl Sampler {
 
     fn pick_file(&self, slot: usize) {
         let tx = self.picked_tx.clone();
-        crate::prefs::choose_file("Choose a sample", move |path| {
+        crate::prefs::choose_file(tr_str!("Choose a sample"), move |path| {
             let _ = tx.send((slot, path));
         });
     }

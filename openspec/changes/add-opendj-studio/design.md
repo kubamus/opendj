@@ -64,6 +64,67 @@ Where each device lives, and the bar it has to clear.
   allocation while chords play and steal, finite at the extremes, silent
   after all-notes-off, no clicks on steal or end) and `instrument_bench`
   (Simpler: about 160 ns per frame with eight notes and the filter on).
+- **Sidechain.** A Compressor (or Glue Compressor) can listen to another
+  track: each block the engine plays the tracks that key a sidechain
+  first, keeps their sound, and hands it to the compressor as its level
+  source, so ducking adds no latency. A loop of sidechains falls back to
+  track order.
+- **openDJ's effects as devices.** Chorus-Ensemble, Phaser-Flanger and
+  Redux run openDJ's deck effects (`SoloEffect`) with their knobs and a
+  Dry/Wet; Live sets open them with their Dry/Wet and mode, the other
+  knobs starting where openDJ's do. Auto Pan and Beat Repeat are the
+  studio's own and follow the song's beat (`Device::at_beat`); stopped,
+  Beat Repeat doesn't catch.
+- **FM.** openDJ FM, the synth decks play, runs in the engine as a
+  built-in instrument (it is our own code, so no helper). A Live
+  Operator opens on it: its four oscillators go on four of the six
+  operators, in the DX7 algorithm wired like Operator's (found by search
+  over the 32), with the other two silent; coarse and fine tuning, fixed
+  frequency, level, envelope times and levels, velocity and the strongest
+  feedback carry over. Operator's other waveforms, filter and LFO don't:
+  the DX7 has sine operators only.
+- **Drift.** Our own analog-style synth in the shape of Live's Drift
+  (`drift.rs`): two oscillators (seven waves, the first with a Shape
+  knob and its own modulation), noise, a resonant low-pass and a
+  high-pass, two envelopes (the second can cycle), an LFO, three
+  modulation slots, Poly, Mono (glide), Stereo and Unison voices, and a
+  Drift knob that lets each voice wander. The browser holds it plain and
+  as Bass, Pad and Lead. A set's Drift opens on it by the names Live 12
+  saves (checked on a real set: times in seconds, gains linear, waves in
+  Live's own order). Left behind: filter type II, the filter's
+  per-oscillator switches, the LFO's own modulation, synced and ratio
+  rates, the cycling envelope's tilt and hold, and Live's second pitch
+  modulation (the stronger one is kept).
+- **Sampler.** Simpler's engine with zones: each zone a sample with its
+  root, key and velocity range, span, loop, level, pan and tune. A note
+  plays every zone it falls in, or with Round Robin one of them, in turn
+  (each key keeps its own turn) or at random. A sample dropped on a
+  Sampler becomes a zone on the key its file name names ("Piano C3",
+  "F#1"), else on the root, and the zones' keys spread halfway to the
+  next root. A set's Sampler opens with a zone for each sample part;
+  parts on the same keys and velocities that split Live's selector were
+  the usual way to take turns, so they play in turn.
+- **Drums.** The drum synths (`drum_synth.rs`) are our own small models
+  in the shape of Live's DS devices, all with the same knobs (Tune,
+  Decay, Tone, Snap, Drive, Env); they play at their own pitch on any
+  key, to their end. A set's DS device (a Max for Live instrument named
+  "DS Kick" …) opens on them, its knobs matched by name and by where each
+  sits in its own range. The Drum Sampler (`drum_sampler.rs`) plays one
+  hit with start, length, an attack-hold-decay envelope, a filter and one
+  playback effect (Loop, Pitch Env, Punch, 8-Bit, FM, Ring Mod, Sub Osc,
+  Noise; Live's Stretch has no match yet); Live's Drum Sampler (saved as
+  `DrumCell`) opens on it by guessed names. Impulse opens as a Drum Rack:
+  its eight slots become one-shot Simpler pads on C3 to C4's white keys,
+  with a Saturator where its saturation is on.
+- **Analog.** `analog.rs` is our own two-chain synth in the shape of
+  Live's Analog: each chain an oscillator, a filter and an amp with their
+  own envelopes and an LFO, plus noise that feeds either filter. Filters
+  are state-variable; 24 dB types run a second, plain stage so they ring
+  no louder than 12 dB ones. Pitch, LFOs, cutoffs and the filter
+  envelopes step every 16 frames. A set's Analog (saved as `UltraAnalog`)
+  opens on it by Live's parameter names; Live keeps most values as 0..1
+  positions, and the curves onto times, cutoffs and levels are guesses
+  until checked on a real set.
 - **Samples.** The browser's Samples list holds the audio files in the
   set's folder, `~/Music/openDJ/Samples` and a Live User Library's
   Samples. Dropping one on a MIDI track
@@ -215,6 +276,35 @@ in one go. Device chain edits aren't in it yet. Ctrl/⌘+Z undoes (Shift
 redoes) when the piano roll isn't open (it keeps its own), as do Undo and
 Shift + Undo on Push.
 
+On an empty slot of an audio track Record takes the track's input: the
+audio thread gets a ring with the record's start beat and copies the
+track's input channels into it from that beat on; the UI side drains it
+every tick. When recording stops the clip takes whole bars (or Fixed
+Length), the take is written as a 32-bit float WAV to a Recorded folder
+beside the set (openDJ Studio's own folder for an unsaved set), and the
+clip plays it warped from two markers at the song's tempo. While a slot
+records, Auto monitoring still lets the input through.
+
+### Growing the grid and launching clips
+
+A set has as many scenes as it needs (up to 128; new sets start with 8)
+and up to 32 tracks; the grid scrolls by whole rows. Scenes have a name
+and a colour, saved with the set and read from a Live set's scenes. A
+scene put in or taken out shifts every row below it, so the audio thread
+gets the edit as its own command: it moves the playing and pending clips
+with their rows (a clip whose scene was taken out stops at the next launch
+point) before swapping in the new program. Undo replays the inverse.
+
+Each clip carries Live's launch settings: Trigger, Gate (plays while
+held), Toggle (a second press stops it) and Repeat (starts again on each
+launch point while held); its own launch quantization (None to 8 bars,
+straight and triplet) or the set's; legato, where a clip that takes over
+starts from the place of the one it replaces; and a follow action: after
+some loops of the clip or a number of bars, action A or B by chance (stop,
+play again, previous, next, first, last, any, other, jump to a scene).
+The audio thread runs follow actions on the exact beat, not the launch
+grid, and only on clips in the Session (not the Arrangement).
+
 Tracks have an activator and a solo, saved in the set and read from a
 Live set's mixer. While any track is soloed only soloed ones sound; the
 audio thread gets the tracks that sound as one mask and fades each track
@@ -293,7 +383,7 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   song dropped in is warped to its beat grid from its first beat, and
   read (streamed from disk when long) before it goes in. Every change
   lays the set out again: each song keeps its length and how long it
-  overlaps the one before (32 beats for one added, with a crossfade on
+  overlaps the one before (the Mix length for one added, with a crossfade on
   its volume lane), the decks take turns in order, and its lane points
   and locator go with it. A swap plays on the same beat, as long as the
   old song or the new one if shorter, and pulls the rest in. Every
@@ -306,7 +396,8 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   starts at, so song time is the recording's time: each clip is warped,
   with a marker wherever the pitch fader moved, to play where and as its
   deck played it. A loop is one looped clip; a scratch is a clip of the
-  recording on its deck; a stretch played backwards is left out. A
+  recording on its deck (or, logged densely enough, of the track: see
+  Closer rebuilds); a stretch played backwards is left out. A
   setting's log changes become lane points, thinned to 10 ms, with a
   point holding the old value before a jump. Clips use the original files (the default
   chosen), the recording sits muted on a Reference track. The DJ Mixer
@@ -328,7 +419,102 @@ https://claude.ai/artifact/APBnGUCygEqYYnbLzvmDbY
   waits for each stream's chunks before every block, so it never reads
   a hole. Plug-ins run in helpers the window owns, so their tracks are
   silent in an export for now. `opendj-studio --export-audio <set>
-  <file.wav>` does the same without the window.
+  <file.wav>` does the same without the window. Before asking where,
+  Export Audio asks the loudness: as mixed, or one of openDJ's presets
+  (streaming −14, podcasts −16, club −9 LUFS, true peaks under −1 dBTP;
+  `--lufs <n>` on the command line). With a target the song renders
+  twice, once to measure it with openDJ's BS.1770 meter, then with the
+  gain that reaches it through openDJ's true-peak limiter; the status
+  line gives the loudness and warns past 3 dB of limiting. Beside the
+  file go its chapters from the locators (a locator's name split into
+  artist and title at " – "): `<name>.cue`, `<name> tracklist.txt` (the
+  Mixcloud form) and, when there are enough for YouTube,
+  `<name> YouTube chapters.txt`, all from `opendj_engine::set_chapters`.
+- **Export to Ableton Live (built).** File › Export Ableton
+  Live Set writes the Arrangement as a gzipped Live 11 set (Live 11 and
+  12 open it). Live checks sets strictly, so the writer starts from a set
+  Live 11.3 saved (the MIT AudioLab template, cut into head, track,
+  returns and tail parts under `als_write/`) and fills in placeholders,
+  handing out fresh automation and pointee ids above the template's and
+  raising `NextPointeeId` past them. Each audio track becomes an
+  AudioTrack with its name, nearest Live colour, volume, pan, mute and
+  clips (warp markers, loop or not, fades, gain); volume and pan lanes
+  become envelopes, the tempo lane the master's tempo envelope, and
+  locators Live locators. A DJ Mixer becomes Utility (trim × fader), EQ
+  Three (a killed band at its floor) and two Auto Filters, the low-pass
+  and high-pass halves of the filter knob on openDJ's sweep curve, each
+  with its lanes. Device XML follows Live's parameter lists as DawVert
+  documents them. Note tracks become MidiTracks (from an MIT Live 11.3
+  test set, given the audio track's mixer and clip slots) with MIDI clips:
+  notes by key with velocity, chance and deactivation, and the loop. The
+  built-in sounds, DJ FX, plug-ins and the other devices are left out and
+  named in the status line. A golden file (`als_write/golden.xml`) holds
+  the clips and devices written for the test set.
+  `opendj-studio --export-als <set> <file.als>` does the same without the
+  window.
+- **Lists as mixes (built).** A playlist or crate's menu in openDJ has
+  Open in Studio, as does a History session without a recording: openDJ
+  writes the list's files to an `.m3u8` in the temporary folder and opens
+  Studio with it (Studio also opens any `.m3u`/`.m3u8`). Studio finds each
+  file in the collection (moved ones by name) for its beat grid, sets the
+  tempo to the first song's BPM, and lays the songs out with
+  `tracklist::add_list` on two decks, each overlapping the one before by
+  the Tracklist's Mix length (4, 8, 16 or 32 bars, in `studio.json`
+  `mix_bars`, 8 by default; dragged songs use it too), a locator at each
+  song. Files outside the collection come in unwarped.
+- **Arrangement Record (built).** "● Arr" in the transport, beside the
+  slot Record. While it is on and the song plays, each Session clip a
+  track plays becomes an Arrangement clip where it played: from the beat
+  it launched (or recording started) to the beat the track switched or
+  stopped, looped, its offset where the clip was in its loop. The audio
+  thread publishes each track's Session clip anchor and the beat it last
+  switched on (`Monitor::session_clip`, `switched`), so the takes land on
+  their launch points, not when the window noticed. Takes clear what was
+  under them and land as one undo step when Arrangement Record goes off
+  or the song stops. Mixer and device moves aren't recorded yet.
+- **Check my mix (built).** A Check tab beside the Browser and Tracklist.
+  Its button renders the Arrangement as Export Audio does (without
+  writing it) on a thread and runs openDJ's set checks over it: clipping,
+  silences over 2 s, and level jumps over 3 LU between the stretches where
+  one song plays alone (from the tracklist), plus clips whose file is
+  missing. Each finding lists its time, kind and text; a click locates
+  there and scrolls the Arrangement to it. The log-only checks (drift,
+  effects left on, mid-phrase jumps) don't apply to a rebuilt set, whose
+  clips are warped onto the beat.
+- **Transitions (built).** Each Tracklist row after the first shows how
+  long it mixes in from the song before ("⤳ 8 bars ▾"); a click opens its
+  transition: the length (4, 8, 16 or 32 bars; the songs after it move
+  with it) and a style from Automix's (Smooth, Bass swap, Filter, Cut).
+  A style redraws both songs' moves over the overlap
+  (`tracklist::Edit::Transition`): their volumes, and with the decks' DJ
+  Mixer their low EQ (Bass swap kills the incoming bass until halfway,
+  then swaps) and filter (Filter high-passes the outgoing song away),
+  keeping each song's own EQ and filter level either side. One undo
+  step. The first time a style redraws a transition, the song coming in
+  keeps how it was played (`Placed::as_played`: the overlap and both
+  songs' lane points over it, saved in the set); "↺ As played" in the
+  same menu puts it back. A song that follows a different one after a
+  reorder, insert or swap drops it.
+- **Closer rebuilds (part built).** The recorder takes each deck's place
+  from the audio thread, stamped with the recorded frame at the end of
+  the block that moved it (a sequence lock per deck in the record tap),
+  and logs it every block while the deck strays more than 10 ms from
+  where its last two places said it would be (a scratch, a backspin, a
+  brake, a nudge), plus once a second and on jumps as before. A hard
+  move keeps its path of places (`HardMove::path`); one with a place at
+  least every 50 ms, whose track file is there, opens as a clip of the
+  track that plays as a record (`AudioClip::vinyl`: the file's place at
+  every frame from the warp markers, backwards too, Catmull-Rom
+  interpolated) instead of a stretch of the recording. The Live export
+  leaves those out (Live's warp can't run backwards) and says so. The
+  microphone and the eight Aux inputs are recorded as they join the mix
+  (after their level) to their own FLAC files in a hidden
+  `.openDJ inputs` folder beside the recording (hidden so the library
+  doesn't list them), each from the moment it first makes a sound with
+  silence before, so it lines up; Studio opens each as a track of its own
+  ("Mic", "Aux 1"), outside the tracklist. Still to come: plug-in
+  settings and instrument notes in the log, and a null test of a rebuilt
+  unedited set against its recording.
 - **Shipping (built).** openDJ Studio ships inside openDJ's downloads
   (beside `opendj` in the Mac app, the Windows folder and setup, and the
   Linux packages) and the Mixed Set Editor is gone: a recording in Mixed

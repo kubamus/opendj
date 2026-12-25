@@ -154,6 +154,37 @@ pub fn fit_mode(
     bpm: f64,
     mode: GridMode,
 ) -> Option<Fitted> {
+    fit_mode_bars(beats, downbeats, bpm, mode, 4.0)
+}
+
+/// Fits a grid as [`fit`] does, in `mode`, with `beats_per_bar` beats in a bar.
+pub fn fit_mode_bars(
+    beats: &[f64],
+    downbeats: Option<&[f64]>,
+    bpm: f64,
+    mode: GridMode,
+    beats_per_bar: f64,
+) -> Option<Fitted> {
+    fit_mode_bars_phase(beats, downbeats, bpm, mode, beats_per_bar, None)
+}
+
+/// Fits a grid with an explicit bar phase: `phase_time` is a moment near a
+/// bar line (for example the phase the audio's bar pattern picked) instead
+/// of the place most downbeats vote for.
+pub(crate) fn fit_mode_bars_phase(
+    beats: &[f64],
+    downbeats: Option<&[f64]>,
+    bpm: f64,
+    mode: GridMode,
+    beats_per_bar: f64,
+    phase_time: Option<f64>,
+) -> Option<Fitted> {
+    let beats_per_bar =
+        if (1.0..=16.0).contains(&beats_per_bar) && beats_per_bar.fract().abs() < 1e-6 {
+            beats_per_bar.round()
+        } else {
+            4.0
+        };
     if bpm <= 0.0 {
         return None;
     }
@@ -165,13 +196,23 @@ pub fn fit_mode(
     let found = sections(&mut numbered);
     let fitted = match mode {
         GridMode::Flexible => {
-            return Some(finish(&numbered, downbeats, bpm, |bar, start| {
-                flexible_markers(&numbered, bar, start)
-            }))
+            return Some(finish(
+                &numbered,
+                downbeats,
+                bpm,
+                beats_per_bar,
+                phase_time,
+                |bar, start| flexible_markers(&numbered, bar, start, beats_per_bar),
+            ))
         }
-        GridMode::Fixed => finish(&numbered, downbeats, bpm, |_, start| {
-            line_markers(&numbered, &[(0, numbered.len())], start)
-        }),
+        GridMode::Fixed => finish(
+            &numbered,
+            downbeats,
+            bpm,
+            beats_per_bar,
+            phase_time,
+            |_, start| line_markers(&numbered, &[(0, numbered.len())], start),
+        ),
         GridMode::Auto => {
             let period = |(a, b): (usize, usize)| Line::through(&numbered[a..b]).period;
             // Neighbours at nearly the same tempo are one section.
@@ -184,9 +225,14 @@ pub fn fit_mode(
                     _ => merged.push(s),
                 }
             }
-            finish(&numbered, downbeats, bpm, |_, start| {
-                line_markers(&numbered, &merged, start)
-            })
+            finish(
+                &numbered,
+                downbeats,
+                bpm,
+                beats_per_bar,
+                phase_time,
+                |_, start| line_markers(&numbered, &merged, start),
+            )
         }
     };
     // The one tempo most of the beats keep, found over all of them: where
@@ -200,12 +246,19 @@ pub fn fit_mode(
     if steady_numbered.len() < MIN_BEATS {
         return Some(fitted);
     }
-    let steady = finish(&steady_numbered, downbeats, bpm, |_, start| {
-        vec![GridMarker {
-            seconds: line.at(start),
-            bpm: 60.0 / line.period,
-        }]
-    });
+    let steady = finish(
+        &steady_numbered,
+        downbeats,
+        bpm,
+        beats_per_bar,
+        phase_time,
+        |_, start| {
+            vec![GridMarker {
+                seconds: line.at(start),
+                bpm: 60.0 / line.period,
+            }]
+        },
+    );
     // A grid of one tempo that most beats already fall on stays: the scan
     // only rescues a fit whose numbering went astray.
     let (on_steady, on_fitted) = (share_on(beats, &steady.grid), share_on(beats, &fitted.grid));
@@ -257,32 +310,48 @@ fn median_section_bpm(grid: &BeatGrid, from: f64, to: f64) -> f64 {
 }
 
 /// The grid from numbered beats, with bar 1 on the beat number most of
-/// `downbeats` land on (mod 4), and its markers from `markers(bar, start)`
-/// where `start` is the number of the last bar line at or before the first
-/// beat; whether it is unsure.
+/// `downbeats` land on (mod the meter), or on the beat nearest
+/// `phase_time`, and its markers from `markers(bar, start)` where `start`
+/// is the number of the last bar line at or before the first beat; whether
+/// it is unsure.
 fn finish(
     numbered: &[(f64, f64)],
     downbeats: Option<&[f64]>,
     bpm: f64,
+    beats_per_bar: f64,
+    phase_time: Option<f64>,
     markers: impl FnOnce(f64, f64) -> Vec<GridMarker>,
 ) -> Fitted {
     let first = numbered[0].0;
-    let (bar, downbeat_share) = match downbeats {
-        Some(d) if !d.is_empty() => {
-            let mut votes = [0usize; 4];
-            for &t in d {
-                if let Some(n) = nearest_number(numbered, t, 60.0 / bpm) {
-                    votes[n.rem_euclid(4.0) as usize] += 1;
-                }
-            }
-            let best = (0..4).max_by_key(|&k| votes[k]).unwrap();
-            (best as f64, votes[best] as f64 / d.len() as f64)
+    let bars = beats_per_bar.round().max(1.0) as usize;
+    let (bar, downbeat_share) = match phase_time {
+        Some(t) => {
+            let bar = nearest_number(numbered, t, 60.0 / bpm)
+                .map_or(first.rem_euclid(beats_per_bar), |n| {
+                    n.rem_euclid(beats_per_bar)
+                });
+            // The phase came from the music's bar pattern; uncertainty here
+            // is whether the beats fit, not whether dense downbeat
+            // detections agree on the wrong meter.
+            (bar, 1.0)
         }
-        _ => (first.rem_euclid(4.0), 1.0),
+        None => match downbeats {
+            Some(d) if !d.is_empty() => {
+                let mut votes = vec![0usize; bars];
+                for &t in d {
+                    if let Some(n) = nearest_number(numbered, t, 60.0 / bpm) {
+                        votes[n.rem_euclid(beats_per_bar) as usize % bars] += 1;
+                    }
+                }
+                let best = (0..bars).max_by_key(|&k| votes[k]).unwrap();
+                (best as f64, votes[best] as f64 / d.len() as f64)
+            }
+            _ => (first.rem_euclid(beats_per_bar), 1.0),
+        },
     };
     // Start the grid on the last bar line at or before the first beat.
-    let start = first - (first - bar).rem_euclid(4.0);
-    let grid = BeatGrid::new(markers(bar, start));
+    let start = first - (first - bar).rem_euclid(beats_per_bar);
+    let grid = BeatGrid::new(markers(bar, start)).with_beats_per_bar(beats_per_bar);
     let rms = (numbered
         .iter()
         .map(|&(_, t)| (t - grid.snap(t, false)).powi(2))
@@ -432,6 +501,65 @@ fn share_within(beats: &[f64], grid: &BeatGrid, tolerance: f64) -> f64 {
     on as f64 / beats.len().max(1) as f64
 }
 
+/// How close downbeats are to count as a duplicate (50 ms).
+const DUPLICATE_DOWNBEAT: f64 = 0.05;
+
+/// What a grid's meter, beat alignment and downbeat phase look like against
+/// a beat tracker's beats and downbeats.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GridDiagnostic {
+    pub beats_per_bar: f64,
+    pub beats: usize,
+    pub downbeats: usize,
+    /// Share of beats on the grid (see [`share_on`]), and the median
+    /// distance in seconds from a beat to its nearest grid beat.
+    pub on_grid: f64,
+    pub median_error: f64,
+    /// Downbeats on each beat of the inferred bar (counted when within
+    /// 0.15 beat of a grid beat); empty when there are no downbeats.
+    pub downbeat_phase: Vec<usize>,
+    /// Share of all downbeats at the best-populated beat of the bar.
+    pub phase_share: f64,
+    /// Downbeats per detected beat: 1.0 means one on every beat.
+    pub downbeats_per_beat: f64,
+    /// Neighbouring downbeats closer than 50 ms.
+    pub duplicate_downbeats: usize,
+}
+
+/// Summarises how `grid` tells a tracker's `beats` and `downbeats` apart.
+pub fn diagnose(grid: &BeatGrid, beats: &[f64], downbeats: &[f64]) -> GridDiagnostic {
+    let meter = grid.beats_per_bar().round().max(1.0) as i64;
+    let mut phase = vec![0usize; meter as usize];
+    for &d in downbeats {
+        let n = grid.beat_at(d);
+        if (n - n.round()).abs() < 0.15 {
+            phase[(n.round() as i64).rem_euclid(meter) as usize] += 1;
+        }
+    }
+    let mut error: Vec<f64> = beats
+        .iter()
+        .map(|&t| (t - grid.snap(t, false)).abs())
+        .collect();
+    error.sort_by(f64::total_cmp);
+    let median_error = error.get(error.len() / 2).copied().unwrap_or(0.0);
+    let best = phase.iter().copied().max().unwrap_or(0);
+    let duplicate_downbeats = downbeats
+        .windows(2)
+        .filter(|w| (w[1] - w[0]).abs() < DUPLICATE_DOWNBEAT)
+        .count();
+    GridDiagnostic {
+        beats_per_bar: grid.beats_per_bar(),
+        beats: beats.len(),
+        downbeats: downbeats.len(),
+        on_grid: share_on(beats, grid),
+        median_error,
+        downbeat_phase: phase,
+        phase_share: best as f64 / downbeats.len().max(1) as f64,
+        downbeats_per_beat: downbeats.len() as f64 / beats.len().max(1) as f64,
+        duplicate_downbeats,
+    }
+}
+
 /// Numbers the beats (beat number, seconds), counting the beats missed in a
 /// gap. Each beat is numbered on the grid of the few before it, so a beat
 /// that lands on a number already taken (a stray onset, or a run of them
@@ -564,18 +692,23 @@ fn line_markers(
     markers
 }
 
-/// A Flexible grid's markers: on bar lines (beat numbers `bar` mod 4, from
-/// `start`), each where the beats around it put that bar line, with
+/// A Flexible grid's markers: on bar lines (beat numbers `bar` mod
+/// `beats_per_bar`, from `start`), each where the beats around it put that bar line, with
 /// straight lines between. A stretch grows a bar at a time while the bars
 /// in it stay within [`FLEX_TOLERANCE`] of the line from its first bar line
 /// to the one after its last bar; two bars in a row off it end the stretch
 /// (one bar off on its own, a fill or a stray beat, doesn't).
-fn flexible_markers(numbered: &[(f64, f64)], bar: f64, start: f64) -> Vec<GridMarker> {
+fn flexible_markers(
+    numbered: &[(f64, f64)],
+    bar: f64,
+    start: f64,
+    beats_per_bar: f64,
+) -> Vec<GridMarker> {
     // The index of each bar's first beat, and the bar's number.
     let mut bars: Vec<usize> = Vec::new();
     let mut ids: Vec<f64> = Vec::new();
     for (i, &(n, _)) in numbered.iter().enumerate() {
-        let id = ((n - bar) / 4.0).floor();
+        let id = ((n - bar) / beats_per_bar).floor();
         if ids.last() != Some(&id) {
             bars.push(i);
             ids.push(id);
@@ -587,9 +720,9 @@ fn flexible_markers(numbered: &[(f64, f64)], bar: f64, start: f64) -> Vec<GridMa
     // put it, as (beat number, seconds).
     let knot = |k: usize| -> (f64, f64) {
         let n = if k < count {
-            bar + 4.0 * ids[k]
+            bar + beats_per_bar * ids[k]
         } else {
-            bar + 4.0 * (ids[count - 1] + 1.0)
+            bar + beats_per_bar * (ids[count - 1] + 1.0)
         };
         let from = bars[k.saturating_sub(1)];
         let to = bars[(k + 1).min(count)];
@@ -932,6 +1065,54 @@ mod tests {
     }
 
     #[test]
+    fn seven_beat_bars_fit_on_their_downbeats() {
+        let period = 0.5;
+        let beats: Vec<f64> = (0..200).map(|k| 0.25 + k as f64 * period).collect();
+        let downbeats: Vec<f64> = beats.iter().skip(3).step_by(7).copied().collect();
+        let f = fit_mode_bars(&beats, Some(&downbeats), 120.0, GridMode::Auto, 7.0).unwrap();
+        assert_eq!(f.grid.beats_per_bar(), 7.0);
+        for &d in &downbeats {
+            let n = f.grid.beat_at(d).round();
+            assert_eq!(n.rem_euclid(7.0), 0.0, "{d}: beat {n}");
+        }
+        assert!(!f.unsure);
+    }
+
+    #[test]
+    fn diagnostics_report_meter_alignment_and_downbeat_phase() {
+        let grid = BeatGrid::constant(120.0, 0.0).with_beats_per_bar(5.0);
+        let beats: Vec<f64> = (0..100).map(|i| i as f64 * 0.5).collect();
+        let downbeats: Vec<f64> = beats.iter().step_by(5).copied().collect();
+        let d = diagnose(&grid, &beats, &downbeats);
+        assert_eq!(d.beats_per_bar, 5.0);
+        assert_eq!(d.beats, 100);
+        assert_eq!(d.downbeats, 20);
+        assert_eq!(d.on_grid, 1.0);
+        assert_eq!(d.median_error, 0.0);
+        assert_eq!(d.downbeat_phase, vec![20, 0, 0, 0, 0]);
+        assert_eq!(d.phase_share, 1.0);
+        assert_eq!(d.downbeats_per_beat, 0.2);
+        assert_eq!(d.duplicate_downbeats, 0);
+        // A near-identical second downbeat is counted, and a heavily
+        // populated extra beat in the bar lowers the phase share.
+        let mut dense = downbeats.clone();
+        dense.insert(1, downbeats[0] + 0.01);
+        dense.extend(beats.iter().skip(1).step_by(5).copied());
+        let d = diagnose(&grid, &beats, &dense);
+        assert_eq!(d.duplicate_downbeats, 1);
+        assert_eq!(d.downbeat_phase, vec![21, 20, 0, 0, 0]);
+        assert!((d.phase_share - 21.0 / 41.0).abs() < 1e-9);
+        assert!(d.downbeats_per_beat > 0.35);
+        // A seven-beat meter is reported as seven, not four.
+        let seven = BeatGrid::constant(120.0, 0.0).with_beats_per_bar(7.0);
+        let db: Vec<f64> = beats.iter().step_by(7).copied().collect();
+        let d = diagnose(&seven, &beats, &db);
+        assert_eq!(d.beats_per_bar, 7.0);
+        assert_eq!(d.downbeat_phase.len(), 7);
+        assert_eq!(d.downbeat_phase[0], db.len());
+    }
+
+    #[test]
     fn scattered_downbeats_make_it_unsure() {
         let beats: Vec<f64> = (0..200).map(|k| k as f64 * 0.5).collect();
         let downbeats: Vec<f64> = beats.iter().step_by(3).copied().collect();
@@ -1039,5 +1220,16 @@ mod tests {
     #[test]
     fn too_few_beats_give_no_grid() {
         assert_eq!(fit(&[0.0, 0.5, 1.0], None, 120.0), None);
+    }
+
+    #[test]
+    fn an_audio_phase_places_bar_one_on_that_phase() {
+        let beats: Vec<f64> = (0..120).map(|k| k as f64 * 0.5).collect();
+        let f = fit_mode_bars_phase(&beats, None, 120.0, GridMode::Auto, 5.0, Some(1.5)).unwrap();
+        assert_eq!(f.grid.beats_per_bar(), 5.0);
+        let n = f.grid.beat_at(1.5);
+        assert!((n - n.round()).abs() < 1e-6, "{n}");
+        assert_eq!(n.round().rem_euclid(5.0), 0.0, "{n}");
+        assert!(!f.unsure);
     }
 }

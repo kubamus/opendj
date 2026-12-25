@@ -174,7 +174,7 @@ component LoopRing inherits VerticalLayout {
             }
             Text {
                 visible: root.state == 1 || root.state == 6;
-                text: root.state == 1 ? "armed" : "…";
+                text: root.state == 1 ? @tr("armed") : "…";
                 color: Theme.text-dim;
                 font-size: 10px;
             }
@@ -200,7 +200,7 @@ component LoopRing inherits VerticalLayout {
             }
         }
         Text {
-            text: root.layers + (root.layers == 1 ? " layer" : " layers");
+            text: root.layers == 1 ? @tr("1 layer") : @tr("{} layers", root.layers);
             color: root.has ? Theme.text : Theme.text-dim;
             font-size: 11px;
             vertical-alignment: center;
@@ -242,8 +242,8 @@ export component GuitarLoopPage inherits HorizontalLayout {
             Text {
                 text: !root.ready ? "–"
                     : root.state == 2 ? "REC"
-                    : root.state == 1 ? "Armed"
-                    : root.bars <= 0 ? "Empty"
+                    : root.state == 1 ? @tr("Armed")
+                    : root.bars <= 0 ? @tr("Empty")
                     : (Math.floor(root.position * root.bars) + 1) + "." + (Math.floor(Math.mod(root.position * root.bars * 4, 4)) + 1);
                 color: root.state == 2 ? Theme.f-ff5e57 : root.tint;
                 font-size: root.short ? 18px : 22px;
@@ -251,7 +251,7 @@ export component GuitarLoopPage inherits HorizontalLayout {
                 vertical-alignment: center;
             }
             if root.bars > 0: Text {
-                text: "/ " + (Math.round(root.bars * 10) / 10) + (root.bars == 1 ? " bar" : " bars");
+                text: root.bars == 1 ? @tr("/ 1 bar") : @tr("/ {} bars", Math.round(root.bars * 10) / 10);
                 color: Theme.text-dim;
                 font-size: 14px;
                 vertical-alignment: center;
@@ -325,7 +325,7 @@ export component GuitarLoopPage inherits HorizontalLayout {
             }
         }
         if !root.short: Text {
-            text: LoopKeys.value("loop_refused") > 0 ? "That doesn't fit: 48 seconds at most" : "Tap: record → play → overdub · hold: clear";
+            text: LoopKeys.value("loop_refused") > 0 ? @tr("That doesn't fit: 48 seconds at most") : @tr("Tap: record → play → overdub · hold: clear");
             color: LoopKeys.value("loop_refused") > 0 ? Theme.c-ff9f0a : Theme.text-dim;
             font-size: 10px;
             horizontal-alignment: center;
@@ -405,12 +405,12 @@ export component GuitarLoopRow inherits HorizontalLayout {
     LoopTile {
         horizontal-stretch: 2;
         name: "LENGTH";
-        detail: LoopKeys.value("loop_length") == 0 ? "until tapped again" : "bars at the mix's tempo";
+        detail: LoopKeys.value("loop_length") == 0 ? @tr("until tapped again") : @tr("bars at the mix's tempo");
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 6px;
-            LoopStepper { horizontal-stretch: 1; key: "loop_length"; names: ["Free", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars"]; kind: 1; }
-            LoopStepper { horizontal-stretch: 1; key: "loop_start"; names: ["Now", "Next bar", "First note"]; }
+            LoopStepper { horizontal-stretch: 1; key: "loop_length"; names: [@tr("Free"), @tr("1 bar"), @tr("2 bars"), @tr("4 bars"), @tr("8 bars"), @tr("16 bars")]; kind: 1; }
+            LoopStepper { horizontal-stretch: 1; key: "loop_start"; names: [@tr("Now"), @tr("Next bar"), @tr("First note")]; }
         }
     }
     LoopTile {
@@ -429,11 +429,11 @@ export component GuitarLoopRow inherits HorizontalLayout {
     LoopTile {
         horizontal-stretch: 2;
         name: "CAPTURE";
-        detail: "the bars just played";
+        detail: @tr("the bars just played");
         HorizontalLayout {
             vertical-stretch: 1;
             spacing: 4px;
-            LoopStepper { width: 76px; key: "loop_capture_bars"; names: ["1 bar", "2 bars", "4 bars", "8 bars"]; kind: 2; }
+            LoopStepper { width: 76px; key: "loop_capture_bars"; names: [@tr("1 bar"), @tr("2 bars"), @tr("4 bars"), @tr("8 bars")]; kind: 2; }
             LoopChip { text: "GRAB"; clicked => { LoopKeys.press("loop_capture"); } }
             LoopChip {
                 text: "SAVE WAV";

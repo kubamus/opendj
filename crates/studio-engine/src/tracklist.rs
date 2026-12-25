@@ -4,7 +4,7 @@
 //! keeps its length and how long it overlaps the one before (its mix in),
 //! the decks alternate, and its lane points and locator go with it.
 
-use crate::arrangement::{Lane, Locator, Placed, Point, Target, Timeline};
+use crate::arrangement::{AsPlayed, Lane, Locator, Placed, Point, Target, Timeline};
 use crate::clip::Track;
 
 /// The track that holds the recording itself: not part of the tracklist.
@@ -36,7 +36,7 @@ pub fn entries(tracks: &[Track]) -> Vec<Entry> {
     let mut out: Vec<Entry> = tracks
         .iter()
         .enumerate()
-        .filter(|(_, t)| t.name != REFERENCE)
+        .filter(|(_, t)| !beside_the_songs(t))
         .flat_map(|(ti, t)| {
             t.arrangement
                 .iter()
@@ -63,7 +63,23 @@ pub fn entries(tracks: &[Track]) -> Vec<Entry> {
 pub fn can_add(tracks: &[Track]) -> bool {
     tracks
         .iter()
-        .any(|t| t.name != REFERENCE && t.sound == crate::clip::Sound::Audio)
+        .any(|t| !beside_the_songs(t) && t.sound == crate::clip::Sound::Audio)
+}
+
+/// The Reference, and a recorded set's Mic and Aux tracks: they play
+/// beside the songs, not in the tracklist.
+pub fn beside_the_songs(t: &Track) -> bool {
+    t.name == REFERENCE || t.arrangement.iter().any(is_input)
+}
+
+/// Whether a clip plays a recorded set's Mic or Aux input.
+pub fn is_input(p: &Placed) -> bool {
+    p.clip.audio.as_ref().is_some_and(|a| {
+        a.path
+            .parent()
+            .and_then(|d| d.file_name())
+            .is_some_and(|d| d == opendj_engine::recorder::INPUTS_DIR)
+    })
 }
 
 /// A song lifted out of the Arrangement to be laid out again.
@@ -76,6 +92,9 @@ pub struct Item {
     pub lanes: Vec<(Target, Vec<Point>)>,
     /// Its locators' names (a locator where it starts).
     pub locators: Vec<String>,
+    /// Its place in the list before the edit (none for a new song): a
+    /// song that follows another one now loses its as-played transition.
+    pub was: Option<usize>,
 }
 
 impl Item {
@@ -99,6 +118,7 @@ impl Item {
             mix_in,
             lanes: vec![(Target::Volume, points)],
             locators: Vec::new(),
+            was: None,
         }
     }
 }
@@ -108,14 +128,53 @@ impl Item {
 pub enum Edit {
     /// Move song `from` so it plays at place `to` (counted before the move).
     Move { from: usize, to: usize },
-    /// Put a new song before place `at` (the list's length: at the end).
-    Insert { at: usize, placed: Placed },
+    /// Put a new song before place `at` (the list's length: at the end),
+    /// overlapping the song before by `mix` beats.
+    Insert { at: usize, placed: Placed, mix: f64 },
     /// Play another song at place `at`: on the same beat, keeping the mix
     /// in and out, as long as the old one or the new one's length if less.
     Swap { at: usize, placed: Placed },
     /// Take song `at` out, its lane points and locator with it; the songs
     /// after it come in sooner.
     Remove { at: usize },
+    /// Song `at`'s transition from the one before: it overlaps it by
+    /// `beats` (the songs after it move with it) and, with a style, the
+    /// two songs' moves over the overlap are drawn in that style.
+    Transition {
+        at: usize,
+        beats: f64,
+        style: Option<Style>,
+    },
+}
+
+/// How a transition moves, as Automix's styles.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Style {
+    /// Each song's volume fades across the whole overlap.
+    Smooth,
+    /// The incoming song comes up with its bass out; halfway the basses
+    /// swap and the outgoing song fades.
+    BassSwap,
+    /// As Smooth, while the outgoing song is high-passed away.
+    Filter,
+    /// Over in a beat, halfway through.
+    Cut,
+    /// Back to how the DJ played it (when a style redrew it).
+    AsPlayed,
+}
+
+impl Style {
+    pub const ALL: [Style; 4] = [Style::Smooth, Style::BassSwap, Style::Filter, Style::Cut];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Style::Smooth => "Smooth",
+            Style::BassSwap => "Bass swap",
+            Style::Filter => "Filter",
+            Style::Cut => "Cut",
+            Style::AsPlayed => "As played",
+        }
+    }
 }
 
 /// Applies `edit` to the set's songs and lays them out again. Returns the
@@ -130,7 +189,7 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
     // in. Songs only play on audio tracks.
     while decks.len() < 2 {
         let spare = tracks.iter().enumerate().position(|(i, t)| {
-            t.name != REFERENCE && !decks.contains(&i) && t.sound == crate::clip::Sound::Audio
+            !beside_the_songs(t) && !decks.contains(&i) && t.sound == crate::clip::Sound::Audio
         });
         match spare {
             Some(i) => decks.push(i),
@@ -143,9 +202,15 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
         Edit::Move { from, to } if *from >= list.len() || *to > list.len() => return None,
         Edit::Insert { at, .. } if *at > list.len() => return None,
         Edit::Swap { at, .. } | Edit::Remove { at } if *at >= list.len() => return None,
+        Edit::Transition { at, .. } if *at == 0 || *at >= list.len() => return None,
         _ => {}
     }
     let origin = list.first().map_or(0.0, |e| e.start);
+    // The DJ Mixer the decks share (the same place on each), for styles.
+    let mixer = tracks[first]
+        .devices
+        .iter()
+        .position(|d| matches!(d.builtin, Some(crate::devices::Settings::DjMixer(_))));
     let mut items = lift(tracks, timeline, &list);
     let at = match edit {
         Edit::Move { from, to } => {
@@ -163,14 +228,33 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
             }
             to
         }
-        Edit::Insert { at, placed } => {
+        Edit::Insert { at, placed, mix } => {
             let next_mix = items.get(at).map_or(0.0, |i| i.mix_in);
-            let mix_in = if at == 0 { 0.0 } else { MIX_BEATS };
+            let mix_in = if at == 0 { 0.0 } else { mix.max(0.0) };
             items.insert(at, Item::new(placed, mix_in, next_mix));
             at
         }
         Edit::Remove { at } => {
             items.remove(at);
+            at
+        }
+        Edit::Transition {
+            at,
+            beats,
+            style: Some(Style::AsPlayed),
+        } => {
+            let _ = beats;
+            restore(&mut items, at, mixer);
+            at
+        }
+        Edit::Transition { at, beats, style } => {
+            if style.is_some() && items[at].placed.as_played.is_none() {
+                items[at].placed.as_played = Some(keep(&items, at));
+            }
+            items[at].mix_in = beats.max(1.0);
+            if let Some(style) = style {
+                shape(&mut items, at, style, mixer);
+            }
             at
         }
         Edit::Swap { at, mut placed } => {
@@ -201,10 +285,20 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
                 mix_in: old.mix_in,
                 lanes,
                 locators: old.locators.clone(),
+                was: None,
             };
             at
         }
     };
+    // A song that follows another one than before loses how it was
+    // played in.
+    for k in 0..items.len() {
+        let same =
+            k > 0 && items[k].was.is_some() && items[k].was == items[k - 1].was.map(|w| w + 1);
+        if !same {
+            items[k].placed.as_played = None;
+        }
+    }
     // The deck the first song was on stays first.
     if let Some(e) = list.first() {
         let k = decks.iter().position(|&d| d == e.track).unwrap_or(0);
@@ -212,6 +306,35 @@ pub fn apply(tracks: &mut [Track], timeline: &mut Timeline, edit: Edit) -> Optio
     }
     lay_out(tracks, timeline, &decks, first, origin, items);
     Some(at)
+}
+
+/// Lays `songs` out after the set's songs, in order, the decks taking
+/// turns, each overlapping the one before by `mix` beats, with a locator
+/// at each named after it: a playlist, crate or History set opened as a
+/// mix. Returns how many went in (none without an audio track).
+pub fn add_list(
+    tracks: &mut [Track],
+    timeline: &mut Timeline,
+    songs: Vec<Placed>,
+    mix: f64,
+) -> usize {
+    let before = entries(tracks).len();
+    for placed in songs {
+        let at = entries(tracks).len();
+        if apply(tracks, timeline, Edit::Insert { at, placed, mix }).is_none() {
+            break;
+        }
+    }
+    let list = entries(tracks);
+    for e in &list[before.min(list.len())..] {
+        let name = tracks[e.track].arrangement[e.index].clip.name.clone();
+        timeline.locators.push(Locator {
+            name,
+            beat: e.start,
+        });
+    }
+    timeline.tidy();
+    list.len() - before.min(list.len())
 }
 
 /// Takes the songs out of the tracks, with their lane points and
@@ -252,6 +375,7 @@ fn lift(tracks: &mut [Track], timeline: &mut Timeline, list: &[Entry]) -> Vec<It
             mix_in,
             lanes,
             locators: here.into_iter().map(|l| l.name).collect(),
+            was: Some(items.len()),
         });
     }
     // The clips go last, from the back, so the indices hold.
@@ -261,6 +385,195 @@ fn lift(tracks: &mut [Track], timeline: &mut Timeline, list: &[Entry]) -> Vec<It
         tracks[t].arrangement.remove(i);
     }
     items
+}
+
+/// Draws song `at`'s transition from the one before in `style`: both
+/// songs' volume, and with a DJ Mixer their low EQ and filter, over the
+/// overlap (what they had there before goes).
+fn shape(items: &mut [Item], at: usize, style: Style, mixer: Option<usize>) {
+    let m = mix_of(items, at).min(items[at - 1].placed.length / 2.0);
+    if m <= 0.0 {
+        return;
+    }
+    let full = crate::control::UNITY;
+    let out_len = items[at - 1].placed.length;
+    let a = out_len - m;
+    let half = m / 2.0;
+    // A step lands just before its beat, so it reads as a switch.
+    let step = (m / 64.0).min(0.25);
+    let (out_vol, in_vol): (Moves, Moves) = match style {
+        Style::Smooth | Style::Filter | Style::AsPlayed => {
+            (vec![(a, full), (out_len, 0.0)], vec![(0.0, 0.0), (m, full)])
+        }
+        Style::BassSwap => (
+            vec![(a, full), (a + half, full), (out_len, 0.0)],
+            vec![(0.0, 0.0), (half, full), (m, full)],
+        ),
+        Style::Cut => (
+            vec![
+                (a, full),
+                (a + half - step, full),
+                (a + half, 0.0),
+                (out_len, 0.0),
+            ],
+            vec![(0.0, 0.0), (half - step, 0.0), (half, full), (m, full)],
+        ),
+    };
+    set_lane(&mut items[at - 1], Target::Volume, (a, out_len), &out_vol);
+    set_lane(&mut items[at], Target::Volume, (0.0, m), &in_vol);
+    let Some(device) = mixer else { return };
+    let low = Target::Device {
+        device,
+        index: crate::dj_mixer::LOW,
+    };
+    let filter = Target::Device {
+        device,
+        index: crate::dj_mixer::FILTER,
+    };
+    let kill = crate::dj_mixer::EQ_DB.0;
+    let out_low = lane_value(&items[at - 1], low, a)
+        .unwrap_or(0.0)
+        .max(kill + 1.0);
+    let in_low = lane_value(&items[at], low, m)
+        .unwrap_or(0.0)
+        .max(kill + 1.0);
+    let out_filter = lane_value(&items[at - 1], filter, a).unwrap_or(0.0);
+    let in_filter = lane_value(&items[at], filter, m).unwrap_or(0.0);
+    let (lo_out, lo_in): (Moves, Moves) = match style {
+        Style::BassSwap => (
+            vec![(a, out_low), (a + half - step, out_low), (a + half, kill)],
+            vec![(0.0, kill), (half - step, kill), (half, in_low)],
+        ),
+        _ => (
+            vec![(a, out_low), (out_len, out_low)],
+            vec![(0.0, in_low), (m, in_low)],
+        ),
+    };
+    set_lane(&mut items[at - 1], low, (a, out_len), &lo_out);
+    set_lane(&mut items[at], low, (0.0, m), &lo_in);
+    let f_out: Vec<(f64, f32)> = match style {
+        Style::Filter => vec![(a, out_filter), (out_len, 0.85)],
+        _ => vec![(a, out_filter), (out_len, out_filter)],
+    };
+    set_lane(&mut items[at - 1], filter, (a, out_len), &f_out);
+    set_lane(
+        &mut items[at],
+        filter,
+        (0.0, m),
+        &[(0.0, in_filter), (m, in_filter)],
+    );
+}
+
+/// The transition into song `at` as it is now: its overlap and both
+/// songs' lane points over it.
+fn keep(items: &[Item], at: usize) -> AsPlayed {
+    let m = mix_of(items, at).min(items[at - 1].placed.length / 2.0);
+    let a = items[at - 1].placed.length - m;
+    let span = |item: &Item, from: f64, to: f64, shift: f64| -> Vec<(Target, Vec<Point>)> {
+        item.lanes
+            .iter()
+            .map(|(t, pts)| {
+                let pts: Vec<Point> = pts
+                    .iter()
+                    .filter(|p| p.beat >= from - 1e-9 && p.beat <= to + 1e-9)
+                    .map(|p| Point {
+                        beat: p.beat - shift,
+                        ..*p
+                    })
+                    .collect();
+                (*t, pts)
+            })
+            .filter(|(_, pts)| !pts.is_empty())
+            .collect()
+    };
+    AsPlayed {
+        mix: m,
+        out: span(&items[at - 1], a, a + m, a),
+        inn: span(&items[at], 0.0, m, 0.0),
+    }
+}
+
+/// Puts song `at`'s transition back as it was played: its overlap, and
+/// both songs' lane points over it in place of what a style drew.
+fn restore(items: &mut [Item], at: usize, mixer: Option<usize>) {
+    let Some(played) = items[at].placed.as_played.clone() else {
+        return;
+    };
+    // What a style may have drawn, cleared over the overlap now and then.
+    let now = mix_of(items, at);
+    items[at].mix_in = played.mix;
+    let m = mix_of(items, at);
+    let out_len = items[at - 1].placed.length;
+    let mut targets = vec![Target::Volume];
+    if let Some(device) = mixer {
+        for index in [crate::dj_mixer::LOW, crate::dj_mixer::FILTER] {
+            targets.push(Target::Device { device, index });
+        }
+    }
+    for (t, _) in played.out.iter().chain(&played.inn) {
+        if !targets.contains(t) {
+            targets.push(*t);
+        }
+    }
+    let wide = now.max(m);
+    for t in targets {
+        let pick = |side: &[(Target, Vec<Point>)], shift: f64| -> Vec<Point> {
+            side.iter()
+                .filter(|(o, _)| *o == t)
+                .flat_map(|(_, pts)| {
+                    pts.iter().map(move |p| Point {
+                        beat: p.beat + shift,
+                        ..*p
+                    })
+                })
+                .collect()
+        };
+        let (out, inn) = (pick(&played.out, out_len - m), pick(&played.inn, 0.0));
+        replace(&mut items[at - 1], t, (out_len - wide, out_len), out);
+        replace(&mut items[at], t, (0.0, wide), inn);
+    }
+}
+
+/// Puts `points` in place of an item's lane points over `span`; a lane it
+/// hasn't got starts there, unless there are none to put.
+fn replace(item: &mut Item, target: Target, span: (f64, f64), points: Vec<Point>) {
+    let i = match item.lanes.iter().position(|(t, _)| *t == target) {
+        Some(i) => i,
+        None if points.is_empty() => return,
+        None => {
+            item.lanes.push((target, Vec::new()));
+            item.lanes.len() - 1
+        }
+    };
+    let pts = &mut item.lanes[i].1;
+    pts.retain(|p| p.beat < span.0 - 1e-9 || p.beat > span.1 + 1e-9);
+    pts.extend(points);
+    pts.sort_by(|a, b| a.beat.total_cmp(&b.beat));
+}
+
+/// Lane points as (beat from the song's start, value).
+type Moves = Vec<(f64, f32)>;
+
+/// The value an item's lane has at `beat` (from its start), if it has one.
+fn lane_value(item: &Item, target: Target, beat: f64) -> Option<f32> {
+    let (_, pts) = item.lanes.iter().find(|(t, _)| *t == target)?;
+    crate::arrangement::value_at(pts, beat)
+}
+
+/// Puts `points` in place of an item's lane points over `span` (beats
+/// from its start); a lane it hasn't got starts there.
+fn set_lane(item: &mut Item, target: Target, span: (f64, f64), points: &[(f64, f32)]) {
+    let i = match item.lanes.iter().position(|(t, _)| *t == target) {
+        Some(i) => i,
+        None => {
+            item.lanes.push((target, Vec::new()));
+            item.lanes.len() - 1
+        }
+    };
+    let pts = &mut item.lanes[i].1;
+    pts.retain(|p| p.beat < span.0 - 1e-9 || p.beat > span.1 + 1e-9);
+    pts.extend(points.iter().map(|&(b, v)| Point::new(b, v)));
+    pts.sort_by(|a, b| a.beat.total_cmp(&b.beat));
 }
 
 /// How long song `k` overlaps the one before, once laid out.
@@ -398,6 +711,10 @@ mod tests {
             warp: Vec::new(),
             start: 0.0,
             gain: 1.0,
+            vinyl: false,
+            pitch: 0.0,
+            begin: None,
+            once: false,
         });
         Placed::new(start, length, c)
     }
@@ -498,6 +815,7 @@ mod tests {
             Edit::Insert {
                 at: 1,
                 placed: song("new", 0.0, 80.0),
+                mix: MIX_BEATS,
             },
         );
         let o = order(&tracks);
@@ -543,6 +861,119 @@ mod tests {
     }
 
     #[test]
+    fn a_transition_takes_its_length_and_style() {
+        let (mut tracks, mut t) = set();
+        for tr in tracks.iter_mut() {
+            tr.devices.push(crate::clip::DeviceInfo {
+                name: "DJ Mixer".into(),
+                kind: "Built-in".into(),
+                on: true,
+                plugin: None,
+                builtin: Some(crate::devices::Settings::DjMixer(Default::default())),
+            });
+        }
+        let before = order(&tracks);
+        apply(
+            &mut tracks,
+            &mut t,
+            Edit::Transition {
+                at: 1,
+                beats: 32.0,
+                style: Some(Style::BassSwap),
+            },
+        );
+        let o = order(&tracks);
+        // "two" now comes in 32 beats before "one" ends, "three" after it.
+        assert_eq!(o[1].1, 64.0 - 32.0);
+        assert_eq!(o[2].1, 32.0 + 64.0 - 16.0);
+        let low = Target::Device {
+            device: 0,
+            index: crate::dj_mixer::LOW,
+        };
+        let at = |tracks: &[Track], track: usize, target: Target, beat: f64| {
+            tracks[track]
+                .automation
+                .iter()
+                .find(|l| l.target == target)
+                .and_then(|l| l.value_at(beat))
+        };
+        let kill = crate::dj_mixer::EQ_DB.0;
+        // The incoming bass is out until halfway, then in; the outgoing
+        // bass the other way round.
+        assert_eq!(at(&tracks, o[1].2, low, 40.0), Some(kill));
+        assert_eq!(at(&tracks, o[1].2, low, 50.0), Some(0.0));
+        assert_eq!(at(&tracks, o[0].2, low, 40.0), Some(0.0));
+        assert_eq!(at(&tracks, o[0].2, low, 50.0), Some(kill));
+        // The incoming volume is up by halfway.
+        let full = crate::control::UNITY;
+        assert_eq!(at(&tracks, o[1].2, Target::Volume, 48.0), Some(full));
+        // How it was played is kept, and comes back.
+        let entry = &entries(&tracks)[1];
+        let kept = tracks[entry.track].arrangement[entry.index]
+            .as_played
+            .clone();
+        assert_eq!(kept.as_ref().map(|k| k.mix), Some(64.0 - before[1].1));
+        apply(
+            &mut tracks,
+            &mut t,
+            Edit::Transition {
+                at: 1,
+                beats: 0.0,
+                style: Some(Style::AsPlayed),
+            },
+        );
+        let back = order(&tracks);
+        assert_eq!(back[1].1, before[1].1, "its old overlap");
+        assert_ne!(
+            at(&tracks, back[1].2, low, back[1].1 + 1.0),
+            Some(kill),
+            "its bass is in"
+        );
+        // Reordering drops it: the song follows another one now.
+        apply(&mut tracks, &mut t, Edit::Move { from: 2, to: 0 });
+        assert!(entries(&tracks)
+            .iter()
+            .all(|e| tracks[e.track].arrangement[e.index].as_played.is_none()
+                || tracks[e.track].arrangement[e.index].clip.name == "two"));
+        // No transition into the first song.
+        assert_eq!(
+            apply(
+                &mut tracks,
+                &mut t,
+                Edit::Transition {
+                    at: 0,
+                    beats: 8.0,
+                    style: None
+                }
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_list_lays_out_with_its_mix_and_a_locator_each() {
+        let a = Track::new("Deck 1", Sound::Audio, vec![]);
+        let b = Track::new("Deck 2", Sound::Audio, vec![]);
+        let (mut tracks, mut t) = (vec![a, b], Timeline::default());
+        let songs = ["one", "two", "three"]
+            .iter()
+            .map(|n| song(n, 0.0, 128.0))
+            .collect();
+        assert_eq!(add_list(&mut tracks, &mut t, songs, 64.0), 3);
+        let o = order(&tracks);
+        let starts: Vec<f64> = o.iter().map(|o| o.1).collect();
+        assert_eq!(starts, [0.0, 64.0, 128.0], "16 bars over each");
+        let decks: Vec<usize> = o.iter().map(|o| o.2).collect();
+        assert_eq!(decks, [0, 1, 0]);
+        let marks: Vec<(&str, f64)> = t
+            .locators
+            .iter()
+            .map(|l| (l.name.as_str(), l.beat))
+            .collect();
+        assert_eq!(marks, [("one", 0.0), ("two", 64.0), ("three", 128.0)]);
+    }
+
+    #[test]
     fn songs_added_to_an_empty_set_take_turns_on_two_decks() {
         let a = Track::new("1 Audio", Sound::Audio, vec![]);
         let b = Track::new("2 Audio", Sound::Audio, vec![]);
@@ -554,6 +985,7 @@ mod tests {
                 Edit::Insert {
                     at: k,
                     placed: song(name, 0.0, 64.0),
+                    mix: MIX_BEATS,
                 },
             );
         }
@@ -568,7 +1000,15 @@ mod tests {
         let (mut tracks, mut t) = (vec![a, b], Timeline::default());
         for (k, name) in ["one", "two"].iter().enumerate() {
             let placed = song(name, 0.0, 128.0);
-            apply(&mut tracks, &mut t, Edit::Insert { at: k, placed });
+            apply(
+                &mut tracks,
+                &mut t,
+                Edit::Insert {
+                    at: k,
+                    placed,
+                    mix: MIX_BEATS,
+                },
+            );
         }
         let lane = |t: &Track| -> Vec<(f64, f32)> {
             t.automation[0]

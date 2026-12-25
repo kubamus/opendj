@@ -19,7 +19,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use opendj_engine::inputs::{SessionLanes, SessionSource};
+use opendj_engine::inputs::{SessionInputs, SessionLanes, SessionSource, SESSION_HEARS};
 use opendj_engine::midi_clock::BeatClock;
 
 use crate::engine::{Lead, Studio, DECK_LANES};
@@ -31,6 +31,11 @@ pub const MAX_FRAMES: usize = 8192;
 /// Blocks in flight: one being heard, one being rendered, and spares for a
 /// thread that runs behind.
 const BLOCKS: usize = 4;
+
+/// The input channels the Session's tracks take: a stereo pair for each of
+/// openDJ's inputs it hears (the mic, then the auxiliaries; see
+/// [`SESSION_HEARS`]).
+pub const INPUT_CHANNELS: usize = 2 * SESSION_HEARS.len();
 
 /// How long the thread sleeps with nothing asked of it before looking at
 /// whether it should stop.
@@ -96,13 +101,16 @@ pub struct SessionFeed {
     stats: Arc<SessionStats>,
     /// Wakes the Session's thread; None in tests, which step it by hand.
     wake: Option<std::thread::Thread>,
+    /// openDJ's inputs on their way to the Session's audio tracks,
+    /// [`INPUT_CHANNELS`] interleaved.
+    heard: rtrb::Producer<f32>,
 }
 
 impl SessionFeed {
     /// The beat `frames` from now on the master deck, and its tempo.
     fn next_lead(&self, frames: usize) -> Option<Lead> {
         let now = self.clock.read()?;
-        (now.tempo > 0.0).then(|| Lead {
+        (now.tempo > 0.0).then_some(Lead {
             beat: now.beat + frames as f64 * now.tempo / 60.0 / self.rate,
             tempo: now.tempo,
         })
@@ -123,6 +131,22 @@ impl SessionSource for SessionFeed {
         wants: [Option<usize>; DECK_LANES],
     ) {
         self.play(out, lanes, cue, wants);
+    }
+
+    fn hear(&mut self, inputs: &SessionInputs) {
+        let frames = inputs.iter().map(|x| x.len()).min().unwrap_or(0);
+        let want = frames * INPUT_CHANNELS;
+        // Whole buffers only, so the channels stay in place; with no room
+        // (the thread far behind) this one goes.
+        let Ok(mut chunk) = self.heard.write_chunk(want) else {
+            return;
+        };
+        let (a, b) = chunk.as_mut_slices();
+        let samples = (0..frames).flat_map(|f| inputs.iter().flat_map(move |x| x[f]));
+        for (slot, v) in a.iter_mut().chain(b.iter_mut()).zip(samples) {
+            *slot = v;
+        }
+        chunk.commit_all();
     }
 }
 
@@ -217,6 +241,8 @@ impl Worker {
         };
         let started = Instant::now();
         self.studio.engine.set_lanes(r.wants);
+        // The inputs it hears came in a buffer before this block plays.
+        self.studio.engine.set_input_late(r.frames);
         let out = &mut block.data[..r.frames];
         match r.lead {
             Some(lead) => self.studio.process_following(out, lead),
@@ -238,8 +264,10 @@ impl Worker {
     }
 }
 
-fn pair(studio: Studio, clock: Arc<BeatClock>) -> (SessionFeed, Worker) {
+fn pair(mut studio: Studio, clock: Arc<BeatClock>) -> (SessionFeed, Worker) {
     let rate = studio.rate();
+    let (heard, ears) = rtrb::RingBuffer::new(MAX_FRAMES * INPUT_CHANNELS * BLOCKS);
+    studio.set_input(ears, INPUT_CHANNELS);
     let (req_tx, req_rx) = rtrb::RingBuffer::new(BLOCKS * 2);
     let (filled_tx, filled_rx) = rtrb::RingBuffer::new(BLOCKS);
     let (mut free_tx, free_rx) = rtrb::RingBuffer::new(BLOCKS);
@@ -255,6 +283,7 @@ fn pair(studio: Studio, clock: Arc<BeatClock>) -> (SessionFeed, Worker) {
         want: 0,
         stats: Arc::default(),
         wake: None,
+        heard,
     };
     let worker = Worker {
         studio,
@@ -470,6 +499,51 @@ mod tests {
             }
         }
         assert!(main && !lane);
+    }
+
+    #[test]
+    fn an_audio_track_hears_its_opendj_input() {
+        use crate::clip::{AudioTo, Monitoring};
+        use crate::engine::Routing;
+        let mut tracks = set();
+        tracks[1] = Track::new("Voice", Sound::Audio, vec![None; SCENES]);
+        let (studio, mut remote) = Studio::new(&tracks, RATE, 120.0);
+        let clock = Arc::new(BeatClock::default());
+        let (mut feed, mut worker) = pair(studio, clock);
+        let route = |input: Option<(u16, bool)>| Command::Route {
+            track: 1,
+            routing: Routing {
+                audio_in: input,
+                monitor: Monitoring::In,
+                armed: false,
+                audio_to: AudioTo::Main,
+                midi_out: false,
+            },
+        };
+        // The track takes the first auxiliary (openDJ's second input).
+        remote.commands.push(route(Some((2, true)))).ok();
+        let mic = vec![[0.0; 2]; BLOCK];
+        let aux = vec![[0.25; 2]; BLOCK];
+        let none = vec![[0.0; 2]; BLOCK];
+        let heard = |feed: &mut SessionFeed, worker: &mut Worker| {
+            let mut out = vec![[0.0; 2]; BLOCK];
+            let mut loud = 0.0f32;
+            for _ in 0..20 {
+                let mut inputs: SessionInputs = [&none[..]; SESSION_HEARS.len()];
+                inputs[0] = &mic;
+                inputs[1] = &aux;
+                feed.hear(&inputs);
+                feed.render(&mut out);
+                worker.step();
+                loud = loud.max(out.iter().fold(0.0, |p, s| p.max(s[0].abs())));
+            }
+            loud
+        };
+        assert!(heard(&mut feed, &mut worker) > 0.05, "the aux is heard");
+        // On the mic, which is silent: nothing.
+        remote.commands.push(route(Some((0, true)))).ok();
+        heard(&mut feed, &mut worker);
+        assert_eq!(heard(&mut feed, &mut worker), 0.0);
     }
 
     #[test]

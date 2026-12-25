@@ -17,6 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::{c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::ptr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[allow(unused_imports)]
@@ -31,7 +32,8 @@ use vst3::Steinberg::Vst::{
     IParamValueQueueTrait, IParameterChanges, IParameterChangesTrait, MediaTypes_, NoteOffEvent,
     NoteOnEvent, ParamID, ParamValue, ParameterInfo, ParameterInfo_::ParameterFlags_,
     PolyPressureEvent, ProcessContext, ProcessContext_::StatesAndFlags_, ProcessData,
-    ProcessModes_, ProcessSetup, SpeakerArr, SpeakerArrangement, String128, SymbolicSampleSizes_,
+    ProcessModes_, ProcessSetup, RestartFlags_, SpeakerArr, SpeakerArrangement, String128,
+    SymbolicSampleSizes_,
 };
 use vst3::Steinberg::{
     kInvalidArgument, kResultFalse, kResultOk, kResultTrue, tresult, FUnknown, IBStream,
@@ -268,6 +270,8 @@ type Edits = Arc<Mutex<Vec<(ParamID, ParamValue)>>>;
 /// separate controller only hears of them through the host.
 struct Handler {
     edits: Edits,
+    /// The plug-in said its latency changed (`kLatencyChanged`).
+    latency_changed: Arc<AtomicBool>,
 }
 
 impl Class for Handler {
@@ -290,7 +294,10 @@ impl IComponentHandlerTrait for Handler {
     unsafe fn endEdit(&self, _id: ParamID) -> tresult {
         kResultOk
     }
-    unsafe fn restartComponent(&self, _flags: i32) -> tresult {
+    unsafe fn restartComponent(&self, flags: i32) -> tresult {
+        if flags & RestartFlags_::kLatencyChanged as i32 != 0 {
+            self.latency_changed.store(true, Ordering::Release);
+        }
         kResultOk
     }
 }
@@ -790,6 +797,9 @@ struct Vst3Main {
     separate: bool,
     _host: ComWrapper<HostApp>,
     _handler: ComWrapper<Handler>,
+    /// For reading the latency again when the handler hears it changed.
+    processor: ComPtr<IAudioProcessor>,
+    latency_changed: Arc<AtomicBool>,
     frame: ComWrapper<Frame>,
     /// The editor, while it is open, and whether it can be resized.
     view: Option<(ComPtr<IPlugView>, bool)>,
@@ -891,6 +901,17 @@ impl MainThread for Vst3Main {
     fn idle(&mut self) {
         #[cfg(all(unix, not(target_os = "macos")))]
         self.frame.run_loop.run();
+    }
+
+    /// Read again when the plug-in says it changed. The component stays
+    /// active: plug-ins that only take a new latency after a
+    /// deactivate/activate keep their figure until loaded again.
+    fn latency(&mut self) -> Option<u32> {
+        if !self.latency_changed.swap(false, Ordering::AcqRel) {
+            return None;
+        }
+        // SAFETY: a COM call on a live object, on the main thread.
+        Some(unsafe { self.processor.getLatencySamples() })
     }
 
     fn next_idle(&self) -> Option<std::time::Duration> {
@@ -1041,8 +1062,10 @@ pub fn load(
     let host = ComWrapper::new(HostApp);
     let host_ptr = host.as_com_ref::<IHostApplication>().unwrap().as_ptr() as *mut FUnknown;
     let edits: Edits = Arc::new(Mutex::new(Vec::with_capacity(EDITS)));
+    let latency_changed = Arc::new(AtomicBool::new(false));
     let handler = ComWrapper::new(Handler {
         edits: edits.clone(),
+        latency_changed: latency_changed.clone(),
     });
 
     // SAFETY: calls through the plugin's COM interfaces, following the
@@ -1160,6 +1183,7 @@ pub fn load(
             return Err(format!("{name} failed to activate"));
         }
         let latency = processor.getLatencySamples();
+        let main_processor = processor.clone();
 
         // The parameters a DJ could turn: the DJ's picks first, then the
         // plugin's own order.
@@ -1219,6 +1243,8 @@ pub fn load(
                 separate,
                 _host: host,
                 _handler: handler,
+                processor: main_processor,
+                latency_changed,
                 frame: ComWrapper::new(Frame {
                     resize: Cell::new(None),
                     #[cfg(all(unix, not(target_os = "macos")))]

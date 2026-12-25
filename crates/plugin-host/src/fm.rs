@@ -350,6 +350,10 @@ impl Synth {
                     .unwrap_or(0)
             });
         let s = &mut self.slots[i];
+        // A voice still sounding goes on from its level (the envelopes
+        // restart from where they are), so a stolen or repeated note
+        // doesn't click.
+        let sounding = s.key.is_some();
         s.key = Some(key);
         // A retrigger: the gate closes for a block first so the envelopes
         // start again.
@@ -361,9 +365,9 @@ impl Synth {
         s.held_by_pedal = false;
         s.velocity = velocity;
         s.age = self.clock;
+        s.ramp = if sounding { s.level.min(s.ramp) } else { 0.0 };
         s.level = 1.0;
         s.fading = false;
-        s.ramp = 0.0;
         s.quiet = 0;
         s.fm.load_patch(Some(self.patch.clone()));
         s.fm.mutable_lfo().reset();
@@ -539,14 +543,33 @@ impl Effect for Synth {
                 self.patch = patch(&v);
             }
         }
-        let m: [f32; 8] = std::array::from_fn(|i| {
-            params
-                .get(i)
-                .copied()
-                .unwrap_or(MACROS[i].1)
-                .clamp(0.0, 1.0)
-        });
+        let m: [f32; 8] = std::array::from_fn(|i| params.get(i).copied().unwrap_or(MACROS[i].1));
         let [l, r] = output;
+        self.play(events, &m, l, r);
+    }
+
+    fn readout(&self) -> &[f32] {
+        &self.readout
+    }
+}
+
+impl Synth {
+    /// openDJ FM run in the calling process rather than a helper: the
+    /// studio's own FM instrument, playing `voice`.
+    pub fn standalone(sample_rate: f32, voice: &Voice) -> Synth {
+        Synth::new(sample_rate, voice, Arc::new(Mutex::new(Shared::default())))
+    }
+
+    /// Plays `voice` from the next note.
+    pub fn set_voice(&mut self, voice: &Voice) {
+        self.patch = patch(voice);
+    }
+
+    /// Plays `events` (frames from the block's start) into `l` and `r`,
+    /// replacing what they held, with the macros `m` (0..1, in
+    /// [`MACROS`] order).
+    pub fn play(&mut self, events: &[Midi], m: &[f32; 8], l: &mut [f32], r: &mut [f32]) {
+        let m: [f32; 8] = std::array::from_fn(|i| m[i].clamp(0.0, 1.0));
         l.fill(0.0);
         r.fill(0.0);
         let mut next = events.iter().peekable();
@@ -568,10 +591,6 @@ impl Effect for Synth {
             self.take_event(e);
         }
         self.report(&m, l, r);
-    }
-
-    fn readout(&self) -> &[f32] {
-        &self.readout
     }
 }
 

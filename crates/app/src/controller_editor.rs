@@ -8,6 +8,7 @@
 //! the DJ's own mapping (the first change to the original makes one, "My
 //! …"), the controller restarts with it, and the view is read again.
 
+use opendj_i18n::{tr, tr_static, tr_str};
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -64,10 +65,10 @@ fn nearest(values: impl Iterator<Item = f64>, v: f64) -> i32 {
 }
 
 const DOES_MODES: [&str; 4] = [
-    "A function",
-    "An openDJscript line",
-    "Shift: on while held",
-    "Mode: on/off each press",
+    tr_static!("A function"),
+    tr_static!("An openDJscript line"),
+    tr_static!("Shift: on while held"),
+    tr_static!("Mode: on/off each press"),
 ];
 
 /// The deck orders a four-deck mapping can have, left to right.
@@ -131,12 +132,12 @@ enum Action {
 impl Action {
     fn label(self) -> &'static str {
         match self {
-            Action::Duplicate => "Duplicate…",
-            Action::Rename => "Rename…",
-            Action::Delete => "Delete…",
-            Action::Import => "Import…",
-            Action::Export => "Export…",
-            Action::ExportMixxx => "Export for Mixxx…",
+            Action::Duplicate => tr_str!("Duplicate…"),
+            Action::Rename => tr_str!("Rename…"),
+            Action::Delete => tr_str!("Delete…"),
+            Action::Import => tr_str!("Import…"),
+            Action::Export => tr_str!("Export…"),
+            Action::ExportMixxx => tr_str!("Export for Mixxx…"),
         }
     }
 }
@@ -379,7 +380,9 @@ impl Editor {
         g.set_whens(labels(edit::WHENS.iter().map(|w| edit::when_label(*w))));
         g.set_button_modes(labels(Buttons::ALL.iter().map(|b| b.label())));
         g.set_encoder_modes(labels(Encoder::ALL.iter().map(|e| e.label())));
-        g.set_does_modes(labels(DOES_MODES.iter().copied()));
+        g.set_does_modes(labels(
+            DOES_MODES.iter().map(|m| opendj_i18n::translate_str(m)),
+        ));
         g.set_smooth_modes(labels(SMOOTHING.iter().map(|s| s.0)));
         g.set_speed_modes(labels(SPEEDS.iter().map(|s| s.0)));
         g.set_range_steps(labels(RANGE_STEPS.iter().copied()));
@@ -429,7 +432,7 @@ impl Editor {
         let g = app.global::<ControllerEditor>();
         if self.controllers.is_none() {
             g.set_open(true);
-            g.set_status("Controller mappings were not found.".into());
+            g.set_status(tr!("Controller mappings were not found.").into());
             return;
         }
         let running = self.list_choices();
@@ -589,7 +592,7 @@ impl Editor {
         } else {
             self.reselect = None;
             g.set_loading(true);
-            g.set_status("Reading the mapping…".into());
+            g.set_status(tr!("Reading the mapping…").into());
             self.view = None;
             self.part = None;
             self.selected = None;
@@ -698,7 +701,7 @@ impl Editor {
             .unwrap_or_default();
         self.version =
             settings::controller_version(base).filter(|id| self.own.iter().any(|m| &m.id == id));
-        let mut items: Vec<SharedString> = vec!["Original mapping".into()];
+        let mut items: Vec<SharedString> = vec![tr!("Original mapping").into()];
         items.extend(self.own.iter().map(|m| SharedString::from(m.name.as_str())));
         self.actions = if hid {
             Vec::new()
@@ -723,7 +726,7 @@ impl Editor {
         g.set_version(current.map_or(0, |i| i + 1) as i32);
         g.set_version_name(
             current
-                .map_or("Original mapping".to_string(), |i| self.own[i].name.clone())
+                .map_or(tr!("Original mapping"), |i| self.own[i].name.clone())
                 .into(),
         );
         g.set_original(current.is_none());
@@ -791,20 +794,20 @@ impl Editor {
                 let taken: Vec<String> = self.own.iter().map(|m| m.name.clone()).collect();
                 self.dialog = Some(open_dialog(
                     Dialog::Duplicate,
-                    "Duplicate mapping",
+                    tr_str!("Duplicate mapping"),
                     &format!(
                         "A copy of {current_name} that you can name, and later change. The original stays as it is."
                     ),
-                    "Duplicate",
+                    tr_str!("Duplicate"),
                     own::copy_name(&current_name, &taken),
                 ));
             }
             (_, Some(Action::Rename)) => {
                 self.dialog = Some(open_dialog(
                     Dialog::Rename,
-                    "Rename mapping",
+                    tr_str!("Rename mapping"),
                     "",
-                    "Rename",
+                    tr_str!("Rename"),
                     current_name,
                 ));
             }
@@ -812,15 +815,19 @@ impl Editor {
                 self.dialog = Some(open_dialog(
                     Dialog::Delete,
                     &format!("Delete {current_name}?"),
-                    "The controller goes back to the original mapping. This can't be undone.",
-                    "Delete",
+                    tr_str!(
+                        "The controller goes back to the original mapping. This can't be undone."
+                    ),
+                    tr_str!("Delete"),
                     String::new(),
                 ));
             }
             (_, Some(Action::Import)) => {
                 let (tx, rx) = mpsc::channel();
                 crate::prefs::choose_file(
-                    "Choose a mapping from VirtualDJ, Traktor, rekordbox, djay Pro or openDJ",
+                    tr_str!(
+                        "Choose a mapping from VirtualDJ, Traktor, rekordbox, djay Pro or openDJ"
+                    ),
                     move |p| {
                         let _ = tx.send(p);
                     },
@@ -829,9 +836,12 @@ impl Editor {
             }
             (_, Some(a @ (Action::Export | Action::ExportMixxx))) => {
                 let (tx, rx) = mpsc::channel();
-                crate::prefs::choose_folder("Choose where to save the mapping", move |p| {
-                    let _ = tx.send(p);
-                });
+                crate::prefs::choose_folder(
+                    tr_str!("Choose where to save the mapping"),
+                    move |p| {
+                        let _ = tx.send(p);
+                    },
+                );
                 self.picking = Some(Picking::Export(rx, a == Action::ExportMixxx));
             }
             _ => {}
@@ -883,7 +893,7 @@ impl Editor {
             _ => Ok(()),
         };
         if let Err(e) = result {
-            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            g.set_status(tr!("Couldn't save the mapping: {}", e).into());
         }
         self.versions(&base);
         if self.version != id {
@@ -928,7 +938,7 @@ impl Editor {
         let import = match result {
             Ok(i) => i,
             Err(e) => {
-                self.report("Couldn't import this mapping", e);
+                self.report(tr_str!("Couldn't import this mapping"), e);
                 return;
             }
         };
@@ -949,17 +959,15 @@ impl Editor {
                         first = Some(saved.id.clone());
                     }
                     if !off.is_empty() {
-                        lines.push(format!("Greyed in {name}:\n{off}"));
+                        lines.push(tr!("Greyed in {}:\n{}", name, off));
                     }
                 }
-                Err(e) => lines.push(format!("Couldn't save {name}: {e}")),
+                Err(e) => lines.push(tr!("Couldn't save {}: {}", name, e)),
             }
         }
         if !import.shortcuts.is_empty() {
             let set = crate::shortcuts::import_set(&file, &import.shortcuts);
-            lines.push(format!(
-                "The keys are a new keyboard shortcut set, {set}, now in use; Settings › Controllers › Keyboard switches sets."
-            ));
+            lines.push(tr!("The keys are a new keyboard shortcut set, {}, now in use; Settings › Controllers › Keyboard switches sets.", set));
         }
         if !import.skipped_shortcuts.is_empty() {
             let keys: Vec<String> = import
@@ -968,7 +976,7 @@ impl Editor {
                 .take(12)
                 .map(|(k, a)| format!("{k}: {a}"))
                 .collect();
-            lines.push(format!("Keys left as they were:\n{}", keys.join("\n")));
+            lines.push(tr!("Keys left as they were:\n{}", keys.join("\n")));
         }
         lines.extend(import.notes);
         if let Some(id) = &first {
@@ -978,7 +986,7 @@ impl Editor {
         if first.is_some() {
             self.read(true);
         }
-        self.report(&format!("Imported {file}"), lines.join("\n\n"));
+        self.report(&tr!("Imported {}", file), lines.join("\n\n"));
     }
 
     /// Writes the own mapping in use as a shared `.opendj-mapping`, or as a
@@ -1017,7 +1025,7 @@ impl Editor {
         };
         match result {
             Ok(r) => {
-                let mut detail = format!(
+                let mut detail = tr!(
                     "Saved {}.",
                     r.written
                         .iter()
@@ -1038,9 +1046,9 @@ impl Editor {
                             .join("\n")
                     ));
                 }
-                self.report("Exported", detail);
+                self.report(tr_str!("Exported"), detail);
             }
-            Err(e) => self.report("Couldn't export", e.to_string()),
+            Err(e) => self.report(tr_str!("Couldn't export"), e.to_string()),
         }
     }
 
@@ -1088,7 +1096,7 @@ impl Editor {
                         g.set_status(if v.notes.is_empty() {
                             "".into()
                         } else {
-                            format!("Parts of this mapping's script failed: {}", v.notes[0]).into()
+                            tr!("Parts of this mapping's script failed: {}", v.notes[0]).into()
                         });
                         g.set_options(ModelRc::new(VecModel::from(
                             v.options
@@ -1143,7 +1151,7 @@ impl Editor {
                         }
                         self.view = Some(v);
                     }
-                    Err(e) => g.set_status(format!("Can't read this mapping: {e}").into()),
+                    Err(e) => g.set_status(tr!("Can't read this mapping: {}", e).into()),
                 }
                 self.playing();
                 self.fill();
@@ -1177,11 +1185,11 @@ impl Editor {
         let (live, text) = match (&port, &self.view) {
             (Some(p), _) => (
                 true,
-                format!("Press a control on the {} to find it", short_port_name(p)),
+                tr!("Press a control on the {} to find it", short_port_name(p)),
             ),
             (None, Some(_)) => (
                 false,
-                format!(
+                tr!(
                     "Plug in the {} to find a control by pressing it",
                     g.get_name()
                 ),
@@ -1565,7 +1573,7 @@ impl Editor {
                 _ if row.off || hid_row => row.function.name.clone(),
                 (Some(_), _) => row.function.name.clone(),
                 (None, true) => format!("{} (by the script)", row.function.name),
-                (None, false) => "Does nothing".to_string(),
+                (None, false) => tr!("Does nothing"),
             }
             .into(),
         );
@@ -1638,16 +1646,15 @@ impl Editor {
             );
         } else if row.off {
             hint.push(if row.note.is_empty() {
-                "Kept from the import but not working yet.".to_string()
+                tr!("Kept from the import but not working yet.")
             } else {
-                format!("Not working yet: {}", row.note)
+                tr!("Not working yet: {}", row.note)
             });
         } else if script {
-            hint.push(
+            hint.push(tr!(
                 "The mapping's script runs this. A function chosen here replaces what the \
                  script does with this control (SHIFT too); the script keeps running the rest."
-                    .to_string(),
-            );
+            ));
         }
         if self.version.is_none() && !row.off {
             hint.push(format!(
@@ -1871,7 +1878,7 @@ impl Editor {
             match own::create(&dir, &self.my_name(), &base, None) {
                 Ok(m) => self.use_version(&base, Some(&m.id)),
                 Err(e) => {
-                    g.set_status(format!("Couldn't save the mapping: {e}").into());
+                    g.set_status(tr!("Couldn't save the mapping: {}", e).into());
                     return;
                 }
             }
@@ -1882,7 +1889,7 @@ impl Editor {
         };
         f(&mut mine.mapping, &row);
         if let Err(e) = own::save(&dir, &mine) {
-            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            g.set_status(tr!("Couldn't save the mapping: {}", e).into());
             return;
         }
         self.versions(&base);
@@ -2059,8 +2066,8 @@ impl Editor {
             let four = own.mapping.decks == Some(4);
             rows.push(EditorSetting {
                 id: "decks".into(),
-                label: "Used with".into(),
-                detail: "This mapping has a layout for two decks and one for four.".into(),
+                label: tr_str!("Used with").into(),
+                detail: tr!("This mapping has a layout for two decks and one for four.").into(),
                 choices: strings(&["2 decks", "4 decks"]),
                 chosen: four as i32,
             });
@@ -2068,8 +2075,8 @@ impl Editor {
                 let order = own.mapping.deck_order.unwrap_or([1, 2, 3, 4]);
                 rows.push(EditorSetting {
                     id: "deck_order".into(),
-                    label: "Deck order".into(),
-                    detail: "Which deck each column of the controller is, from left to right."
+                    label: tr_str!("Deck order").into(),
+                    detail: tr!("Which deck each column of the controller is, from left to right.")
                         .into(),
                     choices: strings(&DECK_ORDERS.map(|(name, _)| name)),
                     chosen: DECK_ORDERS
@@ -2082,29 +2089,38 @@ impl Editor {
         if let Some(port) = self.live_ports().first() {
             rows.push(EditorSetting {
                 id: "takeover".into(),
-                label: "Knobs and faders".into(),
-                detail: "After one moves on screen, Pick-up waits until the hardware reaches \
+                label: tr_str!("Knobs and faders").into(),
+                detail: tr!(
+                    "After one moves on screen, Pick-up waits until the hardware reaches \
                          it; Scale takes over at once and closes the gap as you move."
-                    .into(),
-                choices: strings(&["Pick-up", "Scale"]),
+                )
+                .into(),
+                choices: strings(&[
+                    tr_str!("Pick-up"),
+                    &opendj_i18n::tr_in!("takeover", "Scale"),
+                ]),
                 chosen: pickup::scale(&opendj_controllers::device_key(port)) as i32,
             });
             let feel = jog_feel::feel(&opendj_controllers::device_key(port));
             rows.push(EditorSetting {
                 id: "jog_bend".into(),
-                label: "Pitch bend".into(),
-                detail: "How much turning a jog wheel's rim speeds the track up or slows \
+                label: tr_str!("Pitch bend").into(),
+                detail: tr!(
+                    "How much turning a jog wheel's rim speeds the track up or slows \
                          it down. Fine suits small beatmatching nudges."
-                    .into(),
+                )
+                .into(),
                 choices: strings(&jog_feel::BEND_CHOICES),
                 chosen: feel.bend as i32,
             });
             rows.push(EditorSetting {
                 id: "jog_scratch".into(),
-                label: "Scratch".into(),
-                detail: "How closely the track follows your hand on the platter. Tight \
+                label: tr_str!("Scratch").into(),
+                detail: tr!(
+                    "How closely the track follows your hand on the platter. Tight \
                          answers quick cuts sooner; Loose is smoother on long pushes."
-                    .into(),
+                )
+                .into(),
                 choices: strings(&jog_feel::SCRATCH_CHOICES),
                 chosen: feel.scratch as i32,
             });
@@ -2160,7 +2176,7 @@ impl Editor {
             _ => return,
         }
         if let Err(e) = own::save(&dir, &mine) {
-            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            g.set_status(tr!("Couldn't save the mapping: {}", e).into());
             return;
         }
         self.versions(&base);
@@ -2286,7 +2302,7 @@ fn sections<'a>(categories: &[&str], rows: &[&'a Found]) -> Vec<(Option<String>,
                 .collect();
             if !in_it.is_empty() {
                 let name = if *category == "Pads" {
-                    "Pad modes"
+                    tr_str!("Pad modes")
                 } else {
                     category
                 };

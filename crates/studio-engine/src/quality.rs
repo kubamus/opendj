@@ -142,9 +142,37 @@ fn fill(s: &mut Settings) {
             w.osc[1].on = true;
             w.sub_on = true;
         }
+        // Drift: its noise on too.
+        if let Settings::Drift(d) = s {
+            d.noise_on = true;
+        }
+        // Analog: both chains, the noise, the LFOs and unison on too.
+        if let Settings::Analog(x) = s {
+            x.noise_on = true;
+            x.unison = true;
+            x.vibrato = true;
+            x.chains[1].osc_on = true;
+            x.chains[1].filter_on = true;
+            x.chains[1].amp_on = true;
+            for c in x.chains.iter_mut() {
+                c.lfo_on = true;
+                c.sub = 0.3;
+            }
+        }
         if let Settings::Simpler(x) = s {
             x.sample = Some(test_sample());
             x.path = Some("test.wav".into());
+        }
+        if let Settings::DrumSampler(x) = s {
+            x.sample = Some(test_sample());
+            x.path = Some("test.wav".into());
+        }
+        // Sampler: two zones on every key that take turns.
+        if let Settings::Sampler(x) = s {
+            for _ in 0..2 {
+                x.add_zone("test.wav".into(), test_sample());
+            }
+            x.round_robin = 1;
         }
         return;
     };
@@ -596,6 +624,16 @@ fn stolen_and_ended_notes_fade_instead_of_clicking() {
             x.mode = 1;
             x.attack_ms = 5.0;
         });
+        // FM: a plain sine with a 5 ms attack (a factory sound's bright
+        // overtones move faster than the sine this measures against).
+        if let Settings::Fm(f) = &mut s {
+            let mut oscs: [crate::fm_synth::OperatorOsc; 4] = Default::default();
+            oscs[0].on = true;
+            oscs[0].env[1] = 5.0;
+            *f = crate::fm_synth::FmSettings::own(crate::fm_synth::from_operator(
+                &oscs, 0, 0, "Sine",
+            ));
+        }
         // Wavetable: a sine, which the smoothness bound below is for (a
         // saw's own edge is steeper than any click).
         if let Settings::Wavetable(w) = &mut s {
@@ -607,6 +645,50 @@ fn stolen_and_ended_notes_fade_instead_of_clicking() {
             w.sub_on = false;
             w.voices = 2;
             w.attack_ms = 5.0;
+        }
+        // Drift: a sine (Quadratic sine at no Shape), filter open, no
+        // drift, a 5 ms attack. It keeps at least four voices, so up to
+        // four sines (a re-pressed key beside its old voice) sound at once
+        // here: at half level their sum stays within the one-sine bound.
+        if let Settings::Drift(d) = &mut s {
+            *d = crate::drift::DriftSettings {
+                osc1_wave: 5,
+                osc1_shape: 0.0,
+                osc2_on: false,
+                noise_on: false,
+                lp_hz: 20_000.0,
+                lp_res: 0.0,
+                filter_amt: [0.0; 2],
+                drift: 0.0,
+                env1: [5.0, 300.0, 0.8, 200.0],
+                mod_amt: [0.0; 3],
+                volume_db: -6.0,
+                ..Default::default()
+            };
+        }
+        // Analog: one sine chain, filter off, a 5 ms attack.
+        if let Settings::Analog(x) = &mut s {
+            let mut a = crate::analog::AnalogSettings::default();
+            a.chains[0].wave = 0;
+            a.chains[0].filter_on = false;
+            a.chains[0].amp_env = [5.0, 300.0, 0.8, 200.0];
+            *x = a;
+        }
+        // Drums: a sine kick with no pitch drop, click or drive (noise is
+        // steeper than any click); the Drum Sampler with a 5 ms attack.
+        if let Settings::DrumSynth(d) = &mut s {
+            *d = crate::drum_synth::DrumSynthSettings {
+                snap: 0.0,
+                drive: 0.0,
+                env: 0.0,
+                tone: 1.0,
+                tune: 24.0,
+                ..crate::drum_synth::DrumSynthSettings::of(0)
+            };
+        }
+        if let Settings::DrumSampler(d) = &mut s {
+            d.attack_ms = 5.0;
+            d.length = 0.3;
         }
         let mut d = Device::new(&s, RATE);
         let mut out = Vec::new();
@@ -639,10 +721,14 @@ fn stolen_and_ended_notes_fade_instead_of_clicking() {
 /// frame at 48 kHz in a release build.
 fn instrument_budget(name: &str) -> f64 {
     match name {
-        "Simpler" => 250.0,
+        "Simpler" | "Sampler" => 250.0,
         // Three Simplers with Auto Filters, overlapping zones.
         "Instrument Rack" => 700.0,
         "Drum Rack" => 300.0,
+        // Stereo: two voices for each note.
+        "Drift Pad" => 800.0,
+        // Two oscillators into 24 dB (two-stage) filters per voice.
+        n if n.starts_with("Analog") => 600.0,
         _ => 500.0,
     }
 }
@@ -656,8 +742,11 @@ fn instrument_bench() {
     println!("openDJ Studio instruments, 8 notes, 48 kHz stereo, ns per frame (budget)");
     let mut over = Vec::new();
     for (name, mut s) in instruments() {
-        if let Settings::Simpler(x) = &mut s {
+        if let Settings::Simpler(x) | Settings::Sampler(x) = &mut s {
             x.looping = true;
+            for z in x.zones.iter_mut() {
+                z.looping = true;
+            }
             x.filter = true;
             x.cutoff = 2_000.0;
         }
@@ -697,7 +786,7 @@ fn instrument_bench() {
 
 fn each_simpler(s: &mut Settings, f: &mut dyn FnMut(&mut crate::simpler::SimplerSettings)) {
     match s {
-        Settings::Simpler(x) => f(x),
+        Settings::Simpler(x) | Settings::Sampler(x) => f(x),
         Settings::Rack(r) => {
             for b in r.branches.iter_mut() {
                 for d in b.devices.iter_mut() {

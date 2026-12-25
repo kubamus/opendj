@@ -6,17 +6,25 @@
 //! [`engine::Studio`] renders on the audio thread; [`engine::Remote`] is
 //! the UI's end: commands in, the [`engine::Monitor`] to read.
 
+pub mod align;
 pub mod als;
+pub mod als_write;
+pub mod analog;
 pub mod arrangement;
 pub mod autofilter;
 pub mod clip;
+pub mod collect;
 pub mod control;
 pub mod conv;
 pub mod dawproject;
 pub mod devices;
 pub mod dj_fx;
 pub mod dj_mixer;
+pub mod drift;
+pub mod drum_sampler;
+pub mod drum_synth;
 pub mod engine;
+pub mod fm_synth;
 pub mod freeze;
 pub mod fx;
 pub mod guitar_dev;
@@ -45,11 +53,14 @@ pub mod link {
     }
 }
 mod akwf_tables;
+pub mod peaks;
 pub mod plugins;
 #[cfg(test)]
 mod quality;
 pub mod rack;
 pub mod recording;
+pub mod recovery;
+pub mod sample_view;
 pub mod saturator;
 pub mod scale;
 pub mod session;
@@ -57,6 +68,7 @@ pub mod set_file;
 pub mod simpler;
 pub mod sound;
 pub mod steps;
+pub mod stock_fx;
 pub mod stream;
 pub mod synth_profile;
 pub mod takes;

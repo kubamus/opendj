@@ -495,7 +495,7 @@ impl Browser {
                 let row_top = top;
                 top += if n.separator { 45.0 } else { 34.0 };
                 Folder {
-                    name: n.name.clone().into(),
+                    name: n.shown_name().into(),
                     depth: n.depth,
                     children: self.navigation_row(i).children,
                     top: row_top,
@@ -628,10 +628,10 @@ impl Browser {
                     || self.tree == MIXED_SETS,
             });
             let name = match self.nodes.get(self.current_node) {
-                Some(n) => n.title.clone().unwrap_or_else(|| n.name.clone()),
-                None if self.tree == FILES => "Files".into(),
-                None if self.tree == ALBUMS => "Albums".into(),
-                None if self.tree == MIXED_SETS => "Recordings".into(),
+                Some(n) => n.title.clone().unwrap_or_else(|| n.shown_name()),
+                None if self.tree == FILES => opendj_i18n::tr!("Files"),
+                None if self.tree == ALBUMS => opendj_i18n::tr!("Albums"),
+                None if self.tree == MIXED_SETS => opendj_i18n::tr!("Recordings"),
                 None if self.shown_stream().is_some() => {
                     self.shown_stream().map_or("", |st| st.name).into()
                 }
@@ -644,6 +644,8 @@ impl Browser {
 
     /// What a node is called in full: a history set's own name ("Mon  2
     /// Nov 2026, 21:20") rather than its time on the tree.
+    /// Files and exports are named with it, so it stays as the tree keeps
+    /// it, untranslated.
     pub(super) fn node_title(&self, i: usize) -> String {
         let n = &self.nodes[i];
         n.title.clone().unwrap_or_else(|| n.name.clone())

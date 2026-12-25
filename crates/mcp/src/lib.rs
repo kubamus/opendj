@@ -19,6 +19,7 @@ pub mod cli;
 mod history;
 pub mod mapping_cli;
 mod plan;
+pub mod plugins_cli;
 mod prep;
 pub mod server;
 pub mod tools;

@@ -36,7 +36,7 @@ export component GridModePicker inherits HorizontalLayout {
     height: 26px;
     spacing: 2px;
     // The modes' numbers as the engine keeps them: Auto 0, Fixed 1, Flexible 2.
-    for item in [{ text: "Fixed", id: 1 }, { text: "Auto", id: 0 }, { text: "Flexible", id: 2 }]: Rectangle {
+    for item in [{ text: @tr("Fixed"), id: 1 }, { text: @tr("Auto"), id: 0 }, { text: @tr("Flexible"), id: 2 }]: Rectangle {
         horizontal-stretch: 1;
         border-radius: Theme.corner(5px);
         background: mode == item.id ? Theme.selection : mta.has-hover ? Theme.panel-raised.brighter(0.35) : Theme.panel-raised.brighter(0.18);
@@ -423,7 +423,7 @@ export component Jog inherits Rectangle {
             spacing: 8px;
             HorizontalLayout {
                 spacing: 6px;
-                JogChip { group: group; key: "vinyl_mode"; text: "Vinyl"; }
+                JogChip { group: group; key: "vinyl_mode"; text: @tr("Vinyl"); }
                 JogChip { group: group; key: "slip_enabled"; text: "Slip"; }
             }
             Rectangle { height: 1px; background: Theme.border; }
@@ -537,7 +537,7 @@ component JogSection inherits VerticalLayout {
             group: group;
             key: "slip_enabled";
             text: "Slip";
-            tip: "Turn Slip off";
+            tip: @tr("Turn Slip off");
             x: parent.width - self.width;
             y: 0px;
         }

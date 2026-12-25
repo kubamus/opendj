@@ -2,6 +2,7 @@
 
 use super::*;
 use opendj_engine::background;
+use opendj_i18n::{tr, tr_str};
 
 pub(crate) fn apply_analysis_cache_settings() {
     cache::set_compact_analysis(settings::flag("compact_analysis_cache", false));
@@ -26,7 +27,9 @@ impl AnalysisCache {
         let note = match result.try_recv() {
             Ok(note) => note,
             Err(mpsc::TryRecvError::Empty) => return false,
-            Err(mpsc::TryRecvError::Disconnected) => "The analysis task did not finish.".into(),
+            Err(mpsc::TryRecvError::Disconnected) => {
+                tr!("The analysis task did not finish.")
+            }
         };
         self.result = None;
         self.note = note;
@@ -35,16 +38,17 @@ impl AnalysisCache {
 
     pub(super) fn items(&self) -> Vec<PrefItem> {
         let compact = cache::compact_analysis_enabled();
-        let mut rows = vec![PrefItem {
-            choices: strings(&["Fast loading", "Save space"]),
+        let mut rows =
+            vec![PrefItem {
+            choices: strings(&[tr!("Fast loading"), tr!("Save space")]),
             chosen: i32::from(compact),
             ..item(
                 "compact_analysis_cache",
                 SEGMENTED,
-                "Analysis cache",
-                "Fast loading keeps the detailed waveform on disk. Save space keeps a small \
+                &tr!("Analysis cache"),
+                &tr!("Fast loading keeps the detailed waveform on disk. Save space keeps a small \
                      waveform and the musical results (about 85% less disk), and rebuilds the \
-                     detail in a second when a track loads.",
+                     detail in a second when a track loads."),
             )
         }];
         if compact {
@@ -52,22 +56,24 @@ impl AnalysisCache {
                 action: if self.result.is_some() {
                     ""
                 } else if self.armed {
-                    "Confirm"
+                    tr_str!("Confirm")
                 } else {
-                    "Compact…"
+                    tr_str!("Compact…")
                 }
                 .into(),
                 ..item(
                     "analysis_cache_compact",
                     BUTTON,
-                    "Compact existing",
-                    "Shrinks tracks analysed before. Tempos, grids, keys and stems stay; \
-                     the detail is rebuilt as each track loads. Stops while a deck plays.",
+                    &tr!("Compact existing"),
+                    &tr!(
+                        "Shrinks tracks analysed before. Tempos, grids, keys and stems stay; \
+                     the detail is rebuilt as each track loads. Stops while a deck plays."
+                    ),
                 )
             });
         }
         if !self.note.is_empty() {
-            rows.push(item("", NOTE, "Analysis cache result", &self.note));
+            rows.push(item("", NOTE, &tr!("Analysis cache result"), &self.note));
         }
         rows
     }
@@ -93,7 +99,7 @@ impl Prefs {
         } else {
             let (tx, rx) = mpsc::channel();
             state.result = Some(rx);
-            state.note = "Compacting…".into();
+            state.note = tr_str!("Compacting…").into();
             std::thread::spawn(move || {
                 background::lower_priority();
                 let _ = tx.send(compact_cache());
@@ -109,7 +115,7 @@ fn compact_cache() -> String {
         cache::compact_analysis_enabled() && !background::playing_anywhere()
     }) {
         Ok((count, bytes, skipped)) => {
-            let mut note = format!("Compacted {count} entries and saved {}.", size(bytes));
+            let mut note = tr!("Compacted {} entries and saved {}.", count, size(bytes));
             if skipped > 0 {
                 note.push_str(&format!(
                     " Left {skipped} unreadable or older entries as they were."
@@ -120,6 +126,6 @@ fn compact_cache() -> String {
             }
             note
         }
-        Err(error) => format!("Couldn't compact the analysis cache: {error}"),
+        Err(error) => tr!("Couldn't compact the analysis cache: {}", error),
     }
 }

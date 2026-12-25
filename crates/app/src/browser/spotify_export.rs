@@ -2,6 +2,7 @@
 //! private playlist, its tracks in the list's order (a session as it was
 //! played). Tracks Spotify doesn't have are left out and named.
 
+use opendj_i18n::tr;
 use opendj_library::ListEntry;
 
 use super::{Browser, Contents};
@@ -33,17 +34,17 @@ impl Browser {
         if !st.state.connected {
             return self.export_status(
                 list,
-                "Sign in to Spotify (Spotify on the left) to export this list.".into(),
+                tr!("Sign in to Spotify (Spotify on the left) to export this list."),
             );
         }
         let tracks = self.wanted(list);
         if tracks.is_empty() {
-            return self.export_status(list, "Nothing to export: the list is empty.".into());
+            return self.export_status(list, tr!("Nothing to export: the list is empty."));
         }
         let description = if history {
-            format!("Played with openDJ on {name}, in the order played.")
+            tr!("Played with openDJ on {}, in the order played.", name)
         } else {
-            "Made with openDJ.".into()
+            tr!("Made with openDJ.")
         };
         let count = tracks.len();
         st.service.send(Request::Export {
@@ -52,7 +53,7 @@ impl Browser {
             description,
             tracks,
         });
-        self.export_status(list, format!("Sending {count} tracks to Spotify…"));
+        self.export_status(list, tr!("Sending {} tracks to Spotify…", count));
     }
 
     /// The list's tracks, in order, as Spotify is to find them.
@@ -91,7 +92,7 @@ impl Browser {
 
     /// Spotify made the playlist: say how it went and open it.
     pub(super) fn exported(&mut self, list: i64, url: &str, added: usize, missing: &[String]) {
-        let mut text = format!("On Spotify: {added} tracks, in order");
+        let mut text = tr!("On Spotify: {} tracks, in order", added);
         if !missing.is_empty() {
             let names: Vec<&str> = missing.iter().take(3).map(String::as_str).collect();
             let more = missing.len().saturating_sub(names.len());

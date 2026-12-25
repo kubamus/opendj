@@ -142,7 +142,7 @@ component MenuIconButton inherits Rectangle {
 export component EffectMenu inherits VerticalLayout {
     in property <int> loaded;
     in property <color> tint;
-    in property <string> title: "Effect";
+    in property <string> title: @tr("Effect");
     in-out property <int> tab: EffectList.favorite-rows.length > 0 ? 0 : 1;
     callback picked(index: int);
     property <bool> asking;
@@ -163,12 +163,12 @@ export component EffectMenu inherits VerticalLayout {
             horizontal-stretch: 1;
         }
         if tab == 0 && !asking: MenuIconButton {
-            tip: "Reset favorites";
+            tip: @tr("Reset favorites");
             icon: Icons.reset-small;
             clicked => { root.asking = true; }
         }
         MenuIconButton {
-            tip: "Plugins";
+            tip: @tr("Plugins");
             icon: Icons.plugins;
             clicked => { InstrumentsUi.open-settings(InstrumentsUi.plugins-page, 2); }
         }
@@ -178,14 +178,14 @@ export component EffectMenu inherits VerticalLayout {
         spacing: 6px;
         padding-left: 4px;
         Text {
-            text: "Reset favorites to built-ins?";
+            text: @tr("Reset favorites to built-ins?");
             color: Theme.text-dim;
             font-size: 12px;
             vertical-alignment: center;
             horizontal-stretch: 1;
         }
-        SwitchPill { height: 22px; font-size: 11px; text: "Cancel"; on: false; clicked => { root.asking = false; } }
-        SwitchPill { height: 22px; font-size: 11px; text: "Reset"; on: false; clicked => { EffectList.reset-favorites(); root.asking = false; } }
+        SwitchPill { height: 22px; font-size: 11px; text: @tr("Cancel"); on: false; clicked => { root.asking = false; } }
+        SwitchPill { height: 22px; font-size: 11px; text: @tr("Reset"); on: false; clicked => { EffectList.reset-favorites(); root.asking = false; } }
     }
     // Favorites | All: a dark track with the picked half lighter.
     Rectangle {
@@ -194,7 +194,7 @@ export component EffectMenu inherits VerticalLayout {
         background: Theme.segment-track;
         HorizontalLayout {
             padding: 2px;
-            for name[i] in ["Favorites", "All"]: Rectangle {
+            for name[i] in [@tr("Favorites"), @tr("All")]: Rectangle {
                 border-radius: Theme.corner(6px);
                 background: root.tab == i ? Theme.segment-pick : transparent;
                 Text {
@@ -237,7 +237,7 @@ export component EffectMenu inherits VerticalLayout {
                 if query.text == "": Text {
                     width: parent.width;
                     height: parent.height;
-                    text: "Search effects";
+                    text: @tr("Search effects");
                     color: Theme.n-6e6e73;
                     font-size: 12px;
                     vertical-alignment: center;
@@ -267,7 +267,7 @@ export component EffectMenu inherits VerticalLayout {
             }
             if tab == 1 && EffectList.all-rows.length == 0: Text {
                 height: 40px;
-                text: "No effect matches";
+                text: @tr("No effect matches");
                 color: Theme.n-6e6e73;
                 font-size: 12px;
                 horizontal-alignment: center;
@@ -308,7 +308,7 @@ export component FxSlot inherits HorizontalLayout {
         border-radius: Theme.radius;
         border-width: 1px;
         border-color: on ? tint : Theme.border;
-        Text { x: 10px; width: parent.width - 34px; text: name == "" ? "No effect" : name; color: on ? Theme.f-ffffff : name == "" ? Theme.text-dim : Theme.text; font-size: 12px; font-weight: on ? 700 : 500; overflow: elide; }
+        Text { x: 10px; width: parent.width - 34px; text: name == "" ? @tr("No effect") : name; color: on ? Theme.f-ffffff : name == "" ? Theme.text-dim : Theme.text; font-size: 12px; font-weight: on ? 700 : 500; overflow: elide; }
         nta := TouchArea {
             x: 0px;
             width: parent.width - 24px;

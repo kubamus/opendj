@@ -51,12 +51,12 @@ export component PresetNamer inherits PopupWindow {
     VerticalLayout {
         padding: 10px;
         spacing: 8px;
-        Text { text: asking == 0 ? "Name the new preset" : "Rename “" + name + "”"; color: Theme.text; font-size: 12px; }
+        Text { text: asking == 0 ? @tr("Name the new preset") : @tr("Rename “{}”", name); color: Theme.text; font-size: 12px; }
         HorizontalLayout {
             spacing: 6px;
             field := LineEdit {
                 text: asking == 1 ? name : "";
-                placeholder-text: "Preset name";
+                placeholder-text: @tr("Preset name");
                 init => { self.focus(); }
                 accepted => { done(); }
             }
@@ -64,7 +64,7 @@ export component PresetNamer inherits PopupWindow {
                 width: 60px;
                 border-radius: Theme.corner(4px);
                 background: ota.pressed ? Theme.control-pressed : Theme.accent;
-                Text { text: "Save"; color: Theme.f-000000; font-size: 12px; font-weight: 600; }
+                Text { text: @tr("Save"); color: Theme.f-000000; font-size: 12px; font-weight: 600; }
                 ota := TouchArea { mouse-cursor: pointer; clicked => { done(); } }
             }
         }
@@ -136,27 +136,27 @@ export component PresetBar inherits Rectangle {
         VerticalLayout {
             padding: 4px;
             if name != "": GrooveMenuItem {
-                text: "Save";
-                detail: "Over “" + name + "”";
+                text: @tr("Save");
+                detail: @tr("Over “{}”", name);
                 clicked => { PresetUi.save(deck); }
             }
             GrooveMenuItem {
-                text: "Save as new…";
+                text: @tr("Save as new…");
                 clicked => {
                     asking = 0;
                     namer.show();
                 }
             }
             if name != "": GrooveMenuItem {
-                text: "Rename…";
+                text: @tr("Rename…");
                 clicked => {
                     asking = 1;
                     namer.show();
                 }
             }
             if name != "": GrooveMenuItem {
-                text: "Tags…";
-                detail: "What it is and how it sounds";
+                text: @tr("Tags…");
+                detail: @tr("What it is and how it sounds");
                 clicked => { tagger.show(); }
             }
         }
@@ -184,7 +184,7 @@ component MidiChannel inherits Rectangle {
     background: picked ? Theme.accent.with-alpha(0.25) : mcta.has-hover ? Theme.n-3a3a3d : Theme.control;
     border-width: 1px;
     border-color: picked ? Theme.accent : transparent;
-    Text { text: channel == 0 ? "Any channel" : channel; color: Theme.text; font-size: 11px; }
+    Text { text: channel == 0 ? @tr("Any channel") : channel; color: Theme.text; font-size: 11px; }
     mcta := TouchArea {
         mouse-cursor: pointer;
         clicked => { InstrumentsUi.set-midi-from(InstrumentsUi.midi-device, channel); }
@@ -227,10 +227,10 @@ export component MidiFromButton inherits Rectangle {
             }
             if InstrumentsUi.playing-from != "": HorizontalLayout {
                 padding-left: 8px;
-                Text { text: "Now: " + InstrumentsUi.playing-from; color: Theme.text-dim; font-size: 10px; height: 20px; overflow: elide; }
+                Text { text: @tr("Now: {}", InstrumentsUi.playing-from); color: Theme.text-dim; font-size: 10px; height: 20px; overflow: elide; }
             }
             GrooveMenuItem {
-                text: "Any keyboard";
+                text: @tr("Any keyboard");
                 checked: InstrumentsUi.midi-device == 0;
                 clicked => { InstrumentsUi.set-midi-from(0, InstrumentsUi.midi-channel); }
             }
@@ -283,7 +283,7 @@ export component GroovePreset inherits GrooveButton {
     in property <int> deck;
     property <string> name: PresetUi.name(deck);
     property <int> asking;
-    text: name != "" ? name : "Preset";
+    text: name != "" ? name : @tr("Preset");
     clicked => { menu.show(); }
     menu := PopupWindow {
         y: root.height + 2px;
@@ -292,15 +292,15 @@ export component GroovePreset inherits GrooveButton {
         // and Tags with a preset playing), with their lines between.
         height: min(PresetUi.groove.length * 24px + (name != "" ? 206px : 110px), 466px);
         GrooveMenuBackground { }
-        MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: "Preset"; }
+        MenuTitle { x: 4px; y: 4px; width: parent.width - 8px; text: @tr("Preset"); }
         ScrollView {
             x: 4px;
             y: 30px;
             width: parent.width - 8px;
             height: parent.height - 34px;
             VerticalLayout {
-                GrooveMenuItem { text: "‹ Previous preset"; clicked => { PresetUi.step(deck, -1); } }
-                GrooveMenuItem { text: "› Next preset"; clicked => { PresetUi.step(deck, 1); } }
+                GrooveMenuItem { text: @tr("‹ Previous preset"); clicked => { PresetUi.step(deck, -1); } }
+                GrooveMenuItem { text: @tr("› Next preset"); clicked => { PresetUi.step(deck, 1); } }
                 Rectangle { height: 1px; background: Theme.border; }
                 for p in PresetUi.groove: GrooveMenuItem {
                     text: p.name;
@@ -309,27 +309,27 @@ export component GroovePreset inherits GrooveButton {
                 }
                 if PresetUi.groove.length > 0: Rectangle { height: 1px; background: Theme.border; }
                 if name != "": GrooveMenuItem {
-                    text: "Save";
-                    detail: "Over “" + name + "”";
+                    text: @tr("Save");
+                    detail: @tr("Over “{}”", name);
                     clicked => { PresetUi.save(deck); }
                 }
                 GrooveMenuItem {
-                    text: "Save as new…";
+                    text: @tr("Save as new…");
                     clicked => {
                         asking = 0;
                         namer.show();
                     }
                 }
                 if name != "": GrooveMenuItem {
-                    text: "Rename…";
+                    text: @tr("Rename…");
                     clicked => {
                         asking = 1;
                         namer.show();
                     }
                 }
                 if name != "": GrooveMenuItem {
-                    text: "Tags…";
-                    detail: "What it is and how it sounds";
+                    text: @tr("Tags…");
+                    detail: @tr("What it is and how it sounds");
                     clicked => { tagger.show(); }
                 }
             }

@@ -69,8 +69,8 @@ export component RemixMode inherits Segments {
     in property <string> group;
     property <int> index: Controls.resolve(group, "mode");
     property <bool> insert: Controls.value(index, Controls.tick) > 0.5;
-    Segment { text: "Send"; picked: !root.insert; clicked => { Controls.set-value(root.index, 0); } }
-    Segment { text: "Insert"; picked: root.insert; clicked => { Controls.set-value(root.index, 1); } }
+    Segment { text: @tr("Send"); picked: !root.insert; clicked => { Controls.set-value(root.index, 0); } }
+    Segment { text: @tr("Insert"); picked: root.insert; clicked => { Controls.set-value(root.index, 1); } }
 }
 
 // What the Remix deck plays: another deck, the mic or an aux input, in a
@@ -94,7 +94,7 @@ export component RemixSource inherits HorizontalLayout {
                 padding-right: 9px;
                 spacing: 6px;
                 Text {
-                    text: root.source >= 1 && root.source <= root.names.length ? root.names[root.source - 1] : "None";
+                    text: root.source >= 1 && root.source <= root.names.length ? root.names[root.source - 1] : @tr("None");
                     color: Theme.lilac-text;
                     font-size: 12px;
                     font-weight: 600;
@@ -110,7 +110,7 @@ export component RemixSource inherits HorizontalLayout {
         width: 160px;
         close-policy: close-on-click-outside;
         TitledList {
-            title: "Play";
+            title: @tr("Play");
             for name[i] in root.names: ink-row := ListRow {
                 visible: i != root.deck;
                 height: self.visible ? 26px : 0px;
@@ -322,7 +322,7 @@ component IsolateArrow inherits Rectangle {
                 height: 40px;
                 VerticalLayout {
                     alignment: center;
-                    RemixEffectPill { label: ""; title: "Isolate"; group: root.group; key: "isolate_effect"; names: RemixUi.isolate-effects; }
+                    RemixEffectPill { label: ""; title: @tr("Isolate"); group: root.group; key: "isolate_effect"; names: RemixUi.isolate-effects; }
                 }
             }
             Text { text: " "; font-size: 10px; }
@@ -331,7 +331,7 @@ component IsolateArrow inherits Rectangle {
                 height: 42px;
                 VerticalLayout {
                     alignment: center;
-                    RemixEffectPill { label: ""; title: "Lever"; group: root.group; key: "lever_effect"; names: RemixUi.lever-effects; }
+                    RemixEffectPill { label: ""; title: @tr("Lever"); group: root.group; key: "lever_effect"; names: RemixUi.lever-effects; }
                 }
             }
         }
@@ -563,7 +563,7 @@ component SceneWheel inherits Rectangle {
         Text {
             text: root.building ? (root.up < RemixUi.scenes-up.length ? RemixUi.scenes-up[root.up] : "")
                 : root.breaking ? (root.down < RemixUi.scenes-down.length ? RemixUi.scenes-down[root.down] : "")
-                : "Drag to play";
+                : @tr("Drag to play");
             color: root.building ? SceneColors.up : root.breaking ? SceneColors.down : Theme.text-dim;
             font-size: root.font;
             horizontal-alignment: center;
@@ -617,7 +617,7 @@ component SceneTime inherits VerticalLayout {
     property <int> time-index: Controls.resolve(group, "scene_time");
     property <int> time: round(2 * Controls.value(time-index, Controls.tick));
     spacing: 4px;
-    BlockTitle { title: "Time"; }
+    BlockTitle { title: @tr("Time"); }
     HorizontalLayout {
         alignment: center;
         Segments {
@@ -636,7 +636,7 @@ component SceneColor inherits VerticalLayout {
     property <float> color: Controls.value(Controls.resolve(group, "scene_color"), Controls.tick);
     alignment: center;
     spacing: 4px;
-    BlockTitle { title: "Color"; }
+    BlockTitle { title: @tr("Color"); }
     HorizontalLayout {
         alignment: center;
         ControlKnob { group: root.group; key: "scene_color"; size: 32px; bipolar: true; look: 4; arc-color: Theme.accent; }
@@ -696,10 +696,10 @@ export component RemixPanel inherits Rectangle {
                 height: root.band;
                 alignment: start;
                 spacing: 4px;
-                BlockTitle { title: "Kit"; }
+                BlockTitle { title: @tr("Kit"); }
                 HorizontalLayout {
                     alignment: center;
-                    RemixEffectPill { label: ""; title: "Kit"; group: root.group; key: "pad_bank"; names: RemixUi.kits; }
+                    RemixEffectPill { label: ""; title: @tr("Kit"); group: root.group; key: "pad_bank"; names: RemixUi.kits; }
                 }
             }
         }

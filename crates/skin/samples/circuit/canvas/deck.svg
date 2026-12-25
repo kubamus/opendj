@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 200">
+  <rect width="800" height="200" fill="var(--panel)"/>
+  <!-- Traces between the parts -->
+  <g fill="none" stroke="var(--line)" stroke-width="1.5">
+    <path d="M41 8 V3 H422 L430 11 V79 H438"/>
+    <path d="M618 79 H626 V27 H634"/>
+    <path d="M712 86 V120 L726 134 H790"/>
+    <path d="M72 100 H84"/>
+    <path d="M297 136 V146"/>
+    <path d="M528 154 V158"/>
+  </g>
+  <g fill="var(--accent)">
+    <circle cx="438" cy="79" r="2.5"/>
+    <circle cx="790" cy="134" r="2.5"/>
+    <circle cx="78" cy="100" r="2.5"/>
+    <circle cx="297" cy="141" r="2.5"/>
+  </g>
+  <!-- Plates under the tempo fader, the pads and the bar -->
+  <g fill="var(--raised)" stroke="var(--line)" stroke-width="1.5">
+    <path d="M10 16 L18 8 H72 V192 H18 L10 184 Z"/>
+    <path d="M84 8 H416 L424 16 V136 H84 Z"/>
+    <path d="M84 146 H424 V192 H92 L84 184 Z"/>
+  </g>
+  <!-- The platter's ring and its ticks -->
+  <circle cx="528" cy="79" r="76" fill="var(--background)" stroke="var(--line)" stroke-width="1.5"/>
+  <g stroke="var(--accent)" stroke-width="2">
+    <path d="M528 2 V9"/>
+    <path d="M605 79 H598"/>
+    <path d="M451 79 H458"/>
+  </g>
+  <path d="M634 10 L642 2 H790 V86" fill="none" stroke="var(--accent)" stroke-width="1.5"/>
+</svg>

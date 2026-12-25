@@ -13,6 +13,7 @@
 //! Flathub updates it. Other installs (the Linux tarball, the Windows zip,
 //! a build from source) get the release page.
 
+use opendj_i18n::{tr, tr_str};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -359,9 +360,10 @@ pub fn install(release: Release) -> Receiver<Progress> {
             Ok(()) => Progress::Done,
             Err(e) => {
                 eprintln!("update to {}: {e}", release.version);
-                Progress::Failed(format!(
-                    "Couldn't install openDJ {}: {e}. The release page has the download.",
-                    release.version
+                Progress::Failed(tr!(
+                    "Couldn't install openDJ {}: {}. The release page has the download.",
+                    release.version,
+                    e
                 ))
             }
         });
@@ -376,9 +378,9 @@ fn run(install: &Install, asset: &Asset, tx: &Sender<Progress>) -> Result<(), St
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let file = dir.join("download");
-    let _ = tx.send(Progress::Status("Downloading…".into()));
+    let _ = tx.send(Progress::Status(tr_str!("Downloading…").into()));
     download(&asset.url, &file)?;
-    let _ = tx.send(Progress::Status("Checking…".into()));
+    let _ = tx.send(Progress::Status(tr_str!("Checking…").into()));
     check_digest(&file, asset.digest.as_deref())?;
     match install {
         Install::MacApp(app) => {
@@ -391,7 +393,7 @@ fn run(install: &Install, asset: &Asset, tx: &Sender<Progress>) -> Result<(), St
             )?;
             let new_app = unpacked.join("openDJ.app");
             check_signature(&new_app, app)?;
-            let _ = tx.send(Progress::Status("Installing…".into()));
+            let _ = tx.send(Progress::Status(tr_str!("Installing…").into()));
             swap_app(app, &new_app)
         }
         Install::WindowsSetup(exe) => {
@@ -401,7 +403,7 @@ fn run(install: &Install, asset: &Asset, tx: &Sender<Progress>) -> Result<(), St
             return Ok(());
         }
         Install::AppImage(path) => {
-            let _ = tx.send(Progress::Status("Installing…".into()));
+            let _ = tx.send(Progress::Status(tr_str!("Installing…").into()));
             // Next to the old one, so the rename can't cross disks.
             let staged = path.with_extension("AppImage.new");
             std::fs::copy(&file, &staged).map_err(|e| e.to_string())?;

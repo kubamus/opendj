@@ -3,6 +3,7 @@
 //! scrobbling, which other pages show.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 /// A station's row on Settings › Broadcast: `bc:<index>:<field>`.
 pub(super) fn station_field(id: &str) -> Option<(usize, &str)> {
@@ -16,7 +17,7 @@ pub(super) fn station_field(id: &str) -> Option<(usize, &str)> {
 pub(super) fn loudness_target_item() -> PrefItem {
     let target = settings::number("loudness_target", meter::DEFAULT_LOUDNESS_TARGET);
     PrefItem {
-        choices: strings(&LOUDNESS_TARGETS.map(|t| t.1)),
+        choices: choices(&LOUDNESS_TARGETS.map(|t| t.1)),
         chosen: LOUDNESS_TARGETS
             .iter()
             .position(|t| (t.0 - target).abs() < 1e-6)
@@ -24,9 +25,11 @@ pub(super) fn loudness_target_item() -> PrefItem {
         ..item(
             "loudness_target",
             MENU,
-            "Loudness target",
-            "Where the loudness meter in the ON AIR panel shows green. It doesn't change any \
-                 level; the limiter in Audio › Recording keeps peaks under its ceiling.",
+            &tr!("Loudness target"),
+            &tr!(
+                "Where the loudness meter in the ON AIR panel shows green. It doesn't change any \
+                 level; the limiter in Audio › Recording keeps peaks under its ceiling."
+            ),
         )
     }
 }
@@ -43,8 +46,8 @@ pub(super) fn air_ceiling_item() -> PrefItem {
             ..item(
                 "air_ceiling",
                 MENU,
-                "Limiter while recording or on air",
-                "Keeps peaks, also those between samples, under this level so MP3, AAC and Opus files and streams don't clip.",
+                &tr!("Limiter while recording or on air"),
+                &tr!("Keeps peaks, also those between samples, under this level so MP3, AAC and Opus files and streams don't clip."),
             )
         }
 }
@@ -54,13 +57,14 @@ pub(super) fn air_ceiling_item() -> PrefItem {
 pub(super) fn now_playing_items() -> Vec<PrefItem> {
     use crate::now_playing as np;
     let on = settings::flag(np::ENABLED, false);
-    let mut items = vec![
-        item("", HEADING, "NOW PLAYING FEED", ""),
+    let mut items =
+        vec![
+        item("", HEADING, &tr!("Now playing feed"), ""),
         switch(
             np::ENABLED,
-            "Now playing for streaming software",
-            "Writes the track heard to now-playing.txt and now-playing.json, and serves an \
-             overlay page for OBS or Streamlabs. Works with or without broadcasting.",
+            &tr!("Now playing for streaming software"),
+            &tr!("Writes the track heard to now-playing.txt and now-playing.json, and serves an \
+             overlay page for OBS or Streamlabs. Works with or without broadcasting."),
             on,
         ),
     ];
@@ -71,11 +75,19 @@ pub(super) fn now_playing_items() -> Vec<PrefItem> {
     if !status.is_empty() {
         let overlay = status.starts_with("http");
         items.push(PrefItem {
-            action: if overlay { "Open".into() } else { "".into() },
+            action: if overlay {
+                tr_str!("Open").into()
+            } else {
+                "".into()
+            },
             ..item(
                 "now_playing_open",
                 if overlay { BUTTON } else { NOTE },
-                if overlay { "Overlay page" } else { "" },
+                &if overlay {
+                    tr!("Overlay page")
+                } else {
+                    String::new()
+                },
                 &if overlay {
                     format!("{status}  ·  Add it as a Browser Source, 1920 × 1080.")
                 } else {
@@ -85,14 +97,14 @@ pub(super) fn now_playing_items() -> Vec<PrefItem> {
         });
     }
     items.push(PrefItem {
-        choices: strings(&["Lower third", "Corner", "Ticker"]),
+        choices: strings(&[tr!("Lower third"), tr!("Corner"), tr!("Ticker")]),
         chosen: settings::number(np::STYLE, 0.0).clamp(0.0, 2.0) as i32,
-        ..item(np::STYLE, SEGMENTED, "Overlay style", "")
+        ..item(np::STYLE, SEGMENTED, &tr!("Overlay style"), "")
     });
     items.push(folder_list(
         np::FOLDER,
-        "Files folder",
-        "Where now-playing.txt and now-playing.json are kept, for a Text source in OBS.",
+        tr_str!("Files folder"),
+        tr_str!("Where now-playing.txt and now-playing.json are kept, for a Text source in OBS."),
         &[np::folder()],
         true,
         false,
@@ -102,15 +114,23 @@ pub(super) fn now_playing_items() -> Vec<PrefItem> {
         ..item(
             np::TEMPLATE,
             TEXT,
-            "Text file line",
-            "{artist}, {title}, {album}, {label}, {genre}, {bpm} and {key} are filled in. \
-             Empty is {artist} - {title}.",
+            &tr!("Text file line"),
+            &tr!(
+                "{artist}, {title}, {album}, {label}, {genre}, {bpm} and {key} are filled in. \
+             Empty is {artist} - {title}."
+            ),
         )
     });
     let holds = [0.0, 5.0, 10.0, 20.0, 30.0];
     let hold = settings::number(np::HOLD, np::DEFAULT_HOLD);
     items.push(PrefItem {
-        choices: strings(&["At once", "5 s", "10 s", "20 s", "30 s"]),
+        choices: strings(&[
+            tr!("At once"),
+            tr!("5 s"),
+            tr!("10 s"),
+            tr!("20 s"),
+            tr!("30 s"),
+        ]),
         chosen: holds
             .iter()
             .position(|&h| (h - hold).abs() < 0.5)
@@ -118,16 +138,20 @@ pub(super) fn now_playing_items() -> Vec<PrefItem> {
         ..item(
             np::HOLD,
             MENU,
-            "Changes after",
-            "How long a track must be the one heard before it shows, so a quick cut or a \
-             long blend doesn't flip the title back and forth.",
+            &tr!("Changes after"),
+            &tr!(
+                "How long a track must be the one heard before it shows, so a quick cut or a \
+             long blend doesn't flip the title back and forth."
+            ),
         )
     });
     items.push(switch(
         np::NETWORK,
-        "Open to other devices",
-        "Lets a second computer running OBS open the overlay page over your network. Off, \
-         only this computer can.",
+        &tr!("Open to other devices"),
+        &tr!(
+            "Lets a second computer running OBS open the overlay page over your network. Off, \
+         only this computer can."
+        ),
         settings::flag(np::NETWORK, false),
     ));
     items
@@ -138,14 +162,15 @@ pub(super) fn now_playing_items() -> Vec<PrefItem> {
 pub(super) fn scrobble_items() -> Vec<PrefItem> {
     use crate::scrobble as sc;
     let on = settings::flag(sc::ENABLED, false);
-    let mut items = vec![
-        item("", HEADING, "SCROBBLING", ""),
+    let mut items =
+        vec![
+        item("", HEADING, &tr!("Scrobbling"), ""),
         switch(
             sc::ENABLED,
-            "Send plays to ListenBrainz",
-            "Each track the audience hears goes to your ListenBrainz profile once half of it \
+            &tr!("Send plays to ListenBrainz"),
+            &tr!("Each track the audience hears goes to your ListenBrainz profile once half of it \
              (or four minutes) has played, from any layout. Tracks cued in the headphones \
-             don't count.",
+             don't count."),
             on,
         ),
     ];
@@ -158,8 +183,8 @@ pub(super) fn scrobble_items() -> Vec<PrefItem> {
         ..item(
             sc::TOKEN,
             TEXT,
-            "ListenBrainz token",
-            "Your user token, from listenbrainz.org under Settings.",
+            &tr!("ListenBrainz token"),
+            &tr!("Your user token, from listenbrainz.org under Settings."),
         )
     });
     let status = sc::status();
@@ -176,9 +201,11 @@ pub(super) fn lastfm_items() -> Vec<PrefItem> {
     let on = settings::flag(fm::ENABLED, false);
     let mut items = vec![switch(
         fm::ENABLED,
-        "Send plays to Last.fm",
-        "The same plays go to Last.fm. It needs an API account of your own (free, at \
-         last.fm/api/account/create): paste its key and shared secret, then sign in.",
+        &tr!("Send plays to Last.fm"),
+        &tr!(
+            "The same plays go to Last.fm. It needs an API account of your own (free, at \
+         last.fm/api/account/create): paste its key and shared secret, then sign in."
+        ),
         on,
     )];
     if !on {
@@ -186,12 +213,12 @@ pub(super) fn lastfm_items() -> Vec<PrefItem> {
     }
     items.push(PrefItem {
         value: settings::string(fm::API_KEY).into(),
-        ..item(fm::API_KEY, TEXT, "Last.fm API key", "")
+        ..item(fm::API_KEY, TEXT, &tr!("Last.fm API key"), "")
     });
     items.push(PrefItem {
         value: settings::string(fm::SECRET).into(),
         on: true,
-        ..item(fm::SECRET, TEXT, "Last.fm shared secret", "")
+        ..item(fm::SECRET, TEXT, &tr!("Last.fm shared secret"), "")
     });
     let user = settings::string(fm::USER);
     let signed_in = !settings::string(fm::SESSION).is_empty() && !user.is_empty();
@@ -199,17 +226,17 @@ pub(super) fn lastfm_items() -> Vec<PrefItem> {
     let detail = if !status.is_empty() {
         status
     } else if signed_in {
-        format!("Signed in as {user}")
+        tr!("Signed in as {}", user)
     } else {
-        "Opens Last.fm in the browser to allow openDJ.".to_string()
+        tr!("Opens Last.fm in the browser to allow openDJ.")
     };
     items.push(PrefItem {
         action: if fm::signing_in() {
-            "Waiting…".into()
+            tr_str!("Waiting…").into()
         } else if signed_in {
-            "Sign out".into()
+            tr_str!("Sign out").into()
         } else {
-            "Sign in".into()
+            tr_str!("Sign in").into()
         },
         ..item(
             if signed_in {
@@ -218,7 +245,7 @@ pub(super) fn lastfm_items() -> Vec<PrefItem> {
                 "lastfm_sign_in"
             },
             BUTTON,
-            "Last.fm account",
+            &tr!("Last.fm account"),
             &detail,
         )
     });
@@ -235,21 +262,21 @@ impl Prefs {
                 "",
                 NOTE,
                 "",
-                "Broadcasting isn't available: the audio engine didn't start.",
+                &tr!("Broadcasting isn't available: the audio engine didn't start."),
             )];
         };
         let stations = broadcast::stations();
         let mut items = vec![
             switch(
                 broadcast::ENABLED,
-                "Broadcasting",
-                "Stream your mix to an internet radio: add the Icecast or Shoutcast server your \
+                &tr!("Broadcasting"),
+                &tr!("Stream your mix to an internet radio: add the Icecast or Shoutcast server your \
                  station or host gave you, then press ON AIR in the top bar. Playing music to the \
                  public needs licences in most countries (PRS, GEMA, SACEM, ASCAP, BMI, \
-                 SoundExchange); many hosts include them.",
+                 SoundExchange); many hosts include them."),
                 settings::flag(broadcast::ENABLED, false),
             ),
-            item("broadcast", HEADING, "STATIONS", ""),
+            item("broadcast", HEADING, &tr!("Stations"), ""),
         ];
         for (i, s) in stations.iter().enumerate() {
             let id = |field: &str| format!("bc:{i}:{field}");
@@ -260,17 +287,17 @@ impl Prefs {
                 &if set_up {
                     format!("{}. Streams when you go on air.", s.summary())
                 } else {
-                    "Not set up yet: fill in its server.".to_string()
+                    tr!("Not set up yet: fill in its server.")
                 },
                 s.enabled,
             ));
             if self.editing_station != Some(i) {
                 items.push(PrefItem {
-                    action: "Edit".into(),
+                    action: tr!("Edit").into(),
                     ..item(
                         &id("edit"),
                         BUTTON,
-                        "Server and stream",
+                        &tr!("Server and stream"),
                         self.station_notes.get(&s.id).map_or("", |n| n.as_str()),
                     )
                 });
@@ -281,32 +308,42 @@ impl Prefs {
                 ..item(&id(field), TEXT, title, detail)
             };
             let icecast = s.server == ServerKind::Icecast;
-            items.push(text("name", "Name", "What openDJ calls it.", &s.name));
+            items.push(text(
+                "name",
+                tr_str!("Name"),
+                tr_str!("What openDJ calls it."),
+                &s.name,
+            ));
             items.push(PrefItem {
-                choices: strings(&["Icecast 2", "Shoutcast 1"]),
+                choices: strings(&[tr!("Icecast 2"), tr!("Shoutcast 1")]),
                 chosen: if icecast { 0 } else { 1 },
                 ..item(
                     &id("server"),
                     SEGMENTED,
-                    "Server",
-                    "Most hosts run Icecast. Shoutcast 2 servers take Shoutcast 1 streams.",
+                    &tr!("Server"),
+                    &tr!("Most hosts run Icecast. Shoutcast 2 servers take Shoutcast 1 streams."),
                 )
             });
             items.push(text(
                 "host",
-                "Address",
-                "The server's host name or IP address, such as radio.example.org.",
+                tr_str!("Address"),
+                tr_str!("The server's host name or IP address, such as radio.example.org."),
                 &s.host,
             ));
-            items.push(text("port", "Port", "", &s.port.to_string()));
+            items.push(text("port", tr_str!("Port"), "", &s.port.to_string()));
             if icecast {
                 items.push(text(
                     "mount",
-                    "Mount point",
-                    "Where listeners find the stream, such as /live.",
+                    tr_str!("Mount point"),
+                    tr_str!("Where listeners find the stream, such as /live."),
                     &s.mount,
                 ));
-                items.push(text("user", "User", "Usually source.", &s.user));
+                items.push(text(
+                    "user",
+                    tr_str!("User"),
+                    tr_str!("Usually source."),
+                    &s.user,
+                ));
             }
             items.push(PrefItem {
                 value: b.password(&s.id).into(),
@@ -314,27 +351,31 @@ impl Prefs {
                 ..item(
                     &id("password"),
                     TEXT,
-                    "Password",
-                    "The source password. Kept in your system's keychain, not in openDJ's \
-                     settings.",
+                    &tr!("Password"),
+                    &tr!(
+                        "The source password. Kept in your system's keychain, not in openDJ's \
+                     settings."
+                    ),
                 )
             });
             items.push(switch(
                 &id("tls"),
-                "Secure connection (TLS)",
-                "Only if the server takes source connections over https.",
+                &tr!("Secure connection (TLS)"),
+                &tr!("Only if the server takes source connections over https."),
                 s.tls,
             ));
             if icecast {
                 items.push(PrefItem {
-                    choices: strings(&["MP3", "Opus"]),
+                    choices: strings(&[tr!("MP3"), tr!("Opus")]),
                     chosen: if s.format == Format::Opus { 1 } else { 0 },
                     ..item(
                         &id("format"),
                         SEGMENTED,
-                        "Format",
-                        "MP3 plays everywhere and shows each track's title. Opus sounds \
-                         better at low bitrates.",
+                        &tr!("Format"),
+                        &tr!(
+                            "MP3 plays everywhere and shows each track's title. Opus sounds \
+                         better at low bitrates."
+                        ),
                     )
                 });
             }
@@ -345,79 +386,94 @@ impl Prefs {
                 ..item(
                     &id("bitrate"),
                     MENU,
-                    "Bitrate",
-                    "Higher sounds better and needs a faster upload. 128 kb/s MP3 or 96 kb/s \
-                     Opus suit most radios.",
+                    &tr!("Bitrate"),
+                    &tr!(
+                        "Higher sounds better and needs a faster upload. 128 kb/s MP3 or 96 kb/s \
+                     Opus suit most radios."
+                    ),
                 )
             });
             if s.effective_format() == Format::Opus {
                 items.push(switch(
                     &id("opus_titles"),
-                    "Send each new title in the stream",
-                    "Opus carries titles in the stream itself, by starting it again at each \
+                    &tr!("Send each new title in the stream"),
+                    &tr!(
+                        "Opus carries titles in the stream itself, by starting it again at each \
                      track. Browsers and VLC follow; some players stop. Off, listeners see the \
-                     first title only.",
+                     first title only."
+                    ),
                     s.opus_titles,
                 ));
             }
             items.push(text(
                 "stream_name",
-                "Stream name",
-                "Shown to listeners; the station's name when empty.",
+                tr_str!("Stream name"),
+                tr_str!("Shown to listeners; the station's name when empty."),
                 &s.stream_name,
             ));
-            items.push(text("genre", "Genre", "", &s.genre));
-            items.push(text("website", "Website", "", &s.website));
-            items.push(text("description", "Description", "", &s.description));
+            items.push(text("genre", tr_str!("Genre"), "", &s.genre));
+            items.push(text("website", tr_str!("Website"), "", &s.website));
+            items.push(text(
+                "description",
+                tr_str!("Description"),
+                "",
+                &s.description,
+            ));
             items.push(switch(
                 &id("public"),
-                "List in the directory",
-                "Asks the server to list the stream in its public directory.",
+                &tr!("List in the directory"),
+                &tr!("Asks the server to list the stream in its public directory."),
                 s.public,
             ));
             items.push(PrefItem {
-                action: "Test".into(),
+                action: tr!("Test").into(),
                 ..item(
                     &id("test"),
                     BUTTON,
-                    "Test the connection",
+                    &tr!("Test the connection"),
                     self.station_notes.get(&s.id).map_or(
-                        "Connects with these settings and hangs up, without going on air.",
+                        tr_str!("Connects with these settings and hangs up, without going on air."),
                         |n| n.as_str(),
                     ),
                 )
             });
             let confirm = self.removing.as_deref() == Some(id("remove").as_str());
             items.push(PrefItem {
-                action: if confirm { "Remove" } else { "Remove…" }.into(),
+                action: if confirm {
+                    tr_str!("Remove")
+                } else {
+                    tr_str!("Remove…")
+                }
+                .into(),
                 ..item(
                     &id("remove"),
                     BUTTON,
-                    "Remove this station",
-                    if confirm {
-                        "Press Remove again to remove it and its password."
+                    &tr!("Remove this station"),
+                    &if confirm {
+                        tr!("Press Remove again to remove it and its password.")
                     } else {
-                        ""
+                        String::new()
                     },
                 )
             });
             items.push(PrefItem {
-                action: "Done".into(),
+                action: tr!("Done").into(),
                 ..item(&id("edit"), BUTTON, "", "")
             });
         }
         items.push(PrefItem {
-            action: "Add".into(),
-            ..item("bc_add", BUTTON, "Add a station", "")
+            action: tr!("Add").into(),
+            ..item("bc_add", BUTTON, &tr!("Add a station"), "")
         });
         if let Some(trouble) = b.keychain_trouble() {
             items.push(item(
                 "",
                 NOTE,
                 "",
-                &format!(
-                    "Passwords can't be kept in your system's keychain ({trouble}), so openDJ \
-                     remembers them until it quits."
+                &tr!(
+                    "Passwords can't be kept in your system's keychain ({}), so openDJ \
+                     remembers them until it quits.",
+                    trouble
                 ),
             ));
         }
@@ -427,16 +483,18 @@ impl Prefs {
     /// Settings › Broadcast › Now playing: the title sent to listeners and
     /// the now-playing feed for streaming software.
     pub(super) fn now_playing_page(&self) -> Vec<PrefItem> {
-        let mut items = vec![item("", HEADING, "STREAM TITLE", "")];
+        let mut items = vec![item("", HEADING, &tr!("Stream title"), "")];
         items.push(PrefItem {
             value: settings::string(broadcast::TITLE_TEMPLATE).into(),
             ..item(
                 broadcast::TITLE_TEMPLATE,
                 TEXT,
-                "Title sent to listeners",
-                "The track heard most, a couple of seconds after it takes over. {artist}, \
+                &tr!("Title sent to listeners"),
+                &tr!(
+                    "The track heard most, a couple of seconds after it takes over. {artist}, \
                  {title} and {dj} are filled in; plain text is sent as it is. Empty is \
-                 {artist} - {title}.",
+                 {artist} - {title}."
+                ),
             )
         });
         items.push(PrefItem {
@@ -444,8 +502,8 @@ impl Prefs {
             ..item(
                 broadcast::DJ_NAME,
                 TEXT,
-                "DJ name",
-                "For {dj} in the title.",
+                &tr!("DJ name"),
+                &tr!("For {dj} in the title."),
             )
         });
         items.extend(now_playing_items());
@@ -495,13 +553,13 @@ impl Prefs {
                     return true;
                 };
                 self.station_notes
-                    .insert(station.id.clone(), "Connecting…".into());
+                    .insert(station.id.clone(), tr_str!("Connecting…").into());
                 let tx = self.tested_tx.clone();
                 let sid = station.id.clone();
                 b.test(i, move |result| {
                     let note = match result {
                         Ok(()) => {
-                            "Connected: the server took the stream. Ready to go on air.".to_string()
+                            tr!("Connected: the server took the stream. Ready to go on air.")
                         }
                         Err(e) => e,
                     };

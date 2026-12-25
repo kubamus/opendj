@@ -204,7 +204,7 @@ component Seg inherits HorizontalLayout {
 }
 
 // A small button.
-component Btn inherits Rectangle {
+export component Btn inherits Rectangle {
     in property <string> label;
     in property <bool> on;
     callback clicked;
@@ -236,7 +236,7 @@ component Stepper inherits HorizontalLayout {
     Btn { width: 16px; label: "+"; clicked => { root.step(1); } }
 }
 
-component Dim inherits Text {
+export component Dim inherits Text {
     color: Theme.dim;
     font-size: 10.5px;
 }
@@ -333,7 +333,7 @@ component SnapMenu inherits Rectangle {
 }
 
 // The right-click menu: Live's basics, with their shortcuts.
-component ContextMenu inherits Rectangle {
+export component ContextMenu inherits Rectangle {
     in property <[PianoMenuItem]> items;
     callback picked(string);
     width: 250px;

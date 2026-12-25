@@ -1,6 +1,7 @@
 //! Settings › Library › Storage: backing up the collection and settings.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Prefs {
     /// Settings › Library › Storage: how often the collection and
@@ -14,30 +15,30 @@ impl Prefs {
                 let t: chrono::DateTime<chrono::Local> = t.into();
                 let today = chrono::Local::now().date_naive();
                 if t.date_naive() == today {
-                    format!("Last backup today at {}", t.format("%H:%M"))
+                    tr!("Last backup today at {}", t.format("%H:%M"))
                 } else {
-                    format!("Last backup {}", t.format("%b %-d at %H:%M"))
+                    tr!("Last backup {}", t.format("%b %-d at %H:%M"))
                 }
             })
-            .unwrap_or_else(|| "No backups yet".into());
+            .unwrap_or_else(|| tr_str!("No backups yet").into());
         let pending = settings::config_dir().is_some_and(|d| backup::restore_pending(&d));
         let now_note = if self.backup_running {
-            "Backing up…".to_string()
+            tr!("Backing up…")
         } else if !self.backup_note.is_empty() && !pending {
             self.backup_note.clone()
         } else {
             last
         };
         vec![
-            item("backups", HEADING, "BACKUPS", ""),
+            item("backups", HEADING, &tr!("Backups"), ""),
             PrefItem {
-                choices: strings(&backup::EVERY_CHOICES),
+                choices: strings(&[tr!("Off"), tr!("Daily"), tr!("Weekly")]),
                 chosen: backup::every_choice() as i32,
                 ..item(
                     backup::EVERY_KEY,
                     MENU,
-                    "Back up",
-                    &format!(
+                    &tr!("Back up"),
+                    &tr!(
                         "Your library (cues, tags, crates, playlists) and settings. The newest \
                          {} backups are kept. Sign-ins stay out.",
                         backup::KEEP
@@ -46,8 +47,8 @@ impl Prefs {
             },
             folder_list(
                 backup::FOLDER_KEY,
-                "Backup folder",
-                "Pick a cloud folder to keep backups off this computer.",
+                tr_str!("Backup folder"),
+                tr_str!("Pick a cloud folder to keep backups off this computer."),
                 &dir.into_iter().collect::<Vec<_>>(),
                 true,
                 false,
@@ -56,25 +57,31 @@ impl Prefs {
                 action: if self.backup_running {
                     ""
                 } else {
-                    "Back Up Now"
+                    tr_str!("Back up now")
                 }
                 .into(),
-                ..item("backup_now", BUTTON, "Back up now", &now_note)
+                ..item("backup_now", BUTTON, &tr!("Back up now"), &now_note)
             },
             PrefItem {
-                action: if pending { "Cancel" } else { "Restore…" }.into(),
+                action: if pending {
+                    tr_str!("Cancel")
+                } else {
+                    tr_str!("Restore…")
+                }
+                .into(),
                 ..item(
                     "backup_restore",
                     BUTTON,
-                    "Restore a backup",
+                    &tr!("Restore a backup"),
                     &if pending && !self.backup_note.is_empty() {
                         self.backup_note.clone()
                     } else if pending {
                         "A backup is restored when openDJ next starts.".to_string()
                     } else {
-                        "Replaces the library and settings. How things are now is backed up \
+                        tr!(
+                            "Replaces the library and settings. How things are now is backed up \
                          first."
-                            .into()
+                        )
                     },
                 )
             },
@@ -88,11 +95,11 @@ impl Prefs {
                 let tx = self.backup_tx.clone();
                 std::thread::spawn(move || {
                     let _ = tx.send(match backup::back_up_now() {
-                        Ok(path) => format!(
+                        Ok(path) => tr!(
                             "Saved {}",
                             path.file_name().unwrap_or_default().to_string_lossy()
                         ),
-                        Err(e) => format!("Couldn't back up: {e}"),
+                        Err(e) => tr!("Couldn't back up: {}", e),
                     });
                 });
             }
@@ -105,7 +112,7 @@ impl Prefs {
                 } else {
                     choose(
                         "backup_restore",
-                        "Choose an openDJ backup (.opendjbackup)",
+                        tr_str!("Choose an openDJ backup (.opendjbackup)"),
                         false,
                         self.chosen_tx.clone(),
                     );

@@ -102,6 +102,12 @@ impl Key {
     /// Key ("1m", "1d") or notes ("Am", "F#", "Eb minor", "C maj").
     pub fn parse(text: &str) -> Option<Key> {
         let t = text.trim();
+        // Mixxx's combined notations add the key's name in brackets:
+        // "8B (C)", "1d (C)".
+        let t = match t.split_once(" (") {
+            Some((key, rest)) if rest.ends_with(')') => key.trim_end(),
+            _ => t,
+        };
         let lower = t.to_ascii_lowercase();
         let digits = lower.chars().take_while(char::is_ascii_digit).count();
         if digits > 0 {
@@ -111,8 +117,12 @@ impl Key {
                 return None;
             }
             let (camelot, minor) = match rest {
-                "a" => (n, true),
-                "b" => (n, false),
+                // Camelot, and Lancelot's numbers, which are the same.
+                // Lancelot's mode letters count as their scale: I and L
+                // are major like B, P and C minor like A (its M and D
+                // read as Open Key's).
+                "a" | "p" | "c" => (n, true),
+                "b" | "i" | "l" => (n, false),
                 // Open Key: 1d is C major (Camelot 8B), 1m A minor (8A).
                 "m" => ((n + 6) % 12 + 1, true),
                 "d" => ((n + 6) % 12 + 1, false),
@@ -576,6 +586,29 @@ fn correlate(data: &[f64; BINS_PER_OCTAVE], profile: &[f64; BINS_PER_OCTAVE], sh
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_lancelot_keys() {
+        let k = |s: &str| Key::parse(s);
+        // Lancelot numbers the wheel as Camelot does, in any case and with
+        // leading zeros.
+        assert_eq!(k("8a"), k("Am"));
+        assert_eq!(k("08B"), k("C"));
+        assert_eq!(k(" 12b "), k("E"));
+        // Its mode letters: Ionian and Lydian as major, Phrygian and
+        // the like as minor.
+        assert_eq!(k("8I"), k("C"));
+        assert_eq!(k("8L"), k("C"));
+        assert_eq!(k("8P"), k("Am"));
+        assert_eq!(k("8C"), k("Am"));
+        // Open Key keeps its letters.
+        assert_eq!(k("1d"), k("C"));
+        assert_eq!(k("1m"), k("Am"));
+        assert_eq!(k("13A"), None);
+        // Mixxx's "Lancelot and Traditional" and the like.
+        assert_eq!(k("8B (C)"), k("C"));
+        assert_eq!(k("1m (Am)"), k("Am"));
+    }
 
     #[test]
     fn key_button_prefers_the_same_key_then_neighbours_then_diagonals() {

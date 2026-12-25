@@ -141,7 +141,7 @@ export component Browser inherits HorizontalLayout {
     // "Go to" lines).
     property <bool> history-tab: LibraryEdit.history-tab;
     changed history-tab => { library-tab = history-tab ? 1 : 0; }
-    property <[string]> source-names: ["Library", "Files", "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", "Albums", "Recordings", "Mixcloud", "Jam"];
+    property <[string]> source-names: [@tr("Library"), @tr("Files"), "Spotify", "TIDAL", "Apple Music", "Bandcamp", "Beatport", "OneLibrary", "SoundCloud", @tr("Albums"), @tr("Recordings"), "Mixcloud", "Jam"];
     // Which sources the rail shows, by index; picked under its "...".
     in-out property <[bool]> sources-shown: [true, true, true, true, true, true, true, true, true, true, true, true, true, true];
     callback source-shown-changed(source: int, on: bool);
@@ -280,10 +280,10 @@ export component Browser inherits HorizontalLayout {
             folder-name: listing ? folder-name : source-names[source];
             duration: listing ? folder-duration : "";
             empty-title: source == 0 ? "" : listing ? (list-notice != "" ? " " : "") : source-names[source];
-            empty-text: source >= 2 && source != 9 && source != 10 && source < 12 && !(StoreUi.streaming && StoreUi.stream(source)) && !(StoreUi.stores && source == 5) ? "Coming soon."
-                : StoreUi.stream(source) && !spotify-connected ? "Sign in on the left to see your playlists here."
+            empty-text: source >= 2 && source != 9 && source != 10 && source < 12 && !(StoreUi.streaming && StoreUi.stream(source)) && !(StoreUi.stores && source == 5) ? @tr("Coming soon.")
+                : StoreUi.stream(source) && !spotify-connected ? @tr("Sign in on the left to see your playlists here.")
                 : listing ? list-notice
-                : source-names[source] + " isn't connected yet.";
+                : @tr("{} isn't connected yet.", source-names[source]);
             sort(c) => { sort(c); }
             search(t) => { search(t); }
             activate(r) => { activate(r); }

@@ -1,0 +1,448 @@
+// The Session's sample editor: an audio clip's Clip View, laid out as
+// Live's, in the device bar's place while it is open. On the left the
+// clip's boxes (Start, End, Loop, Position, Length) and the sample's
+// (tempo, gain, pitch); on the right the waveform under a bar ruler, with
+// the loop brace and the start marker to drag. openDJ Studio has the same
+// editor (crates/studio/ui/sample_editor.slint); both draw what
+// `opendj_studio_engine::sample_view` works out.
+
+import { Theme } from "theme.slint";
+import { TipWatch } from "controls.slint";
+import { Icons } from "icons.slint";
+
+// A bar number on the ruler.
+export struct SessionSampleLabel {
+    x: length,
+    text: string,
+}
+
+// A place in the clip as Live writes it: bars, beats and sixteenths.
+export struct SessionSampleTime {
+    bars: string,
+    beats: string,
+    sixteenths: string,
+}
+
+export global SessionSample {
+    // An audio clip is open: the editor shows in the device bar's place.
+    in-out property <bool> shown;
+    in-out property <string> track-name;
+    in-out property <string> clip-name;
+    in-out property <color> track-color: Theme.accent;
+    // The file's name, and a note when it can't be read.
+    in-out property <string> file;
+    in-out property <bool> missing;
+
+    in-out property <SessionSampleTime> start;
+    in-out property <SessionSampleTime> end;
+    in-out property <SessionSampleTime> position;
+    in-out property <SessionSampleTime> length;
+    in-out property <bool> looped: true;
+    // The file's tempo ("120.00"), empty for an unwarped clip.
+    in-out property <string> tempo;
+    in-out property <string> gain-text: "0.0 dB";
+    in-out property <string> semitones: "0 st";
+    in-out property <string> cents: "0 ct";
+
+    // The waveform as path commands in the view's pixels, the part
+    // inside the loop apart from the rest.
+    in-out property <string> wave;
+    in-out property <string> wave-loop;
+    in-out property <string> bar-lines;
+    in-out property <string> beat-lines;
+    in-out property <[SessionSampleLabel]> labels;
+    // Where the file starts and ends, the loop, the start marker and the
+    // playhead (below 0: hidden), in the view's pixels.
+    in-out property <length> file-x;
+    in-out property <length> file-w;
+    in-out property <length> loop-x;
+    in-out property <length> loop-w;
+    in-out property <length> begin-x;
+    in-out property <length> playhead: -1px;
+    // Under the pointer: 0 nothing, 1 a loop end, 2 the loop, 3 the start
+    // marker.
+    in-out property <int> cursor;
+
+    // The waveform's size changed.
+    callback resized(length, length);
+    // Scrolled sideways by dx, or zoomed (true) by dy around x.
+    callback scroll(length, length, bool, length);
+    // The pointer: 0 moved, 1 pressed, 2 dragged, 3 let go; x and y in the
+    // view; whether Alt is held (no snapping).
+    callback pointer(int, length, length, bool);
+    // A box dragged: "start", "end", "position" or "length"; its part
+    // (0 bars, 1 beats, 2 sixteenths); steps up or down.
+    callback step(string, int, int);
+    // "loop" (0 or 1), "gain", "pitch" and "cents" (steps), their
+    // "-reset", "tempo" (1 doubles, -1 halves).
+    callback set(string, float);
+    callback close();
+}
+
+component Dim inherits Text {
+    color: Theme.text-dim;
+    font-size: 10px;
+    vertical-alignment: center;
+}
+
+component Btn inherits Rectangle {
+    in property <string> label;
+    in property <bool> on;
+    in property <bool> enabled: true;
+    in property <string> tip;
+    callback clicked;
+    height: 18px;
+    min-width: t.preferred-width + 12px;
+    border-radius: Theme.corner(2px);
+    background: on ? Theme.accent : (ta.has-hover && enabled ? Theme.n-262629 : Theme.n-1e1f21);
+    t := Text {
+        text: root.label;
+        color: !root.enabled ? Theme.n-48484c : root.on ? Theme.session-ink : Theme.text;
+        font-size: 10px;
+        font-weight: root.on ? 600 : 400;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+    if tip != "": TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.tip; }
+}
+
+// A number that changes when dragged up or down, or scrolled over.
+component DragBox inherits Rectangle {
+    in property <string> text;
+    in property <length> per-step: 5px;
+    callback step(int);
+    callback reset();
+    property <int> done;
+    height: 18px;
+    border-radius: Theme.corner(2px);
+    background: ta.pressed ? Theme.n-4a4a4d : (ta.has-hover ? Theme.n-262629 : Theme.session-well);
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: 10px;
+        font-family: Theme.number-font;
+       
+    }
+    ta := TouchArea {
+        mouse-cursor: ns-resize;
+        pointer-event(e) => {
+            if e.kind == PointerEventKind.down {
+                root.done = 0;
+            }
+        }
+        moved => {
+            if self.pressed {
+                // Up is more, a step for every few pixels.
+                root.step(floor((self.pressed-y - self.mouse-y) / root.per-step) - root.done);
+                root.done = floor((self.pressed-y - self.mouse-y) / root.per-step);
+            }
+        }
+        double-clicked => { root.reset(); }
+        scroll-event(e) => {
+            if e.delta-y != 0 {
+                root.step(e.delta-y > 0 ? 1 : -1);
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+// Bars, beats and sixteenths, each dragged on its own.
+component TimeBoxes inherits HorizontalLayout {
+    in property <SessionSampleTime> time;
+    callback step(int, int);
+    spacing: 1px;
+    DragBox { text: root.time.bars; step(n) => { root.step(0, n); } }
+    DragBox { text: root.time.beats; step(n) => { root.step(1, n); } }
+    DragBox { text: root.time.sixteenths; step(n) => { root.step(2, n); } }
+}
+
+component Row inherits HorizontalLayout {
+    in property <string> label;
+    spacing: 6px;
+    height: 18px;
+    Dim { width: 52px; text: root.label; }
+    @children
+}
+
+// The clip's and the sample's boxes.
+component ClipBoxes inherits Rectangle {
+    background: Theme.browser;
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 10px;
+        VerticalLayout {
+            width: 168px;
+            spacing: 4px;
+            alignment: start;
+            Text { text: @tr("Clip"); color: Theme.text-dim; font-size: 10px; font-weight: 700; }
+            Row {
+                label: @tr("Start");
+                TimeBoxes { time: SessionSample.start; step(part, n) => { SessionSample.step("start", part, n); } }
+            }
+            Row {
+                label: @tr("End");
+                TimeBoxes { time: SessionSample.end; step(part, n) => { SessionSample.step("end", part, n); } }
+            }
+            HorizontalLayout {
+                height: 18px;
+                spacing: 6px;
+                Btn {
+                    width: 52px;
+                    label: @tr("Loop");
+                    on: SessionSample.looped;
+                    clicked => { SessionSample.set("loop", SessionSample.looped ? 0 : 1); }
+                }
+                Rectangle { }
+            }
+            Row {
+                label: @tr("Position");
+                TimeBoxes { time: SessionSample.position; step(part, n) => { SessionSample.step("position", part, n); } }
+            }
+            Row {
+                label: @tr("Length");
+                TimeBoxes { time: SessionSample.length; step(part, n) => { SessionSample.step("length", part, n); } }
+            }
+        }
+        Rectangle { width: 1px; background: Theme.separator; }
+        VerticalLayout {
+            width: 150px;
+            spacing: 4px;
+            alignment: start;
+            Text { text: @tr("Audio"); color: Theme.text-dim; font-size: 10px; font-weight: 700; }
+            Text {
+                text: SessionSample.file;
+                color: SessionSample.missing ? Theme.danger : Theme.text;
+                font-size: 10px;
+                overflow: elide;
+            }
+            if SessionSample.tempo != "": Row {
+                label: @tr("BPM");
+                // Read from the file: not a box to drag.
+                Text {
+                    text: SessionSample.tempo;
+                    color: Theme.text;
+                    font-size: 10px;
+                    font-family: Theme.number-font;
+                    vertical-alignment: center;
+                }
+            }
+            if SessionSample.tempo != "": HorizontalLayout {
+                height: 18px;
+                spacing: 2px;
+                Btn { label: "÷2"; tip: @tr("Halve the tempo"); clicked => { SessionSample.set("tempo", -1); } }
+                Btn { label: "×2"; tip: @tr("Double the tempo"); clicked => { SessionSample.set("tempo", 1); } }
+            }
+            if SessionSample.tempo == "": Dim { height: 18px; text: @tr("Not warped"); }
+            Row {
+                label: @tr("Gain");
+                DragBox {
+                    text: SessionSample.gain-text;
+                    per-step: 3px;
+                    step(n) => { SessionSample.set("gain", n); }
+                    reset => { SessionSample.set("gain-reset", 0); }
+                }
+            }
+            Row {
+                label: @tr("Pitch");
+                DragBox {
+                    text: SessionSample.semitones;
+                    step(n) => { SessionSample.set("pitch", n); }
+                    reset => { SessionSample.set("pitch-reset", 0); }
+                }
+                DragBox {
+                    text: SessionSample.cents;
+                    per-step: 3px;
+                    step(n) => { SessionSample.set("cents", n); }
+                    reset => { SessionSample.set("cents-reset", 0); }
+                }
+            }
+        }
+    }
+}
+
+export component SampleBar inherits Rectangle {
+    // The ruler's rows over the waveform: bar numbers, the loop brace,
+    // the start marker.
+    property <length> ruler: 16px;
+    property <length> brace: 10px;
+    property <length> flag: 10px;
+    background: Theme.browser;
+    clip: true;
+    VerticalLayout {
+        Rectangle {
+            height: 28px;
+            background: Theme.row;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 6px;
+                spacing: 8px;
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle { width: 10px; height: 10px; border-radius: Theme.corner(2px); background: SessionSample.track-color; }
+                }
+                Text { text: SessionSample.track-name; color: Theme.text; font-size: 11px; font-weight: 600; vertical-alignment: center; max-width: 200px; overflow: elide; }
+                Text { text: "·"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                Text { text: SessionSample.clip-name; color: Theme.text; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 24px;
+                        height: 20px;
+                        border-radius: Theme.corner(2px);
+                        background: close-ta.has-hover ? Theme.n-262629 : transparent;
+                        Image {
+                            width: 12px;
+                            height: 12px;
+                            source: Icons.close-thin;
+                            colorize: Theme.text-dim;
+                        }
+                        close-ta := TouchArea { clicked => { SessionSample.close(); } }
+                        TipWatch { hovered: close-ta.has-hover; pressed: close-ta.pressed; title: @tr("Back to devices"); }
+                    }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.separator; }
+        HorizontalLayout {
+            ClipBoxes { width: 345px; }
+            Rectangle { width: 1px; background: Theme.separator; }
+            view := Rectangle {
+                background: Theme.session-well;
+                clip: true;
+                changed width => { SessionSample.resized(self.width, self.height); }
+                changed height => { SessionSample.resized(self.width, self.height); }
+                init => { SessionSample.resized(self.width, self.height); }
+                // Outside the file: darker.
+                Rectangle {
+                    x: SessionSample.file-x;
+                    y: root.ruler + root.brace + root.flag;
+                    width: SessionSample.file-w;
+                    height: parent.height - self.y;
+                    background: Theme.n-1e1f21;
+                }
+                // Grid lines: beats, then bars over them.
+                Path {
+                    x: 0; y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: parent.width / 1px;
+                    viewbox-height: parent.height / 1px;
+                    commands: SessionSample.beat-lines;
+                    stroke: Theme.separator;
+                    stroke-width: 1px;
+                }
+                Path {
+                    x: 0; y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: parent.width / 1px;
+                    viewbox-height: parent.height / 1px;
+                    commands: SessionSample.bar-lines;
+                    stroke: Theme.border;
+                    stroke-width: 1px;
+                }
+                // The waveform: dim outside the loop, the track's colour in it.
+                Path {
+                    x: 0; y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: parent.width / 1px;
+                    viewbox-height: parent.height / 1px;
+                    commands: SessionSample.wave;
+                    fill: Theme.text-dim;
+                }
+                Path {
+                    x: 0; y: 0;
+                    width: parent.width;
+                    height: parent.height;
+                    viewbox-width: parent.width / 1px;
+                    viewbox-height: parent.height / 1px;
+                    commands: SessionSample.wave-loop;
+                    fill: SessionSample.track-color;
+                }
+                // The ruler and its bar numbers.
+                Rectangle {
+                    height: root.ruler;
+                    y: 0;
+                    background: Theme.row;
+                }
+                for l in SessionSample.labels: Text {
+                    x: l.x + 3px;
+                    y: 1px;
+                    text: l.text;
+                    color: Theme.text-dim;
+                    font-size: 9px;
+                }
+                // The loop brace: lit while the loop is on.
+                Rectangle {
+                    x: SessionSample.loop-x;
+                    y: root.ruler;
+                    width: max(2px, SessionSample.loop-w);
+                    height: root.brace;
+                    border-radius: Theme.corner(2px);
+                    background: SessionSample.looped ? Theme.accent : Theme.text-dim;
+                }
+                // The start marker: a flag and a line down the waveform.
+                Path {
+                    x: SessionSample.begin-x;
+                    y: root.ruler + root.brace;
+                    width: root.flag;
+                    height: root.flag;
+                    commands: "M 0 0 L 10 5 L 0 10 Z";
+                    fill: Theme.session-meter-low;
+                }
+                Rectangle {
+                    x: SessionSample.begin-x;
+                    y: root.ruler + root.brace;
+                    width: 1px;
+                    height: parent.height - self.y;
+                    background: Theme.session-meter-low;
+                }
+                if SessionSample.playhead >= 0: Rectangle {
+                    x: SessionSample.playhead;
+                    y: root.ruler;
+                    width: 1px;
+                    height: parent.height - self.y;
+                    background: Theme.text;
+                }
+                if SessionSample.missing: Text {
+                    text: @tr("The file wasn't found");
+                    color: Theme.text-dim;
+                    font-size: 12px;
+                }
+                ta := TouchArea {
+                    mouse-cursor: SessionSample.cursor == 1 ? ew-resize
+                        : SessionSample.cursor == 2 ? grab
+                        : SessionSample.cursor == 3 ? ew-resize : default;
+                    property <bool> alt;
+                    pointer-event(e) => {
+                        self.alt = e.modifiers.alt;
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                            SessionSample.pointer(1, self.mouse-x, self.mouse-y, self.alt);
+                        }
+                        if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                            SessionSample.pointer(3, self.mouse-x, self.mouse-y, self.alt);
+                        }
+                        if e.kind == PointerEventKind.move && !self.pressed {
+                            SessionSample.pointer(0, self.mouse-x, self.mouse-y, self.alt);
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            SessionSample.pointer(2, self.mouse-x, self.mouse-y, self.alt);
+                        }
+                    }
+                    scroll-event(e) => {
+                        SessionSample.scroll(e.delta-x, e.delta-y,
+                            e.modifiers.control || e.modifiers.meta, self.mouse-x);
+                        accept
+                    }
+                }
+            }
+        }
+    }
+}

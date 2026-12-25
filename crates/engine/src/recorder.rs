@@ -10,9 +10,10 @@
 //! A logger thread writes `<name>.controls.jsonl`: one line per control
 //! change (`[Channel1],volume` and so on), stamped with the time in the
 //! recording, plus a line for each track loaded on a deck, and `pos` lines
-//! with each loaded deck's place in its track: one a second, and one
+//! with each loaded deck's place in its track: one a second, one
 //! whenever the deck jumps (a hot cue, a seek on the waveform, a loop going
-//! round). That is enough to rebuild the set later, e.g. as an Ableton Live
+//! round), and one every audio block while it doesn't play steadily (a
+//! scratch, a backspin, a brake, a nudge). That is enough to rebuild the set later, e.g. as an Ableton Live
 //! set. When the recording
 //! stops it also writes `<name>.cue`, listing each track from the moment it
 //! became audible, and `<name>.tracklist.txt`, the same as `0:00 Artist -
@@ -68,6 +69,12 @@ const JUMP_SECONDS: f64 = 0.1;
 /// Faster than any pitch fader or scratch moves through a track.
 const MAX_SPEED: f64 = 4.0;
 
+/// A deck whose place strays further than this from where its last two
+/// places said it would be (seconds of its track) isn't playing steadily:
+/// a scratch, a nudge, a brake. Its place is logged every time the audio
+/// moves it until it plays steadily again, so a rebuild can follow it.
+const UNSTEADY_SECONDS: f64 = 0.01;
+
 /// A deck counts as audible from this channel fader position up.
 const AUDIBLE_VOLUME: f64 = 0.05;
 
@@ -121,6 +128,58 @@ pub fn default_dir() -> PathBuf {
         .join("Recordings")
 }
 
+/// The live inputs recorded to their own files beside the mix: the
+/// microphone and the auxiliary inputs, in this order, named so.
+pub(crate) const RECORDED_INPUTS: [usize; 1 + crate::inputs::NUM_AUXILIARIES] = {
+    let mut all = [crate::inputs::MICROPHONE; 1 + crate::inputs::NUM_AUXILIARIES];
+    let mut i = 0;
+    while i < crate::inputs::NUM_AUXILIARIES {
+        all[i + 1] = crate::inputs::AUXILIARIES[i];
+        i += 1;
+    }
+    all
+};
+
+/// The file name each recorded input gets, after the recording's.
+pub const INPUT_NAMES: [&str; 1 + crate::inputs::NUM_AUXILIARIES] = [
+    "Mic", "Aux 1", "Aux 2", "Aux 3", "Aux 4", "Aux 5", "Aux 6", "Aux 7", "Aux 8",
+];
+
+/// Samples (interleaved stereo, each input in turn) per frame of the
+/// inputs' buffer.
+pub(crate) const INPUT_SAMPLES: usize = RECORDED_INPUTS.len() * 2;
+
+/// An input starts its own file once it's louder than this (-80 dB).
+const INPUT_SOUND: f32 = 1e-4;
+
+/// Where a recording's inputs are: a hidden folder beside it, so the
+/// library doesn't list them as tracks. Named `<recording> Mic.flac` and so
+/// on, as long as the recording from its start.
+pub fn input_files(audio: &Path) -> Vec<(&'static str, PathBuf)> {
+    let (log, _) = crate::set_timeline::log_paths(audio);
+    let stem = log
+        .file_name()
+        .map(|n| {
+            n.to_string_lossy()
+                .trim_end_matches(".controls.jsonl")
+                .to_string()
+        })
+        .unwrap_or_default();
+    let dir = inputs_dir(audio);
+    INPUT_NAMES
+        .iter()
+        .map(|n| (*n, dir.join(format!("{stem} {n}.flac"))))
+        .filter(|(_, p)| p.is_file())
+        .collect()
+}
+
+/// The hidden folder beside a recording that holds its inputs.
+pub const INPUTS_DIR: &str = ".openDJ inputs";
+
+fn inputs_dir(audio: &Path) -> PathBuf {
+    audio.with_file_name(INPUTS_DIR)
+}
+
 /// What the audio thread and the writer share.
 #[derive(Default)]
 struct Shared {
@@ -131,18 +190,93 @@ struct Shared {
     frames: AtomicU64,
     /// Frames lost because the writer fell behind.
     dropped: AtomicU64,
+    /// Each deck's place in its track, stamped with the recorded frame it
+    /// was at, set by the audio thread after every block that moved it.
+    places: [Place; NUM_DECKS],
+}
+
+/// A deck's place and the recorded frame it was at, written by the audio
+/// thread and read by the logger (a sequence lock: odd while writing).
+#[derive(Default)]
+struct Place {
+    seq: AtomicU64,
+    seconds: AtomicU64,
+    frame: AtomicU64,
+}
+
+impl Place {
+    fn write(&self, seconds: f64, frame: u64) {
+        self.seq.fetch_add(1, Ordering::AcqRel);
+        self.seconds.store(seconds.to_bits(), Ordering::Release);
+        self.frame.store(frame, Ordering::Release);
+        self.seq.fetch_add(1, Ordering::AcqRel);
+    }
+
+    /// The place, its frame and its sequence number (0: never written).
+    fn read(&self) -> Option<(f64, u64, u64)> {
+        for _ in 0..8 {
+            let a = self.seq.load(Ordering::Acquire);
+            if a == 0 {
+                return None;
+            }
+            if a % 2 == 1 {
+                std::hint::spin_loop();
+                continue;
+            }
+            let s = f64::from_bits(self.seconds.load(Ordering::Acquire));
+            let f = self.frame.load(Ordering::Acquire);
+            if self.seq.load(Ordering::Acquire) == a {
+                return Some((s, f, a));
+            }
+        }
+        None
+    }
 }
 
 /// The audio thread's end: copies the master pair out while recording.
 pub(crate) struct RecordTap {
     tx: rtrb::Producer<f32>,
     shared: Arc<Shared>,
+    /// The recorder's: the live inputs, `INPUT_SAMPLES` a frame.
+    inputs: Option<rtrb::Producer<f32>>,
 }
 
 impl RecordTap {
     /// Whether the tap is copying: while recording, for the recorder's tap.
     pub(crate) fn is_active(&self) -> bool {
         self.shared.active.load(Ordering::Acquire)
+    }
+
+    /// Deck `deck` is `seconds` into its track at the end of the block of
+    /// `frames` about to be pushed: kept, stamped with that frame, for the
+    /// control log. Wait-free.
+    pub(crate) fn place(&self, deck: usize, seconds: f64, frames: usize) {
+        if !self.shared.active.load(Ordering::Acquire) {
+            return;
+        }
+        if let Some(p) = self.shared.places.get(deck) {
+            let at = self.shared.frames.load(Ordering::Acquire) + frames as u64;
+            p.write(seconds, at);
+        }
+    }
+
+    /// Copies the inputs' block (`INPUT_SAMPLES` a frame) if recording.
+    /// Wait-free; drops it if the writer has fallen behind.
+    pub(crate) fn push_inputs(&mut self, samples: &[f32]) {
+        let Some(tx) = self.inputs.as_mut() else {
+            return;
+        };
+        if !self.shared.active.load(Ordering::Acquire) || tx.slots() < samples.len() {
+            return;
+        }
+        if let Ok(mut chunk) = tx.write_chunk_uninit(samples.len()) {
+            let (a, b) = chunk.as_mut_slices();
+            for (slot, &s) in a.iter_mut().chain(b.iter_mut()).zip(samples) {
+                slot.write(s);
+            }
+            // SAFETY: every slot of both slices was written just above.
+            unsafe { chunk.commit_all() };
+        }
     }
 
     /// Copies the first pair of `out` (the master) if recording.
@@ -212,15 +346,30 @@ pub(crate) fn tap(sample_rate: f64) -> (RecordTap, Feed) {
         RecordTap {
             tx,
             shared: shared.clone(),
+            inputs: None,
         },
-        Feed { rx, shared },
+        Feed {
+            rx,
+            shared,
+            inputs: None,
+        },
     )
+}
+
+/// The recorder's tap: the master, and the live inputs beside it.
+pub(crate) fn record_tap(sample_rate: f64) -> (RecordTap, Feed) {
+    let (mut tap, mut feed) = tap(sample_rate);
+    let (tx, rx) = rtrb::RingBuffer::new((sample_rate * BUFFER_SECONDS) as usize * INPUT_SAMPLES);
+    tap.inputs = Some(tx);
+    feed.inputs = Some(rx);
+    (tap, feed)
 }
 
 /// The ring buffer's reading end.
 pub(crate) struct Feed {
     rx: rtrb::Consumer<f32>,
     shared: Arc<Shared>,
+    inputs: Option<rtrb::Consumer<f32>>,
 }
 
 impl Feed {
@@ -229,6 +378,18 @@ impl Feed {
     /// broadcast) switch their own tap on.
     pub(crate) fn set_active(&self, on: bool) {
         self.shared.active.store(on, Ordering::Release);
+    }
+
+    /// Empties the inputs' buffer (`INPUT_SAMPLES` a frame), for tests.
+    #[cfg(test)]
+    pub(crate) fn drain_inputs(&mut self) -> Vec<f32> {
+        let mut out = Vec::new();
+        if let Some(rx) = self.inputs.as_mut() {
+            while let Ok(s) = rx.pop() {
+                out.push(s);
+            }
+        }
+        out
     }
 
     /// Moves every sample waiting in the buffer (interleaved stereo) onto
@@ -285,6 +446,7 @@ struct Session {
     stop: Arc<AtomicBool>,
     writer: JoinHandle<()>,
     logger: JoinHandle<()>,
+    inputs: Option<JoinHandle<()>>,
     loads: Sender<Loaded>,
     first_file: PathBuf,
     parts: Arc<Mutex<Vec<Part>>>,
@@ -293,6 +455,8 @@ struct Session {
 struct State {
     settings: RecordSettings,
     feed: Option<Feed>,
+    /// The live inputs' end of the recorder's tap.
+    inputs: Option<rtrb::Consumer<f32>>,
     session: Option<Session>,
     last_error: Option<String>,
     last_file: Option<PathBuf>,
@@ -323,9 +487,10 @@ impl Recorder {
     pub(crate) fn new(
         registry: &Arc<ControlRegistry>,
         rate: f64,
-        feed: Feed,
+        mut feed: Feed,
         loaded: LoadedTracks,
     ) -> Self {
+        let inputs = feed.inputs.take();
         let toggle = registry.push("[Recording]", "toggle_recording");
         let inner = Arc::new(Inner {
             rate,
@@ -337,6 +502,7 @@ impl Recorder {
             state: Mutex::new(State {
                 settings: RecordSettings::default(),
                 feed: Some(feed),
+                inputs,
                 session: None,
                 last_error: None,
                 last_file: None,
@@ -424,7 +590,7 @@ impl Recorder {
         let settings = state.settings.clone();
         std::fs::create_dir_all(&settings.dir)
             .map_err(|e| format!("{}: {e}", settings.dir.display()))?;
-        let base = unique_base(&settings.dir, &chrono::Local::now(), settings.format);
+        let base = unique_base(&settings.dir, &jiff::ZonedDateTime::now(), settings.format);
         let first_file = audio_path(&base, 1, settings.format);
         let sink = open_sink(&first_file, &settings, self.0.rate)
             .map_err(|e| format!("{}: {e}", first_file.display()))?;
@@ -459,6 +625,16 @@ impl Recorder {
                 .spawn(move || write_audio(inner, feed, sink, settings, base, parts, stop))
                 .map_err(|e| e.to_string())?
         };
+        let inputs = state.inputs.take().map(|mut rx| {
+            while rx.pop().is_ok() {}
+            let inner = self.0.clone();
+            let stop = stop.clone();
+            let audio = first_file.clone();
+            std::thread::Builder::new()
+                .name("record-inputs".into())
+                .spawn(move || write_inputs(inner, rx, audio, stop))
+                .expect("spawn record inputs")
+        });
         let logger = {
             let inner = self.0.clone();
             let stop = stop.clone();
@@ -475,6 +651,7 @@ impl Recorder {
             stop,
             writer,
             logger,
+            inputs,
             loads,
             first_file: first_file.clone(),
             parts,
@@ -489,6 +666,9 @@ impl Recorder {
         self.0.shared.active.store(false, Ordering::Release);
         session.stop.store(true, Ordering::Release);
         let _ = session.writer.join();
+        if let Some(inputs) = session.inputs {
+            let _ = inputs.join();
+        }
         let _ = session.logger.join();
         self.0.status.set(0.0);
         let parts = session
@@ -526,8 +706,8 @@ impl Recorder {
 }
 
 /// `<dir>/openDJ 2026-10-19 21.05`, with " 2", " 3"... if that is taken.
-fn unique_base(dir: &Path, now: &chrono::DateTime<chrono::Local>, format: RecordFormat) -> PathBuf {
-    let stem = format!("openDJ {}", now.format("%Y-%m-%d %H.%M"));
+fn unique_base(dir: &Path, now: &jiff::ZonedDateTime, format: RecordFormat) -> PathBuf {
+    let stem = format!("openDJ {}", now.strftime("%Y-%m-%d %H.%M"));
     let mut n = 1;
     loop {
         let name = if n == 1 {
@@ -654,6 +834,185 @@ impl Sink for WavSink {
 
     fn full(&self, frames: usize) -> bool {
         self.data_bytes + (frames * 2 * self.bits as usize / 8) as u64 > WAV_LIMIT
+    }
+}
+
+/// How many bits a sample takes in an exported file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Depth {
+    Int16,
+    #[default]
+    Int24,
+    /// 32-bit float (WAV only): no rounding at all, and what is over
+    /// full scale is kept as it is.
+    Float32,
+}
+
+/// Whether a file of `frames` stereo frames fits in this format (a WAV
+/// file stops near 4 GB).
+pub fn holds(format: RecordFormat, depth: Depth, frames: u64) -> bool {
+    match format {
+        RecordFormat::Wav => frames * 2 * depth.bits().map_or(4, |b| b as u64 / 8) <= WAV_LIMIT,
+        _ => true,
+    }
+}
+
+impl Depth {
+    /// The bits of a whole-number depth; None for float.
+    pub fn bits(self) -> Option<u16> {
+        match self {
+            Depth::Int16 => Some(16),
+            Depth::Int24 => Some(24),
+            Depth::Float32 => None,
+        }
+    }
+}
+
+/// A stereo WAV or FLAC file written a block at a time, for exports: 16
+/// or 24-bit with optional dither, or 32-bit float WAV.
+pub struct AudioFile {
+    sink: Box<dyn Sink>,
+    dither: Option<Dither>,
+    scratch: Vec<f32>,
+}
+
+impl AudioFile {
+    /// Starts the file at `path`. FLAC has no float: a float FLAC is
+    /// written at 24 bits. `dither` adds triangular noise of one step
+    /// before rounding to 16 or 24 bits, and does nothing for float.
+    pub fn create(
+        path: &Path,
+        format: RecordFormat,
+        depth: Depth,
+        dither: bool,
+        rate: f64,
+    ) -> io::Result<AudioFile> {
+        let (sink, bits): (Box<dyn Sink>, Option<u16>) = match (format, depth.bits()) {
+            (RecordFormat::Wav, None) => (Box::new(FloatWavSink::create(path, rate as u32)?), None),
+            (format, bits) => {
+                let bits = bits.unwrap_or(24);
+                (audio_sink(path, format, bits, rate)?, Some(bits))
+            }
+        };
+        Ok(AudioFile {
+            sink,
+            dither: bits.filter(|_| dither).map(Dither::new),
+            scratch: Vec::new(),
+        })
+    }
+
+    /// Adds stereo frames, -1..1.
+    pub fn write(&mut self, frames: &[[f32; 2]]) -> io::Result<()> {
+        self.scratch.clear();
+        self.scratch.extend(frames.iter().flatten());
+        if let Some(d) = self.dither.as_mut() {
+            d.add(&mut self.scratch);
+        }
+        self.sink.write(&self.scratch)
+    }
+
+    /// Whether `frames` more would take the file past what it can hold.
+    pub fn full(&self, frames: usize) -> bool {
+        self.sink.full(frames)
+    }
+
+    /// Completes the file.
+    pub fn finish(self) -> io::Result<()> {
+        self.sink.finish()
+    }
+}
+
+/// Triangular dither: the difference of two even random numbers, one
+/// step of the target depth peak to peak each way, added before rounding
+/// so what rounding loses turns into steady quiet noise instead of
+/// distortion that follows the music.
+struct Dither {
+    step: f32,
+    state: u32,
+}
+
+impl Dither {
+    fn new(bits: u16) -> Dither {
+        // Every file gets its own noise: the same noise in each stem
+        // would add up when the stems are mixed again.
+        static FILES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = FILES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        Dither {
+            step: 1.0 / ((1i32 << (bits - 1)) - 1) as f32,
+            state: (0x9E37_79B9 ^ n.wrapping_mul(0x85EB_CA6B)).max(1),
+        }
+    }
+
+    /// An even random number in 0..1.
+    fn next(&mut self) -> f32 {
+        // xorshift32
+        let mut x = self.state;
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        self.state = x;
+        (x >> 8) as f32 / (1u32 << 24) as f32
+    }
+
+    fn add(&mut self, samples: &mut [f32]) {
+        for s in samples {
+            *s += (self.next() - self.next()) * self.step;
+        }
+    }
+}
+
+/// A 32-bit float WAV file being written.
+struct FloatWavSink {
+    out: BufWriter<File>,
+    data_bytes: u64,
+}
+
+impl FloatWavSink {
+    fn create(path: &Path, rate: u32) -> io::Result<Self> {
+        let mut out = BufWriter::new(File::create(path)?);
+        out.write_all(b"RIFF")?;
+        out.write_all(&36u32.to_le_bytes())?;
+        out.write_all(b"WAVEfmt ")?;
+        out.write_all(&16u32.to_le_bytes())?;
+        out.write_all(&3u16.to_le_bytes())?; // IEEE float
+        out.write_all(&2u16.to_le_bytes())?;
+        out.write_all(&rate.to_le_bytes())?;
+        out.write_all(&(rate * 8).to_le_bytes())?;
+        out.write_all(&8u16.to_le_bytes())?;
+        out.write_all(&32u16.to_le_bytes())?;
+        out.write_all(b"data")?;
+        out.write_all(&0u32.to_le_bytes())?;
+        Ok(Self { out, data_bytes: 0 })
+    }
+}
+
+impl Sink for FloatWavSink {
+    fn write(&mut self, samples: &[f32]) -> io::Result<()> {
+        for &s in samples {
+            // A file reader can't do anything with a NaN.
+            let s = if s.is_finite() { s } else { 0.0 };
+            self.out.write_all(&s.to_le_bytes())?;
+        }
+        self.data_bytes += (samples.len() * 4) as u64;
+        Ok(())
+    }
+
+    fn sync(&mut self) -> io::Result<()> {
+        let data = self.data_bytes as u32;
+        self.out.seek(SeekFrom::Start(4))?;
+        self.out.write_all(&(36 + data).to_le_bytes())?;
+        self.out.seek(SeekFrom::Start(40))?;
+        self.out.write_all(&data.to_le_bytes())?;
+        self.out.seek(SeekFrom::End(0))?;
+        self.out.flush()
+    }
+
+    fn finish(mut self: Box<Self>) -> io::Result<()> {
+        self.sync()
+    }
+
+    fn full(&self, frames: usize) -> bool {
+        self.data_bytes + (frames * 8) as u64 > WAV_LIMIT
     }
 }
 
@@ -796,6 +1155,111 @@ impl Sink for FlacSink {
     fn full(&self, _frames: usize) -> bool {
         false
     }
+}
+
+/// Writes each live input to its own FLAC file (see [`input_files`]) from
+/// the moment it first makes a sound, silence before, so every file lines
+/// up with the recording. Inputs that stay silent get no file.
+fn write_inputs(
+    inner: Arc<Inner>,
+    mut rx: rtrb::Consumer<f32>,
+    audio: PathBuf,
+    stop: Arc<AtomicBool>,
+) {
+    let n = RECORDED_INPUTS.len();
+    let dir = inputs_dir(&audio);
+    let (log, _) = crate::set_timeline::log_paths(&audio);
+    let stem = log
+        .file_name()
+        .map(|f| {
+            f.to_string_lossy()
+                .trim_end_matches(".controls.jsonl")
+                .to_string()
+        })
+        .unwrap_or_default();
+    let settings = RecordSettings {
+        format: RecordFormat::Flac,
+        ..inner.state.lock().unwrap().settings.clone()
+    };
+    let mut sinks: Vec<Option<Box<dyn Sink>>> = (0..n).map(|_| None).collect();
+    let mut buf: Vec<f32> = Vec::with_capacity(16_384);
+    let mut one: Vec<f32> = Vec::with_capacity(8_192);
+    let mut frames: u64 = 0;
+    let mut last_sync = Instant::now();
+    let mut failed = false;
+    loop {
+        let stopping = stop.load(Ordering::Acquire);
+        let avail = rx.slots() / INPUT_SAMPLES * INPUT_SAMPLES;
+        if avail > 0 && !failed {
+            buf.clear();
+            if let Ok(chunk) = rx.read_chunk(avail) {
+                let (a, b) = chunk.as_slices();
+                buf.extend_from_slice(a);
+                buf.extend_from_slice(b);
+                chunk.commit_all();
+            }
+            let count = buf.len() / INPUT_SAMPLES;
+            for (k, sink) in sinks.iter_mut().enumerate() {
+                one.clear();
+                one.extend(
+                    buf.as_chunks::<INPUT_SAMPLES>()
+                        .0
+                        .iter()
+                        .flat_map(|f| [f[2 * k], f[2 * k + 1]]),
+                );
+                if sink.is_none() {
+                    if !one.iter().any(|s| s.abs() > INPUT_SOUND) {
+                        continue;
+                    }
+                    let path = dir.join(format!("{stem} {}.flac", INPUT_NAMES[k]));
+                    let opened = std::fs::create_dir_all(&dir)
+                        .and_then(|_| open_sink(&path, &settings, inner.rate));
+                    match opened {
+                        Ok(mut s) => {
+                            // Silence up to here, so it lines up.
+                            let silence = vec![0.0f32; 2 * 4096];
+                            let mut left = frames as usize;
+                            while left > 0 && !failed {
+                                let m = left.min(4096);
+                                failed = s.write(&silence[..2 * m]).is_err();
+                                left -= m;
+                            }
+                            *sink = Some(s);
+                        }
+                        Err(e) => {
+                            eprintln!("could not record {}: {e}", INPUT_NAMES[k]);
+                            failed = true;
+                            continue;
+                        }
+                    }
+                }
+                if let Some(s) = sink.as_mut() {
+                    failed |= s.write(&one).is_err();
+                }
+            }
+            frames += count as u64;
+        }
+        if stopping {
+            if avail == 0 || failed {
+                break;
+            }
+            continue;
+        }
+        if last_sync.elapsed() >= SYNC_EVERY {
+            last_sync = Instant::now();
+            for s in sinks.iter_mut().flatten() {
+                let _ = s.sync();
+            }
+        }
+        if avail == 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+    for s in sinks.into_iter().flatten() {
+        let _ = s.finish();
+    }
+    // Hand the buffer back for the next recording.
+    inner.state.lock().unwrap().inputs = Some(rx);
 }
 
 fn write_audio(
@@ -945,6 +1409,23 @@ fn jumped(from: f64, to: f64, dt: f64) -> bool {
     (to - from).abs() > dt * MAX_SPEED + JUMP_SECONDS
 }
 
+/// Whether a deck at `s` seconds into its track at time `t` is where its
+/// last two places said it would be.
+fn steady(last: [Option<(f64, f64, bool)>; 2], s: f64, t: f64) -> bool {
+    match last {
+        [Some((s0, t0, _)), Some((s1, t1, _))] if t1 > t0 && t > t1 => {
+            let speed = (s1 - s0) / (t1 - t0);
+            (s - (s1 + speed * (t - t1))).abs() <= UNSTEADY_SECONDS
+        }
+        _ => true,
+    }
+}
+
+/// A place in a track as logged: to a tenth of a millisecond.
+fn fine(s: f64) -> f64 {
+    (s * 10_000.0).round() / 10_000.0
+}
+
 /// A track on the cue sheet: when it became audible.
 struct CueEntry {
     frame: u64,
@@ -969,12 +1450,12 @@ fn log_controls(
         let _ = serde_json::to_writer(&mut *out, &v);
         let _ = out.write_all(b"\n");
     };
-    let started = chrono::Local::now();
+    let started = jiff::ZonedDateTime::now();
     line(
         &mut out,
         json!({
             "opendj_recording": 1,
-            "started": started.to_rfc3339(),
+            "started": format_rfc3339(&started),
             "sample_rate": rate,
             "audio": audio_name(&parts.lock().unwrap()[0].path),
         }),
@@ -1005,6 +1486,12 @@ fn log_controls(
         });
     // Per deck: the place last looked at, when, and when it was last logged.
     let mut place: [Option<(f64, f64, f64)>; NUM_DECKS] = [None; NUM_DECKS];
+    // Per deck: the last two places the audio moved it to (place, time,
+    // logged), to tell steady playing from a scratch.
+    let mut moved: [[Option<(f64, f64, bool)>; 2]; NUM_DECKS] = [[None; 2]; NUM_DECKS];
+    let mut seen_seq: [u64; NUM_DECKS] = [0; NUM_DECKS];
+    let scratching: [Option<ControlHandle>; NUM_DECKS] =
+        std::array::from_fn(|d| registry.get(&deck_group(d), "scratch2_enable"));
     let mut on_deck: [Option<(Loaded, bool)>; NUM_DECKS] = Default::default();
     let mut cues: Vec<CueEntry> = Vec::new();
     let mut last_rescan = Instant::now();
@@ -1056,23 +1543,54 @@ fn log_controls(
         for (d, (position, duration, loaded)) in places.iter().enumerate() {
             if !loaded.get_bool() || duration.get() <= 0.0 {
                 place[d] = None;
+                moved[d] = [None; 2];
                 continue;
             }
-            let s = position.get() * duration.get();
-            let log = match place[d] {
-                None => true,
-                Some((from, seen, logged)) => jumped(from, s, t - seen) || t - logged >= POS_EVERY,
+            // A new place from the audio thread, stamped with the frame
+            // it was at; else the deck's control, stamped now.
+            let (s, t, fresh) = match inner.shared.places[d].read() {
+                Some((s, frame, seq)) if seq != seen_seq[d] => {
+                    seen_seq[d] = seq;
+                    (s, (frame as f64 / rate * 10_000.0).round() / 10_000.0, true)
+                }
+                _ => (position.get() * duration.get(), t, false),
             };
+            let mut unsteady = false;
+            if fresh {
+                let scratch = scratching[d].as_ref().is_some_and(|h| h.get_bool());
+                unsteady = scratch || !steady(moved[d], s, t);
+                if unsteady {
+                    // Where it was before it strayed, if that wasn't logged.
+                    if let Some((before, at, false)) = moved[d][1] {
+                        line(
+                            &mut out,
+                            json!({ "t": at, "pos": { "deck": d + 1, "s": fine(before) } }),
+                        );
+                        if let Some(m) = &mut moved[d][1] {
+                            m.2 = true;
+                        }
+                    }
+                }
+            }
+            let log = unsteady
+                || match place[d] {
+                    None => true,
+                    Some((from, seen, logged)) => {
+                        jumped(from, s, t - seen) || t - logged >= POS_EVERY
+                    }
+                };
             let logged = if log {
-                let s = (s * 1000.0).round() / 1000.0;
                 line(
                     &mut out,
-                    json!({ "t": t, "pos": { "deck": d + 1, "s": s } }),
+                    json!({ "t": t, "pos": { "deck": d + 1, "s": fine(s) } }),
                 );
                 t
             } else {
                 place[d].map_or(t, |p| p.2)
             };
+            if fresh && moved[d][1].is_none_or(|m| t > m.1) {
+                moved[d] = [moved[d][1], Some((s, t, log))];
+            }
             place[d] = Some((s, t, logged));
         }
         for (d, (play, volume)) in decks.iter().enumerate() {
@@ -1125,15 +1643,23 @@ fn cue_time(seconds: f64) -> String {
     )
 }
 
+fn format_rfc3339(z: &jiff::ZonedDateTime) -> String {
+    jiff::fmt::temporal::DateTimePrinter::new()
+        .timestamp_with_offset_to_string(&z.timestamp(), z.offset())
+}
+
 fn write_cue(
     base: &Path,
-    started: &chrono::DateTime<chrono::Local>,
+    started: &jiff::ZonedDateTime,
     parts: &[Part],
     cues: &[CueEntry],
     rate: f64,
 ) -> io::Result<()> {
     let mut s = String::new();
-    s.push_str(&format!("REM DATE {}\n", started.format("%Y-%m-%d %H:%M")));
+    s.push_str(&format!(
+        "REM DATE {}\n",
+        started.strftime("%Y-%m-%d %H:%M")
+    ));
     s.push_str("REM COMMENT \"Recorded with openDJ\"\n");
     s.push_str("PERFORMER \"openDJ\"\n");
     s.push_str(&format!("TITLE \"{}\"\n", cue_text(&audio_name(base))));
@@ -1372,6 +1898,9 @@ mod tests {
             assert!(cue.contains("INDEX 01 00:00:"), "{cue}");
             let list = std::fs::read_to_string(sibling(&base, ".tracklist.txt")).unwrap();
             assert!(list.starts_with("0:00 Someone - Test \"Tone\"\n"), "{list}");
+            // The inputs stayed silent: no files for them.
+            assert!(input_files(&file).is_empty());
+            assert!(!inputs_dir(&file).exists());
             let (n, files) = rec.finished();
             assert_eq!(n, 1);
             assert_eq!(files, vec![file.clone()]);
@@ -1394,6 +1923,24 @@ mod tests {
     }
 
     #[test]
+    fn steady_playing_and_scratches() {
+        let at = |s: f64, t: f64| Some((s, t, true));
+        // Playing at any steady speed follows the last two places.
+        assert!(steady([at(10.0, 1.0), at(10.01, 1.01)], 10.02, 1.02));
+        assert!(steady([at(10.0, 1.0), at(10.012, 1.01)], 10.024, 1.02));
+        assert!(
+            steady([at(10.0, 1.0), at(10.0, 1.01)], 10.0, 1.02),
+            "paused"
+        );
+        // A hand on the platter pulling back, or a brake, doesn't.
+        assert!(!steady([at(10.0, 1.0), at(10.01, 1.01)], 9.99, 1.02));
+        assert!(!steady([at(10.0, 1.0), at(10.01, 1.01)], 10.0, 1.02));
+        // With fewer than two places there's nothing to go by.
+        assert!(steady([None, at(10.0, 1.0)], 3.0, 1.01));
+        assert_eq!(fine(1.234_567), 1.2346);
+    }
+
+    #[test]
     fn parts_get_numbered() {
         let base = Path::new("/r/openDJ 2026-10-19 21.05");
         assert_eq!(
@@ -1404,5 +1951,125 @@ mod tests {
             audio_path(base, 2, RecordFormat::Flac),
             Path::new("/r/openDJ 2026-10-19 21.05 (part 2).flac")
         );
+    }
+
+    #[test]
+    fn formats_dates_for_logs_and_files() {
+        let tz = jiff::tz::TimeZone::fixed(jiff::tz::offset(2));
+        let z = jiff::civil::date(2026, 10, 19)
+            .at(21, 5, 3, 0)
+            .to_zoned_datetime(tz)
+            .unwrap();
+        assert_eq!(format_rfc3339(&z), "2026-10-19T21:05:03+02:00");
+        assert!(!format_rfc3339(&z).contains('['));
+        let dir = std::env::temp_dir().join(format!("opendj-rec-dates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(
+            unique_base(&dir, &z, RecordFormat::Wav),
+            dir.join("openDJ 2026-10-19 21.05")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A tone written in each export format decodes as long and as loud
+    /// as it went in.
+    #[test]
+    fn export_files_decode_in_every_format() {
+        let dir = std::env::temp_dir().join(format!("opendj-export-file-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tone: Vec<[f32; 2]> = (0..48_000)
+            .map(|i| {
+                let v = (i as f32 * 440.0 * std::f32::consts::TAU / 48_000.0).sin() * 0.5;
+                [v, -v]
+            })
+            .collect();
+        for (format, depth, dither) in [
+            (RecordFormat::Wav, Depth::Int16, true),
+            (RecordFormat::Wav, Depth::Int24, false),
+            (RecordFormat::Wav, Depth::Float32, false),
+            (RecordFormat::Flac, Depth::Int16, true),
+            (RecordFormat::Flac, Depth::Int24, false),
+        ] {
+            let path = dir.join(format!("{depth:?}.{}", format.name()));
+            let mut file = AudioFile::create(&path, format, depth, dither, 48_000.0).unwrap();
+            for block in tone.chunks(512) {
+                file.write(block).unwrap();
+            }
+            file.finish().unwrap();
+            let audio = crate::decode::decode(&path).unwrap();
+            assert_eq!(audio.len(), tone.len(), "{format:?} {depth:?}");
+            let worst = audio
+                .decoded_chunks()
+                .flatten()
+                .zip(&tone)
+                .fold(0.0f32, |w, (a, b)| {
+                    w.max((a[0] - b[0]).abs()).max((a[1] - b[1]).abs())
+                });
+            let allowed = if depth == Depth::Int16 { 1e-4 } else { 1e-6 };
+            assert!(worst < allowed, "{format:?} {depth:?}: off by {worst}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A float file keeps peaks over full scale; a 24-bit one clips them.
+    #[test]
+    fn a_float_export_keeps_what_is_over_full_scale() {
+        let dir = std::env::temp_dir().join(format!("opendj-export-float-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("hot.wav");
+        let mut file =
+            AudioFile::create(&path, RecordFormat::Wav, Depth::Float32, true, 48_000.0).unwrap();
+        file.write(&[[1.5, -2.0]; 64]).unwrap();
+        file.finish().unwrap();
+        let bytes = std::fs::read(&path).unwrap();
+        assert_eq!(bytes.len(), 44 + 64 * 8);
+        assert_eq!(f32::from_le_bytes(bytes[44..48].try_into().unwrap()), 1.5);
+        assert_eq!(f32::from_le_bytes(bytes[48..52].try_into().unwrap()), -2.0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A tone quieter than half a 16-bit step rounds to silence without
+    /// dither; with it the tone is still in the file, under steady noise.
+    #[test]
+    fn dither_keeps_a_tone_below_one_step() {
+        let step = 1.0 / 32_767.0f32;
+        let tone: Vec<f32> = (0..96_000)
+            .flat_map(|i| {
+                let v = (i as f32 * 1000.0 * std::f32::consts::TAU / 48_000.0).sin() * step * 0.4;
+                [v, v]
+            })
+            .collect();
+        let plain: Vec<i32> = tone.iter().map(|&s| to_int(s, 16)).collect();
+        assert!(plain.iter().all(|&v| v == 0), "rounds to silence");
+        let mut dithered = tone.clone();
+        Dither::new(16).add(&mut dithered);
+        let out: Vec<i32> = dithered.iter().map(|&s| to_int(s, 16)).collect();
+        assert!(out.iter().all(|v| v.abs() <= 2), "noise of a step or so");
+        // What comes out follows the tone: their product is the tone's
+        // power (0.4 step, so 0.08 step squared) on average.
+        let follow: f64 = out
+            .iter()
+            .zip(&tone)
+            .map(|(&o, &t)| o as f64 * (t / step) as f64)
+            .sum::<f64>()
+            / out.len() as f64;
+        assert!((follow - 0.08).abs() < 0.02, "{follow}");
+        // And the noise has no offset.
+        let mean: f64 = out.iter().map(|&v| v as f64).sum::<f64>() / out.len() as f64;
+        assert!(mean.abs() < 0.02, "{mean}");
+    }
+
+    #[test]
+    fn two_files_get_different_dither() {
+        let mut a = Dither::new(16);
+        let mut b = Dither::new(16);
+        let (mut x, mut y) = (vec![0.0f32; 64], vec![0.0f32; 64]);
+        a.add(&mut x);
+        b.add(&mut y);
+        assert_ne!(x, y);
+        assert!(holds(RecordFormat::Wav, Depth::Int24, 48_000 * 3600 * 3));
+        assert!(!holds(RecordFormat::Wav, Depth::Float32, 48_000 * 3600 * 3));
+        assert!(holds(RecordFormat::Flac, Depth::Int24, 48_000 * 3600 * 9));
     }
 }

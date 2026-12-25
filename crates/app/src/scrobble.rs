@@ -11,6 +11,7 @@
 //! Runs on the UI thread once a second; requests go on a thread of their
 //! own.
 
+use opendj_i18n::{tr, tr_str};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -299,7 +300,7 @@ fn write_pending(pending: &[Value]) {
 
 /// What Settings says while signed in.
 fn signed_in(user: &str, sent: usize, waiting: usize) -> String {
-    let mut s = format!("Signed in as {user}");
+    let mut s = tr!("Signed in as {}", user);
     if sent > 0 {
         s += &format!(" · {sent} play{} sent", if sent == 1 { "" } else { "s" });
     }
@@ -324,20 +325,19 @@ fn worker(jobs: mpsc::Receiver<Job>) {
                     set_status(String::new());
                     continue;
                 }
-                set_status("Checking the token…".into());
+                set_status(tr_str!("Checking the token…").into());
                 match user_of(&agent, &token) {
                     Ok(u) => user = Some(u),
                     Err(Failed::Token) => {
-                        set_status(
+                        set_status(tr!(
                             "ListenBrainz didn't accept this token. Copy it again from \
                              listenbrainz.org/settings."
-                                .into(),
-                        );
+                        ));
                         continue;
                     }
-                    Err(Failed::Unreachable) => set_status(
-                        "Can't reach ListenBrainz now; plays wait until it answers.".into(),
-                    ),
+                    Err(Failed::Unreachable) => set_status(tr!(
+                        "Can't reach ListenBrainz now; plays wait until it answers."
+                    )),
                 }
             }
             Ok(Job::PlayingNow(p)) => {
@@ -367,11 +367,10 @@ fn worker(jobs: mpsc::Receiver<Job>) {
                 }
                 Err(Failed::Token) => {
                     user = None;
-                    set_status(
+                    set_status(tr!(
                         "ListenBrainz didn't accept this token. Copy it again from \
                          listenbrainz.org/settings."
-                            .into(),
-                    );
+                    ));
                     break;
                 }
                 Err(Failed::Unreachable) => break,
@@ -385,7 +384,7 @@ fn worker(jobs: mpsc::Receiver<Job>) {
         }
         match &user {
             Some(u) => set_status(signed_in(u, sent, pending.len())),
-            None if !pending.is_empty() => set_status(format!(
+            None if !pending.is_empty() => set_status(tr!(
                 "Can't reach ListenBrainz now · {} waiting to be sent",
                 pending.len()
             )),

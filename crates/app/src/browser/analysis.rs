@@ -113,12 +113,16 @@ impl Browser {
                 let Some(&node) = b.visible_nodes.get(row as usize) else {
                     return;
                 };
-                // Mixed sets are hours of many tempos and keys: only
-                // analysed when asked for one by one.
+                // Mixed sets, and any recording over half an hour, are
+                // hours of many tempos and keys: only analysed when asked
+                // for one by one.
                 let tracks: Vec<usize> = b
                     .node_tracks(node)
                     .into_iter()
-                    .filter(|&t| !b.is_mixed_set(&b.library[t]))
+                    .filter(|&t| {
+                        let t = &b.library[t];
+                        !b.is_mixed_set(t) && crate::analysis_queue::in_analyze_all(t)
+                    })
                     .collect();
                 // Tracks analysed before keep their analysis: only Analyze
                 // Track analyses one again from scratch.

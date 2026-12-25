@@ -1,6 +1,7 @@
 //! Settings › Keyboard: shortcuts and capturing a new key.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 /// A shortcut's row on the Keyboard page.
 pub(super) fn shortcut_item(r: &shortcuts::Row) -> PrefItem {
@@ -11,9 +12,9 @@ pub(super) fn shortcut_item(r: &shortcuts::Row) -> PrefItem {
         on: wrong,
         choices: strings(&verbs),
         action: match (r.default, r.changed) {
-            (true, true) => "Reset",
-            (true, false) => "Turn Off",
-            (false, _) => "Remove",
+            (true, true) => tr_str!("Reset"),
+            (true, false) => tr_str!("Turn Off"),
+            (false, _) => tr_str!("Remove"),
         }
         .into(),
         ..item(
@@ -28,30 +29,28 @@ pub(super) fn shortcut_item(r: &shortcuts::Row) -> PrefItem {
 impl Prefs {
     pub(super) fn keyboard_page(&self) -> Vec<PrefItem> {
         let fixed = if cfg!(target_os = "macos") {
-            "Space plays or pauses the master deck, ⌘, opens Settings and Esc closes them; those stay as they are."
+            tr_str!("Space plays or pauses the master deck, ⌘, opens Settings and Esc closes them; those stay as they are.")
         } else {
-            "Space plays or pauses the master deck, Ctrl+, opens Settings and Esc closes them; those stay as they are."
+            tr_str!("Space plays or pauses the master deck, Ctrl+, opens Settings and Esc closes them; those stay as they are.")
         };
         let mut items = vec![
             item(
                 "",
                 NOTE,
                 "",
-                &format!(
-                    "Each key runs a line of openDJscript, such as “rating 3” or “deck 2 sync & play”. \
-                     Click a key to change it, type the action, or pick one from Actions. {fixed}"
-                ),
+                &tr!("Each key runs a line of openDJscript, such as “rating 3” or “deck 2 sync & play”. \
+                     Click a key to change it, type the action, or pick one from Actions. {}", fixed),
             ),
-            item("", HEADING, "SET", ""),
+            item("", HEADING, &opendj_i18n::tr_in!("shortcuts", "Set"), ""),
         ];
         let sets = settings::keyboard_sets();
         let current = settings::keyboard_set();
         let mut choices = sets.clone();
-        choices.push("New set from this one".into());
-        choices.push("Import…".into());
+        choices.push(tr!("New set from this one"));
+        choices.push(tr_str!("Import…").into());
         let default = current == settings::DEFAULT_KEYBOARD_SET;
         if !default {
-            choices.push("Delete this set".into());
+            choices.push(tr_str!("Delete this set").into());
         }
         items.push(PrefItem {
             choices: strings(&choices),
@@ -59,46 +58,46 @@ impl Prefs {
             ..item(
                 "keyboard_set",
                 MENU,
-                "Shortcut set",
-                "Keep several sets of shortcuts and switch between them. Import reads a VirtualDJ keyboard mapping.",
+                &tr!("Shortcut set"),
+                &tr!("Keep several sets of shortcuts and switch between them. Import reads a VirtualDJ keyboard mapping."),
             )
         });
         if !default {
             items.push(PrefItem {
                 value: current.clone().into(),
-                ..item("keyboard_set_name", TEXT, "Name", "")
+                ..item("keyboard_set_name", TEXT, &tr!("Name"), "")
             });
         }
-        items.push(item("", HEADING, "SHORTCUTS", ""));
+        items.push(item("", HEADING, &tr!("Shortcuts"), ""));
         if !self.shortcut_note.is_empty() {
             items.push(item("", NOTE, "", &self.shortcut_note));
         }
         let own = settings::keyboard_shortcuts();
         items.extend(shortcuts::rows(&own).iter().map(shortcut_item));
         items.push(PrefItem {
-            detail: "Click Add a key, then press the keys for a new shortcut.".into(),
+            detail: tr!("Click Add a key, then press the keys for a new shortcut.").into(),
             ..item("shortcut_new", SHORTCUT, "", "")
         });
         items.push(PrefItem {
-            action: "Reset All".into(),
+            action: tr!("Reset All").into(),
             ..item(
                 "shortcuts_reset_all",
                 BUTTON,
-                "Reset all shortcuts",
-                &format!(
+                &tr!("Reset all shortcuts"),
+                &tr!(
                     "Back to openDJ's own: {} to {} rate the picked tracks.",
                     shortcuts::display("cmd+1"),
                     shortcuts::display("cmd+5")
                 ),
             )
         });
-        items.push(item("", HEADING, "ACTIONS", ""));
+        items.push(item("", HEADING, &tr!("Actions"), ""));
         items.push(item(
             "",
             NOTE,
             "",
-            "A verb alone acts on the master deck; “deck 2 play” on deck 2. “&” runs one action after \
-             another, “play ? pause : play” asks first, and “toggle 'slip_enabled'” reaches any control by its Mixxx name.",
+            &tr!("A verb alone acts on the master deck; “deck 2 play” on deck 2. “&” runs one action after \
+             another, “play ? pause : play” asks first, and “toggle 'slip_enabled'” reaches any control by its Mixxx name."),
         ));
         items.extend(opendj_script::VERBS.iter().map(|v| {
             item(
@@ -191,11 +190,11 @@ impl Prefs {
 /// layouts too.
 pub(super) fn media_key_items() -> Vec<PrefItem> {
     vec![
-        item("", HEADING, "MEDIA KEYS", ""),
+        item("", HEADING, &tr!("Media keys"), ""),
         switch(
             crate::media_controls::EVERYWHERE,
-            "Media keys in every layout",
-            "Play/pause, next and previous keys, headphone buttons and the system's Now Playing always work in Player. On, they also play and pause the master deck in the DJ layouts, where a headphone button could stop a deck mid-set.",
+            &tr!("Media keys in every layout"),
+            &tr!("Play/pause, next and previous keys, headphone buttons and the system's Now Playing always work in Player. On, they also play and pause the master deck in the DJ layouts, where a headphone button could stop a deck mid-set."),
             settings::flag(crate::media_controls::EVERYWHERE, false),
         ),
     ]

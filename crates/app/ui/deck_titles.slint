@@ -91,21 +91,21 @@ component DeckMenuButton inherits Rectangle {
         VerticalLayout {
             padding: 4px;
             if kind == 0 && presets && preset != "": GrooveMenuItem {
-                text: "Save preset";
-                detail: "Over “" + preset + "”";
+                text: @tr("Save preset");
+                detail: @tr("Over “{}”", preset);
                 clicked => { PresetUi.save(deck); }
             }
-            if kind == 0 && presets: GrooveMenuItem { text: "Save preset as…"; clicked => { root.save-as(); } }
-            if kind == 0 && presets && preset != "": GrooveMenuItem { text: "Rename…"; clicked => { root.rename(); } }
-            if kind == 0 && presets && preset != "": GrooveMenuItem { text: "Tags…"; clicked => { root.tags(); } }
+            if kind == 0 && presets: GrooveMenuItem { text: @tr("Save preset as…"); clicked => { root.save-as(); } }
+            if kind == 0 && presets && preset != "": GrooveMenuItem { text: @tr("Rename…"); clicked => { root.rename(); } }
+            if kind == 0 && presets && preset != "": GrooveMenuItem { text: @tr("Tags…"); clicked => { root.tags(); } }
             if kind == 0 && presets: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
             if kind == 0 && root.inst < 4: GrooveMenuItem {
-                text: "Keys on pads";
+                text: @tr("Keys on pads");
                 checked: Controls.value(keys-index, Controls.tick) > 0;
                 clicked => { Controls.toggle(keys-index); }
             }
             if kind == 0 && root.inst < 4: GrooveMenuItem {
-                text: "Show keyboard";
+                text: @tr("Show keyboard");
                 checked: InstrumentsUi.keys-shown;
                 clicked => { InstrumentsUi.keys-shown = !InstrumentsUi.keys-shown; }
             }
@@ -115,7 +115,7 @@ component DeckMenuButton inherits Rectangle {
                 padding-top: 4px;
                 padding-bottom: 4px;
                 spacing: 4px;
-                Text { text: "Color"; color: Theme.text; font-size: 12px; }
+                Text { text: @tr("Color"); color: Theme.text; font-size: 12px; }
                 for row in 2: HorizontalLayout {
                     spacing: 4px;
                     for k in 8: Rectangle {
@@ -131,7 +131,7 @@ component DeckMenuButton inherits Rectangle {
                 }
             }
             if kind == 0 && root.inst < 4 && InstrumentsUi.format(inst) != "": GrooveMenuItem {
-                text: "Map Macros";
+                text: @tr("Map Macros");
                 checked: InstrumentsUi.panel-shown && InstrumentsUi.panel-slot == root.inst && (InstrumentsUi.panel-controls || !InstrumentsUi.has-display);
                 clicked => {
                     if self.checked {
@@ -142,7 +142,7 @@ component DeckMenuButton inherits Rectangle {
                 }
             }
             if kind == 0 && root.inst < 4: Rectangle { height: 9px; Rectangle { height: 1px; background: Theme.border; } }
-            GrooveMenuItem { text: "Unload deck"; clicked => { DeckActions.eject(root.deck); } }
+            GrooveMenuItem { text: @tr("Unload deck"); clicked => { DeckActions.eject(root.deck); } }
         }
     }
 }
@@ -167,7 +167,7 @@ component PresetHeart inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.saved ? "Save over preset" : "Save as preset"; }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: root.saved ? @tr("Save over preset") : @tr("Save as preset"); }
 }
 
 // One line of a hardware synth's setup: its name, then what is picked,
@@ -250,7 +250,7 @@ component HardwareSetup inherits Rectangle {
         spacing: 9px;
         HorizontalLayout {
             height: 26px;
-            Text { horizontal-stretch: 1; text: HardwareUi.name + " setup"; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+            Text { horizontal-stretch: 1; text: @tr("{} setup", HardwareUi.name); color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
             // Settings' close button (CloseButton in preferences.slint).
             Rectangle {
                 width: 26px;
@@ -274,28 +274,28 @@ component HardwareSetup inherits Rectangle {
         }
         SetupChoice {
             label: "MIDI out";
-            value: HardwareUi.port >= 0 && HardwareUi.port < HardwareUi.ports.length ? HardwareUi.ports[HardwareUi.port] + (root.open ? "  ●" : "") : "None found";
+            value: HardwareUi.port >= 0 && HardwareUi.port < HardwareUi.ports.length ? HardwareUi.ports[HardwareUi.port] + (root.open ? "  ●" : "") : @tr("None found");
             options: HardwareUi.ports;
             picked: HardwareUi.port;
             chose(i) => { HardwareUi.set-port(i); }
         }
         SetupChoice {
-            label: "Channel";
+            label: @tr("Channel");
             value: HardwareUi.channel + 1;
             options: root.channels;
             picked: HardwareUi.channel;
             chose(i) => { HardwareUi.set-channel(i); }
         }
         SetupChoice {
-            label: "Interface";
-            value: HardwareUi.device >= 0 && HardwareUi.device < HardwareUi.devices.length ? HardwareUi.devices[HardwareUi.device] : "Pick its interface";
+            label: @tr("Interface");
+            value: HardwareUi.device >= 0 && HardwareUi.device < HardwareUi.devices.length ? HardwareUi.devices[HardwareUi.device] : @tr("Pick its interface");
             options: HardwareUi.devices;
             picked: HardwareUi.device;
             chose(i) => { HardwareUi.set-device(i); }
         }
         SetupChoice {
-            label: "Audio in";
-            value: HardwareUi.input >= 0 ? HardwareUi.input-short() : "Pick its input";
+            label: @tr("Audio in");
+            value: HardwareUi.input >= 0 ? HardwareUi.input-short() : @tr("Pick its input");
             options: HardwareUi.inputs;
             picked: HardwareUi.input;
             chose(i) => { HardwareUi.set-input(i); }
@@ -320,14 +320,14 @@ component HardwareSetup inherits Rectangle {
                 border-width: 1px;
                 border-color: root.limit ? Theme.accent : Theme.n-3a3a3d;
                 background: root.limit ? Theme.accent.with-alpha(0.18) : lta.has-hover ? Theme.control : transparent;
-                Text { text: "LIMIT"; color: root.limit ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 700; }
+                Text { text: @tr("LIMIT"); color: root.limit ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 700; }
                 lta := TouchArea { mouse-cursor: pointer; clicked => { Controls.set-value(root.limit-index, root.limit ? 0 : 1); } }
             }
         }
         HorizontalLayout {
             height: 28px;
             spacing: 10px;
-            Text { width: 70px; text: "Latency"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+            Text { width: 70px; text: @tr("Latency"); color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
             StepperPill {
                 horizontal-stretch: 1;
                 height: 28px;
@@ -341,8 +341,8 @@ component HardwareSetup inherits Rectangle {
         HorizontalLayout {
             height: 28px;
             spacing: 10px;
-            Text { width: 70px; text: "Clock"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
-            for c[i] in ["Follow this deck", "Off"]: Rectangle {
+            Text { width: 70px; text: @tr("Clock"); color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+            for c[i] in [@tr("Follow this deck"), "Off"]: Rectangle {
                 horizontal-stretch: i == 0 ? 2 : 1;
                 border-radius: Theme.corner(6px);
                 border-width: 1px;
@@ -353,7 +353,7 @@ component HardwareSetup inherits Rectangle {
             }
         }
         Text {
-            text: "Kept for this synth. Its sequencer and arpeggiator follow the deck's clock and Start/Stop.";
+            text: @tr("Kept for this synth. Its sequencer and arpeggiator follow the deck's clock and Start/Stop.");
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -384,7 +384,7 @@ component GuitarSetup inherits Rectangle {
         spacing: 9px;
         HorizontalLayout {
             height: 26px;
-            Text { horizontal-stretch: 1; text: "Guitar setup"; color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
+            Text { horizontal-stretch: 1; text: @tr("Guitar setup"); color: Theme.text; font-size: 13px; font-weight: 700; vertical-alignment: center; }
             Rectangle {
                 width: 26px;
                 height: 26px;
@@ -403,15 +403,15 @@ component GuitarSetup inherits Rectangle {
             }
         }
         SetupChoice {
-            label: "Interface";
-            value: GuitarUi.device >= 0 && GuitarUi.device < GuitarUi.devices.length ? GuitarUi.devices[GuitarUi.device] : "Pick its interface";
+            label: @tr("Interface");
+            value: GuitarUi.device >= 0 && GuitarUi.device < GuitarUi.devices.length ? GuitarUi.devices[GuitarUi.device] : @tr("Pick its interface");
             options: GuitarUi.devices;
             picked: GuitarUi.device;
             chose(i) => { GuitarUi.set-device(i); }
         }
         SetupChoice {
-            label: "Audio in";
-            value: GuitarUi.input >= 0 ? GuitarUi.input-short() : "Pick its input";
+            label: @tr("Audio in");
+            value: GuitarUi.input >= 0 ? GuitarUi.input-short() : @tr("Pick its input");
             options: GuitarUi.inputs;
             picked: GuitarUi.input;
             chose(i) => { GuitarUi.set-input(i); }
@@ -419,7 +419,7 @@ component GuitarSetup inherits Rectangle {
         HorizontalLayout {
             height: 28px;
             spacing: 10px;
-            Text { width: 70px; text: "Tuner A"; color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+            Text { width: 70px; text: @tr("Tuner A"); color: Theme.text-dim; font-size: 12px; vertical-alignment: center; }
             StepperPill {
                 horizontal-stretch: 1;
                 height: 28px;
@@ -431,7 +431,7 @@ component GuitarSetup inherits Rectangle {
             }
         }
         Text {
-            text: "Plug the guitar into an instrument (Hi-Z) input.";
+            text: @tr("Plug the guitar into an instrument (Hi-Z) input.");
             color: Theme.text-dim;
             font-size: 11px;
             wrap: word-wrap;
@@ -522,7 +522,7 @@ export component InstrumentTitle inherits Rectangle {
                 border-width: 1px;
                 border-color: GuitarUi.setup-open ? Theme.accent : Theme.n-3a3a3d;
                 background: GuitarUi.setup-open ? Theme.accent.with-alpha(0.18) : gsta.has-hover ? Theme.control : transparent;
-                Text { text: "SETUP"; color: GuitarUi.setup-open ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
+                Text { text: @tr("SETUP"); color: GuitarUi.setup-open ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
                 gsta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { GuitarUi.setup-open = !GuitarUi.setup-open; }
@@ -540,7 +540,7 @@ export component InstrumentTitle inherits Rectangle {
                 border-width: 1px;
                 border-color: HardwareUi.setup-open ? Theme.accent : Theme.n-3a3a3d;
                 background: HardwareUi.setup-open ? Theme.accent.with-alpha(0.18) : sta.has-hover ? Theme.control : transparent;
-                Text { text: "SETUP"; color: HardwareUi.setup-open ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
+                Text { text: @tr("SETUP"); color: HardwareUi.setup-open ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
                 sta := TouchArea {
                     mouse-cursor: pointer;
                     clicked => { HardwareUi.setup-open = !HardwareUi.setup-open; }
@@ -566,7 +566,7 @@ export component InstrumentTitle inherits Rectangle {
                     : InstrumentsUi.panel-shown && InstrumentsUi.panel-slot == root.inst;
                 border-color: lit ? Theme.accent : Theme.n-3a3a3d;
                 background: lit ? Theme.accent.with-alpha(0.18) : ota.has-hover ? Theme.control : transparent;
-                Text { text: "OPEN"; color: parent.lit ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
+                Text { text: @tr("OPEN"); color: parent.lit ? Theme.text : Theme.text-dim; font-size: 10px; font-weight: 700; }
                 ota := TouchArea {
                     mouse-cursor: pointer;
                     clicked => {
@@ -586,7 +586,7 @@ export component InstrumentTitle inherits Rectangle {
             alignment: center;
             TitleButton {
                 icon: Icons.eject-outline;
-                tip: "Unload deck";
+                tip: @tr("Unload deck");
                 clicked => { DeckActions.eject(root.deck); }
             }
         }
@@ -618,7 +618,7 @@ export component InstrumentTitle inherits Rectangle {
                                 vertical-alignment: center;
                             }
                             Text {
-                                text: HardwareUi.preset >= 0 ? HardwareUi.preset-name : "Pick a preset";
+                                text: HardwareUi.preset >= 0 ? HardwareUi.preset-name : @tr("Pick a preset");
                                 color: HardwareUi.preset >= 0 ? Theme.text : Theme.text-dim;
                                 font-size: 12px;
                                 font-weight: 500;
@@ -653,7 +653,7 @@ export component InstrumentTitle inherits Rectangle {
                         Text {
                             text: GuitarUi.rig >= 0 && GuitarUi.rig < GuitarUi.rigs.length
                                 ? GuitarUi.rigs[GuitarUi.rig] + (GuitarUi.rig-changed ? " *" : "")
-                                : "Pick a rig";
+                                : @tr("Pick a rig");
                             color: GuitarUi.rig >= 0 ? Theme.text : Theme.text-dim;
                             font-size: 12px;
                             font-weight: 500;
@@ -712,7 +712,7 @@ export component InstrumentTitle inherits Rectangle {
             }
             LineEdit {
                 text: GuitarUi.search;
-                placeholder-text: "Search names";
+                placeholder-text: @tr("Search names");
                 edited(t) => { GuitarUi.set-search(t); }
             }
             HorizontalLayout {
@@ -720,7 +720,7 @@ export component InstrumentTitle inherits Rectangle {
                 spacing: 4px;
                 if files: VerticalLayout {
                     width: 150px;
-                    Text { text: "FOLDERS"; color: Theme.text-dim; font-size: 10px; height: 18px; vertical-alignment: center; x: 8px; }
+                    Text { text: @tr("FOLDERS"); color: Theme.text-dim; font-size: 10px; height: 18px; vertical-alignment: center; x: 8px; }
                     ListView {
                         vertical-stretch: 1;
                         for f[i] in GuitarUi.folders: Rectangle {
@@ -747,12 +747,12 @@ export component InstrumentTitle inherits Rectangle {
                             }
                         }
                     }
-                    GrooveMenuItem { text: "+ Add folder…"; clicked => { GuitarUi.add-folder(); } }
+                    GrooveMenuItem { text: @tr("+ Add folder…"); clicked => { GuitarUi.add-folder(); } }
                 }
                 if files: Rectangle { width: 1px; background: Theme.border; }
                 VerticalLayout {
                     Text {
-                        text: GuitarUi.picker-tab == 0 ? "RIGS" : GuitarUi.picker-tab == 1 ? "AMP CAPTURES" : "CABINETS";
+                        text: GuitarUi.picker-tab == 0 ? "RIGS" : GuitarUi.picker-tab == 1 ? @tr("AMP CAPTURES") : @tr("CABINETS");
                         color: Theme.text-dim;
                         font-size: 10px;
                         height: 18px;
@@ -794,15 +794,15 @@ export component InstrumentTitle inherits Rectangle {
                         }
                     }
                     if GuitarUi.picker-tab == 0 && GuitarUi.files.length == 0: Text {
-                        text: "No rigs yet: pick an amp and a cab, set the knobs, then save.";
+                        text: @tr("No rigs yet: pick an amp and a cab, set the knobs, then save.");
                         color: Theme.text-dim;
                         font-size: 11px;
                         wrap: word-wrap;
                         x: 8px;
                     }
-                    if GuitarUi.picker-tab == 0: GrooveMenuItem { text: "Save this sound as a rig…"; clicked => { rig-picker.close(); rig-namer.show(); } }
-                    if GuitarUi.picker-tab == 1: GrooveMenuItem { text: "Load a file…"; clicked => { rig-picker.close(); GuitarUi.pick-amp(); } }
-                    if GuitarUi.picker-tab == 2: GrooveMenuItem { text: "Load a file…"; clicked => { rig-picker.close(); GuitarUi.pick-cab(); } }
+                    if GuitarUi.picker-tab == 0: GrooveMenuItem { text: @tr("Save this sound as a rig…"); clicked => { rig-picker.close(); rig-namer.show(); } }
+                    if GuitarUi.picker-tab == 1: GrooveMenuItem { text: @tr("Load a file…"); clicked => { rig-picker.close(); GuitarUi.pick-amp(); } }
+                    if GuitarUi.picker-tab == 2: GrooveMenuItem { text: @tr("Load a file…"); clicked => { rig-picker.close(); GuitarUi.pick-cab(); } }
                 }
             }
         }
@@ -816,11 +816,11 @@ export component InstrumentTitle inherits Rectangle {
         VerticalLayout {
             padding: 10px;
             spacing: 8px;
-            Text { text: "Name the rig"; color: Theme.text; font-size: 12px; }
+            Text { text: @tr("Name the rig"); color: Theme.text; font-size: 12px; }
             HorizontalLayout {
                 spacing: 6px;
                 rig-field := LineEdit {
-                    placeholder-text: "Rig name";
+                    placeholder-text: @tr("Rig name");
                     init => { self.focus(); }
                     accepted => {
                         if rig-field.text != "" { GuitarUi.save-rig(rig-field.text); }
@@ -831,7 +831,7 @@ export component InstrumentTitle inherits Rectangle {
                     width: 60px;
                     border-radius: Theme.corner(4px);
                     background: nta.pressed ? Theme.control-pressed : Theme.accent;
-                    Text { text: "Save"; color: Theme.f-000000; font-size: 12px; font-weight: 600; }
+                    Text { text: @tr("Save"); color: Theme.f-000000; font-size: 12px; font-weight: 600; }
                     nta := TouchArea {
                         mouse-cursor: pointer;
                         clicked => {
@@ -860,7 +860,7 @@ export component InstrumentTitle inherits Rectangle {
                 spacing: 6px;
                 LineEdit {
                     text: HardwareUi.search;
-                    placeholder-text: "Search names";
+                    placeholder-text: @tr("Search names");
                     edited(t) => { HardwareUi.set-search(t); }
                 }
                 if HardwareUi.can-read: Rectangle {
@@ -879,7 +879,7 @@ export component InstrumentTitle inherits Rectangle {
                 }
             }
             if HardwareUi.reading || HardwareUi.read-note != "": Text {
-                text: HardwareUi.reading ? "Reading the names and categories from the synth…" : HardwareUi.read-note;
+                text: HardwareUi.reading ? @tr("Reading the names and categories from the synth…") : HardwareUi.read-note;
                 color: Theme.text-dim;
                 font-size: 10px;
                 wrap: word-wrap;
@@ -987,7 +987,7 @@ export component GrooveTitle inherits Rectangle {
     property <bool> playing: Controls.value(Controls.resolve(group, "play"), Controls.tick) > 0;
     // The ⏏ goes while the Groove Box plays: so does its tip.
     changed playing => {
-        if playing && HoverTip.title == "Unload deck" {
+        if playing && HoverTip.title == @tr("Unload deck") {
             HoverTip.shown = false;
         }
     }
@@ -1004,7 +1004,7 @@ export component GrooveTitle inherits Rectangle {
             alignment: center;
             TitleButton {
                 icon: Icons.eject-outline;
-                tip: "Unload deck";
+                tip: @tr("Unload deck");
                 clicked => { DeckActions.eject(root.deck); }
             }
         }
@@ -1031,7 +1031,7 @@ export component RemixTitle inherits Rectangle {
             alignment: center;
             TitleButton {
                 icon: Icons.eject-outline;
-                tip: "Unload deck";
+                tip: @tr("Unload deck");
                 clicked => { DeckActions.eject(root.deck); }
             }
         }
@@ -1085,13 +1085,13 @@ export component MixerTitle inherits Rectangle {
         if root.in-view: VerticalLayout { alignment: center; LiveIcon { kind: root.view == 2 ? 1 : 2; tint: Theme.accent; size: 16px; } }
         if root.in-view: Text { text: root.view-name; color: Theme.text; font-size: 12px; font-weight: 700; letter-spacing: 1px; vertical-alignment: center; overflow: elide; }
         Rectangle { horizontal-stretch: 1; }
-        if any-solo: VerticalLayout { alignment: center; TitleButton { text: "CLEAR SOLO"; clicked => { InstrumentsUi.solo-alone(0); } } }
+        if any-solo: VerticalLayout { alignment: center; TitleButton { text: @tr("CLEAR SOLO"); clicked => { InstrumentsUi.solo-alone(0); } } }
         // Last, where the cover's ⏏ would be: the Mixer has no cover.
         VerticalLayout {
             alignment: center;
             TitleButton {
                 icon: Icons.eject-outline;
-                tip: "Unload deck";
+                tip: @tr("Unload deck");
                 clicked => { DeckActions.eject(root.deck); }
             }
         }

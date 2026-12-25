@@ -174,6 +174,12 @@ pub fn parameter_names(loaded_effect: f64) -> &'static [&'static str] {
     Kind::from_loaded(loaded_effect).map_or(&[], |k| MANIFESTS[k as usize].names)
 }
 
+/// An effect's parameters as they start (0..1), in [`parameter_names`]
+/// order.
+pub fn parameter_defaults(loaded_effect: f64) -> &'static [f64] {
+    Kind::from_loaded(loaded_effect).map_or(&[], |k| MANIFESTS[k as usize].defaults)
+}
+
 /// Signal paths an effect unit can be routed to: the decks, the main mix,
 /// then the inputs (see [`crate::inputs`]).
 pub(crate) const TARGETS: usize = NUM_DECKS + 1 + NUM_INPUTS;
@@ -870,6 +876,9 @@ struct SlotControls {
     meta: ControlHandle,
     /// The bands the effect works on (see [`band_mask`]).
     band: ControlHandle,
+    /// The stem the effect works on, 0 for the whole deck (see
+    /// [`STEM_LANES`]); the rest of the deck passes by dry.
+    stem: ControlHandle,
     /// Length in beats, 1/16 to 64 within the effect's own range (0 for
     /// effects without one), as the slot's beat switch shows it.
     beats: ControlHandle,
@@ -929,6 +938,7 @@ impl SlotControls {
                 Behavior::Linear,
             ),
             band: reg.create(g, "band", 0.0, 0.0, 7.0, Behavior::Linear),
+            stem: reg.create(g, "stem", 0.0, 0.0, STEM_LANES.len() as f64, Behavior::Free),
             beats: reg.create(g, "beats", 1.0, -64.0, 64.0, Behavior::Linear),
             halve: reg.push(g, "beats_halve"),
             double: reg.push(g, "beats_double"),
@@ -1135,6 +1145,10 @@ struct UnitControls {
     tap: ControlHandle,
     auto: ControlHandle,
     release: ControlHandle,
+    /// `trails`: the unit runs on its decks after their channel faders and
+    /// the crossfader instead of before them, so cutting a deck lets the
+    /// unit's echoes and reverbs ring out (see [`Stage`]).
+    trails: ControlHandle,
     edges: [Edge; 3],
     taps: TapTempo,
 }
@@ -1201,6 +1215,7 @@ impl UnitControls {
             tap: reg.push(g, "bpm_tap"),
             auto: reg.push(g, "bpm_auto"),
             release: reg.push(g, "release"),
+            trails: reg.toggle(g, "trails"),
             edges: [Edge::default(); 3],
             taps: TapTempo::default(),
         }
@@ -1688,6 +1703,50 @@ impl Instance {
     }
 }
 
+/// The stems an effect slot can work on alone (its `stem`, from 1), each
+/// a lane of the deck rendered apart: the stems (from 0, in NI's order)
+/// that make it up. Drums take the hi-hats split from them.
+pub const STEM_LANES: [(&str, &[usize]); 4] = [
+    ("Drums", &[0, crate::stems::HIHAT_STEM]),
+    ("Bass", &[1]),
+    ("Melody", &[2]),
+    ("Vocal", &[3]),
+];
+
+/// Stem lanes per deck.
+pub(crate) const LANES: usize = STEM_LANES.len();
+
+/// A slot's `stem` as a lane, if it works on one.
+fn stem_lane(stem: f64) -> Option<usize> {
+    let v = stem.round();
+    (v >= 1.0 && v <= LANES as f64).then(|| v as usize - 1)
+}
+
+/// Which units a pass of [`EffectRack::process_stage`] runs on the decks.
+/// A unit with `trails` on runs after the channel fader and crossfader, as
+/// club mixers' post-fader effects do: a fader cut stops what goes into its
+/// echoes and reverbs, not what comes out of them.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Stage {
+    /// Every unit: the inputs, the main mix, and the decks when there are
+    /// no faders (an external mixer).
+    All,
+    /// The decks before their faders: the units without `trails`.
+    PreFader,
+    /// The decks after their faders: the units with `trails`.
+    PostFader,
+}
+
+impl Stage {
+    fn runs(self, post_fader: bool) -> bool {
+        match self {
+            Stage::All => true,
+            Stage::PreFader => !post_fader,
+            Stage::PostFader => post_fader,
+        }
+    }
+}
+
 /// All effect units: their controls and their instances.
 pub(crate) struct EffectRack {
     sample_rate: f32,
@@ -1703,6 +1762,8 @@ pub(crate) struct EffectRack {
     mix: [(f32, f32); NUM_EFFECT_UNITS],
     /// Whether a unit has any slot sounding on a target this buffer.
     active: [[bool; TARGETS]; NUM_EFFECT_UNITS],
+    /// Whether a unit runs after the decks' faders this buffer (`trails`).
+    post_fader: [bool; NUM_EFFECT_UNITS],
     /// Each target's beat-grid position at the start of this buffer (see
     /// [`EffectRack::set_beats`]).
     beats: [Option<f64>; TARGETS],
@@ -1715,6 +1776,15 @@ pub(crate) struct EffectRack {
     tails: Vec<[f32; 2]>,
     /// The bands a plugin slot leaves alone, added back to what it returns.
     rest: Vec<[f32; 2]>,
+    /// Each slot's stem lane (see [`STEM_LANES`]) this buffer.
+    lane: [[Option<u8>; EFFECTS_PER_UNIT]; NUM_EFFECT_UNITS],
+    /// The lanes each deck's slots want this buffer (bit per lane), and
+    /// the lanes the deck rendered for them (see [`EffectRack::lane_mut`]).
+    wanted: [u8; NUM_DECKS],
+    ready: [u8; NUM_DECKS],
+    /// Each deck's stem lanes, after its EQ and filter, [`BLOCK`] frames
+    /// for each lane.
+    lanes: Vec<[f32; 2]>,
     /// `[Master],fx_release` (held) and `fx_release_mode`, and the main
     /// mix's brake, spin or cut (see [`RELEASE_ECHO`]).
     fx_release: ControlHandle,
@@ -2285,11 +2355,16 @@ impl EffectRack {
             pool: Pool::new(sample_rate, huge, long, short),
             index,
             active: [[false; TARGETS]; NUM_EFFECT_UNITS],
+            post_fader: [false; NUM_EFFECT_UNITS],
             beats: [None; TARGETS],
             tonics: [None; TARGETS],
             wet: vec![[0.0; 2]; BLOCK * PARALLEL],
             tails: vec![[0.0; 2]; BLOCK * PARALLEL],
             rest: vec![[0.0; 2]; BLOCK * PARALLEL],
+            lane: [[None; EFFECTS_PER_UNIT]; NUM_EFFECT_UNITS],
+            wanted: [0; NUM_DECKS],
+            ready: [0; NUM_DECKS],
+            lanes: vec![[0.0; 2]; BLOCK * LANES * NUM_DECKS],
             fx_release: reg.push("[Master]", "fx_release"),
             fx_release_mode: reg.create(
                 "[Master]",
@@ -2729,10 +2804,15 @@ impl EffectRack {
                     slot.meta.set(v);
                 }
             }
+            self.post_fader[u] = unit.trails.get_bool();
             let on = unit.enabled.get_bool();
             let routed: [bool; TARGETS] = std::array::from_fn(|t| unit.routes[t].get_bool());
             self.mix[u] = (self.mix[u].1, unit.mix.get() as f32);
             self.active[u] = [false; TARGETS];
+            if u == 0 {
+                self.wanted = [0; NUM_DECKS];
+                self.ready = [0; NUM_DECKS];
+            }
             for s in 0..EFFECTS_PER_UNIT {
                 let slot = &mut self.slots[u][s];
                 let kind = slot.update();
@@ -2742,7 +2822,14 @@ impl EffectRack {
                     slot.enabled.set_bool(false);
                 }
                 let enabled = on && slot.enabled.get_bool();
-                let band = band_mask(slot.band.get());
+                let lane = stem_lane(slot.stem.get());
+                self.lane[u][s] = lane.map(|l| l as u8);
+                // A stem takes the place of the bands.
+                let band = if lane.is_some() {
+                    0
+                } else {
+                    band_mask(slot.band.get())
+                };
                 let params = slot.params.each_ref().map(|p| p.get() as f32);
                 let switches = slot.buttons.each_ref().map(ControlHandle::get_bool);
                 let reverse = slot.beats.get() < 0.0;
@@ -2826,6 +2913,9 @@ impl EffectRack {
                             }
                         }
                         self.active[u][t] = true;
+                        if let (Some(l), true) = (lane, t < NUM_DECKS) {
+                            self.wanted[t] |= 1 << l;
+                        }
                     }
                 }
             }
@@ -2863,6 +2953,49 @@ impl EffectRack {
         }
     }
 
+    /// The stem lanes `deck`'s effect slots work on this buffer, a bit per
+    /// lane of [`STEM_LANES`]: the deck renders these apart (see
+    /// [`EffectRack::lane_mut`]).
+    pub(crate) fn wanted_lanes(&self, deck: usize) -> u8 {
+        self.wanted[deck]
+    }
+
+    /// Lane `lane` of `deck` this buffer, [`BLOCK`] frames for the deck to
+    /// fill with that stem after its EQ and filter. Slots on a lane the
+    /// deck didn't fill (a track without stems) work on the whole deck.
+    pub(crate) fn lane_mut(&mut self, deck: usize, lane: usize) -> &mut [[f32; 2]] {
+        self.ready[deck] |= 1 << lane;
+        let at = (deck * LANES + lane) * BLOCK;
+        &mut self.lanes[at..at + BLOCK]
+    }
+
+    /// Scales a deck's stem lanes by its fader gain, frame by frame, for
+    /// the units that run after the faders (`trails`): their part must
+    /// match the faded deck it is taken out of.
+    pub(crate) fn fade_lanes(&mut self, deck: usize, frames: usize, gain: impl Fn(usize) -> f32) {
+        for l in 0..LANES {
+            if self.ready[deck] & (1 << l) == 0 {
+                continue;
+            }
+            let at = (deck * LANES + l) * BLOCK;
+            for (f, x) in self.lanes[at..at + frames.min(BLOCK)]
+                .iter_mut()
+                .enumerate()
+            {
+                let g = gain(f);
+                *x = [x[0] * g, x[1] * g];
+            }
+        }
+    }
+
+    /// Where slot `s` of unit `u` finds its stem lane on `target`, if it
+    /// works on one that is there.
+    fn lane_at(&self, u: usize, s: usize, target: usize) -> Option<usize> {
+        let l = self.lane[u][s]? as usize;
+        (target < NUM_DECKS && self.ready[target] & (1 << l) != 0)
+            .then_some((target * LANES + l) * BLOCK)
+    }
+
     /// Runs a block of `target` through the units routed to it, in place
     /// (see [`EffectRack::process_blocks`]).
     pub(crate) fn process_block(&mut self, target: usize, buf: &mut [[f32; 2]]) {
@@ -2882,6 +3015,18 @@ impl EffectRack {
     /// decks work at the same time, each in its own helper, instead of one
     /// after another. At most [`PARALLEL`] blocks, all the same length.
     pub(crate) fn process_blocks(&mut self, blocks: &mut [(usize, &mut [[f32; 2]])]) {
+        self.process_stage(blocks, Stage::All);
+    }
+
+    /// Whether any unit with `trails` on sounds on a deck this buffer, so
+    /// the decks need [`Stage::PostFader`] after their faders.
+    pub(crate) fn has_post_fader(&self) -> bool {
+        (0..NUM_EFFECT_UNITS)
+            .any(|u| self.post_fader[u] && self.active[u][..NUM_DECKS].contains(&true))
+    }
+
+    /// [`EffectRack::process_blocks`] with only the units of `stage`.
+    pub(crate) fn process_stage(&mut self, blocks: &mut [(usize, &mut [[f32; 2]])], stage: Stage) {
         let Some(frames) = blocks.first().map(|(_, b)| b.len()) else {
             return;
         };
@@ -2896,6 +3041,9 @@ impl EffectRack {
         let mut rest = std::mem::take(&mut self.rest);
         let span = |k: usize| k * BLOCK..k * BLOCK + frames;
         for u in 0..NUM_EFFECT_UNITS {
+            if !stage.runs(self.post_fader[u]) {
+                continue;
+            }
             let mut live = [false; PARALLEL];
             for (k, (target, buf)) in blocks.iter().enumerate() {
                 live[k] = self.active[u][*target];
@@ -2917,6 +3065,7 @@ impl EffectRack {
                     let Some(i) = self.index[u][s][*target] else {
                         continue;
                     };
+                    let lane = self.lane_at(u, s, *target);
                     let inst = &mut self.instances[i as usize];
                     let Some(plugin) = inst.plugin.filter(|_| inst.active()) else {
                         continue;
@@ -2936,7 +3085,10 @@ impl EffectRack {
                     let [in_l, in_r, ..] = &mut self.planar;
                     let rest = &mut rest[span(k)];
                     for (f, w) in wet[span(k)].iter().enumerate() {
-                        let part = inst.band_part(*w).unwrap_or(*w);
+                        let part = match lane {
+                            Some(at) => self.lanes[at + f],
+                            None => inst.band_part(*w).unwrap_or(*w),
+                        };
                         in_l[f] = part[0];
                         in_r[f] = part[1];
                         rest[f] = [w[0] - part[0], w[1] - part[1]];
@@ -2958,6 +3110,8 @@ impl EffectRack {
                     let Some(i) = self.index[u][s][*target] else {
                         continue;
                     };
+                    let lane = self.lane_at(u, s, *target);
+                    let lanes = &self.lanes;
                     let inst = &mut self.instances[i as usize];
                     if !inst.active() || inst.plugin.is_some() {
                         continue;
@@ -2971,9 +3125,23 @@ impl EffectRack {
                         continue;
                     }
                     let (g0, g1) = (inst.gain, inst.target);
+                    let solo = inst.kind == Some(Kind::Solo);
                     for (f, w) in wet[span(k)].iter_mut().enumerate() {
                         let g = fade(g0, g1, faded(f));
-                        let y = inst.process_bands(*w);
+                        let y = match lane {
+                            // On a stem: the effect on it, the rest of the
+                            // deck as it is (Solo: the stem alone).
+                            Some(at) => {
+                                let part = lanes[at + f];
+                                if solo {
+                                    part
+                                } else {
+                                    let y = inst.process(part);
+                                    [y[0] + w[0] - part[0], y[1] + w[1] - part[1]]
+                                }
+                            }
+                            None => inst.process_bands(*w),
+                        };
                         for c in 0..2 {
                             w[c] += (y[c] - w[c]) * g;
                         }

@@ -192,44 +192,6 @@ fn word(p: &str) -> bool {
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names() {
-        for ok in [
-            "deck1.play",
-            "mixer.ch2.eq.low",
-            "shift",
-            "grid.r1c1",
-            "key.c3",
-        ] {
-            assert!(is_control_name(ok), "{ok}");
-        }
-        for bad in ["Deck1.play", "deck1..play", "1deck", "deck1.", "deck-1"] {
-            assert!(!is_control_name(bad), "{bad}");
-        }
-    }
-
-    #[test]
-    fn keeps_unknown_fields() {
-        let text = r#"{"format":"opendj-device","version":2,"name":"X","future":{"a":1},
-            "controls":{"deck1.play":{"kind":"button","midi":"90 0B","glow":true}}}"#;
-        let d = Device::from_json(text).unwrap();
-        let back: Value = serde_json::from_str(&d.to_json()).unwrap();
-        assert_eq!(back["future"]["a"], 1);
-        assert_eq!(back["controls"]["deck1.play"]["glow"], true);
-        assert_eq!(d.control_for(0x80, 0x0B), Some("deck1.play"));
-    }
-
-    #[test]
-    fn refuses_newer_versions() {
-        let text = r#"{"format":"opendj-device","version":3,"name":"X","controls":{}}"#;
-        assert!(Device::from_json(text).unwrap_err().contains("newer"));
-    }
-}
-
 /// A `display` control's screen (spec 2.1): its size, pixels and how a
 /// frame is sent.
 #[derive(Clone, Debug, PartialEq)]
@@ -360,5 +322,43 @@ impl Control {
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names() {
+        for ok in [
+            "deck1.play",
+            "mixer.ch2.eq.low",
+            "shift",
+            "grid.r1c1",
+            "key.c3",
+        ] {
+            assert!(is_control_name(ok), "{ok}");
+        }
+        for bad in ["Deck1.play", "deck1..play", "1deck", "deck1.", "deck-1"] {
+            assert!(!is_control_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn keeps_unknown_fields() {
+        let text = r#"{"format":"opendj-device","version":2,"name":"X","future":{"a":1},
+            "controls":{"deck1.play":{"kind":"button","midi":"90 0B","glow":true}}}"#;
+        let d = Device::from_json(text).unwrap();
+        let back: Value = serde_json::from_str(&d.to_json()).unwrap();
+        assert_eq!(back["future"]["a"], 1);
+        assert_eq!(back["controls"]["deck1.play"]["glow"], true);
+        assert_eq!(d.control_for(0x80, 0x0B), Some("deck1.play"));
+    }
+
+    #[test]
+    fn refuses_newer_versions() {
+        let text = r#"{"format":"opendj-device","version":3,"name":"X","controls":{}}"#;
+        assert!(Device::from_json(text).unwrap_err().contains("newer"));
     }
 }

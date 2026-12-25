@@ -15,6 +15,7 @@
 //! Network calls run on a worker thread, which speaks the same [`Request`]s
 //! and [`Event`]s as Spotify's.
 
+use opendj_i18n::{tr, tr_str};
 use std::net::TcpListener;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant};
@@ -100,7 +101,7 @@ impl Worker {
             self.saved_secret = saved.secret.clone();
         }
         if let Some(saved) = saved.filter(|s| !s.refresh_token.is_empty()) {
-            self.emit(Event::Status("Signing in…".into()));
+            self.emit(Event::Status(tr_str!("Signing in…").into()));
             let app = App {
                 client_id: saved.client_id,
                 secret: saved.secret,
@@ -111,7 +112,7 @@ impl Worker {
             });
             if let Err(e) = result {
                 self.session = None;
-                self.emit(Event::SignInFailed(format!("Couldn't sign in again: {e}")));
+                self.emit(Event::SignInFailed(tr!("Couldn't sign in again: {}", e)));
             }
         }
         for request in requests {
@@ -142,16 +143,16 @@ impl Worker {
                 Request::Playlists => {
                     let result = match self.session {
                         Some(_) => self.connected(),
-                        None => Err("Not signed in".into()),
+                        None => Err(tr!("Not signed in")),
                     };
                     if let Err(e) = result {
-                        self.emit(Event::SignInFailed(format!("Couldn't refresh: {e}")));
+                        self.emit(Event::SignInFailed(tr!("Couldn't refresh: {}", e)));
                     }
                 }
                 // Only Spotify makes playlists.
                 Request::Export { list, .. } => self.emit(Event::ExportFailed {
                     list,
-                    error: "Only Spotify can be exported to.".into(),
+                    error: tr!("Only Spotify can be exported to."),
                 }),
                 // Only TIDAL browses through an add-on, or searches the
                 // catalog.
@@ -188,7 +189,7 @@ impl Worker {
             },
             Playlist {
                 key: UPLOADS.into(),
-                name: "My Tracks".into(),
+                name: tr!("My Tracks"),
                 total: me["track_count"].as_u64().unwrap_or(0) as usize,
                 ..Default::default()
             },
@@ -225,17 +226,24 @@ impl Worker {
 
     fn login(&mut self, app: &App) -> Result<Session, String> {
         if app.client_id.is_empty() || app.secret.is_empty() {
-            return Err("Enter your SoundCloud app's client ID and secret first.".into());
+            return Err(tr!(
+                "Enter your SoundCloud app's client ID and secret first."
+            ));
         }
-        let listener = TcpListener::bind(("127.0.0.1", PORT))
-            .map_err(|e| format!("Couldn't listen on port {PORT} for SoundCloud's reply: {e}"))?;
+        let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| {
+            tr!(
+                "Couldn't listen on port {} for SoundCloud's reply: {}",
+                PORT,
+                e
+            )
+        })?;
         let verifier = random_token(48);
         let state = random_token(12);
         let url = authorize_url(&app.client_id, &code_challenge(&verifier), &state);
         if !open_in_browser(&url) {
             eprintln!("Open this address to sign in to SoundCloud: {url}");
         }
-        self.emit(Event::Status("Finish signing in in your browser…".into()));
+        self.emit(Event::Status(tr!("Finish signing in in your browser…")));
         let code = wait_for_code(&listener, &state, "SoundCloud")?;
         let response = self.token(&[
             ("grant_type", "authorization_code"),
@@ -282,7 +290,7 @@ impl Worker {
     fn session_from(&self, app: &App, v: Value) -> Result<Session, String> {
         let access_token = v["access_token"]
             .as_str()
-            .ok_or("SoundCloud sent no access token")?
+            .ok_or_else(|| tr!("SoundCloud sent no access token"))?
             .to_string();
         let refresh_token = v["refresh_token"].as_str().unwrap_or_default().to_string();
         let lifetime = v["expires_in"].as_u64().unwrap_or(3600);
@@ -301,7 +309,10 @@ impl Worker {
     }
 
     fn renew(&mut self) -> Result<(), String> {
-        let s = self.session.as_ref().ok_or("Not signed in to SoundCloud")?;
+        let s = self
+            .session
+            .as_ref()
+            .ok_or_else(|| tr!("Not signed in to SoundCloud"))?;
         let fresh = self.refresh(&s.app, &s.refresh_token)?;
         self.session = Some(fresh);
         Ok(())
@@ -311,7 +322,10 @@ impl Worker {
     fn get(&mut self, url: &str) -> Result<Value, String> {
         let mut renewed = false;
         for _ in 0..5 {
-            let s = self.session.as_ref().ok_or("Not signed in to SoundCloud")?;
+            let s = self
+                .session
+                .as_ref()
+                .ok_or_else(|| tr!("Not signed in to SoundCloud"))?;
             if !renewed && s.expires < Instant::now() + Duration::from_secs(60) {
                 self.renew()?;
                 renewed = true;
@@ -346,7 +360,7 @@ impl Worker {
                 _ => return Err(error_message(status, &body)),
             }
         }
-        Err("SoundCloud kept refusing the request".into())
+        Err(tr!("SoundCloud kept refusing the request"))
     }
 
     /// Follows `next_href` until the end or `max` items. A list may also
@@ -391,9 +405,9 @@ fn error_message(status: u16, body: &Value) -> String {
         .or(body["message"].as_str())
         .or(body["error"].as_str());
     match (status, detail) {
-        (401, _) => "SoundCloud signed you out. Sign in again.".into(),
-        (_, Some(d)) => format!("SoundCloud said: {d}"),
-        _ => format!("SoundCloud answered {status}"),
+        (401, _) => tr!("SoundCloud signed you out. Sign in again."),
+        (_, Some(d)) => tr!("SoundCloud said: {}", d),
+        _ => tr!("SoundCloud answered {}", status),
     }
 }
 

@@ -39,14 +39,16 @@ fn record(engine: &mut Engine, seconds: f64) -> Vec<f32> {
     out
 }
 
-fn setup() -> (Arc<ControlRegistry>, Engine, EngineInput) {
+/// Boxed so the large engine stays off test threads' stacks: on Windows
+/// a test thread gets 2 MB, close to what a debug build's copy needs.
+fn setup() -> (Arc<ControlRegistry>, Box<Engine>, EngineInput) {
     let reg = ControlRegistry::new();
     let (engine, input) = Engine::new(&reg, SR);
     // The tests measure levels at unity, not at the DJ's starting levels.
     for (key, value) in [("gain", 1.0), ("headGain", 1.0), ("headMix", 0.0)] {
         reg.get("[Master]", key).unwrap().set(value);
     }
-    (reg, engine, input)
+    (reg, Box::new(engine), input)
 }
 
 fn load(input: &mut EngineInput, deck: usize, track: Arc<Track>) {
@@ -248,6 +250,110 @@ fn plays_stems_with_their_own_volume_and_mute() {
     assert_eq!(reg.get("[Channel1]", "stem_count").unwrap().get(), 4.0);
     assert_eq!(reg_stem(&reg, "color").get(), 0xC9444A as f64);
     assert_eq!(reg.get("[Channel2]", "stem_count").unwrap().get(), 0.0);
+}
+
+/// A track whose drums stem is a 220 Hz tone and vocal stem a 330 Hz one,
+/// over a silent full mix.
+fn drums_and_vocal_track() -> Arc<Track> {
+    let mut t = (*short_track(120.0, 4.0)).clone();
+    let n = (SR * 4.0) as usize;
+    let tone = |hz: f64, i: usize| (std::f64::consts::TAU * hz * i as f64 / SR).sin() as f32 * 0.3;
+    let audio = Audio::from_frames(SR as u32, vec![[0.0; 2]; n]);
+    let frames: Vec<_> = (0..n)
+        .map(|i| {
+            let (d, v) = (tone(220.0, i), tone(330.0, i));
+            [[d, d], [0.0; 2], [0.0; 2], [v, v], [0.0; 2]]
+        })
+        .collect();
+    let stems = crate::stems::Stems::from_frames(crate::stems::default_info(), SR as u32, &frames);
+    assert!(audio.set_stems(stems));
+    t.audio = Some(Arc::new(audio));
+    Arc::new(t)
+}
+
+#[test]
+fn an_effect_on_a_stem_works_on_that_stem_alone() {
+    let track = drums_and_vocal_track();
+    let solo = AVAILABLE_EFFECTS.iter().position(|&n| n == "Solo").unwrap() + 1;
+    // Unit 1's first slot on the vocal stem (lane 4), the others off.
+    let fx = |loaded: usize, mix: f64, keylock: bool| {
+        move |reg: &ControlRegistry| {
+            let slot = |n: usize, k: &str| {
+                reg.get(&format!("[EffectRack1_EffectUnit1_Effect{n}]"), k)
+                    .unwrap()
+            };
+            for n in 1..=3 {
+                slot(n, "enabled").set_bool(false);
+            }
+            slot(1, "loaded_effect").set(loaded as f64);
+            slot(1, "stem").set(4.0);
+            slot(1, "enabled").set_bool(true);
+            reg.get("[EffectRack1_EffectUnit1]", "mix")
+                .unwrap()
+                .set(mix);
+            if keylock {
+                reg.get("[Channel1]", "keylock").unwrap().set_bool(true);
+                reg.get("[Channel1]", "rate").unwrap().set(0.3);
+            }
+        }
+    };
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+    let tail = |x: &[f32]| x[x.len() / 2..].to_vec();
+    let dry = render(&track, |_| {});
+    let vocal_only = render(&track, |reg| {
+        reg.get("[Channel1_Stem1]", "mute").unwrap().set_bool(true)
+    });
+    // Solo on the vocal: only the vocal plays.
+    let soloed = render(&track, fx(solo, 1.0, false));
+    let d = rms_difference(&tail(&soloed), &tail(&vocal_only));
+    assert!(d < 1e-3, "solo on the vocal: {d}");
+    assert!(rms(&tail(&soloed)) > 0.1);
+    // With the unit at dry, the lanes add back up to the deck as it was.
+    let split = render(&track, fx(solo, 0.0, false));
+    let d = rms_difference(&tail(&split), &tail(&dry));
+    assert!(d < 1e-4, "the deck is unchanged: {d}");
+    // Through the time-stretcher too.
+    let locked_vocal = render(&track, |reg| {
+        reg.get("[Channel1]", "keylock").unwrap().set_bool(true);
+        reg.get("[Channel1]", "rate").unwrap().set(0.3);
+        reg.get("[Channel1_Stem1]", "mute").unwrap().set_bool(true);
+    });
+    let locked = render(&track, fx(solo, 1.0, true));
+    let d = rms_difference(&tail(&locked), &tail(&locked_vocal));
+    assert!(d < 0.02, "key-locked solo on the vocal: {d}");
+}
+
+#[test]
+fn a_stem_effect_after_the_fader_works_on_the_faded_stem() {
+    let track = drums_and_vocal_track();
+    let solo = AVAILABLE_EFFECTS.iter().position(|&n| n == "Solo").unwrap() + 1;
+    let half = |reg: &ControlRegistry| reg.get("[Channel1]", "volume").unwrap().set(0.5);
+    // Solo on the vocal, in a unit with `trails` on: after the fader.
+    let soloed = render(&track, |reg| {
+        half(reg);
+        let slot = |n: usize, k: &str| {
+            reg.get(&format!("[EffectRack1_EffectUnit1_Effect{n}]"), k)
+                .unwrap()
+        };
+        for n in 1..=3 {
+            slot(n, "enabled").set_bool(false);
+        }
+        slot(1, "loaded_effect").set(solo as f64);
+        slot(1, "stem").set(4.0);
+        slot(1, "enabled").set_bool(true);
+        let unit = |k: &str| reg.get("[EffectRack1_EffectUnit1]", k).unwrap();
+        unit("mix").set(1.0);
+        unit("trails").set_bool(true);
+    });
+    let vocal_only = render(&track, |reg| {
+        half(reg);
+        reg.get("[Channel1_Stem1]", "mute").unwrap().set_bool(true)
+    });
+    let tail = |x: &[f32]| x[x.len() / 2..].to_vec();
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+    let d = rms_difference(&tail(&soloed), &tail(&vocal_only));
+    assert!(rms(&tail(&vocal_only)) > 0.01);
+    assert!(d < 1e-3, "solo on the faded vocal: {d}");
 }
 
 #[test]
@@ -2097,7 +2203,7 @@ fn a_pinned_leader_stays_leader_until_unpinned() {
 /// Two decks with tracks and nothing playing, for the master rules
 /// below: the deck synced decks follow, and the master deck Link and
 /// MIDI clock follow, which are the same deck.
-fn master_rules_setup() -> (Arc<ControlRegistry>, Engine, EngineInput) {
+fn master_rules_setup() -> (Arc<ControlRegistry>, Box<Engine>, EngineInput) {
     let (reg, mut engine, mut input) = setup();
     load(&mut input, 0, short_track(124.0, 30.0));
     load(&mut input, 1, short_track(128.0, 30.0));
@@ -2878,6 +2984,48 @@ fn the_metronome_clicks_on_each_beat_of_the_grid() {
     }
 }
 
+#[test]
+fn the_metronome_can_click_on_bar_one_only_and_be_turned_down() {
+    let mut t = (*short_track(120.0, 4.0)).clone();
+    t.set_grid(BeatGrid::constant(120.0, 0.1));
+    let track = Arc::new(t);
+    let dry = render(&track, |_| {});
+    // The loudest the click gets over the dry deck, and how many start.
+    let clicks = |set: &dyn Fn(&ControlRegistry)| {
+        let wet = render(&track, |reg| {
+            reg.get("[Channel1]", "metronome").unwrap().set_bool(true);
+            set(reg);
+        });
+        let (mut count, mut quiet, mut peak) = (0, usize::MAX, 0.0f32);
+        for (w, d) in wet.chunks(2).zip(dry.chunks(2)) {
+            let c = (w[0] - d[0]).abs();
+            peak = peak.max(c);
+            if c > 0.01 {
+                if quiet > (0.1 * SR) as usize {
+                    count += 1;
+                }
+                quiet = 0;
+            } else {
+                quiet = quiet.saturating_add(1);
+            }
+        }
+        (count, peak)
+    };
+    let (all, full) = clicks(&|_| {});
+    assert_eq!(all, 4);
+    // Four beats, one bar: only the first clicks.
+    let (bars, _) = clicks(&|reg| {
+        reg.get("[Channel1]", "metronome_bars")
+            .unwrap()
+            .set_bool(true)
+    });
+    assert_eq!(bars, 1);
+    let (_, half) = clicks(&|reg| reg.get("[Channel1]", "metronome_level").unwrap().set(0.25));
+    assert!((half / full - 0.5).abs() < 0.05, "{half} of {full}");
+    let (none, _) = clicks(&|reg| reg.get("[Channel1]", "metronome_level").unwrap().set(0.0));
+    assert_eq!(none, 0);
+}
+
 fn rms_difference(a: &[f32], b: &[f32]) -> f32 {
     let e: f32 = a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum();
     (e / a.len() as f32).sqrt()
@@ -2935,6 +3083,52 @@ fn effects_follow_routing_to_main_and_mix() {
     };
     assert!(rms_difference(&dry, &render(&track, on_main(1.0))) > 0.01);
     assert_eq!(rms_difference(&dry, &render(&track, on_main(0.0))), 0.0);
+}
+
+#[test]
+fn a_unit_with_trails_rings_on_after_the_fader_cuts_its_deck() {
+    let track = short_track(124.0, 4.0);
+    // Deck 1's unit with only an Echo, then the channel fader cut.
+    let play = |trails: bool, effect: bool| {
+        let (reg, mut engine, mut input) = setup();
+        load(&mut input, 0, track.clone());
+        run(&mut engine, 0.01);
+        let unit = |k: &str| reg.get("[EffectRack1_EffectUnit1]", k).unwrap();
+        let slot = |n: usize, k: &str| {
+            reg.get(&format!("[EffectRack1_EffectUnit1_Effect{n}]"), k)
+                .unwrap()
+        };
+        unit("trails").set_bool(trails);
+        unit("mix").set(1.0);
+        slot(1, "loaded_effect").set(1.0);
+        for n in 1..=3 {
+            slot(n, "enabled").set_bool(false);
+        }
+        slot(1, "meta").set(0.8);
+        slot(1, "enabled").set_bool(effect);
+        run(&mut engine, 0.01);
+        reg.get("[Channel1]", "play").unwrap().set_bool(true);
+        let before = record(&mut engine, 1.0);
+        reg.get("[Channel1]", "volume").unwrap().set(0.0);
+        // Past the fader's own ramp.
+        run(&mut engine, 0.05);
+        let after = record(&mut engine, 0.3);
+        (before, after)
+    };
+    let rms = |x: &[f32]| (x.iter().map(|v| v * v).sum::<f32>() / x.len() as f32).sqrt();
+    let (pre_on, pre_cut) = play(false, true);
+    let (post_on, post_cut) = play(true, true);
+    // Before the cut, at full fader, it sounds the same either side.
+    assert!(rms_difference(&pre_on, &post_on) < 1e-4);
+    assert!(rms(&post_on) > 0.01);
+    // A pre-fader unit is cut with its deck; with trails the echoes ring.
+    assert!(rms(&pre_cut) < 1e-4, "cut: {}", rms(&pre_cut));
+    assert!(rms(&post_cut) > 0.01, "trails: {}", rms(&post_cut));
+    // Off, a trails unit leaves the deck as it was.
+    let (dry, _) = play(false, false);
+    let (bypass, bypass_cut) = play(true, false);
+    assert!(rms_difference(&dry, &bypass) < 1e-6);
+    assert!(rms(&bypass_cut) < 1e-4);
 }
 
 #[test]
@@ -4289,6 +4483,34 @@ fn the_test_tone_beeps_in_the_master_or_the_headphones() {
     tone.set(0.0);
     run(2);
     assert!(peak(&run(2)) < 1e-6);
+}
+
+#[test]
+fn a_recording_keeps_the_microphone_on_its_own() {
+    let (reg, mut engine, _input) = setup();
+    let mic = |k: &str| reg.get("[Microphone]", k).unwrap();
+    let (feed, mut tx) = mic_feed();
+    engine.set_input(MICROPHONE, Some(feed));
+    mic("talkover").set_bool(true);
+    mic("volume").set(0.5);
+    let mut rec = engine.take_record_feed().unwrap();
+    rec.set_active(true);
+    talk(&mut engine, &mut tx, 0.3, sine(1000.0, 0.5));
+    let all = rec.drain_inputs();
+    let n = crate::recorder::INPUT_SAMPLES;
+    assert!(all.len() >= n * 512, "{}", all.len());
+    let channel = |k: usize| -> Vec<f32> {
+        all.as_chunks::<{ crate::recorder::INPUT_SAMPLES }>()
+            .0
+            .iter()
+            .flat_map(|f| [f[2 * k], f[2 * k + 1]])
+            .collect()
+    };
+    let voice = channel(0);
+    // At its fader's level, and the auxiliary inputs silent.
+    let level = level_at(&voice[voice.len() / 2..], 1000.0);
+    assert!((level - 0.25).abs() < 0.03, "{level}");
+    assert!(peak(&channel(1)) < 1e-6);
 }
 
 #[test]
@@ -5837,4 +6059,38 @@ fn paused_hot_cues_tap_to_play_by_default() {
     ctl("hotcue_1_activate").set_bool(false);
     run(&mut engine, 0.5);
     assert!(ctl("play").get_bool());
+}
+
+#[test]
+fn the_session_hears_the_mic_before_its_gain() {
+    use crate::inputs::{SessionInputs, SessionSource, AUXILIARY_2, SESSION_HEARS};
+    use std::sync::Mutex;
+    /// Keeps the loudest of each input it heard.
+    struct Ears(Arc<Mutex<Vec<f32>>>);
+    impl SessionSource for Ears {
+        fn render(&mut self, out: &mut [[f32; 2]]) {
+            out.fill([0.0; 2]);
+        }
+        fn hear(&mut self, inputs: &SessionInputs) {
+            let mut loud = self.0.lock().unwrap();
+            for (k, x) in inputs.iter().enumerate() {
+                let p = x.iter().fold(0.0f32, |p, s| p.max(s[0].abs()));
+                loud[k] = loud[k].max(p);
+            }
+        }
+    }
+    let (reg, mut engine, _input) = setup();
+    let mic = |k: &str| reg.get("[Microphone]", k).unwrap();
+    let loud = Arc::new(Mutex::new(vec![0.0; SESSION_HEARS.len()]));
+    engine.set_session(Some(Box::new(Ears(loud.clone()))));
+    let (feed, mut tx) = mic_feed();
+    engine.set_input(MICROPHONE, Some(feed));
+    // The mic is off and turned down: the Session still hears it whole.
+    mic("talkover").set_bool(false);
+    mic("pregain").set(0.1);
+    talk(&mut engine, &mut tx, 0.3, sine(1000.0, 0.5));
+    let loud = loud.lock().unwrap().clone();
+    assert!(loud[0] > 0.45, "the mic, as it came in: {}", loud[0]);
+    assert_eq!(SESSION_HEARS[2], AUXILIARY_2);
+    assert!(loud[1..].iter().all(|&p| p == 0.0), "no aux: {loud:?}");
 }

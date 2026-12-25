@@ -475,7 +475,7 @@ component TagField inherits VerticalLayout {
                         border-color: Theme.accent;
                         if find.text == "": Text {
                             x: 8px;
-                            text: "Find or add a tag";
+                            text: @tr("Find or add a tag");
                             color: Theme.text-dim.with-alpha(0.7);
                             font-size: 12px;
                             vertical-alignment: center;
@@ -605,7 +605,7 @@ component PickValue inherits Rectangle {
                 border-color: Theme.accent;
                 if find.text == "": Text {
                     x: 8px;
-                    text: "Find or type one";
+                    text: @tr("Find or type one");
                     color: Theme.text-dim.with-alpha(0.7);
                     font-size: 12px;
                     vertical-alignment: center;
@@ -804,7 +804,7 @@ component InfoCell inherits Rectangle {
                 VerticalLayout {
                     padding: 6px;
                     if TrackInfo.many > 0: ValueLine {
-                        text: "Keep each track's own";
+                        text: @tr("Keep each track's own");
                         dim: true;
                         clicked => { TrackInfo.keep(field.id); }
                     }
@@ -814,7 +814,7 @@ component InfoCell inherits Rectangle {
                         VerticalLayout {
                             alignment: start;
                             for c in TrackInfo.choices: ValueLine {
-                                text: c.value == "" ? "(empty)" : c.value;
+                                text: c.value == "" ? @tr("(empty)") : c.value;
                                 dim: c.value == "";
                                 count: c.count;
                                 clicked => {
@@ -826,7 +826,7 @@ component InfoCell inherits Rectangle {
                     }
                     if TrackInfo.many > 0: Rectangle { height: 1px; background: Theme.border; }
                     if TrackInfo.many > 0: ValueLine {
-                        text: "Clear in all " + TrackInfo.many;
+                        text: @tr("Clear in all {}", TrackInfo.many);
                         clicked => { TrackInfo.edit(field.id, ""); }
                     }
                 }
@@ -929,7 +929,7 @@ component LookUpButton inherits Rectangle {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
-    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: "Look up online"; }
+    TipWatch { hovered: ta.has-hover; pressed: ta.pressed; title: @tr("Look up online"); }
 }
 
 // A line of the list: one field, or two short ones side by side in two
@@ -1071,7 +1071,7 @@ component CoverDialog inherits Rectangle {
             height: 24px;
             Text {
                 horizontal-stretch: 1;
-                text: "Cover Art";
+                text: @tr("Cover Art");
                 color: Theme.text;
                 font-size: 15px;
                 font-weight: 700;
@@ -1118,7 +1118,7 @@ component CoverDialog inherits Rectangle {
                 }
                 if TrackInfo.covers.length == 0: Text {
                     width: 400px;
-                    text: TrackInfo.cover-searching ? "Looking for covers…" : "No covers found. Check the artist and album, then search again, or load a picture from a file.";
+                    text: TrackInfo.cover-searching ? @tr("Looking for covers…") : @tr("No covers found. Check the artist and album, then search again, or load a picture from a file.");
                     color: Theme.text-dim;
                     font-size: 13px;
                     vertical-alignment: center;
@@ -1130,24 +1130,24 @@ component CoverDialog inherits Rectangle {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
-                text: TrackInfo.cover-note != "" ? TrackInfo.cover-note : TrackInfo.cover-searching && TrackInfo.covers.length > 0 ? "Still looking…" : "";
+                text: TrackInfo.cover-note != "" ? TrackInfo.cover-note : TrackInfo.cover-searching && TrackInfo.covers.length > 0 ? @tr("Still looking…") : "";
                 color: Theme.text-dim;
                 font-size: 12px;
                 vertical-alignment: center;
             }
             TextButton {
-                text: "Search again";
+                text: @tr("Search again");
                 enabled: !TrackInfo.cover-searching;
                 clicked => {
                     TrackInfo.find-covers();
                 }
             }
             TextButton {
-                text: "Load File…";
+                text: @tr("Load File…");
                 clicked => { TrackInfo.load-cover-file(); }
             }
             TextButton {
-                text: "Save to Tag";
+                text: @tr("Save to Tag");
                 primary: true;
                 enabled: picked >= 0 && picked < TrackInfo.covers.length && TrackInfo.editable;
                 clicked => { TrackInfo.save-cover(picked); }
@@ -1166,9 +1166,9 @@ export component InfoPanel inherits Rectangle {
         alignment: center;
         padding: 20px;
         spacing: 6px;
-        Text { text: "No track"; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+        Text { text: @tr("No track"); color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
         Text {
-            text: TrackInfo.subject == 0 ? "Click a track in the browser to see its info." : "Nothing is loaded on that deck.";
+            text: TrackInfo.subject == 0 ? @tr("Click a track in the browser to see its info.") : @tr("Nothing is loaded on that deck.");
             color: Theme.text-dim;
             font-size: 12px;
             horizontal-alignment: center;
@@ -1190,7 +1190,7 @@ export component InfoPanel inherits Rectangle {
                 background: subject-ta.has-hover ? Theme.n-ffffff10 : transparent;
                 subject-text := Text {
                     x: 6px;
-                    text: ["Selected", "Deck A", "Deck B"][TrackInfo.subject] + "  ▾";
+                    text: [@tr("Selected"), "Deck A", "Deck B"][TrackInfo.subject] + "  ▾";
                     color: Theme.text-dim;
                     font-size: 13px;
                     vertical-alignment: center;
@@ -1209,8 +1209,8 @@ export component InfoPanel inherits Rectangle {
                     }
                     VerticalLayout {
                         padding: 6px;
-                        MenuTitle { text: "Show"; }
-                        for s[i] in ["Selected track", "Deck A", "Deck B"]: Rectangle {
+                        MenuTitle { text: @tr("Show"); }
+                        for s[i] in [@tr("Selected track"), "Deck A", "Deck B"]: Rectangle {
                             height: 26px;
                             background: sta.has-hover ? Theme.n-38373d : i == TrackInfo.subject ? Theme.n-313036 : transparent;
                             border-radius: Theme.corner(6px);
@@ -1283,7 +1283,7 @@ export component InfoPanel inherits Rectangle {
             height: 24px;
             spacing: 6px;
             alignment: start;
-            for name[k] in ["Track", "File"]: Rectangle {
+            for name[k] in [@tr("Track"), @tr("File")]: Rectangle {
                 property <int> i: k * 2;
                 property <bool> on: i == TrackInfo.tab;
                 width: chip-word.preferred-width + 20px;
@@ -1350,9 +1350,9 @@ export component InfoPanel inherits Rectangle {
             spacing: 8px;
             Text {
                 horizontal-stretch: 1;
-                text: TrackInfo.pending == 0 ? "Type in a field to change all " + TrackInfo.many
-                    : (TrackInfo.pending == 1 ? "1 change" : TrackInfo.pending + " changes")
-                        + (TrackInfo.many > 0 ? " · " + TrackInfo.many + " tracks" : " found online");
+                text: TrackInfo.pending == 0 ? @tr("Type in a field to change all {}", TrackInfo.many)
+                    : TrackInfo.many > 0 ? @tr("{n} change" | "{n} changes" % TrackInfo.pending) + " · " + @tr("{n} track" | "{n} tracks" % TrackInfo.many)
+                    : @tr("{n} change found online" | "{n} changes found online" % TrackInfo.pending);
                 color: Theme.text-dim;
                 font-size: 12px;
                 vertical-alignment: center;
@@ -1361,7 +1361,7 @@ export component InfoPanel inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 TextButton {
-                    text: "Discard";
+                    text: @tr("Discard");
                     enabled: TrackInfo.pending > 0;
                     clicked => { TrackInfo.discard(); }
                 }
@@ -1369,7 +1369,7 @@ export component InfoPanel inherits Rectangle {
             VerticalLayout {
                 alignment: center;
                 TextButton {
-                    text: "Apply";
+                    text: @tr("Apply");
                     primary: true;
                     enabled: TrackInfo.pending > 0 && TrackInfo.editable;
                     clicked => { TrackInfo.apply(); }

@@ -6,6 +6,7 @@
 //! [`super::PLAYED_AFTER`] seconds: its channel fader up and the crossfader
 //! open on its side. A deck heard only in the headphones never counts.
 
+use opendj_i18n::tr;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
@@ -267,10 +268,8 @@ impl Browser {
                     return SharedString::new();
                 };
                 match self.played.at.get(&id) {
-                    Some(&at) => {
-                        format!("Played {}", clock_time(at, self.played.twenty_four)).into()
-                    }
-                    None if self.never_on_list(id) => "On Do not play".into(),
+                    Some(&at) => tr!("Played {}", clock_time(at, self.played.twenty_four)).into(),
+                    None if self.never_on_list(id) => tr!("On Do not play").into(),
                     None => SharedString::new(),
                 }
             })

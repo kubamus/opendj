@@ -254,16 +254,17 @@ pub fn bar_features(track: &Track) -> Option<BarFeatures> {
         return None;
     }
     // Bars start at the first bar line at or after the start (bar lines
-    // every fourth beat from beat 0, as the waveform draws them).
-    let first = (track.beat_at(0.0) / 4.0 - 1e-6).ceil() * 4.0;
+    // every `bar` beats from beat 0, as the waveform draws them).
+    let bar = track.beats_per_bar();
+    let first = (track.beat_at(0.0) / bar - 1e-6).ceil() * bar;
     let mut starts = Vec::new();
     let mut ends = Vec::new();
     let mut levels = Vec::new();
     let mut kicks = Vec::new();
     let slice = |s: f64| ((s * wave.bins_per_second) as usize).min(slices.len());
     loop {
-        let beat = first + 4.0 * starts.len() as f64;
-        let (a, b) = (track.seconds_at(beat), track.seconds_at(beat + 4.0));
+        let beat = first + bar * starts.len() as f64;
+        let (a, b) = (track.seconds_at(beat), track.seconds_at(beat + bar));
         if b > track.duration {
             break;
         }
@@ -281,7 +282,7 @@ pub fn bar_features(track: &Track) -> Option<BarFeatures> {
         starts.push(a);
         ends.push(b);
         levels.push(sum.map(|s| s / (j - i) as f32));
-        kicks.push(kick(slices, |b| slice(track.seconds_at(beat + b))));
+        kicks.push(kick(slices, bar, |b| slice(track.seconds_at(beat + b))));
     }
     if levels.len() < MIN_TRACK_BARS {
         return None;
@@ -521,10 +522,10 @@ impl Energy {
 }
 
 /// A bar's kick: how much louder the bass is on each beat's first
-/// quarter (a sixteenth note) than over the rest of the beat, averaged over its 4 beats.
-/// A bassline or a riser swelling under the beat has none; drums do.
-/// `at` gives the waveform slice of a beat offset into the bar.
-fn kick(slices: &[WaveformBin], at: impl Fn(f64) -> usize) -> f32 {
+/// quarter (a sixteenth note) than over the rest of the beat, averaged over
+/// the bar's `beats` beats. A bassline or a riser swelling under the beat has
+/// none; drums do. `at` gives the waveform slice of a beat offset into the bar.
+fn kick(slices: &[WaveformBin], beats: f64, at: impl Fn(f64) -> usize) -> f32 {
     let low = |i: usize, j: usize| {
         let n = j.saturating_sub(i);
         if n == 0 {
@@ -536,13 +537,15 @@ fn kick(slices: &[WaveformBin], at: impl Fn(f64) -> usize) -> f32 {
             .sum::<f32>()
             / n as f32
     };
-    (0..4)
+    let count = beats.round().max(1.0) as usize;
+    (0..count)
         .map(|b| {
-            let (s, m, e) = (at(b as f64), at(b as f64 + 0.25), at(b as f64 + 1.0));
+            let b = b as f64;
+            let (s, m, e) = (at(b), at(b + 0.25), at(b + 1.0));
             (low(s, m) - low(m, e)).max(0.0)
         })
         .sum::<f32>()
-        / 4.0
+        / count as f32
 }
 
 /// Scales one measure so the track's loud bars (90th percentile) are 1.
@@ -990,8 +993,26 @@ mod tests {
             .collect();
         let held: Vec<WaveformBin> = (0..400).map(|_| bin(200)).collect();
         let at = |b: f64| (b * 100.0) as usize;
-        assert!(kick(&hits, at) > 0.5, "{}", kick(&hits, at));
-        assert!(kick(&held, at) < 1e-3);
+        assert!(kick(&hits, 4.0, at) > 0.5, "{}", kick(&hits, 4.0, at));
+        assert!(kick(&held, 4.0, at) < 1e-3);
+    }
+
+    #[test]
+    fn seven_beat_bars_measure_on_their_bars() {
+        let (mut t, _) = analysed(124.0, 64, 3);
+        t.set_grid(t.beat_grid().with_beats_per_bar(7.0));
+        assert_eq!(t.beats_per_bar(), 7.0);
+        let f = bar_features(&t).expect("seven-beat bars");
+        assert!(f.starts.len() >= MIN_TRACK_BARS);
+        for w in f.starts.windows(2) {
+            let beats = t.beat_at(w[1]) - t.beat_at(w[0]);
+            assert!((beats - 7.0).abs() < 1e-3, "{beats} beats a bar");
+        }
+        let p = detect(&t);
+        for phrase in p.iter().skip(1) {
+            let bar = t.beat_at(phrase.start) / 7.0;
+            assert!((bar - bar.round()).abs() < 1e-3, "bar {bar}");
+        }
     }
 
     #[test]

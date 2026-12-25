@@ -8,6 +8,7 @@
 //! Files the collection already has are not read again: the browser shows
 //! what the library knows about them.
 
+use opendj_i18n::tr_str;
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
@@ -325,12 +326,31 @@ pub fn reveal(path: &Path) -> bool {
     cmd.spawn().is_ok()
 }
 
+/// Opens the folder `dir` itself in Finder or File Explorer, where
+/// [`reveal`] would open the folder holding it with `dir` selected.
+pub fn open_folder(dir: &Path) -> bool {
+    open_folder_command(dir).spawn().is_ok()
+}
+
+fn open_folder_command(dir: &Path) -> std::process::Command {
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    let mut c = std::process::Command::new(program);
+    c.arg(dir);
+    c
+}
+
 /// What Finder or the file manager is called here, for menus.
 pub fn file_manager() -> &'static str {
     if cfg!(target_os = "macos") {
         "Finder"
     } else if cfg!(windows) {
-        "File Explorer"
+        tr_str!("File Explorer")
     } else {
         "file manager"
     }
@@ -518,6 +538,16 @@ fn work(jobs: Receiver<Job>, found: Sender<Found>, collection: Arc<RwLock<HashSe
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_folder_opens_the_folder_itself() {
+        let dir = Path::new("/music/openDJ/Backups");
+        let cmd = open_folder_command(dir);
+        let args: Vec<_> = cmd.get_args().collect();
+        // Only the folder: no "-R" or "/select," that would show it
+        // selected in the folder holding it.
+        assert_eq!(args, [dir.as_os_str()]);
+    }
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("opendj-files-{name}-{}", std::process::id()));

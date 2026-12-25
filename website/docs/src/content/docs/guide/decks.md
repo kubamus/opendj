@@ -190,8 +190,7 @@ beat grid is off: click the pencil on the waveform and choose **Set Downbeat** o
 downbeat (see [Beat grids](music.md)).
 
 Choose **Off**, **Beats** (squares only) or **Beats and phrases** under
-**Settings › Decks › Beat counter**. The 4-Deck strips show the squares
-only.
+**Settings › Decks › Beat counter**. The 4-Deck strips leave it out.
 
 In **2-Deck** the phrase counter sits in the header, between the time left
 and the key: the bars left to the next phrase and what it is, in its color

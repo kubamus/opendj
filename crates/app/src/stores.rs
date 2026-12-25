@@ -1,6 +1,7 @@
 //! Store search in the browser: each plugin with a store runs on a thread of
 //! its own, so a slow store never holds up the others, the UI or the audio.
 
+use opendj_i18n::tr;
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -188,8 +189,8 @@ fn run(mut plugin: Box<dyn Plugin>, index: usize, rx: Receiver<Request>, tx: Sen
             Request::Download(item, dir) => {
                 let what = format!("{} – {}", item.artist, item.title);
                 let message = match store.download(&item, &dir) {
-                    Ok(()) => format!("Downloading {what} into the inbox…"),
-                    Err(e) => format!("Couldn't download {what}: {e}"),
+                    Ok(()) => tr!("Downloading {} into the inbox…", what),
+                    Err(e) => tr!("Couldn't download {}: {}", what, e),
                 };
                 let _ = tx.send(Event::Download(message));
             }

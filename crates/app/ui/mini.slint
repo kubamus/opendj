@@ -65,7 +65,7 @@ component MiniPlay inherits Rectangle {
 }
 
 export component MiniPlayer inherits Window {
-    in property <string> track-title: "Nothing playing";
+    in property <string> track-title: @tr("Nothing playing");
     in property <string> artist;
     in property <image> art-image;
     in property <bool> has-cover;

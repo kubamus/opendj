@@ -9,7 +9,9 @@ use std::sync::atomic::{
 use std::sync::{Arc, Mutex, RwLock};
 
 use crate::arrangement::{Lane, Placed, Timeline};
-use crate::clip::{Clip, DeviceInfo, Io, Note, Sound, Track, MAX_TRACKS, SCENES};
+use crate::clip::{
+    Clip, DeviceInfo, Io, Launch, Note, Scene, Sound, Track, MAX_SCENES, MAX_TRACKS,
+};
 use crate::devices::Settings;
 use crate::engine::{Command, Monitor, Program, Quantize, Routing};
 use crate::scale::Key;
@@ -100,6 +102,35 @@ pub fn is_midi_effect(d: &DeviceInfo) -> bool {
     d.builtin.as_ref().is_some_and(Settings::is_midi_effect)
 }
 
+/// Where a device let go of over the tracks lands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Landing {
+    /// In this track's chain.
+    Track(usize),
+    /// On a new track put in at this place: an audio track, or a MIDI one.
+    NewTrack { at: usize, audio: bool },
+}
+
+/// Where a device dropped on track `to` lands, `to` being the track count
+/// (or more) for the empty space after the last track. An instrument, a
+/// MIDI effect or a sample (`plays_notes`) needs a MIDI track: after the
+/// last track, or on an audio track, it gets a new one, beside the audio
+/// track it was dropped on. An audio effect after the last track gets a
+/// new audio track.
+pub fn landing(audio_tracks: &[bool], to: usize, plays_notes: bool) -> Landing {
+    match audio_tracks.get(to) {
+        None => Landing::NewTrack {
+            at: audio_tracks.len(),
+            audio: !plays_notes,
+        },
+        Some(true) if plays_notes => Landing::NewTrack {
+            at: to + 1,
+            audio: false,
+        },
+        Some(_) => Landing::Track(to),
+    }
+}
+
 /// How many MIDI effects lead the chain: the places before the instrument.
 pub fn midi_effects(chain: &[DeviceInfo]) -> usize {
     chain.iter().take_while(|d| is_midi_effect(d)).count()
@@ -186,6 +217,9 @@ pub struct Controls {
     tracks: RwLock<Arc<Vec<TrackInfo>>>,
     /// The clips, as last sent to the audio thread.
     set: Mutex<Vec<Track>>,
+    /// The scenes' names and colours, one per slot row. Locked after
+    /// `set` where both are.
+    scenes: Mutex<Vec<Scene>>,
     mix: [[AtomicU32; 4]; MAX_TRACKS],
     main: AtomicU32,
     params: [[AtomicU32; PARAMS]; MAX_TRACKS],
@@ -207,8 +241,15 @@ pub struct Controls {
     taps: Mutex<Vec<std::time::Instant>>,
     /// The slot being recorded into, if any.
     recording: Mutex<Option<Recording>>,
+    /// An audio track's slot being recorded into, if any.
+    take: Mutex<Option<AudioTake>>,
+    /// Where audio recordings go.
+    take_folder: Mutex<std::path::PathBuf>,
     /// Bars a new recording stops at, 0 for none (Fixed Length off).
     fixed_bars: AtomicU32,
+    /// Arrangement Record: the Session clips played while it is on, to
+    /// write into the Arrangement; None while off.
+    arr_record: Mutex<Option<ArrRecord>>,
     /// The set before each clip or mixer edit, latest last, and the ones
     /// undone.
     undo: Mutex<History>,
@@ -231,16 +272,39 @@ struct Recording {
     held: Vec<(u8, f64, f32, f64)>,
 }
 
+/// An audio recording into a Session slot.
+struct AudioTake {
+    track: usize,
+    scene: usize,
+    start: f64,
+    fixed: Option<f64>,
+    /// The track's input from `start` on, left and right interleaved.
+    ring: rtrb::Consumer<f32>,
+    samples: Vec<f32>,
+}
+
+/// Seconds of input the recording ring holds between UI ticks.
+const TAKE_RING_SECONDS: f64 = 4.0;
+
 /// How long a new clip being recorded is, until recording stops and it
 /// takes its real length.
 const OPEN_LENGTH: f64 = 1024.0;
 
+/// The set as it was before an edit.
+struct Step {
+    set: Vec<Track>,
+    /// The song's timeline (locators, tempo lane).
+    timeline: Timeline,
+    scenes: Vec<Scene>,
+    /// The edit put a scene in (true) or took one out at this row, so the
+    /// clips playing move with it when it is undone or redone.
+    shift: Option<(usize, bool)>,
+}
+
 #[derive(Default)]
 struct History {
-    /// The set and the song's timeline (locators, tempo lane) before each
-    /// step.
-    undo: Vec<(Vec<Track>, Timeline)>,
-    redo: Vec<(Vec<Track>, Timeline)>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     /// What the last checkpoint was for and when: edits to the same thing
     /// close together are one step (a knob drag, notes being drawn).
     last: Option<(Edit, std::time::Instant)>,
@@ -255,6 +319,44 @@ enum Edit {
     Mixer,
     Record,
     Other,
+}
+
+/// Arrangement Record's state: the clip each track plays now, from where,
+/// and the takes finished.
+#[derive(Default)]
+struct ArrRecord {
+    open: std::collections::BTreeMap<usize, Take>,
+    done: Vec<(usize, Placed)>,
+    /// The song's beat when last seen playing.
+    last_beat: f64,
+}
+
+/// A Session clip playing while Arrangement Record is on.
+struct Take {
+    scene: usize,
+    /// The beat its clip beat 0 falls on.
+    anchor: f64,
+    start: f64,
+    clip: Clip,
+}
+
+impl ArrRecord {
+    /// Ends `track`'s take at `end`: a looped clip from where it started,
+    /// playing on from where it was in its loop.
+    fn close(&mut self, track: usize, end: f64) {
+        let Some(take) = self.open.remove(&track) else {
+            return;
+        };
+        let length = end - take.start;
+        if length < crate::arrangement::MIN_LENGTH || take.clip.beats <= 0.0 {
+            return;
+        }
+        let offset = (take.start - take.anchor).rem_euclid(take.clip.beats);
+        let mut p = Placed::new(take.start, length, take.clip);
+        p.looped = true;
+        p.offset = offset;
+        self.done.push((track, p));
+    }
 }
 
 /// Steps of undo kept.
@@ -289,6 +391,10 @@ impl Controls {
             monitor,
             tracks: RwLock::new(Arc::new(tracks)),
             set: Mutex::new(set.to_vec()),
+            scenes: Mutex::new(vec![
+                Scene::default();
+                set.iter().map(|t| t.slots.len()).max().unwrap_or(0)
+            ]),
             mix: std::array::from_fn(|t| {
                 let [v, p, a, b]: [AtomicU32; 4] = floats(0.0);
                 let track = set.get(t);
@@ -310,7 +416,10 @@ impl Controls {
             metronome: AtomicBool::new(false),
             taps: Mutex::new(Vec::new()),
             recording: Mutex::new(None),
+            take: Mutex::new(None),
+            take_folder: Mutex::new(std::env::temp_dir().join("openDJ Studio Recordings")),
             fixed_bars: AtomicU32::new(0),
+            arr_record: Mutex::new(None),
             undo: Mutex::new(History::default()),
             timeline: Mutex::new(Timeline::default()),
         }
@@ -500,6 +609,9 @@ impl Controls {
         let at = at.min(set.len());
         let color = track.color.unwrap_or_else(|| crate::als::color(at));
         track.color = Some(color);
+        // As many slots as the set has scenes.
+        let rows = set.first().map_or(crate::clip::SCENES, |t| t.slots.len());
+        track.slots.resize(rows, None);
         // The mixer and knobs from `at` on move up one.
         for t in (at + 1..=set.len()).rev() {
             for k in 0..4 {
@@ -787,7 +899,7 @@ impl Controls {
     pub fn steps_slot(&self) -> (usize, usize) {
         let t = self.selected_track();
         let s = self.selected_scene().unwrap_or_else(|| {
-            (0..SCENES)
+            (0..self.scene_count())
                 .find(|&s| self.monitor.slot(t, s) == crate::engine::SlotState::Playing)
                 .unwrap_or(0)
         });
@@ -968,6 +1080,11 @@ impl Controls {
         self.send(Command::Launch { track, scene });
     }
 
+    /// A launch button let go: a Gate or Repeat clip stops.
+    pub fn release(&self, track: usize, scene: usize) {
+        self.send(Command::Release { track, scene });
+    }
+
     pub fn launch_scene(&self, scene: usize) {
         self.send(Command::Scene(scene));
     }
@@ -1108,6 +1225,7 @@ impl Controls {
                 E::Move { from, to } => *from < n && *to <= n && *to != *from && *to != *from + 1,
                 E::Insert { at, .. } => *at <= n,
                 E::Swap { at, .. } | E::Remove { at } => *at < n,
+                E::Transition { at, .. } => *at > 0 && *at < n,
             };
             if !fits {
                 return None;
@@ -1321,6 +1439,13 @@ impl Controls {
     /// Keeps the set as it is before an edit, for undo. Edits to the same
     /// thing close together are one step.
     fn checkpoint(&self, set: &[Track], what: Edit) {
+        self.checkpoint_shift(set, what, None);
+    }
+
+    /// [`Controls::checkpoint`] for an edit that puts a scene in or takes
+    /// one out (`shift`).
+    fn checkpoint_shift(&self, set: &[Track], what: Edit, shift: Option<(usize, bool)>) {
+        let scenes = self.scenes();
         let Ok(mut h) = self.undo.lock() else {
             return;
         };
@@ -1329,11 +1454,16 @@ impl Controls {
             && h.last
                 .is_some_and(|(w, at)| w == what && now.duration_since(at) < UNDO_JOIN);
         h.last = Some((what, now));
-        if joined {
+        if joined && shift.is_none() {
             return;
         }
         let timeline = self.timeline();
-        h.undo.push((set.to_vec(), timeline));
+        h.undo.push(Step {
+            set: set.to_vec(),
+            timeline,
+            scenes,
+            shift,
+        });
         if h.undo.len() > UNDO_STEPS {
             h.undo.remove(0);
         }
@@ -1359,10 +1489,21 @@ impl Controls {
         let Ok(mut h) = self.undo.lock() else {
             return false;
         };
-        let Some((back, timeline)) = (if redo { h.redo.pop() } else { h.undo.pop() }) else {
+        let Some(step) = (if redo { h.redo.pop() } else { h.undo.pop() }) else {
             return false;
         };
+        let Step {
+            set: back,
+            timeline,
+            scenes,
+            shift,
+        } = step;
         let now = std::mem::replace(&mut *set, back);
+        let now_scenes = self
+            .scenes
+            .lock()
+            .map(|mut s| std::mem::replace(&mut *s, scenes))
+            .unwrap_or_default();
         let now_timeline = match self.timeline.lock() {
             Ok(mut t) => {
                 let before = std::mem::replace(&mut *t, timeline);
@@ -1371,14 +1512,32 @@ impl Controls {
             }
             Err(_) => Timeline::default(),
         };
+        let now = Step {
+            set: now,
+            timeline: now_timeline,
+            scenes: now_scenes,
+            shift,
+        };
         if redo {
-            h.undo.push((now, now_timeline));
+            h.undo.push(now);
         } else {
-            h.redo.push((now, now_timeline));
+            h.redo.push(now);
         }
         h.last = None;
         drop(h);
-        self.send(Command::Program(Program::compile(&set)));
+        match shift {
+            // Redo makes the edit again; undo makes the opposite one.
+            Some((at, insert)) => {
+                let insert = if redo { insert } else { !insert };
+                self.send(Command::Scenes {
+                    at,
+                    insert,
+                    program: Program::compile(&set),
+                });
+                self.scenes_moved(at, insert);
+            }
+            None => self.send(Command::Program(Program::compile(&set))),
+        }
         self.send(Command::Audible(crate::engine::audible(&set)));
         drop(set);
         self.bump();
@@ -1393,6 +1552,200 @@ impl Controls {
             .lock()
             .ok()
             .and_then(|r| r.as_ref().map(|r| (r.track, r.scene)))
+            .or_else(|| {
+                self.take
+                    .lock()
+                    .ok()
+                    .and_then(|k| k.as_ref().map(|k| (k.track, k.scene)))
+            })
+    }
+
+    /// Where audio recordings into slots are written: the set's folder's
+    /// "Recorded" folder, as the app picks it.
+    pub fn set_take_folder(&self, folder: std::path::PathBuf) {
+        if let Ok(mut f) = self.take_folder.lock() {
+            *f = folder;
+        }
+    }
+
+    /// Records an audio track's input into an empty slot: the clip starts
+    /// on the next launch point (at once when the song is stopped), and
+    /// ends at Fixed Length or when it is stopped (or recorded again).
+    fn record_audio(&self, track: usize, scene: usize) -> bool {
+        if self.has_clip(track, scene) {
+            return false;
+        }
+        let playing = self.monitor.playing();
+        let start = if playing {
+            crate::engine::next_launch(self.monitor.beat(), self.quantize())
+        } else {
+            0.0
+        };
+        let fixed = self.fixed_length().map(|b| b as f64 * 4.0);
+        {
+            let Ok(mut set) = self.set.lock() else {
+                return false;
+            };
+            self.checkpoint(&set, Edit::Record);
+            set[track].slots[scene] = Some(Clip::new(
+                "Recording",
+                fixed.unwrap_or(OPEN_LENGTH),
+                Vec::new(),
+            ));
+            self.send(Command::Program(Program::compile(&set)));
+        }
+        let size = (self.monitor.rate() * TAKE_RING_SECONDS) as usize * 2;
+        let (tx, rx) = rtrb::RingBuffer::new(size);
+        self.send(Command::RecordAudio(Some(crate::engine::TakeTap {
+            track,
+            from: start,
+            ring: Box::new(tx),
+        })));
+        if !playing {
+            self.set_playing(true);
+        }
+        self.launch(track, scene);
+        if let Ok(mut k) = self.take.lock() {
+            *k = Some(AudioTake {
+                track,
+                scene,
+                start,
+                fixed,
+                ring: rx,
+                samples: Vec::new(),
+            });
+        }
+        self.bump();
+        true
+    }
+
+    /// Moves what the audio thread recorded into the take; stops it at
+    /// Fixed Length or when its clip stopped. Called every few ms.
+    fn take_tick(&self) {
+        let beat = self.monitor.beat();
+        let done = {
+            let Ok(mut guard) = self.take.lock() else {
+                return;
+            };
+            let Some(k) = guard.as_mut() else { return };
+            let n = k.ring.slots();
+            if let Ok(chunk) = k.ring.read_chunk(n) {
+                let (a, b) = chunk.as_slices();
+                k.samples.extend_from_slice(a);
+                k.samples.extend_from_slice(b);
+                chunk.commit_all();
+            }
+            let full = k.fixed.is_some_and(|len| beat >= k.start + len - 1e-6);
+            let stopped = beat > k.start + 0.5
+                && self.monitor.slot(k.track, k.scene) != crate::engine::SlotState::Playing;
+            full || stopped
+        };
+        if done {
+            self.end_take(true);
+        }
+    }
+
+    /// Ends an audio recording: the clip gets its length (whole bars, or
+    /// Fixed Length's), and the recording is written beside the set and
+    /// played warped to the song's tempo. `keep` false drops the clip.
+    fn end_take(&self, keep: bool) {
+        let Some(mut k) = self.take.lock().ok().and_then(|mut k| k.take()) else {
+            return;
+        };
+        self.send(Command::RecordAudio(None));
+        let n = k.ring.slots();
+        if let Ok(chunk) = k.ring.read_chunk(n) {
+            let (a, b) = chunk.as_slices();
+            k.samples.extend_from_slice(a);
+            k.samples.extend_from_slice(b);
+            chunk.commit_all();
+        }
+        let rate = self.monitor.rate();
+        let tempo = self.monitor.tempo().max(1.0);
+        let seconds = k.samples.len() as f64 / 2.0 / rate;
+        let recorded = seconds * tempo / 60.0;
+        let beats = k
+            .fixed
+            .unwrap_or_else(|| (recorded / 4.0).ceil().max(1.0) * 4.0);
+        let written = (keep && !k.samples.is_empty())
+            .then(|| self.write_take(&k, rate))
+            .flatten();
+        let Ok(mut set) = self.set.lock() else {
+            return;
+        };
+        let Some(slot) = set.get_mut(k.track).and_then(|t| t.slots.get_mut(k.scene)) else {
+            return;
+        };
+        match written {
+            Some(path) => {
+                let frames: Vec<[f32; 2]> = k.samples.as_chunks::<2>().0.to_vec();
+                let mut clip = Clip::new(
+                    path.file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("Recording"),
+                    beats,
+                    Vec::new(),
+                );
+                clip.audio = Some(crate::clip::AudioClip {
+                    path,
+                    data: Some(Arc::new(opendj_engine::track::Audio::from_frames(
+                        rate as u32,
+                        frames,
+                    ))),
+                    stream: None,
+                    // Recorded at the song's tempo: beat b is b beats of
+                    // seconds in.
+                    warp: vec![(0.0, 0.0), (beats, beats * 60.0 / tempo)],
+                    start: 0.0,
+                    gain: 1.0,
+                    vinyl: false,
+                    pitch: 0.0,
+                    begin: None,
+                    once: false,
+                });
+                *slot = Some(clip);
+            }
+            None => *slot = None,
+        }
+        self.send(Command::Program(Program::compile(&set)));
+        drop(set);
+        self.bump();
+    }
+
+    /// Writes a take as a 32-bit float WAV in the recordings folder, named
+    /// after its track; None if it can't be written.
+    fn write_take(&self, k: &AudioTake, rate: f64) -> Option<std::path::PathBuf> {
+        let folder = self.take_folder.lock().ok()?.clone();
+        std::fs::create_dir_all(&folder).ok()?;
+        let name = self
+            .tracks()
+            .get(k.track)
+            .map_or_else(|| "Audio".to_string(), |t| t.name.clone());
+        let name: String = name
+            .chars()
+            .map(|c| {
+                if c.is_alphanumeric() || c == ' ' || c == '-' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let path = (1..10_000)
+            .map(|n| folder.join(format!("{} {n}.wav", name.trim())))
+            .find(|p| !p.exists())?;
+        let spec = hound::WavSpec {
+            channels: 2,
+            sample_rate: rate as u32,
+            bits_per_sample: 32,
+            sample_format: hound::SampleFormat::Float,
+        };
+        let mut w = hound::WavWriter::create(&path, spec).ok()?;
+        for v in &k.samples {
+            w.write_sample(*v).ok()?;
+        }
+        w.finalize().ok()?;
+        Some(path)
     }
 
     /// Bars a new recording stops at (Fixed Length), None when it is off.
@@ -1423,8 +1776,11 @@ impl Controls {
         let Some(info) = tracks.get(track) else {
             return false;
         };
-        if info.sound == Sound::Audio || scene >= SCENES || self.frozen(track) {
+        if scene >= self.scene_count() || self.frozen(track) {
             return false;
+        }
+        if info.sound == Sound::Audio {
+            return self.record_audio(track, scene);
         }
         let new = !self.has_clip(track, scene);
         if !new && self.notes(track, scene).is_none() {
@@ -1479,6 +1835,7 @@ impl Controls {
     /// (at least one), or Fixed Length's. `keep` false drops a new clip
     /// (undo while recording).
     fn end_recording(&self, keep: bool) {
+        self.end_take(keep);
         let Some(mut r) = self.recording.lock().ok().and_then(|mut r| r.take()) else {
             return;
         };
@@ -1510,6 +1867,7 @@ impl Controls {
     /// Stops recording when a fixed-length recording has its length, or
     /// its clip stopped; called every few milliseconds.
     pub fn record_tick(&self) {
+        self.take_tick();
         let beat = self.monitor.beat();
         let done = self.recording.lock().ok().is_some_and(|r| {
             r.as_ref().is_some_and(|r| {
@@ -1561,10 +1919,15 @@ impl Controls {
     fn clip_position(&self, r: &Recording) -> Option<f64> {
         let (beats, start) = self.with_clip(r.track, r.scene, |c| (c.beats, c.loop_start))?;
         let p = self.monitor.progress(r.track) as f64;
+        // What the player hears is late by the wait for the track with
+        // the most latency: the note belongs where it was heard.
+        let late = self.monitor.late_beats();
         if r.new {
-            Some((self.monitor.beat() - r.start).max(0.0))
+            Some((self.monitor.beat() - late - r.start).max(0.0))
+        } else if p >= 0.0 && beats > 0.0 {
+            Some(start + (p * beats - late).rem_euclid(beats))
         } else if p >= 0.0 {
-            Some(start + p * beats)
+            Some(start)
         } else {
             None
         }
@@ -1589,6 +1952,118 @@ impl Controls {
         self.send(Command::Program(Program::compile(&set)));
         drop(set);
         self.bump();
+    }
+
+    // ---------------------------------------------- Arrangement Record
+
+    /// Whether Arrangement Record is on.
+    pub fn arrangement_recording(&self) -> bool {
+        self.arr_record.lock().is_ok_and(|r| r.is_some())
+    }
+
+    /// Arrangement Record on or off. While on and the song plays, each
+    /// Session clip played goes into the Arrangement where it played, as
+    /// a looped clip; they land as one undo step when it goes off or the
+    /// song stops.
+    pub fn set_arrangement_record(&self, on: bool) {
+        if on {
+            if let Ok(mut r) = self.arr_record.lock() {
+                r.get_or_insert_with(ArrRecord::default);
+            }
+        } else {
+            self.arrangement_record_tick();
+            let taken = self.arr_record.lock().ok().and_then(|mut r| r.take());
+            if let Some(mut r) = taken {
+                let end = r.last_beat;
+                let open: Vec<usize> = r.open.keys().copied().collect();
+                for t in open {
+                    r.close(t, end);
+                }
+                self.write_takes(r.done);
+            }
+        }
+        self.bump();
+    }
+
+    /// Follows the Session while Arrangement Record is on; called every
+    /// few milliseconds.
+    pub fn arrangement_record_tick(&self) {
+        let Ok(mut guard) = self.arr_record.lock() else {
+            return;
+        };
+        let Some(r) = guard.as_mut() else { return };
+        let m = &self.monitor;
+        let beat = m.beat();
+        if !m.playing() {
+            // The song stopped: what played so far lands, and recording
+            // goes on from the next play.
+            if !r.open.is_empty() {
+                let end = r.last_beat;
+                let open: Vec<usize> = r.open.keys().copied().collect();
+                for t in open {
+                    r.close(t, end);
+                }
+                let done = std::mem::take(&mut r.done);
+                drop(guard);
+                self.write_takes(done);
+            }
+            return;
+        }
+        r.last_beat = beat;
+        let tracks = self.tracks().len();
+        for t in 0..tracks {
+            let now = m.session_clip(t);
+            let open = r.open.get(&t).map(|o| (o.scene, o.anchor));
+            if now.map(|(s, a)| (s, a.to_bits())) == open.map(|(s, a)| (s, a.to_bits())) {
+                continue;
+            }
+            // It switched (or stopped) on its launch point, or just now.
+            let switched = m.switched(t);
+            let at = if switched.is_finite() && switched <= beat + 1e-6 {
+                switched
+            } else {
+                beat
+            };
+            if open.is_some() {
+                r.close(t, at);
+            }
+            if let Some((scene, anchor)) = now {
+                let clip = self
+                    .set
+                    .lock()
+                    .ok()
+                    .and_then(|s| s.get(t)?.slots.get(scene)?.clone());
+                if let Some(clip) = clip {
+                    let start = at.max(anchor).min(beat);
+                    r.open.insert(
+                        t,
+                        Take {
+                            scene,
+                            anchor,
+                            start,
+                            clip,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
+    /// Writes recorded takes into the Arrangement as one undo step, each
+    /// clearing what was under it.
+    fn write_takes(&self, done: Vec<(usize, Placed)>) {
+        if done.is_empty() {
+            return;
+        }
+        self.edit_arrangements(|tracks, _| {
+            for (t, p) in done {
+                let Some(track) = tracks.get_mut(t) else {
+                    continue;
+                };
+                crate::arrangement::clear(&mut track.arrangement, p.start, p.end());
+                track.arrangement.push(p);
+            }
+        });
     }
 
     // ------------------------------------------------- mute and solo
@@ -1651,6 +2126,187 @@ impl Controls {
         self.bump();
     }
 
+    // ------------------------------------------------------- scenes
+
+    /// The scenes' names and colours, one per slot row.
+    pub fn scenes(&self) -> Vec<Scene> {
+        self.scenes.lock().map(|s| s.clone()).unwrap_or_default()
+    }
+
+    /// How many slot rows (scenes) the set has.
+    pub fn scene_count(&self) -> usize {
+        self.scenes.lock().map_or(0, |s| s.len())
+    }
+
+    /// Names and colours the set opened with; rows past the set's slots
+    /// are dropped and missing ones added unnamed.
+    pub fn set_scenes(&self, mut scenes: Vec<Scene>) {
+        let rows = self
+            .set
+            .lock()
+            .map_or(0, |s| s.iter().map(|t| t.slots.len()).max().unwrap_or(0));
+        scenes.resize(rows, Scene::default());
+        if let Ok(mut s) = self.scenes.lock() {
+            *s = scenes;
+        }
+        self.bump();
+    }
+
+    /// A scene's name as the grid shows it: its own, else its number.
+    pub fn scene_name(&self, scene: usize) -> String {
+        match self.scenes.lock().ok().and_then(|s| s.get(scene).cloned()) {
+            Some(s) if !s.name.is_empty() => s.name,
+            _ => (scene + 1).to_string(),
+        }
+    }
+
+    /// Puts an empty scene in at `at` (the rows from there on move down
+    /// one), or with `copy` a copy of scene `copy`'s clips. False once the
+    /// set has [`MAX_SCENES`].
+    fn put_scene(&self, at: usize, copy: Option<usize>) -> bool {
+        let Ok(mut set) = self.set.lock() else {
+            return false;
+        };
+        let rows = self.scene_count();
+        if rows >= MAX_SCENES || at > rows {
+            return false;
+        }
+        self.checkpoint_shift(&set, Edit::Other, Some((at, true)));
+        for t in set.iter_mut() {
+            t.slots.resize(rows, None);
+            let clip = copy.and_then(|c| t.slots.get(c).cloned().flatten());
+            t.slots.insert(at, clip);
+        }
+        if let Ok(mut s) = self.scenes.lock() {
+            let scene = copy.and_then(|c| s.get(c).cloned()).unwrap_or_default();
+            let at = at.min(s.len());
+            s.insert(at, scene);
+        }
+        self.send(Command::Scenes {
+            at,
+            insert: true,
+            program: Program::compile(&set),
+        });
+        drop(set);
+        self.scenes_moved(at, true);
+        self.bump();
+        true
+    }
+
+    /// An empty scene at `at`.
+    pub fn insert_scene(&self, at: usize) -> bool {
+        self.put_scene(at, None)
+    }
+
+    /// A copy of `scene` (its clips, name and colour) just below it, which
+    /// is selected.
+    pub fn duplicate_scene(&self, scene: usize) -> bool {
+        if scene >= self.scene_count() || !self.put_scene(scene + 1, Some(scene)) {
+            return false;
+        }
+        self.select(self.selected_track(), Some(scene + 1));
+        true
+    }
+
+    /// Takes scene `scene` out with its clips (the rows below move up
+    /// one); its clips playing stop. False for the set's last scene.
+    pub fn delete_scene(&self, scene: usize) -> bool {
+        self.end_recording(true);
+        let Ok(mut set) = self.set.lock() else {
+            return false;
+        };
+        let rows = self.scene_count();
+        if rows <= 1 || scene >= rows {
+            return false;
+        }
+        self.checkpoint_shift(&set, Edit::Other, Some((scene, false)));
+        for t in set.iter_mut() {
+            if scene < t.slots.len() {
+                t.slots.remove(scene);
+            }
+        }
+        if let Ok(mut s) = self.scenes.lock() {
+            if scene < s.len() {
+                s.remove(scene);
+            }
+        }
+        self.send(Command::Scenes {
+            at: scene,
+            insert: false,
+            program: Program::compile(&set),
+        });
+        drop(set);
+        self.scenes_moved(scene, false);
+        self.bump();
+        true
+    }
+
+    /// Names scene `scene`; an empty name shows its number.
+    pub fn rename_scene(&self, scene: usize, name: &str) {
+        self.edit_scene(scene, |s| s.name = name.trim().to_string());
+    }
+
+    /// Colours scene `scene`, or takes its colour away.
+    pub fn set_scene_color(&self, scene: usize, color: Option<u32>) {
+        self.edit_scene(scene, |s| s.color = color);
+    }
+
+    fn edit_scene(&self, scene: usize, f: impl FnOnce(&mut Scene)) {
+        let Ok(set) = self.set.lock() else {
+            return;
+        };
+        if scene >= self.scene_count() {
+            return;
+        }
+        self.checkpoint(&set, Edit::Other);
+        drop(set);
+        if let Ok(mut s) = self.scenes.lock() {
+            if let Some(s) = s.get_mut(scene) {
+                f(s);
+            }
+        }
+        self.bump();
+    }
+
+    /// Keeps the selected scene, a recording and Arrangement Record's
+    /// takes on their rows once a scene went in at `at` (`insert`) or
+    /// came out there.
+    fn scenes_moved(&self, at: usize, insert: bool) {
+        let moved = |s: usize| -> Option<usize> {
+            if s < at {
+                Some(s)
+            } else if insert {
+                Some(s + 1)
+            } else if s == at {
+                None
+            } else {
+                Some(s - 1)
+            }
+        };
+        if let Some(s) = self.selected_scene() {
+            let rows = self.scene_count();
+            let s = moved(s).unwrap_or(at).min(rows.saturating_sub(1));
+            self.selected_scene.store(s as i32, Ordering::Relaxed);
+        }
+        if let Ok(mut rec) = self.recording.lock() {
+            if let Some(r) = rec.as_mut() {
+                match moved(r.scene) {
+                    Some(s) => r.scene = s,
+                    None => *rec = None,
+                }
+            }
+        }
+        if let Ok(mut arr) = self.arr_record.lock() {
+            if let Some(a) = arr.as_mut() {
+                for take in a.open.values_mut() {
+                    if let Some(s) = moved(take.scene) {
+                        take.scene = s;
+                    }
+                }
+            }
+        }
+    }
+
     // -------------------------------------------------------- clips
 
     /// The first empty slot on the track from `from` down.
@@ -1658,6 +2314,157 @@ impl Controls {
         let set = self.set.lock().ok()?;
         let slots = &set.get(track)?.slots;
         (from..slots.len()).find(|&s| slots[s].is_none())
+    }
+
+    /// What a slot shows: its clip's name, loop length in beats and own
+    /// colour; None when it is empty.
+    pub fn slot_view(&self, track: usize, scene: usize) -> Option<(String, f64, Option<u32>)> {
+        let set = self.set.lock().ok()?;
+        let c = set.get(track)?.slots.get(scene)?.as_ref()?;
+        Some((c.name.clone(), c.beats, c.color))
+    }
+
+    /// The clip in a slot, as the set has it.
+    pub fn clip(&self, track: usize, scene: usize) -> Option<Clip> {
+        let set = self.set.lock().ok()?;
+        set.get(track)?.slots.get(scene)?.clone()
+    }
+
+    /// Puts `clip` in a slot over what is there, or with None empties it.
+    /// Recordings only go to audio tracks and note clips only to the
+    /// others; a frozen track takes nothing. One undo step.
+    pub fn put_clip(&self, track: usize, scene: usize, clip: Option<Clip>) -> bool {
+        if self.frozen(track) {
+            return false;
+        }
+        if clip.is_none() && self.recording() == Some((track, scene)) {
+            self.end_recording(false);
+        }
+        let Ok(mut set) = self.set.lock() else {
+            return false;
+        };
+        let fits = set.get(track).is_some_and(|t| {
+            scene < t.slots.len()
+                && clip
+                    .as_ref()
+                    .is_none_or(|c| (t.sound == Sound::Audio) == c.audio.is_some())
+        });
+        if !fits {
+            return false;
+        }
+        self.checkpoint(&set, Edit::Other);
+        set[track].slots[scene] = clip;
+        self.send(Command::Program(Program::compile(&set)));
+        drop(set);
+        self.bump();
+        true
+    }
+
+    /// Moves a slot's clip to another slot (over what is there), or with
+    /// `copy` copies it. One undo step.
+    pub fn move_clip(&self, from: (usize, usize), to: (usize, usize), copy: bool) -> bool {
+        if from == to || self.frozen(from.0) || self.frozen(to.0) {
+            return false;
+        }
+        let Ok(mut set) = self.set.lock() else {
+            return false;
+        };
+        let Some(mut clip) = set
+            .get(from.0)
+            .and_then(|t| t.slots.get(from.1).cloned().flatten())
+        else {
+            return false;
+        };
+        // On another track it keeps the colour it showed.
+        if from.0 != to.0 && clip.color.is_none() {
+            clip.color = set[from.0].color;
+        }
+        let fits = set.get(to.0).is_some_and(|t| {
+            to.1 < t.slots.len() && (t.sound == Sound::Audio) == clip.audio.is_some()
+        });
+        if !fits {
+            return false;
+        }
+        self.checkpoint(&set, Edit::Other);
+        if !copy {
+            set[from.0].slots[from.1] = None;
+        }
+        set[to.0].slots[to.1] = Some(clip);
+        self.send(Command::Program(Program::compile(&set)));
+        drop(set);
+        self.bump();
+        true
+    }
+
+    /// Copies a slot's clip into the next empty slot below it (a scene is
+    /// put in when there is none), selects it and returns its scene.
+    pub fn duplicate_clip(&self, track: usize, scene: usize) -> Option<usize> {
+        self.clip(track, scene)?;
+        let to = match self.next_empty(track, scene + 1) {
+            Some(s) => s,
+            None => {
+                let at = self.scene_count();
+                if !self.insert_scene(at) {
+                    return None;
+                }
+                at
+            }
+        };
+        if !self.move_clip((track, scene), (track, to), true) {
+            return None;
+        }
+        self.select(track, Some(to));
+        Some(to)
+    }
+
+    /// Names a slot's clip.
+    pub fn rename_clip(&self, track: usize, scene: usize, name: &str) -> bool {
+        let name = name.trim().to_string();
+        self.edit_clip(track, scene, |c| c.name = name)
+    }
+
+    /// Colours a slot's clip, or with None gives it the track's colour.
+    pub fn set_clip_color(&self, track: usize, scene: usize, color: Option<u32>) -> bool {
+        self.edit_clip(track, scene, |c| c.color = color)
+    }
+
+    /// Changes a slot's clip's launch settings as one undo step.
+    pub fn set_launch(&self, track: usize, scene: usize, f: impl FnOnce(&mut Launch)) -> bool {
+        self.edit_clip(track, scene, |c| f(&mut c.launch))
+    }
+
+    /// Makes one change to the audio clip in a slot from its editor (see
+    /// [`AudioSet`]), as one undo step with the changes just before it.
+    pub fn set_audio(&self, track: usize, scene: usize, set: crate::clip::AudioSet) -> bool {
+        let changes = self
+            .clip(track, scene)
+            .is_some_and(|mut c| c.set_audio(set));
+        changes
+            && self.edit_clip(track, scene, |c| {
+                c.set_audio(set);
+            })
+    }
+
+    /// Changes a slot's clip as one undo step; false for an empty slot.
+    fn edit_clip(&self, track: usize, scene: usize, f: impl FnOnce(&mut Clip)) -> bool {
+        let Ok(mut set) = self.set.lock() else {
+            return false;
+        };
+        if set
+            .get(track)
+            .and_then(|t| t.slots.get(scene))
+            .is_none_or(Option::is_none)
+        {
+            return false;
+        }
+        self.checkpoint(&set, Edit::Clip(track, scene));
+        if let Some(c) = set[track].slots[scene].as_mut() {
+            f(c);
+        }
+        self.send(Command::Program(Program::compile(&set)));
+        drop(set);
+        self.bump();
+        true
     }
 
     /// Copies the clip in `from_track`'s slot `from` to `to_track`'s slot
@@ -1767,7 +2574,7 @@ impl Controls {
             self.selected_track.store(track, Ordering::Relaxed);
         }
         self.selected_scene.store(
-            scene.map_or(-1, |s| s.min(SCENES - 1) as i32),
+            scene.map_or(-1, |s| s.min(self.scene_count().saturating_sub(1)) as i32),
             Ordering::Relaxed,
         );
         self.bump();
@@ -1977,7 +2784,36 @@ impl ChainEdit<'_> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_dropped_device_lands_on_a_track_that_can_take_it() {
+        // MIDI, audio, MIDI.
+        let tracks = [false, true, false];
+        assert_eq!(landing(&tracks, 0, true), Landing::Track(0));
+        assert_eq!(landing(&tracks, 1, false), Landing::Track(1));
+        // An instrument on an audio track: a new MIDI track beside it.
+        assert_eq!(
+            landing(&tracks, 1, true),
+            Landing::NewTrack {
+                at: 2,
+                audio: false
+            }
+        );
+        // After the last track: a new one, of the kind the device needs.
+        assert_eq!(
+            landing(&tracks, 3, true),
+            Landing::NewTrack {
+                at: 3,
+                audio: false
+            }
+        );
+        assert_eq!(
+            landing(&tracks, 9, false),
+            Landing::NewTrack { at: 3, audio: true }
+        );
+    }
+
     use super::*;
+    use crate::clip::SCENES;
 
     #[test]
     fn faders_and_text() {
@@ -2041,6 +2877,115 @@ mod tests {
         assert_eq!(c.arrangement(0).len(), 1);
         assert!(c.remove_take(0, 0));
         assert!(c.takes(0).is_empty());
+    }
+
+    /// An audio track's input recorded into an empty slot: a WAV of whole
+    /// bars, warped to the song, that plays back.
+    #[test]
+    fn records_audio_into_a_slot() {
+        use crate::engine::{SlotState, Studio};
+        let mut set = vec![Track::new("Mic", Sound::Audio, vec![None; SCENES])];
+        set[0].io.audio_in = Some((0, false));
+        set[0].io.armed = true;
+        let (mut studio, remote) = Studio::new(&set, 48_000.0, 120.0);
+        let (mut tx, rx) = rtrb::RingBuffer::new(48_000);
+        studio.set_input(rx, 1);
+        let c = Controls::new(&set, &[0; 4], remote.commands, remote.monitor.clone());
+        let dir = std::env::temp_dir().join(format!("studio-take-{}", std::process::id()));
+        c.set_take_folder(dir.clone());
+        let m = remote.monitor;
+        assert!(c.record(0, 2));
+        assert_eq!(c.recording(), Some((0, 2)));
+        let mut out = vec![[0.0f32; 2]; 256];
+        // One and a half bars at 120 BPM: 3 seconds of a steady 0.25.
+        for _ in 0..(3 * 48_000 / 256) {
+            for _ in 0..256 {
+                let _ = tx.push(0.25);
+            }
+            studio.process(&mut out);
+            c.record_tick();
+        }
+        assert_eq!(m.slot(0, 2), SlotState::Playing);
+        // Recording again stops it.
+        assert!(c.record(0, 2));
+        assert_eq!(c.recording(), None);
+        let clip = c.clip(0, 2).expect("recorded clip");
+        assert_eq!(clip.beats, 8.0, "two whole bars");
+        let a = clip.audio.expect("audio");
+        assert!(a.path.starts_with(&dir) && a.path.exists(), "{:?}", a.path);
+        assert_eq!(a.warp, vec![(0.0, 0.0), (8.0, 4.0)]);
+        let wav = hound::WavReader::open(&a.path).expect("wav");
+        let frames = wav.duration() as f64;
+        assert!((frames / 48_000.0 - 3.0).abs() < 0.05, "{frames}");
+        let data = a.data.expect("decoded");
+        assert_eq!(data.sample_rate, 48_000);
+        let _ = std::fs::remove_dir_all(dir);
+        // MIDI-style refusals: a slot with a clip isn't recorded over.
+        assert!(!c.record(0, 2));
+    }
+
+    #[test]
+    fn scenes_go_in_and_out_with_the_clips_playing() {
+        use crate::engine::{SlotState, Studio};
+        let set = crate::clip::demo_set();
+        let (mut studio, remote) = Studio::new(&set, 48_000.0, 120.0);
+        let c = Controls::new(&set, &[0; 4], remote.commands, remote.monitor.clone());
+        let m = remote.monitor;
+        let mut out = vec![[0.0f32; 2]; 256];
+        let mut run = |studio: &mut Studio, blocks: usize| {
+            for _ in 0..blocks {
+                studio.process(&mut out);
+            }
+        };
+        c.set_scenes(vec![Scene {
+            name: "Intro".into(),
+            color: None,
+        }]);
+        assert_eq!(c.scene_count(), SCENES);
+        assert_eq!(
+            (c.scene_name(0), c.scene_name(1)),
+            ("Intro".into(), "2".into())
+        );
+        let name = |t, s| c.clip_info(t, s).map(|(n, _)| n);
+        let second = name(0, 1);
+        c.launch(0, 1);
+        run(&mut studio, 400);
+        assert_eq!(m.slot(0, 1), SlotState::Playing);
+        // A scene above it: the clip plays on, a row down.
+        assert!(c.insert_scene(0));
+        run(&mut studio, 2);
+        assert_eq!(c.scene_count(), SCENES + 1);
+        assert_eq!(name(0, 2), second);
+        assert_eq!(m.slot(0, 2), SlotState::Playing);
+        assert_eq!(m.slot(0, 0), SlotState::Empty);
+        assert_eq!(c.scene_name(1), "Intro");
+        // Duplicated: a copy below, selected; the original keeps playing.
+        assert!(c.duplicate_scene(2));
+        run(&mut studio, 2);
+        assert_eq!((name(0, 3), c.selected_scene()), (second.clone(), Some(3)));
+        assert_eq!(m.slot(0, 2), SlotState::Playing);
+        // Undo takes the copy out, then the empty scene; the clip follows.
+        assert!(c.undo(false) && c.undo(false));
+        run(&mut studio, 2);
+        assert_eq!(c.scene_count(), SCENES);
+        assert_eq!(m.slot(0, 1), SlotState::Playing);
+        assert_eq!(c.scene_name(0), "Intro");
+        assert!(c.undo(true));
+        run(&mut studio, 2);
+        assert_eq!(m.slot(0, 2), SlotState::Playing);
+        // Its own scene taken out: it stops at the next launch point.
+        assert!(c.delete_scene(2));
+        run(&mut studio, 400);
+        assert_eq!(c.scene_count(), SCENES);
+        assert!((0..SCENES).all(|s| m.slot(0, s) != SlotState::Playing));
+        c.rename_scene(0, "  Verse ");
+        assert_eq!(c.scene_name(0), "Verse");
+        // The last scene stays.
+        while c.scene_count() > 1 {
+            assert!(c.delete_scene(0));
+        }
+        assert!(!c.delete_scene(0));
+        assert!(c.snapshot().iter().all(|t| t.slots.len() == 1));
     }
 
     #[test]
@@ -2112,6 +3057,45 @@ mod tests {
     }
 
     #[test]
+    fn arrangement_record_writes_the_session_clips_played() {
+        let mut t = Track::new("Keys", Sound::Lead, vec![None; SCENES]);
+        t.slots[0] = Some(Clip::new("A", 4.0, vec![Note::new(0.0, 1.0, 60, 1.0)]));
+        t.slots[1] = Some(Clip::new("B", 2.0, vec![Note::new(0.0, 1.0, 62, 1.0)]));
+        let (mut studio, c) = live(&[t]);
+        let tick = |studio: &mut crate::engine::Studio, beat: f64| {
+            let mut out = vec![[0.0f32; 2]; 256];
+            for _ in 0..20_000 {
+                studio.process(&mut out);
+                c.arrangement_record_tick();
+                if c.monitor.beat() >= beat {
+                    return;
+                }
+            }
+            panic!("never got to {beat}");
+        };
+        c.set_arrangement_record(true);
+        c.launch(0, 0);
+        c.set_playing(true);
+        tick(&mut studio, 6.0);
+        // B from the next bar, then stopped a bar later.
+        c.launch(0, 1);
+        tick(&mut studio, 10.0);
+        c.stop(0);
+        tick(&mut studio, 13.0);
+        c.set_arrangement_record(false);
+        let arr = c.arrangement(0);
+        let got: Vec<(&str, f64, f64, bool)> = arr
+            .iter()
+            .map(|p| (p.clip.name.as_str(), p.start, p.length, p.looped))
+            .collect();
+        assert_eq!(got, [("A", 0.0, 8.0, true), ("B", 8.0, 4.0, true)]);
+        assert!(!c.arrangement_recording());
+        // One undo takes them all out.
+        assert!(c.undo(false));
+        assert!(c.arrangement(0).is_empty());
+    }
+
+    #[test]
     fn recording_makes_a_clip_of_the_bars_played() {
         let mut set = crate::clip::demo_set();
         set[0].slots[7] = None;
@@ -2141,6 +3125,45 @@ mod tests {
         assert!(!c.has_clip(0, 7));
         assert!(c.undo(true));
         assert_eq!(c.notes(0, 7).map(|n| n.1.len()), Some(2));
+    }
+
+    /// Under delay compensation everything is heard late, so a note
+    /// played to what is heard is recorded that much earlier.
+    #[test]
+    fn a_recorded_note_lands_where_it_was_heard() {
+        let mut set = crate::clip::demo_set();
+        set[0].slots[7] = None;
+        set[1].devices = vec![crate::clip::DeviceInfo {
+            name: "Limiter".into(),
+            kind: "Built-in".into(),
+            on: true,
+            plugin: None,
+            builtin: Some(crate::devices::Settings::Limiter(
+                crate::limiter::LimiterSettings {
+                    lookahead: 2,
+                    ..Default::default()
+                },
+            )),
+        }];
+        let (mut studio, c) = live(&set);
+        studio.engine.compensate = true;
+        assert!(c.record(0, 7));
+        until(&mut studio, &c, 1.0);
+        // 287 frames at 120 BPM and 48 kHz.
+        let late = c.monitor.late_beats();
+        assert!((late - 287.0 / 24_000.0).abs() < 1e-9, "{late}");
+        assert_eq!(c.monitor.heard(), c.monitor.beat() - late);
+        let played = c.monitor.beat();
+        c.note(0, 60, 0.8);
+        until(&mut studio, &c, 1.5);
+        c.note(0, 60, 0.0);
+        assert!(c.record(0, 7));
+        let (_, notes) = c.notes(0, 7).expect("a note clip");
+        assert!(
+            (notes[0].start - (played - late)).abs() < 1e-9,
+            "{:?}",
+            notes[0]
+        );
     }
 
     #[test]
@@ -2224,6 +3247,10 @@ mod tests {
                 warp: Vec::new(),
                 start: 0.0,
                 gain: 1.0,
+                vinyl: false,
+                pitch: 0.0,
+                begin: None,
+                once: false,
             });
             Placed::new(0.0, length, clip)
         };
@@ -2232,6 +3259,7 @@ mod tests {
         let first = Edit::Insert {
             at: 0,
             placed: song("a", 64.0),
+            mix: crate::tracklist::MIX_BEATS,
         };
         assert_eq!(c.edit_tracklist(first), None);
         let decks: Vec<Track> = (1..=2)
@@ -2241,14 +3269,16 @@ mod tests {
         assert_eq!(
             c.edit_tracklist(Edit::Insert {
                 at: 0,
-                placed: song("a", 64.0)
+                placed: song("a", 64.0),
+                mix: crate::tracklist::MIX_BEATS
             }),
             Some(0)
         );
         assert_eq!(
             c.edit_tracklist(Edit::Insert {
                 at: 1,
-                placed: song("b", 64.0)
+                placed: song("b", 64.0),
+                mix: crate::tracklist::MIX_BEATS
             }),
             Some(1)
         );

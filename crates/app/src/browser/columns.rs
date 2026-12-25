@@ -2,6 +2,7 @@
 //! as the DJ sets them from the header (right-click to pick, drag an edge
 //! to resize, drag a heading to move it). Kept in settings as `columns`.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::cmp::Ordering;
 use std::rc::Rc;
@@ -83,6 +84,11 @@ pub const FIX: i32 = 32;
 /// The track's high-quality stems: Ready, the percent separated, Waiting,
 /// Paused or Failed.
 pub const STEMS: i32 = 33;
+/// How intense the track sounds, 1 to 10 (see `opendj_engine::energy`).
+pub const ENERGY: i32 = 34;
+/// Where the track tends to sit in a set: Warm-up, Build or Peak (see
+/// `opendj_library::set_stage`).
+pub const SET_STAGE: i32 = 35;
 /// Tag field `i` (from 0) is column `TAGS + i`.
 pub const TAGS: i32 = 100;
 
@@ -108,49 +114,57 @@ pub fn all(names: &FieldNames) -> Vec<Def> {
         kind,
     };
     let mut out = vec![
-        d(COLOR, "Color", 30.0, false, COLOR_DOT),
-        d(RATING_ID, "Rating", 64.0, false, RATING),
-        d(TITLE_ID, "Title", 0.0, false, TITLE),
-        d(ARTIST, "Artist", 170.0, false, TEXT),
-        d(ALBUM, "Album", 150.0, false, TEXT),
-        d(REMIX, "Remix", 120.0, false, TEXT),
-        d(LENGTH, "Length", 60.0, true, TEXT),
-        d(BPM, "Bpm", 56.0, true, TEXT),
-        d(KEY_ID, "Key", 56.0, false, KEY),
-        d(GENRE, "Genre", 110.0, false, DIM),
-        d(GROUPING, "Grouping", 90.0, false, TEXT),
-        d(WAVE, "Waveform", 120.0, false, WAVEFORM),
+        d(COLOR, &tr!("Color"), 30.0, false, COLOR_DOT),
+        d(
+            RATING_ID,
+            &opendj_i18n::tr_in!("column", "Rating"),
+            64.0,
+            false,
+            RATING,
+        ),
+        d(TITLE_ID, &tr!("Title"), 0.0, false, TITLE),
+        d(ARTIST, &tr!("Artist"), 170.0, false, TEXT),
+        d(ALBUM, &tr!("Album"), 150.0, false, TEXT),
+        d(REMIX, &tr!("Remix"), 120.0, false, TEXT),
+        d(LENGTH, &tr!("Length"), 60.0, true, TEXT),
+        d(BPM, &tr!("Bpm"), 56.0, true, TEXT),
+        d(KEY_ID, &tr!("Key"), 56.0, false, KEY),
+        d(GENRE, &tr!("Genre"), 110.0, false, DIM),
+        d(GROUPING, &tr!("Grouping"), 90.0, false, TEXT),
+        d(WAVE, &tr!("Waveform"), 120.0, false, WAVEFORM),
+        d(ENERGY, &tr!("Energy"), 56.0, true, TEXT),
+        d(SET_STAGE, &tr!("Set Stage"), 76.0, false, TEXT),
     ];
     for (i, group) in names.tags.iter().enumerate() {
         out.push(d(TAGS + i as i32, &group.name, 140.0, false, TAG_WORDS));
     }
     out.extend([
-        d(YEAR, "Year", 48.0, true, DIM),
-        d(TRACK_NUMBER, "Track #", 52.0, true, DIM),
-        d(PREP, "Prep", 52.0, false, TEXT),
-        d(GRID, "Grid", 84.0, false, TEXT),
-        d(CUES, "Cues", 44.0, true, TEXT),
-        d(TAGGED, "Tags", 44.0, false, TEXT),
-        d(COVER, "Cover", 48.0, false, TEXT),
-        d(STEMS, "Stems", 60.0, false, DIM),
-        d(PLAYED, "Plays", 48.0, true, DIM),
-        d(ADDED, "Added", 86.0, false, DIM),
-        d(LAST_PLAYED, "Last Played", 86.0, false, DIM),
-        d(LABEL, "Label", 110.0, false, DIM),
-        d(COMPOSER, "Composer", 110.0, false, DIM),
-        d(COMMENT, "Comment", 160.0, false, DIM),
-        d(LOCATION, "Location", 200.0, false, DIM),
-        d(CRATES, "Crates", 160.0, false, TAG_WORDS),
+        d(YEAR, &tr!("Year"), 48.0, true, DIM),
+        d(TRACK_NUMBER, &tr!("Track #"), 52.0, true, DIM),
+        d(PREP, &tr!("Prep"), 52.0, false, TEXT),
+        d(GRID, &tr!("Grid"), 84.0, false, TEXT),
+        d(CUES, &tr!("Cues"), 44.0, true, TEXT),
+        d(TAGGED, &tr!("Tags"), 44.0, false, TEXT),
+        d(COVER, &tr!("Cover"), 48.0, false, TEXT),
+        d(STEMS, &tr!("Stems"), 60.0, false, DIM),
+        d(PLAYED, &tr!("Plays"), 48.0, true, DIM),
+        d(ADDED, &tr!("Added"), 86.0, false, DIM),
+        d(LAST_PLAYED, &tr!("Last Played"), 86.0, false, DIM),
+        d(LABEL, &tr!("Label"), 110.0, false, DIM),
+        d(COMPOSER, &tr!("Composer"), 110.0, false, DIM),
+        d(COMMENT, &tr!("Comment"), 160.0, false, DIM),
+        d(LOCATION, &tr!("Location"), 200.0, false, DIM),
+        d(CRATES, &tr!("Crates"), 160.0, false, TAG_WORDS),
         d(ORDER, "#", 34.0, true, DIM),
-        d(PLAYED_AT, "Played At", 70.0, false, DIM),
-        d(PROBLEM, "Problem", 190.0, false, TEXT),
-        d(FIX, "Fix", 260.0, false, DIM),
+        d(PLAYED_AT, &tr!("Played At"), 70.0, false, DIM),
+        d(PROBLEM, &tr!("Problem"), 190.0, false, TEXT),
+        d(FIX, &tr!("Fix"), 260.0, false, DIM),
     ]);
     // The checklist's columns, with the Prep layout.
     if crate::PREP_OFFERED {
         out.extend([
-            d(READY, "Ready", 52.0, true, TEXT),
-            d(SCORE, "Score", 48.0, true, TEXT),
+            d(READY, &tr!("Ready"), 52.0, true, TEXT),
+            d(SCORE, &tr!("Score"), 48.0, true, TEXT),
         ]);
     }
     out
@@ -161,7 +175,7 @@ pub fn all(names: &FieldNames) -> Vec<Def> {
 /// take two groups each; the names are in `TrackList`'s menu).
 pub fn menu_group(id: i32) -> i32 {
     match id {
-        BPM | KEY_ID | LENGTH | WAVE => 1,
+        BPM | KEY_ID | LENGTH | WAVE | ENERGY | SET_STAGE => 1,
         COLOR | RATING_ID | GROUPING | CRATES => 2,
         id if id >= TAGS => 2,
         PREP | GRID | CUES | TAGGED | COVER | STEMS | READY | SCORE => 3,
@@ -175,12 +189,12 @@ pub fn menu_group(id: i32) -> i32 {
 /// longer one where the heading alone doesn't say what it is.
 pub fn menu_label(def: &Def) -> String {
     match def.id {
-        TAGGED => "Tagged".into(),
-        COVER => "Has Cover".into(),
-        READY => "Checklist Done".into(),
-        SCORE => "Prep Score".into(),
-        PROBLEM => "Health Problem".into(),
-        FIX => "Suggested Fix".into(),
+        TAGGED => tr!("Tagged"),
+        COVER => tr!("Has Cover"),
+        READY => tr!("Checklist Done"),
+        SCORE => tr!("Prep Score"),
+        PROBLEM => tr!("Health Problem"),
+        FIX => tr!("Suggested Fix"),
         _ => def.label.clone(),
     }
 }
@@ -516,6 +530,8 @@ pub struct PrepFacts {
     pub fix: String,
     /// The Stems column's cell (see `Browser::stems_cell`).
     pub stems: SharedString,
+    /// Its energy and set stage.
+    pub place: opendj_library::set_stage::Place,
 }
 
 pub fn row_cells(
@@ -555,6 +571,13 @@ pub fn row_cells(
             PROBLEM => prep.problem.as_str().into(),
             FIX => prep.fix.as_str().into(),
             STEMS => prep.stems.clone(),
+            ENERGY => prep
+                .place
+                .energy
+                .map(|e| e.to_string())
+                .unwrap_or_default()
+                .into(),
+            SET_STAGE => prep.place.stage.map_or("", |s| s.label()).into(),
             COVER => match prep.cover {
                 Some(true) => "✓".into(),
                 Some(false) => "—".into(),

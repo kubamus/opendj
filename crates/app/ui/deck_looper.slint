@@ -96,14 +96,14 @@ component LooperLayer inherits Rectangle {
                     Rectangle { width: 8px; height: 8px; border-radius: Theme.corner(4px); background: Theme.danger; }
                 }
                 Text {
-                    text: state == 0 ? "Rec" : state == 1 ? "Next bar" : state == 2 ? "Recording" : state == 3 ? (muted ? "Muted" : "Playing") : "Overdub";
+                    text: state == 0 ? "Rec" : state == 1 ? @tr("Next bar") : state == 2 ? @tr("Recording") : state == 3 ? (muted ? @tr("Muted") : @tr("Playing")) : @tr("Overdub");
                     color: state-color;
                     font-size: 12px;
                     font-weight: 500;
                     vertical-alignment: center;
                 }
                 if state >= 3: Text {
-                    text: bars == 1 ? "1 bar" : bars + " bars";
+                    text: bars == 1 ? @tr("1 bar") : @tr("{} bars", bars);
                     color: Theme.text-dim;
                     font-size: 11px;
                     vertical-alignment: center;
@@ -186,28 +186,28 @@ export component LooperPanel inherits Rectangle {
                 }
             }
             SectionRule { }
-            BarLabel { text: "From"; }
+            BarLabel { text: @tr("From"); }
             VerticalLayout {
                 alignment: center;
-                LooperStepper { g: g; key: "input"; names: ["Mix", "Mic", "Aux", "Instrument", "Aux 2", "Aux 3"]; width: 104px; }
+                LooperStepper { g: g; key: "input"; names: [@tr("Mix"), "Mic", "Aux", @tr("Instrument"), "Aux 2", "Aux 3"]; width: 104px; }
             }
-            BarLabel { text: "Bars"; }
+            BarLabel { text: @tr("Bars"); }
             VerticalLayout {
                 alignment: center;
                 LooperStepper { g: g; key: "length"; names: ["1", "2", "4", "8", "16"]; powers: true; width: 62px; }
             }
             SectionRule { }
             // Capture the last bars heard, without having pressed Rec.
-            BarLabel { text: "Last"; }
+            BarLabel { text: @tr("Last"); }
             VerticalLayout {
                 alignment: center;
                 LooperStepper { g: g; key: "capture_bars"; names: ["1", "2", "4", "8"]; powers: true; width: 56px; }
             }
-            LooperButton { g: g; key: "capture"; text: "Capture"; height: 30px; width: 66px; font-size: 11.5px; }
+            LooperButton { g: g; key: "capture"; text: @tr("Capture"); height: 30px; width: 66px; font-size: 11.5px; }
             Rectangle { horizontal-stretch: 1; }
             SectionRule { }
-            LooperButton { g: g; key: "undo"; text: "Undo"; height: 30px; width: 48px; font-size: 11.5px; }
-            LooperButton { g: g; key: "redo"; text: "Redo"; height: 30px; width: 48px; font-size: 11.5px; }
+            LooperButton { g: g; key: "undo"; text: @tr("Undo"); height: 30px; width: 48px; font-size: 11.5px; }
+            LooperButton { g: g; key: "redo"; text: @tr("Redo"); height: 30px; width: 48px; font-size: 11.5px; }
         }
         // The layers, two by two.
         HorizontalLayout {
@@ -228,10 +228,10 @@ export component LooperPanel inherits Rectangle {
             height: 26px;
             spacing: 8px;
             // A new layer goes straight on to overdub once it has recorded.
-            SwitchPill { text: "Then overdub"; on: after; height: 26px; font-size: 11px; clicked => { Controls.toggle(after-index); } }
+            SwitchPill { text: @tr("Then overdub"); on: after; height: 26px; font-size: 11px; clicked => { Controls.toggle(after-index); } }
             Text {
                 horizontal-stretch: 1;
-                text: !ready ? "Getting ready…" : too-long ? "Too long to fit: pick fewer bars." : "Tap a layer to record from the next bar, or Capture the bars just heard.";
+                text: !ready ? @tr("Getting ready…") : too-long ? @tr("Too long to fit: pick fewer bars.") : @tr("Tap a layer to record from the next bar, or Capture the bars just heard.");
                 color: too-long ? Theme.c-ff9f0a : Theme.text-dim;
                 font-size: 11px;
                 vertical-alignment: center;

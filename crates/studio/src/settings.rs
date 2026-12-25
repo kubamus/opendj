@@ -112,6 +112,58 @@ pub fn save_audio(a: &AudioSettings) {
     );
 }
 
+/// The mix lengths the Tracklist offers, in bars.
+pub const MIX_BARS: [u32; 4] = [4, 8, 16, 32];
+
+/// How many bars a song added to a mix overlaps the one before: the
+/// Tracklist's choice, 8 until one is made.
+pub fn mix_bars() -> u32 {
+    get("mix_bars")
+        .as_u64()
+        .map(|n| n as u32)
+        .filter(|n| MIX_BARS.contains(n))
+        .unwrap_or(8)
+}
+
+pub fn save_mix_bars(bars: u32) {
+    set("mix_bars", json!(bars));
+}
+
+/// The loudness Export Audio last used: 0 as mixed, else 1 + a preset of
+/// `opendj_engine::set_fixes::LOUDNESS_PRESETS`.
+pub fn export_loudness() -> usize {
+    get("export_loudness")
+        .as_u64()
+        .map_or(0, |n| n as usize)
+        .min(opendj_engine::set_fixes::LOUDNESS_PRESETS.len())
+}
+
+pub fn save_export_loudness(pick: usize) {
+    set("export_loudness", json!(pick));
+}
+
+/// What Export Audio last wrote: 0 the mix, 1 stems, 2 both; the format
+/// (a place in `export::FORMATS`, 24-bit WAV at first); and whether it
+/// dithered (16-bit formats do at first).
+pub fn export_options() -> (usize, usize, bool) {
+    let formats = &crate::export::FORMATS;
+    let what = get("export_what").as_u64().map_or(0, |n| n as usize).min(2);
+    let format = get("export_format")
+        .as_u64()
+        .map_or(1, |n| n as usize)
+        .min(formats.len() - 1);
+    let dither = get("export_dither")
+        .as_bool()
+        .unwrap_or(formats[format].2.dither);
+    (what, format, dither && formats[format].2.can_dither())
+}
+
+pub fn save_export_options(what: usize, format: usize, dither: bool) {
+    set("export_what", json!(what));
+    set("export_format", json!(format));
+    set("export_dither", json!(dither));
+}
+
 /// One value saved in `studio.json` (null when there's none).
 pub fn get(key: &str) -> Value {
     read(config_dir().map(|d| d.join("studio.json")))[key].clone()

@@ -18,6 +18,7 @@ use std::time::{Duration, Instant};
 use opendj_control::ControlRegistry;
 use opendj_controllers::{Controllers, Port};
 use opendj_engine::{scan, synth, AudioEngine, Track, NUM_DECKS};
+use opendj_i18n::{tr, tr_static, translate};
 use serde_json::json;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
@@ -38,7 +39,12 @@ pub enum Part {
 }
 
 /// The parts' names, in [`Part`] order, as Help's menu lists them.
-pub const PART_NAMES: [&str; 4] = ["Sound", "Controller", "Your music", "Your first mix"];
+pub const PART_NAMES: [&str; 4] = [
+    tr_static!("Sound"),
+    tr_static!("Controller"),
+    tr_static!("Your music"),
+    tr_static!("Your first mix"),
+];
 
 impl Part {
     const ALL: [Part; 4] = [Part::Audio, Part::Controller, Part::Library, Part::Mixing];
@@ -133,84 +139,108 @@ pub const FIRST_MIX: Lesson = Lesson {
     steps: &[
         Step {
             target: "[Channel1],load",
-            title: "Load a track on deck A",
-            body: "Drag a track from the browser onto deck A, or load the first demo track.",
+            title: tr_static!("Load a track on deck A"),
+            body: tr_static!(
+                "Drag a track from the browser onto deck A, or load the first demo track."
+            ),
             wait: Wait::Loaded(0),
-            action: Some(("Load demo track", Action::LoadDemo { deck: 0, demo: 0 })),
+            action: Some((
+                tr_static!("Load demo track"),
+                Action::LoadDemo { deck: 0, demo: 0 },
+            )),
         },
         Step {
             target: "[Channel1],play",
-            title: "Press PLAY",
-            body: "Deck A starts. Its fader is up, so it plays on the speakers.",
+            title: tr_static!("Press PLAY"),
+            body: tr_static!("Deck A starts. Its fader is up, so it plays on the speakers."),
             wait: Wait::Above("[Channel1]", "play", 0.5),
             action: None,
         },
         Step {
             target: "[Channel1],cue_default",
-            title: "Press CUE",
-            body: "CUE jumps back to the cue point and stops. That's the start until you set \
-                   your own: pause where you want it and press CUE.",
+            title: tr_static!("Press CUE"),
+            body: tr_static!(
+                "CUE jumps back to the cue point and stops. That's the start until you set \
+                   your own: pause where you want it and press CUE."
+            ),
             wait: Wait::Below("[Channel1]", "play", 0.5),
             action: None,
         },
         Step {
             target: "[Channel1],play",
-            title: "Press PLAY again",
-            body: "Let deck A play while you get the next track ready.",
+            title: tr_static!("Press PLAY again"),
+            body: tr_static!("Let deck A play while you get the next track ready."),
             wait: Wait::Above("[Channel1]", "play", 0.5),
             action: None,
         },
         Step {
             target: "[Channel2],load",
-            title: "Load the next track on deck B",
-            body: "Deck B's fader is down, so nobody hears it yet. Loading it also switches \
-                   your headphones to deck B.",
+            title: tr_static!("Load the next track on deck B"),
+            body: tr_static!(
+                "Deck B's fader is down, so nobody hears it yet. Loading it also switches \
+                   your headphones to deck B."
+            ),
             wait: Wait::Loaded(1),
-            action: Some(("Load demo track", Action::LoadDemo { deck: 1, demo: 1 })),
+            action: Some((
+                tr_static!("Load demo track"),
+                Action::LoadDemo { deck: 1, demo: 1 },
+            )),
         },
         Step {
             target: "[Channel2],pfl",
-            title: "Listen in your headphones",
-            body: "The headphones button under deck B's fader lights up when it loads; press \
+            title: tr_static!("Listen in your headphones"),
+            body: tr_static!(
+                "The headphones button under deck B's fader lights up when it loads; press \
                    it if it's off. Deck B now plays in your headphones only, so you can get it \
-                   ready.",
+                   ready."
+            ),
             wait: Wait::Above("[Channel2]", "pfl", 0.5),
             action: None,
         },
         Step {
             target: "[Channel2],sync_enabled",
-            title: "Press SYNC on deck B",
-            body: "SYNC matches deck B's tempo and beats to deck A, so the two play in time.",
+            title: tr_static!("Press SYNC on deck B"),
+            body: tr_static!(
+                "SYNC matches deck B's tempo and beats to deck A, so the two play in time."
+            ),
             wait: Wait::Above("[Channel2]", "sync_enabled", 0.5),
             action: None,
         },
         Step {
             target: "[EqualizerRack1_[Channel2]_Effect1],parameter1",
-            title: "Turn deck B's LOW down",
-            body: "Turn its LOW knob all the way left. Without its bass, deck B's kick won't \
-                   fight deck A's when it comes in.",
+            title: tr_static!("Turn deck B's LOW down"),
+            body: tr_static!(
+                "Turn its LOW knob all the way left. Without its bass, deck B's kick won't \
+                   fight deck A's when it comes in."
+            ),
             wait: Wait::Below(EQ_B, "parameter1", 0.25),
             action: None,
         },
         Step {
             target: "[Channel2],play",
-            title: "Start deck B",
-            body: "Press PLAY on deck B. It plays in time with deck A, in your headphones only.",
+            title: tr_static!("Start deck B"),
+            body: tr_static!(
+                "Press PLAY on deck B. It plays in time with deck A, in your headphones only."
+            ),
             wait: Wait::Above("[Channel2]", "play", 0.5),
             action: None,
         },
         Step {
             target: "[Channel2],volume",
-            title: "Bring deck B in",
-            body: "Slowly push deck B's fader up. Both tracks play now, deck B without its bass.",
+            title: tr_static!("Bring deck B in"),
+            body: tr_static!(
+                "Slowly push deck B's fader up. Both tracks play now, deck B without its bass."
+            ),
             wait: Wait::Above("[Channel2]", "volume", 0.85),
             action: None,
         },
         Step {
             target: "[EqualizerRack1_[Channel1]_Effect1],parameter1",
-            title: "Swap the bass",
-            body: "Turn deck A's LOW all the way down, then deck B's LOW back up to the middle. \
-                   DJs call this a bass swap; it sounds best at the start of a phrase.",
+            title: tr_static!("Swap the bass"),
+            body: tr_static!(
+                "Turn deck A's LOW all the way down, then deck B's LOW back up to the middle. \
+                   DJs call this a bass swap; it sounds best at the start of a phrase."
+            ),
             wait: Wait::Both(
                 &Wait::Below(EQ_A, "parameter1", 0.25),
                 &Wait::Above(EQ_B, "parameter1", 0.75),
@@ -219,8 +249,10 @@ pub const FIRST_MIX: Lesson = Lesson {
         },
         Step {
             target: "[Channel1],volume",
-            title: "Take deck A out",
-            body: "Pull deck A's fader down, or slide the crossfader all the way to deck B.",
+            title: tr_static!("Take deck A out"),
+            body: tr_static!(
+                "Pull deck A's fader down, or slide the crossfader all the way to deck B."
+            ),
             wait: Wait::Either(
                 &Wait::Below("[Channel1]", "volume", 0.1),
                 &Wait::Above("[Master]", "crossfader", 0.9),
@@ -229,9 +261,11 @@ pub const FIRST_MIX: Lesson = Lesson {
         },
         Step {
             target: "",
-            title: "That's a mix!",
-            body: "You went from one track to the next, in time and without a bump. Try it with \
-                   your own music next. Help › Take the Tour runs it again.",
+            title: tr_static!("That's a mix!"),
+            body: tr_static!(
+                "You went from one track to the next, in time and without a bump. Try it with \
+                   your own music next. Help › Take the Tour runs it again."
+            ),
             wait: Wait::Next,
             action: None,
         },
@@ -248,7 +282,7 @@ enum Page {
 impl Page {
     fn name(self) -> &'static str {
         match self {
-            Page::Welcome => "Welcome",
+            Page::Welcome => tr_static!("Welcome"),
             Page::Part(p) => p.name(),
         }
     }
@@ -393,7 +427,12 @@ impl Tour {
             let g = app.global::<TourUi>();
             g.set_offer(false);
             app.global::<TourSetup>()
-                .set_parts(strings(&pages.iter().map(|p| p.name()).collect::<Vec<_>>()));
+                .set_parts(ModelRc::new(VecModel::from(
+                    pages
+                        .iter()
+                        .map(|p| SharedString::from(translate(p.name())))
+                        .collect::<Vec<_>>(),
+                )));
         }
         self.state = State::Setup { pages, at: 0 };
         self.show_page();
@@ -570,9 +609,9 @@ impl Tour {
         s.set_body(body.into());
         s.set_skip_label(
             match page {
-                Page::Welcome => "Not now",
-                Page::Part(Part::Mixing) => "Skip the lesson",
-                _ => "",
+                Page::Welcome => tr!("Not now"),
+                Page::Part(Part::Mixing) => tr!("Skip the lesson"),
+                _ => String::new(),
             }
             .into(),
         );
@@ -580,10 +619,10 @@ impl Tour {
         g.set_can_back(at > 0);
         g.set_next_label(
             match page {
-                Page::Welcome => "Let's go",
-                Page::Part(Part::Mixing) => "Start the lesson",
-                _ if last => "Done",
-                _ => "Next",
+                Page::Welcome => tr!("Let's go"),
+                Page::Part(Part::Mixing) => tr!("Start the lesson"),
+                _ if last => tr!("Done"),
+                _ => tr!("Next"),
             }
             .into(),
         );
@@ -622,12 +661,12 @@ impl Tour {
             })
             .map(|part| PrefItem {
                 kind: 6,
-                title: part.name().into(),
+                title: translate(part.name()).into(),
                 detail: match part {
-                    Part::Audio => "Speakers and headphones, with a test tone.",
-                    Part::Controller => "Check it's found and working.",
-                    Part::Library => "Music folders and libraries to import.",
-                    Part::Mixing => "Mix two demo tracks, step by step.",
+                    Part::Audio => tr!("Speakers and headphones, with a test tone."),
+                    Part::Controller => tr!("Check it's found and working."),
+                    Part::Library => tr!("Music folders and libraries to import."),
+                    Part::Mixing => tr!("Mix two demo tracks, step by step."),
                 }
                 .into(),
                 ..Default::default()
@@ -642,7 +681,7 @@ impl Tour {
         };
         let seen = c.take_monitored();
         if let Some((port, _)) = seen.last() {
-            let heard = format!("✓ {} is working.", short_port_name(port));
+            let heard = tr!("✓ {} is working.", short_port_name(port));
             if heard != self.heard {
                 self.heard = heard;
                 self.refill = true;
@@ -772,14 +811,18 @@ impl Tour {
             g.set_placed(false);
         }
         g.set_target(s.target.into());
-        g.set_step(format!("STEP {} OF {}", *step + 1, lesson.steps.len()).into());
-        g.set_title(s.title.into());
-        g.set_body(s.body.into());
-        g.set_action(s.action.map_or("", |(label, _)| label).into());
+        g.set_step(tr!("STEP {} OF {}", *step + 1, lesson.steps.len()).into());
+        g.set_title(translate(s.title).into());
+        g.set_body(translate(s.body).into());
+        g.set_action(
+            s.action
+                .map_or(String::new(), |(label, _)| translate(label))
+                .into(),
+        );
         g.set_waiting(!matches!(s.wait, Wait::Next));
         g.set_done(false);
         g.set_can_back(*step > 0);
-        g.set_next_label(if last { "Finish" } else { "Next" }.into());
+        g.set_next_label(if last { tr!("Finish") } else { tr!("Next") }.into());
     }
 
     /// Goes on once the step is done, after showing so for a moment.
@@ -904,32 +947,34 @@ fn changed_controls(wait: &Wait, out: &mut Vec<(Control, f64)>) {
 fn page_words(page: Page, controllers: &[String]) -> (String, String) {
     let (title, body) = match page {
         Page::Welcome => (
-            "Welcome to openDJ",
-            "A few quick steps to get you set up. Skip any of them; Help › Take the Tour \
-             runs it again."
-                .to_string(),
+            tr!("Welcome to openDJ"),
+            tr!(
+                "A few quick steps to get you set up. Skip any of them; Help › Take the Tour \
+                 runs it again."
+            ),
         ),
-        Page::Part(Part::Audio) => ("Sound", "Where the master and headphones play.".to_string()),
+        Page::Part(Part::Audio) => (tr!("Sound"), tr!("Where the master and headphones play.")),
         Page::Part(Part::Controller) => (
-            "Controller",
+            tr!("Controller"),
             if controllers.is_empty() {
-                "No controller plugged in. openDJ finds one whenever you plug it in.".to_string()
+                tr!("No controller plugged in. openDJ finds one whenever you plug it in.")
             } else {
-                format!("Found {}.", controllers.join(" and "))
+                tr!("Found {}.", controllers.join(&tr!(" and ")))
             },
         ),
         Page::Part(Part::Library) => (
-            "Your music",
-            "Where your tracks are, and libraries to bring in.".to_string(),
+            tr!("Your music"),
+            tr!("Where your tracks are, and libraries to bring in."),
         ),
         Page::Part(Part::Mixing) => (
-            "Your first mix",
-            "A short lesson on two demo tracks, in the 2-Deck layout. Each step waits for \
-             you, on screen or on your controller."
-                .to_string(),
+            tr!("Your first mix"),
+            tr!(
+                "A short lesson on two demo tracks, in the 2-Deck layout. Each step waits for \
+                 you, on screen or on your controller."
+            ),
         ),
     };
-    (title.to_string(), body)
+    (title, body)
 }
 
 /// Other DJ apps whose library is on this computer, by name: those openDJ
@@ -1023,12 +1068,6 @@ fn audio_files(dir: &Path) -> Vec<PathBuf> {
         .unwrap_or_default();
     files.sort();
     files
-}
-
-fn strings(v: &[&str]) -> ModelRc<SharedString> {
-    ModelRc::new(VecModel::from(
-        v.iter().map(|&s| SharedString::from(s)).collect::<Vec<_>>(),
-    ))
 }
 
 #[cfg(test)]

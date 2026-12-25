@@ -913,6 +913,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "beat-bench"
+version = "0.9.9-dev"
+dependencies = [
+ "hound",
+ "opendj-engine",
+]
+
+[[package]]
 name = "beat-refs"
 version = "0.9.9-dev"
 dependencies = [
@@ -5968,7 +5976,7 @@ dependencies = [
  "js-sys",
  "log",
  "wasm-bindgen",
- "windows-core 0.58.0",
+ "windows-core 0.62.2",
 ]
 
 [[package]]
@@ -6453,6 +6461,7 @@ checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
  "jiff-core",
  "jiff-static",
+ "jiff-tzdb-platform",
  "log",
  "portable-atomic",
  "portable-atomic-util",
@@ -6479,6 +6488,21 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.8",
+]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
+
+[[package]]
+name = "jiff-tzdb-platform"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc65b284afcfa8f6cf189c7274c805505314a7ab975c60e1f548bff56525420e"
+dependencies = [
+ "jiff-tzdb",
 ]
 
 [[package]]
@@ -7253,7 +7277,7 @@ dependencies = [
  "parking_lot",
  "wasm-bindgen",
  "web-sys",
- "windows 0.61.3",
+ "windows 0.62.2",
 ]
 
 [[package]]
@@ -8288,6 +8312,7 @@ dependencies = [
  "opendj-controllers",
  "opendj-engine",
  "opendj-export",
+ "opendj-i18n",
  "opendj-library",
  "opendj-mcp",
  "opendj-osc",
@@ -8301,6 +8326,7 @@ dependencies = [
  "opendj-waveform",
  "plist",
  "read-fonts",
+ "resvg",
  "rfd",
  "ring",
  "rtrb",
@@ -8370,17 +8396,18 @@ version = "0.9.9-dev"
 dependencies = [
  "alac-encoder",
  "beat-this",
- "chrono",
  "cpal",
  "flacenc",
  "flate2",
  "image",
+ "jiff",
  "libc",
  "lofty",
  "matrixmultiply",
  "mi-plaits-dsp",
  "midir",
  "nam-rs",
+ "num_cpus",
  "opendj-control",
  "opendj-plugin-host",
  "opendj-separation",
@@ -8403,11 +8430,11 @@ name = "opendj-export"
 version = "0.9.9-dev"
 dependencies = [
  "base64 0.22.1",
- "chrono",
  "diesel",
  "flate2",
  "getrandom 0.4.4",
  "image",
+ "jiff",
  "libc",
  "lofty",
  "opendj-engine",
@@ -8419,6 +8446,13 @@ dependencies = [
  "sha1 0.11.0",
  "tempfile",
  "unicode-normalization",
+]
+
+[[package]]
+name = "opendj-i18n"
+version = "0.9.9-dev"
+dependencies = [
+ "sys-locale",
 ]
 
 [[package]]
@@ -8467,6 +8501,7 @@ dependencies = [
  "opendj-engine",
  "opendj-library",
  "opendj-mapping",
+ "opendj-plugin-host",
  "serde_json",
 ]
 
@@ -8647,6 +8682,7 @@ dependencies = [
  "rusty_link",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "tempfile",
  "zip 9.9.0",
 ]
@@ -8665,6 +8701,7 @@ dependencies = [
  "opendj-control",
  "opendj-controllers",
  "opendj-engine",
+ "opendj-i18n",
  "opendj-library",
  "opendj-plugin-host",
  "opendj-waveform",
@@ -10176,9 +10213,9 @@ dependencies = [
 
 [[package]]
 name = "rquickjs"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a0a22bf72f515cc4189dd7c63d016f6de92a11eee98ddf7dd64794198f6eb34e"
+checksum = "7a4dcc7db1e888829a16605ecec1c3a9a77aced8f768f2edd8206aabfeeef5eb"
 dependencies = [
  "rquickjs-core",
  "rquickjs-macro",
@@ -10186,9 +10223,9 @@ dependencies = [
 
 [[package]]
 name = "rquickjs-core"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6657979a24d543e5fc66f32cef2f47ca82ce8eb55cec5f7d59a12b7b570bbf24"
+checksum = "4e1d41096cc0f517c0549e590c4aeca7ddde905b5e8db4a30b184210378f5bc5"
 dependencies = [
  "hashbrown 0.17.1",
  "relative-path",
@@ -10197,9 +10234,9 @@ dependencies = [
 
 [[package]]
 name = "rquickjs-macro"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0a2ea9adb03b669c933482ff740b683cd36be7cef23891657a8ccb850401d286"
+checksum = "81590547a29773caee283d5c11185a51d3f3e7b99a311276ec57ffdd15c18e14"
 dependencies = [
  "convert_case 0.12.0",
  "indexmap",
@@ -10212,9 +10249,9 @@ dependencies = [
 
 [[package]]
 name = "rquickjs-sys"
-version = "0.14.0"
+version = "0.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cee271d0eeba64f0915b846cb7ae02e16faf3dfdffdca91731101d9d30fe3423"
+checksum = "a0204d8d85764c3e52c58764a91cfcd962d4f3eeb7cba6f37f570e86d4c3a940"
 dependencies = [
  "bindgen 0.72.1",
  "cc",

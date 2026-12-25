@@ -17,6 +17,7 @@
 //! The upload is one multipart POST to `https://api.mixcloud.com/upload/`,
 //! the MP3 streamed from disk.
 
+use opendj_i18n::{tr, tr_str};
 use std::fs::File;
 use std::io::{self, Cursor, Read};
 use std::net::TcpListener;
@@ -117,7 +118,7 @@ pub fn sign_in() -> Result<String, String> {
     let state = random_token(24);
     let url = format!("{SIGN_IN}?port={port}&state={state}");
     if !open_in_browser(&url) {
-        return Err(format!("Couldn't open the browser. Go to {url}"));
+        return Err(tr!("Couldn't open the browser. Go to {}", url));
     }
     let token = wait_for_token(&listener, &state)?;
     save_token(&token);
@@ -167,7 +168,7 @@ fn wait_for_token(listener: &TcpListener, state: &str) -> Result<String, String>
             respond(
                 &mut stream,
                 "400 Bad Request",
-                "This sign-in link is out of date. Try again from openDJ.",
+                tr_str!("This sign-in link is out of date. Try again from openDJ."),
             );
             continue;
         }
@@ -175,7 +176,7 @@ fn wait_for_token(listener: &TcpListener, state: &str) -> Result<String, String>
             respond(
                 &mut stream,
                 "200 OK",
-                "Signed in to Mixcloud. You can close this tab and go back to openDJ.",
+                tr_str!("Signed in to Mixcloud. You can close this tab and go back to openDJ."),
             );
             return Ok(token);
         }
@@ -183,15 +184,15 @@ fn wait_for_token(listener: &TcpListener, state: &str) -> Result<String, String>
         respond(
             &mut stream,
             "200 OK",
-            "Mixcloud sign-in didn't finish. You can close this tab.",
+            tr_str!("Mixcloud sign-in didn't finish. You can close this tab."),
         );
         return Err(if error == "access_denied" || error == "cancelled" {
-            "Mixcloud sign-in was cancelled.".into()
+            tr!("Mixcloud sign-in was cancelled.")
         } else {
-            format!("Mixcloud sign-in failed: {error}")
+            tr!("Mixcloud sign-in failed: {}", error)
         });
     }
-    Err("Mixcloud sign-in timed out.".into())
+    Err(tr!("Mixcloud sign-in timed out."))
 }
 
 /// Why an upload failed.
@@ -256,7 +257,7 @@ fn answer(status: u16, body: &str) -> Result<String, UploadError> {
         .as_str()
         .or(v["result"]["message"].as_str())
         .map(str::to_string)
-        .unwrap_or_else(|| format!("Mixcloud answered {status}"));
+        .unwrap_or_else(|| tr!("Mixcloud answered {}", status));
     // Field errors: {"details": {"name": ["…"]}}.
     let details: Vec<String> = error["details"]
         .as_object()

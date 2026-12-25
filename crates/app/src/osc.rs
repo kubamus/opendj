@@ -10,6 +10,7 @@
 //! loads and hot cues, and when it's open to the network it's advertised
 //! over Bonjour as `_osc._udp`, so TouchOSC and others list it.
 
+use opendj_i18n::tr;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -212,7 +213,7 @@ pub fn apply() {
                 })
             }
             Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
-                problem = format!(
+                problem = tr!(
                     "Port {} is used by another app. Pick another port.",
                     config.port
                 );

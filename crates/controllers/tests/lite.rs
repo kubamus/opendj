@@ -302,6 +302,17 @@ fn lite_ddj_flx4() {
     assert_eq!(get(&reg, unit, "route"), 2.0);
     assert_eq!(get(&reg, unit, "group_[Channel2]_enable"), 1.0);
     assert_eq!(get(&reg, unit, "group_[Channel1]_enable"), 0.0);
+    // CH1&CH2 sends both notes on: the Beat FX goes to decks 1 and 2.
+    c.receive(&[0x94, 0x10, 0x7F]);
+    c.receive(&[0x95, 0x11, 0x7F]);
+    engine.process(&mut [0.0; 128], 2);
+    assert_eq!(get(&reg, unit, "route"), 5.0);
+    assert_eq!(get(&reg, unit, "group_[Channel1]_enable"), 1.0);
+    assert_eq!(get(&reg, unit, "group_[Channel2]_enable"), 1.0);
+    c.receive(&[0x95, 0x11, 0x00]);
+    engine.process(&mut [0.0; 128], 2);
+    assert_eq!(get(&reg, unit, "route"), 1.0);
+    assert_eq!(get(&reg, unit, "group_[Channel2]_enable"), 0.0);
     press(&mut c, 0x94, 0x47);
     assert_eq!(get(&reg, slot, "enabled"), 1.0);
     assert_eq!(get(&reg, unit, "enabled"), 1.0);

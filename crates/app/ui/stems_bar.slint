@@ -44,7 +44,7 @@ component StemButton inherits Rectangle {
             }
         }
     }
-    TipWatch { hovered: bta.has-hover; pressed: bta.pressed; title: "Mute"; key: "⇧ Solo"; }
+    TipWatch { hovered: bta.has-hover; pressed: bta.pressed; title: @tr("Mute"); key: "⇧ Solo"; }
 }
 
 // A stem's level, in the stem's colour: silent at the left, as recorded at
@@ -116,7 +116,7 @@ component StemSlider inherits Rectangle {
             accept
         }
     }
-    TipWatch { hovered: sta.has-hover; pressed: sta.pressed; title: root.text + " level"; }
+    TipWatch { hovered: sta.has-hover; pressed: sta.pressed; title: @tr("{} level", root.text); }
 }
 
 // One stem's button and slider. `stem` is 1 to 4 ([ChannelN_StemK]: drums,
@@ -196,9 +196,9 @@ component HqRing inherits Rectangle {
     }
     TipWatch {
         hovered: ta.has-hover;
-        title: info.stem-status != "" ? "HQ stems failed" : info.stem-hq ? "HQ stems"
-            : info.stem-preparing ? (info.stem-progress >= 0 ? "Making HQ stems " + Math.round(info.stem-progress * 100) + "%" : "Waiting for HQ stems")
-            : !available ? "No stems yet" : info.can-prepare-hq ? "Make HQ stems" : "Quick stems";
+        title: info.stem-status != "" ? @tr("HQ stems failed") : info.stem-hq ? "HQ stems"
+            : info.stem-preparing ? (info.stem-progress >= 0 ? @tr("Making HQ stems {}%", Math.round(info.stem-progress * 100)) : @tr("Waiting for HQ stems"))
+            : !available ? @tr("No stems yet") : info.can-prepare-hq ? @tr("Make HQ stems") : @tr("Quick stems");
     }
 }
 
@@ -236,10 +236,10 @@ component StemsSide inherits HorizontalLayout {
     horizontal-stretch: 1;
     if !inner-left: HqRing { deck: deck; info: info; available: available; y: (parent.height - self.height) / 2; }
     // The track's own colour for a stem, else the default one.
-    StemCell { deck: deck; stem: 4; text: "Vocals"; available: available; tint: info.stem-colors.length >= 4 ? info.stem-colors[3] : Theme.stem-vocal; solo => { solo(4); } }
-    StemCell { deck: deck; stem: 3; text: "Melody"; available: available; tint: info.stem-colors.length >= 3 ? info.stem-colors[2] : Theme.stem-instru; solo => { solo(3); } }
-    StemCell { deck: deck; stem: 2; text: "Bass"; available: available; tint: info.stem-colors.length >= 2 ? info.stem-colors[1] : Theme.stem-bass; solo => { solo(2); } }
-    StemCell { deck: deck; stem: 1; text: "Drums"; available: available; tint: info.stem-colors.length >= 1 ? info.stem-colors[0] : Theme.stem-kick; solo => { solo(1); } }
+    StemCell { deck: deck; stem: 4; text: @tr("Vocals"); available: available; tint: info.stem-colors.length >= 4 ? info.stem-colors[3] : Theme.stem-vocal; solo => { solo(4); } }
+    StemCell { deck: deck; stem: 3; text: @tr("Melody"); available: available; tint: info.stem-colors.length >= 3 ? info.stem-colors[2] : Theme.stem-instru; solo => { solo(3); } }
+    StemCell { deck: deck; stem: 2; text: @tr("Bass"); available: available; tint: info.stem-colors.length >= 2 ? info.stem-colors[1] : Theme.stem-bass; solo => { solo(2); } }
+    StemCell { deck: deck; stem: 1; text: @tr("Drums"); available: available; tint: info.stem-colors.length >= 1 ? info.stem-colors[0] : Theme.stem-kick; solo => { solo(1); } }
     if inner-left: HqRing { deck: deck; info: info; available: available; y: (parent.height - self.height) / 2; }
 }
 

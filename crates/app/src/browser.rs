@@ -377,6 +377,78 @@ struct Node {
     import_root: Option<String>,
 }
 
+/// What the tree calls its own rows. A row keeps its English name, which
+/// code and the saved open folders find it by, and shows the translation.
+/// The library crate's stage and Health names are listed here too, so
+/// they reach the language files.
+const BUILT_IN_NAMES: &[&str] = &[
+    opendj_i18n::tr_static!("All Tracks"),
+    opendj_i18n::tr_static!("Crates"),
+    opendj_i18n::tr_static!("Playlists"),
+    opendj_i18n::tr_static!("Imported"),
+    opendj_i18n::tr_static!("Smart Lists"),
+    opendj_i18n::tr_static!("My Lists"),
+    opendj_i18n::tr_static!("Intake"),
+    opendj_i18n::tr_static!("Wanted"),
+    opendj_i18n::tr_static!("Inbox"),
+    opendj_i18n::tr_static!("In Prep"),
+    opendj_i18n::tr_static!("Play Ready"),
+    opendj_i18n::tr_static!("All other stores"),
+    opendj_i18n::tr_static!("Overview"),
+    opendj_i18n::tr_static!("Organization"),
+    opendj_i18n::tr_static!("Tags"),
+    opendj_i18n::tr_static!("Lists"),
+    opendj_i18n::tr_static!("Ignored"),
+    opendj_i18n::tr_static!("Quarantine"),
+    opendj_i18n::tr_static!("All Albums"),
+    opendj_i18n::tr_static!("Files"),
+    opendj_i18n::tr_static!("Location"),
+    opendj_i18n::tr_static!("Duplicates"),
+    opendj_i18n::tr_static!("Metadata"),
+    opendj_i18n::tr_static!("Prep"),
+    opendj_i18n::tr_static!("Not music"),
+    opendj_i18n::tr_static!("Strays"),
+    opendj_i18n::tr_static!("Outside folders"),
+    opendj_i18n::tr_static!("Not analyzed"),
+    opendj_i18n::tr_static!("Missing information"),
+    opendj_i18n::tr_static!("Low bitrate"),
+    opendj_i18n::tr_static!("Re-encoded"),
+    opendj_i18n::tr_static!("No cover"),
+    opendj_i18n::tr_static!("Unrated"),
+    opendj_i18n::tr_static!("Missing files"),
+    opendj_i18n::tr_static!("Long tracks"),
+    opendj_i18n::tr_static!("Junk in names"),
+    opendj_i18n::tr_static!("Album tags differ"),
+];
+
+impl Node {
+    /// The name as shown: translated for the tree's own rows, as typed for
+    /// the DJ's lists, folders and tags.
+    fn shown_name(&self) -> String {
+        let own = self.playlist.is_none()
+            && matches!(
+                self.contents,
+                Contents::All
+                    | Contents::Folder
+                    | Contents::Wanted
+                    | Contents::OtherStores
+                    | Contents::Stage(_)
+                    | Contents::Health(_)
+                    | Contents::Area(_)
+                    | Contents::Tags
+                    | Contents::Lists
+                    | Contents::Ignored
+                    | Contents::Quarantine
+            )
+            || (self.depth == 0 && matches!(self.contents, Contents::Under(_)));
+        if own && BUILT_IN_NAMES.contains(&self.name.as_str()) {
+            opendj_i18n::translate(&self.name)
+        } else {
+            self.name.clone()
+        }
+    }
+}
+
 impl Node {
     fn new(name: impl Into<String>, depth: i32, kind: i32, contents: Contents) -> Self {
         Node {
@@ -874,6 +946,11 @@ pub struct Browser {
     pending_moves: HashMap<usize, PathBuf>,
     /// What Library Health's checks go by.
     health: Facts,
+    /// Each track's energy and set stage as the list shows them, and what
+    /// they were worked out from (see [`Browser::update_places`]).
+    places: opendj_library::set_stage::Places,
+    places_from: u64,
+    places_scale: Option<opendj_library::set_stage::EnergyScale>,
     /// Looks for covers in the background, for the "No cover" check.
     cover_scan: CoverScan,
     /// Covers and bitrates found and not yet saved or shown.
@@ -1066,6 +1143,18 @@ pub(crate) struct LibraryControls {
     add_to_automix: [ControlHandle; 2],
     /// Opens the Linked tab (the DDJ-FLX4's SHIFT + left LOAD).
     show_linked: ControlHandle,
+    /// `[ChannelN],stars_up` and `stars_down`: one star more or less for
+    /// the track on each deck.
+    deck_stars: [[ControlHandle; 2]; NUM_DECKS],
+    /// `[Library],stars_up` and `stars_down`: the same for the track
+    /// picked in the track list.
+    stars: [ControlHandle; 2],
+    /// `[Library],set_bpmlock`: locks the picked track's grid, or unlocks
+    /// it when it's locked.
+    set_bpmlock: ControlHandle,
+    /// Each deck's grid lock, which a picked track on a deck goes through
+    /// so the deck and the library agree.
+    deck_bpmlock: [ControlHandle; NUM_DECKS],
     folder_steps: [(ControlHandle, f64); 3],
     /// Opens or closes the folder picked in the folders pane.
     toggle_folder: ControlHandle,
@@ -1144,6 +1233,15 @@ impl LibraryControls {
             }),
             add_to_automix: [lib("AutoDjAddBottom"), lib("AutoDjAddTop")],
             show_linked: lib("ShowLinked"),
+            deck_stars: std::array::from_fn(|d| {
+                [
+                    reg.free(&deck_group(d), "stars_up"),
+                    reg.free(&deck_group(d), "stars_down"),
+                ]
+            }),
+            stars: [lib("stars_up"), lib("stars_down")],
+            set_bpmlock: lib("set_bpmlock"),
+            deck_bpmlock: std::array::from_fn(|d| reg.toggle(&deck_group(d), "bpmlock")),
             folder_steps: [
                 (playlist("SelectNextPlaylist"), 1.0),
                 (playlist("SelectPrevPlaylist"), -1.0),

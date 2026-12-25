@@ -22,7 +22,7 @@ use memmap2::MmapMut;
 /// "openDJ P" in ASCII, so a helper can tell it was handed the right file.
 pub const MAGIC: u64 = 0x6f70_656e_444a_2050;
 /// Bumped whenever the layout below changes.
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 /// Two channels: decks and the main mix are stereo.
 pub const CHANNELS: usize = 2;
 /// Parameters a slot can set without a round trip.
@@ -98,6 +98,10 @@ pub struct Header {
     pub watch_ids: [AtomicU32; MAX_WATCH],
     pub watch_values: [AtomicU32; MAX_WATCH],
     pub watch_seq: AtomicU32,
+    /// The plug-in's latency now, in frames: what it reported when it
+    /// loaded, then whatever it said it changed to (the helper's main
+    /// thread writes it).
+    pub latency: AtomicU32,
 }
 
 /// `Header::state_cmd`: write the plugin's state to the state file.

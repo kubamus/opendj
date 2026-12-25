@@ -66,10 +66,17 @@ jobs:
         # The network only, from the published safetensors, with its weights
         # in a separate fp16 file. Repeatable with these versions, and kept
         # once made like the others.
-        if: hashFiles('models/htdemucs.onnx') == '' || hashFiles('models/htdemucs.f16') == ''
+        # htdemucs.onnx, the first graph, stays on the release for older
+        # versions; htdemucs-fused.onnx (single GELU/GLU/GroupNorm operators)
+        # shares its htdemucs.f16: made in work/, and only copied over when
+        # the release doesn't have it yet.
+        if: hashFiles('models/htdemucs-fused.onnx') == '' || hashFiles('models/htdemucs.f16') == ''
         run: |
           pip install onnx==1.23.2 numpy==2.5.5 safetensors==0.8.0
-          python3 scripts/models/convert_htdemucs_onnx.py models/htdemucs.safetensors models/htdemucs.onnx --split
+          mkdir -p work
+          python3 scripts/models/convert_htdemucs_onnx.py models/htdemucs.safetensors work/htdemucs-fused.onnx --split
+          cp work/htdemucs-fused.onnx models/
+          [ -f models/htdemucs.f16 ] || cp work/htdemucs.f16 models/
       - name: Fetch Beat This!
         if: hashFiles('models/beat-this-mel.onnx') == '' || hashFiles('models/beat-this-small.onnx') == ''
         run: |

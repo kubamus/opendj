@@ -3,6 +3,7 @@
 //! the lists and tracks of the node it was opened on, and the export
 //! itself on a thread of its own (see [`opendj_export`]).
 
+use opendj_i18n::{tr, tr_str};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -205,7 +206,7 @@ impl Browser {
         self.usb.job = Some(Job { messages, stop });
         ui.set_running(true);
         ui.set_progress(0.0);
-        ui.set_status("Starting…".into());
+        ui.set_status(tr_str!("Starting…").into());
     }
 
     /// Shows how the export is going; called from the UI timer.
@@ -242,7 +243,7 @@ impl Browser {
             }
             Some(Step::Library) => {
                 ui.set_progress(0.95);
-                ui.set_status("Writing the library…".into());
+                ui.set_status(tr!("Writing the library…").into());
             }
             None => {}
         }
@@ -251,11 +252,10 @@ impl Browser {
             ui.set_running(false);
             let (text, failed) = match result {
                 Ok(report) => (summary(&report), false),
-                Err(opendj_export::Error::Cancelled) => (
-                    "Stopped. The stick's library is as it was.".to_string(),
-                    false,
-                ),
-                Err(e) => (format!("The export failed: {e}"), true),
+                Err(opendj_export::Error::Cancelled) => {
+                    (tr!("Stopped. The stick's library is as it was."), false)
+                }
+                Err(e) => (tr!("The export failed: {}", e), true),
             };
             ui.set_result(text.into());
             ui.set_failed(failed);
@@ -271,18 +271,18 @@ fn drive_name(path: &std::path::Path) -> String {
 }
 
 fn summary(r: &Report) -> String {
-    let plural =
-        |n: usize, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
-    let mut text = format!(
+    use super::health::tracks;
+    use opendj_i18n::trn;
+    let mut text = tr!(
         "Done: {} in {} on the stick ({} copied).",
-        plural(r.tracks, "track", "tracks"),
-        plural(r.lists, "list", "lists"),
+        tracks(r.tracks),
+        trn!("{} list", "{} lists", r.lists),
         r.copied
     );
     if r.hot_cues_dropped > 0 {
-        text += &format!(
+        text += &tr!(
             " {} past H left out, as players have eight.",
-            plural(r.hot_cues_dropped, "hot cue", "hot cues")
+            trn!("{} hot cue", "{} hot cues", r.hot_cues_dropped)
         );
     }
     if !r.skipped.is_empty() {
@@ -293,12 +293,12 @@ fn summary(r: &Report) -> String {
             .map(|(t, why)| format!("{t} ({why})"))
             .collect();
         let more = r.skipped.len().saturating_sub(3);
-        text += &format!(
+        text += &tr!(
             " Left out {}: {}{}.",
-            plural(r.skipped.len(), "track", "tracks"),
+            tracks(r.skipped.len()),
             names.join(", "),
             if more > 0 {
-                format!(" and {more} more")
+                tr!(" and {} more", more)
             } else {
                 String::new()
             }

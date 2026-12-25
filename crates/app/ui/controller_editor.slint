@@ -423,9 +423,9 @@ component FunctionRow inherits Rectangle {
                 spacing: 6px;
                 Text { text: item.function; color: ink; font-size: 13px; font-weight: 500; overflow: elide; vertical-alignment: center; horizontal-stretch: 0; }
                 if item.target != "": Chip { text: item.target; ink: item.selected ? Theme.on-row-selection : Theme.text; fill: item.selected ? Theme.n-ffffff30 : Theme.n-2a2a2e; }
-                if item.script != "": Chip { text: "script"; ink: item.selected ? Theme.on-row-selection : Theme.lilac; fill: item.selected ? Theme.n-ffffff30 : Theme.lilac.with-alpha(0.15); }
-                if item.edited: Chip { text: "changed"; ink: item.selected ? Theme.on-row-selection : Theme.lilac; fill: item.selected ? Theme.n-ffffff30 : Theme.lilac.with-alpha(0.15); }
-                if item.off: Chip { text: "not working"; ink: item.selected ? Theme.on-row-selection : Theme.text-dim; fill: item.selected ? Theme.n-ffffff30 : Theme.n-2a2a2e; }
+                if item.script != "": Chip { text: @tr("script"); ink: item.selected ? Theme.on-row-selection : Theme.lilac; fill: item.selected ? Theme.n-ffffff30 : Theme.lilac.with-alpha(0.15); }
+                if item.edited: Chip { text: @tr("changed"); ink: item.selected ? Theme.on-row-selection : Theme.lilac; fill: item.selected ? Theme.n-ffffff30 : Theme.lilac.with-alpha(0.15); }
+                if item.off: Chip { text: @tr("not working"); ink: item.selected ? Theme.on-row-selection : Theme.text-dim; fill: item.selected ? Theme.n-ffffff30 : Theme.n-2a2a2e; }
                 Rectangle { horizontal-stretch: 1; }
             }
             if item.detail != "": Text { text: item.detail; color: dim; font-size: 11px; overflow: elide; }
@@ -792,14 +792,14 @@ export component RowEditor inherits Rectangle {
             Text { text: ControllerEditor.edit-control; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; overflow: elide; }
             Text { text: ControllerEditor.edit-midi; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
-            if ControllerEditor.edit-enabled: SmallButton { text: "Does nothing"; clicked => { ControllerEditor.set-nothing(); } }
-            if ControllerEditor.edit-edited: SmallButton { text: "Back to original"; clicked => { ControllerEditor.reset-row(); } }
+            if ControllerEditor.edit-enabled: SmallButton { text: @tr("Does nothing"); clicked => { ControllerEditor.set-nothing(); } }
+            if ControllerEditor.edit-edited: SmallButton { text: @tr("Back to original"); clicked => { ControllerEditor.reset-row(); } }
         }
         if ControllerEditor.edit-hint != "": Text { text: ControllerEditor.edit-hint; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
         if ControllerEditor.edit-enabled: EditField {
-            label: "Does";
+            label: @tr("Does");
             MenuField {
-                title: "Does";
+                title: @tr("Does");
                 width: 200px;
                 menu-width: 240px;
                 text: ControllerEditor.does-modes[ControllerEditor.edit-does];
@@ -813,7 +813,7 @@ export component RowEditor inherits Rectangle {
             label: "openDJscript";
             wrong: ControllerEditor.edit-script-error != "";
             hint: ControllerEditor.edit-script-error != "" ? ControllerEditor.edit-script-error
-                : "Press Enter to use it. For example: var 'shift' ? sync : play_pause, or deck 1 loop 4 & deck 2 loop 4.";
+                : @tr("Press Enter to use it. For example: var 'shift' ? sync : play_pause, or deck 1 loop 4 & deck 2 loop 4.");
             EditBox {
                 text <=> ControllerEditor.edit-script;
                 placeholder: "deck 1 play_pause";
@@ -824,9 +824,9 @@ export component RowEditor inherits Rectangle {
             }
         }
         if ControllerEditor.edit-enabled && ControllerEditor.edit-does == 1: EditField {
-            label: "Acts on";
+            label: @tr("Acts on");
             MenuField {
-                title: "Acts on";
+                title: @tr("Acts on");
                 width: 200px;
                 text: ControllerEditor.whens[ControllerEditor.edit-when];
                 choices: ControllerEditor.whens;
@@ -836,11 +836,11 @@ export component RowEditor inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
         if ControllerEditor.edit-enabled && ControllerEditor.edit-does >= 2: EditField {
-            label: "Variable";
+            label: @tr("Variable");
             wrong: ControllerEditor.edit-script-error != "";
             hint: ControllerEditor.edit-script-error != "" ? ControllerEditor.edit-script-error : ControllerEditor.edit-does == 2
-                ? "On while this button is held. Give other rows Only when " + (ControllerEditor.edit-var == "" ? "shift" : ControllerEditor.edit-var) + " to make them work with it."
-                : "Each press turns it on or off. Give other rows Only when " + (ControllerEditor.edit-var == "" ? "mode" : ControllerEditor.edit-var) + " to make them work in that mode.";
+                ? @tr("On while this button is held. Give other rows Only when {} to make them work with it.", ControllerEditor.edit-var == "" ? "shift" : ControllerEditor.edit-var)
+                : @tr("Each press turns it on or off. Give other rows Only when {} to make them work in that mode.", ControllerEditor.edit-var == "" ? "mode" : ControllerEditor.edit-var);
             EditBox {
                 text <=> ControllerEditor.edit-var;
                 placeholder: ControllerEditor.edit-does == 2 ? "shift" : "mode";
@@ -849,7 +849,7 @@ export component RowEditor inherits Rectangle {
             }
         }
         if ControllerEditor.edit-enabled && ControllerEditor.edit-does == 0: EditField {
-            label: "Function";
+            label: @tr("Function");
             Rectangle {
                 horizontal-stretch: 1;
                 height: 26px;
@@ -862,7 +862,7 @@ export component RowEditor inherits Rectangle {
                     padding-right: 8px;
                     spacing: 6px;
                     Text { text: ControllerEditor.edit-function; color: Theme.text; font-size: 12px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
-                    Text { text: "Change…"; color: Theme.lilac-text; font-size: 11px; vertical-alignment: center; }
+                    Text { text: @tr("Change…"); color: Theme.lilac-text; font-size: 11px; vertical-alignment: center; }
                 }
                 fta := TouchArea {
                     mouse-cursor: pointer;
@@ -870,7 +870,7 @@ export component RowEditor inherits Rectangle {
                 }
             }
             if ControllerEditor.edit-targets.length > 1: MenuField {
-                title: "Change";
+                title: @tr("Change");
                 width: 130px;
                 menu-width: 170px;
                 text: ControllerEditor.edit-target-name;
@@ -880,10 +880,10 @@ export component RowEditor inherits Rectangle {
             }
         }
         if ControllerEditor.edit-enabled: EditField {
-            label: "Only when";
+            label: @tr("Only when");
             wrong: ControllerEditor.edit-layer-error != "";
             hint: ControllerEditor.edit-layer-error != "" ? ControllerEditor.edit-layer-error
-                : "Variables that must be on, such as shift or mode=2 & shift, or a condition such as padmode == loops & deck1.playing; empty for always." + (ControllerEditor.variables != "" ? " This mapping has: " + ControllerEditor.variables + "." : "");
+                : @tr("Variables that must be on, such as shift or mode=2 & shift, or a condition such as padmode == loops & deck1.playing; empty for always.") + (ControllerEditor.variables != "" ? " " + @tr("This mapping has: {}.", ControllerEditor.variables) : "");
             EditBox {
                 text <=> ControllerEditor.edit-layer;
                 placeholder: "always";
@@ -893,11 +893,11 @@ export component RowEditor inherits Rectangle {
                 done => { ControllerEditor.layer-done(true); }
             }
             if ControllerEditor.edit-layer != ControllerEditor.edit-layer-now && ControllerEditor.edit-layer-error == "": SmallButton {
-                text: "Move";
+                text: @tr("Move");
                 clicked => { ControllerEditor.layer-done(true); }
             }
             if ControllerEditor.edit-layer != ControllerEditor.edit-layer-now && ControllerEditor.edit-layer-error == "": SmallButton {
-                text: "Copy";
+                text: @tr("Copy");
                 clicked => { ControllerEditor.layer-done(false); }
             }
         }
@@ -911,7 +911,7 @@ export component RowEditor inherits Rectangle {
                         alignment: center;
                         Chevron { open: ControllerEditor.advanced; color: Theme.text-dim; }
                     }
-                    Text { text: "Advanced"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                    Text { text: @tr("Advanced"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
                 }
                 TouchArea {
                     mouse-cursor: pointer;
@@ -922,10 +922,10 @@ export component RowEditor inherits Rectangle {
         if ControllerEditor.edit-enabled && ControllerEditor.edit-does == 0 && ControllerEditor.advanced: VerticalLayout {
             spacing: 8px;
             EditField {
-                label: "Acts on";
-                hint: "Long press, tap and double press let one button do more than one thing.";
+                label: @tr("Acts on");
+                hint: @tr("Long press, tap and double press let one button do more than one thing.");
                 MenuField {
-                    title: "Acts on";
+                    title: @tr("Acts on");
                     width: 200px;
                     text: ControllerEditor.whens[ControllerEditor.edit-when];
                     choices: ControllerEditor.whens;
@@ -935,10 +935,10 @@ export component RowEditor inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             if ControllerEditor.edit-is-button: EditField {
-                label: "Button";
-                hint: "Leave it as the function does it unless a button sticks or needs holding.";
+                label: @tr("Button");
+                hint: @tr("Leave it as the function does it unless a button sticks or needs holding.");
                 MenuField {
-                    title: "Button";
+                    title: @tr("Button");
                     width: 200px;
                     text: ControllerEditor.button-modes[ControllerEditor.edit-buttons];
                     choices: ControllerEditor.button-modes;
@@ -948,10 +948,10 @@ export component RowEditor inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             if !ControllerEditor.edit-is-button: EditField {
-                label: "Knob type";
-                hint: "Pick an endless type for a knob that turns round and round.";
+                label: @tr("Knob type");
+                hint: @tr("Pick an endless type for a knob that turns round and round.");
                 MenuField {
-                    title: "Knob type";
+                    title: @tr("Knob type");
                     width: 200px;
                     menu-width: 240px;
                     text: ControllerEditor.encoder-modes[ControllerEditor.edit-encoder];
@@ -962,19 +962,19 @@ export component RowEditor inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             if !ControllerEditor.edit-is-button && ControllerEditor.edit-encoder == 0: EditField {
-                label: "Range";
-                hint: "The part of the control the knob or fader covers: 0% to 100% is all of it.";
+                label: @tr("Range");
+                hint: @tr("The part of the control the knob or fader covers: 0% to 100% is all of it.");
                 MenuField {
-                    title: "Min";
+                    title: @tr("Min");
                     width: 90px;
                     text: ControllerEditor.range-steps[ControllerEditor.edit-min];
                     choices: ControllerEditor.range-steps;
                     chosen: ControllerEditor.edit-min;
                     picked(i) => { ControllerEditor.set-range(i, ControllerEditor.edit-max); }
                 }
-                Text { text: "to"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+                Text { text: @tr("to"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
                 MenuField {
-                    title: "Max";
+                    title: @tr("Max");
                     width: 90px;
                     text: ControllerEditor.range-steps[ControllerEditor.edit-max];
                     choices: ControllerEditor.range-steps;
@@ -984,10 +984,10 @@ export component RowEditor inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             if !ControllerEditor.edit-is-button && ControllerEditor.edit-encoder == 0: EditField {
-                label: "Smoothing";
-                hint: "Evens out a jittery knob or fader; the ends still go all the way.";
+                label: @tr("Smoothing");
+                hint: @tr("Evens out a jittery knob or fader; the ends still go all the way.");
                 MenuField {
-                    title: "Smoothing";
+                    title: @tr("Smoothing");
                     width: 200px;
                     text: ControllerEditor.smooth-modes[ControllerEditor.edit-smooth];
                     choices: ControllerEditor.smooth-modes;
@@ -997,10 +997,10 @@ export component RowEditor inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             if !ControllerEditor.edit-is-button && ControllerEditor.edit-encoder != 0: EditField {
-                label: "Speed";
-                hint: "How far each click of the encoder moves the control.";
+                label: @tr("Speed");
+                hint: @tr("How far each click of the encoder moves the control.");
                 MenuField {
-                    title: "Speed";
+                    title: @tr("Speed");
                     width: 200px;
                     text: ControllerEditor.speed-modes[ControllerEditor.edit-speed];
                     choices: ControllerEditor.speed-modes;
@@ -1010,8 +1010,8 @@ export component RowEditor inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
             }
             EditField {
-                label: "Invert";
-                hint: ControllerEditor.edit-is-button ? "Pressed reads as let go, and the other way round." : "Up is down: for a fader or knob that works the wrong way.";
+                label: @tr("Invert");
+                hint: ControllerEditor.edit-is-button ? @tr("Pressed reads as let go, and the other way round.") : @tr("Up is down: for a fader or knob that works the wrong way.");
                 Switch { on: ControllerEditor.edit-invert; toggled(on) => { ControllerEditor.set-invert(on); } }
                 Rectangle { horizontal-stretch: 1; }
             }
@@ -1070,13 +1070,13 @@ export component LightPanel inherits Rectangle {
         spacing: 10px;
         HorizontalLayout {
             spacing: 8px;
-            Text { text: "Light"; color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
+            Text { text: @tr("Light"); color: Theme.text; font-size: 13px; font-weight: 600; vertical-alignment: center; }
             Text { text: LightEdit.control; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
             CloseButton { clicked => { LightEdit.open = false; } }
         }
         HorizontalLayout {
             spacing: 10px;
-            Text { width: 70px; text: "Follows"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+            Text { width: 70px; text: @tr("Follows"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
             for name[i] in LightEdit.has-function ? ["Its function", "Level meter"] : ["Level meter"]: Rectangle {
                 property <int> mode: LightEdit.has-function ? i : 1;
                 height: 26px;
@@ -1090,18 +1090,18 @@ export component LightPanel inherits Rectangle {
         }
         if LightEdit.follow == 1: HorizontalLayout {
             spacing: 10px;
-            Text { width: 70px; text: "Meter"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+            Text { width: 70px; text: @tr("Meter"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
             MenuField {
-                title: "Meter";
+                title: @tr("Meter");
                 width: 110px;
                 text: LightEdit.sources[LightEdit.source];
                 choices: LightEdit.sources;
                 chosen: LightEdit.source;
                 picked(i) => { LightEdit.source = i; }
             }
-            Text { text: "above"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+            Text { text: @tr("above"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
             MenuField {
-                title: "Level";
+                title: @tr("Level");
                 width: 80px;
                 text: LightEdit.levels[LightEdit.level];
                 choices: LightEdit.levels;
@@ -1112,7 +1112,7 @@ export component LightPanel inherits Rectangle {
         }
         if LightEdit.colors.length > 0: HorizontalLayout {
             spacing: 8px;
-            Text { width: 70px; text: "Colour"; color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
+            Text { width: 70px; text: @tr("Colour"); color: Theme.text-dim; font-size: 11px; vertical-alignment: center; }
             for c in LightEdit.colors: Rectangle {
                 width: 22px;
                 height: 22px;
@@ -1126,14 +1126,14 @@ export component LightPanel inherits Rectangle {
             Rectangle { horizontal-stretch: 1; }
         }
         if LightEdit.colors.length == 0: Text {
-            text: "This light is only on or off.";
+            text: @tr("This light is only on or off.");
             color: Theme.text-dim;
             font-size: 11px;
         }
         HorizontalLayout {
             spacing: 8px;
-            SmallButton { text: "Turn off"; clicked => { LightEdit.turn-off(); } }
-            SmallButton { text: "Back to mapping"; clicked => { LightEdit.reset(); } }
+            SmallButton { text: @tr("Turn off"); clicked => { LightEdit.turn-off(); } }
+            SmallButton { text: @tr("Back to mapping"); clicked => { LightEdit.reset(); } }
             Rectangle { horizontal-stretch: 1; }
             Rectangle {
                 height: 24px;
@@ -1143,7 +1143,7 @@ export component LightPanel inherits Rectangle {
                 al := HorizontalLayout {
                     padding-left: 12px;
                     padding-right: 12px;
-                    Text { text: "Apply"; color: Theme.n-141416; font-size: 11px; font-weight: 700; vertical-alignment: center; }
+                    Text { text: @tr("Apply"); color: Theme.n-141416; font-size: 11px; font-weight: 700; vertical-alignment: center; }
                 }
                 ata := TouchArea { mouse-cursor: pointer; clicked => { LightEdit.apply(); } }
             }
@@ -1173,7 +1173,7 @@ export component FunctionPicker inherits Rectangle {
             spacing: 10px;
             HorizontalLayout {
                 spacing: 8px;
-                Text { text: "Choose a function for " + ControllerEditor.edit-control; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                Text { text: @tr("Choose a function for {}", ControllerEditor.edit-control); color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
                 CloseButton { clicked => { ControllerEditor.picker-open = false; } }
             }
             ps := SearchField {
@@ -1253,7 +1253,7 @@ component EditorDialog inherits Rectangle {
             HorizontalLayout {
                 alignment: end;
                 spacing: 8px;
-                if ControllerEditor.dialog != 3: DialogButton { text: "Cancel"; clicked => { ControllerEditor.dialog-done(false); } }
+                if ControllerEditor.dialog != 3: DialogButton { text: @tr("Cancel"); clicked => { ControllerEditor.dialog-done(false); } }
                 DialogButton {
                     text: ControllerEditor.dialog-action;
                     primary: true;
@@ -1289,13 +1289,13 @@ export component ControllerEditorOverlay inherits Rectangle {
                 padding-left: 20px;
                 padding-right: 14px;
                 spacing: 10px;
-                Text { text: "Controller Editor"; color: Theme.text; font-size: 18px; font-weight: 700; vertical-alignment: center; }
+                Text { text: @tr("Controller Editor"); color: Theme.text; font-size: 18px; font-weight: 700; vertical-alignment: center; }
                 Rectangle { width: 8px; }
                 FieldLabel { text: "CONTROLLER"; }
                 VerticalLayout {
                     alignment: center;
                     MenuField {
-                        title: "Controller";
+                        title: @tr("Controller");
                         width: 250px;
                         menu-width: 320px;
                         text: ControllerEditor.name;
@@ -1309,7 +1309,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     MenuField {
-                        title: "Mapping";
+                        title: @tr("Mapping");
                         width: 220px;
                         menu-width: 260px;
                         text: ControllerEditor.version-name;
@@ -1323,7 +1323,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     MenuField {
-                        title: "Kind";
+                        title: @tr("Kind");
                         width: 130px;
                         menu-width: 170px;
                         text: ControllerEditor.categories[ControllerEditor.category];
@@ -1335,8 +1335,8 @@ export component ControllerEditorOverlay inherits Rectangle {
                 VerticalLayout {
                     alignment: center;
                     Chip {
-                        text: ControllerEditor.hid ? "USB HID · can't be remapped"
-                            : ControllerEditor.original ? "Original · a change makes your own copy" : "Your mapping";
+                        text: ControllerEditor.hid ? @tr("USB HID · can't be remapped")
+                            : ControllerEditor.original ? @tr("Original · a change makes your own copy") : @tr("Your mapping");
                     }
                 }
                 VerticalLayout {
@@ -1344,7 +1344,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                     // Map mode over the main window: the editor closes for
                     // it and comes back when Map mode is done.
                     if !ControllerEditor.hid: SmallButton {
-                        text: "MIDI map";
+                        text: @tr("MIDI map");
                         clicked => { MapMode.start(); }
                     }
                 }
@@ -1353,7 +1353,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                     Chip { text: ControllerEditor.support; ink: Theme.accent; }
                 }
                 Text {
-                    text: ControllerEditor.author != "" ? "by " + ControllerEditor.author : "";
+                    text: ControllerEditor.author != "" ? @tr("by {}", ControllerEditor.author) : "";
                     color: Theme.text-dim;
                     font-size: 12px;
                     vertical-alignment: center;
@@ -1380,7 +1380,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                     }
                     if !ControllerEditor.has-picture: Text {
                         width: parent.width - 80px;
-                        text: ControllerEditor.loading ? "" : "No picture of this controller yet. Its controls are listed by name.";
+                        text: ControllerEditor.loading ? "" : @tr("No picture of this controller yet. Its controls are listed by name.");
                         color: Theme.text-dim;
                         font-size: 13px;
                         wrap: word-wrap;
@@ -1418,7 +1418,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                                 height: 28px;
                                 font-size: 13px;
                                 pad: 12px;
-                                choices: ["Controls", "Lights", "Options"];
+                                choices: [@tr("Controls"), @tr("Lights"), @tr("Options")];
                                 chosen: ControllerEditor.tab;
                                 picked(i) => { ControllerEditor.tab = i; }
                             }
@@ -1480,7 +1480,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                                     border-radius: Theme.corner(13px);
                                     background: ControllerEditor.chip == "" ? Theme.accent : ata.has-hover ? Theme.n-3a3a3e : Theme.n-2a2a2e;
                                     an := Text {
-                                        text: "All";
+                                        text: @tr("All");
                                         color: ControllerEditor.chip == "" ? Theme.n-141416 : Theme.text;
                                         font-size: 11px;
                                         font-weight: 600;
@@ -1522,10 +1522,10 @@ export component ControllerEditorOverlay inherits Rectangle {
                             padding-right: 10px;
                             Rectangle { width: EditorCols.icon; }
                             Text { width: EditorCols.ch; text: "Ch"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                            Text { width: EditorCols.control; text: "Control"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                            Text { width: EditorCols.target; text: "Target"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                            Text { horizontal-stretch: 1; text: "Action"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
-                            Text { width: 34px; text: "Light"; color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { width: EditorCols.control; text: @tr("Control"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { width: EditorCols.target; text: @tr("Target"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { horizontal-stretch: 1; text: @tr("Action"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                            Text { width: 34px; text: @tr("Light"); color: Theme.text-dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
                         }
                         Rectangle { y: parent.height - 1px; height: 1px; background: Theme.border; }
                     }
@@ -1586,7 +1586,7 @@ export component ControllerEditorOverlay inherits Rectangle {
                             }
                             if ControllerEditor.playing.length > 0 && ControllerEditor.options.length > 0: Rectangle { height: 12px; }
                             if ControllerEditor.options.length == 0 && ControllerEditor.playing.length == 0: Text {
-                                text: "This mapping has no settings of its own.";
+                                text: @tr("This mapping has no settings of its own.");
                                 color: Theme.text-dim;
                                 font-size: 13px;
                             }

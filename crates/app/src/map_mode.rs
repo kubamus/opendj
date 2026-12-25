@@ -12,6 +12,7 @@
 //! deck 1's one by one and the other decks from one press each. Ports the
 //! computer makes (macOS's Network Session) are never offered.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -320,13 +321,13 @@ impl Mapper {
         };
         let unmapped = self.unmapped();
         let text = match (&device, &self.armed, unmapped.first()) {
-            (None, _, Some(p)) => format!(
+            (None, _, Some(p)) => tr!(
                 "The {} has no mapping yet: the Mapping wizard makes one.",
                 short_port_name(p)
             ),
-            (None, _, None) => "Plug in a controller to map its controls.".to_string(),
-            (Some(d), None, _) => format!("Click a control on screen, then move one on the {d}."),
-            (Some(d), Some(_), _) => format!("Now press or move a control on the {d}."),
+            (None, _, None) => tr!("Plug in a controller to map its controls."),
+            (Some(d), None, _) => tr!("Click a control on screen, then move one on the {}.", d),
+            (Some(d), Some(_), _) => tr!("Now press or move a control on the {}.", d),
         };
         g.set_status(text.into());
     }
@@ -466,7 +467,7 @@ impl Mapper {
         self.last_heard = Some((port.to_string(), heard.midi, Instant::now()));
         let Some((_, file)) = self.ports().into_iter().find(|(p, _)| p == port) else {
             g.set_status(
-                format!(
+                tr!(
                     "The {} has no mapping to add to yet.",
                     short_port_name(port)
                 )
@@ -484,7 +485,7 @@ impl Mapper {
         if let Some((_, _, want)) = &walking {
             // The controller restarts with the new mapping first.
             if want.as_ref() != Some(&file) {
-                g.set_status("Starting the controller with the new mapping…".into());
+                g.set_status(tr!("Starting the controller with the new mapping…").into());
                 return;
             }
         }
@@ -497,7 +498,7 @@ impl Mapper {
                 .unwrap_or_else(|| opendj_controllers::view::message_text(status, number)),
         };
         let Some(mine) = self.own_for(&file) else {
-            g.set_status("Couldn't make a mapping of your own.".into());
+            g.set_status(tr!("Couldn't make a mapping of your own.").into());
             return;
         };
         if let Some(deck) = self.copies_deck() {
@@ -512,9 +513,11 @@ impl Mapper {
             });
             if play_one.is_some_and(|m| (m.status, m.number) == (status, number)) {
                 g.set_last(
-                    format!(
-                        "Deck {deck}'s PLAY sends the same as deck 1's, so the controller doesn't \
-                         tell them apart. Use openDJ's deck {deck} switch instead."
+                    tr!(
+                        "Deck {}'s PLAY sends the same as deck 1's, so the controller doesn't \
+                         tell them apart. Use openDJ's deck {} switch instead.",
+                        deck,
+                        deck
                     )
                     .into(),
                 );
@@ -567,7 +570,7 @@ impl Mapper {
             keep,
         );
         if let Err(e) = own::save(&dir, &mine) {
-            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            g.set_status(tr!("Couldn't save the mapping: {}", e).into());
             return;
         }
         if let Some(c) = &self.controllers {
@@ -640,7 +643,7 @@ impl Mapper {
                 }
             }
         }
-        g.set_last(format!("Undone: {}.", step.name).into());
+        g.set_last(tr!("Undone: {}.", step.name).into());
         g.set_replaced("".into());
         g.set_can_undo(!self.steps.is_empty());
         self.refresh_mapped();
@@ -699,7 +702,7 @@ impl Mapper {
         }
         let ports = self.candidates();
         match ports.as_slice() {
-            [] => g.set_status("Plug in a controller to map it.".into()),
+            [] => g.set_status(tr!("Plug in a controller to map it.").into()),
             [one] => {
                 let one = one.clone();
                 self.start_walk(&one);
@@ -713,7 +716,7 @@ impl Mapper {
                     ports.iter().map(|p| short_port_name(p).into()).collect();
                 g.set_devices(std::rc::Rc::new(slint::VecModel::from(names)).into());
                 g.set_asking_device(true);
-                g.set_status("Which controller do you want to map?".into());
+                g.set_status(tr!("Which controller do you want to map?").into());
                 if let Some(c) = &self.controllers {
                     c.take_monitored();
                 }
@@ -784,7 +787,7 @@ impl Mapper {
         let mine = match own::save_new(&dir, &name, "", mapping) {
             Ok(m) => m,
             Err(e) => {
-                g.set_status(format!("Couldn't save the mapping: {e}").into());
+                g.set_status(tr!("Couldn't save the mapping: {}", e).into());
                 return;
             }
         };
@@ -889,7 +892,7 @@ impl Mapper {
                     mine.mapping.rows.push(row);
                 }
             }
-            format!("Pads 1 to {} are hot cues.", pads.len() + 2)
+            tr!("Pads 1 to {} are hot cues.", pads.len() + 2)
         } else if s.copies {
             let Some(one) = midi_of(&mine.mapping, "[Channel1],play") else {
                 return;
@@ -903,11 +906,8 @@ impl Mapper {
                 }
             }
             match quick::copy_deck(&mut mine.mapping, one, step.heard.midi, s.deck) {
-                0 => format!(
-                    "Deck {} couldn't be told from deck 1: click its controls on screen to map them.",
-                    s.deck
-                ),
-                n => format!("Deck {} follows deck 1: {n} controls.", s.deck),
+                0 => tr!("Deck {} couldn't be told from deck 1: click its controls on screen to map them.", s.deck),
+                n => tr!("Deck {} follows deck 1: {} controls.", s.deck, n),
             }
         } else {
             return;
@@ -955,10 +955,13 @@ impl Mapper {
         g.set_walking(false);
         g.set_step("".into());
         g.set_last("".into());
-        let name = mine.map_or_else(|| "The new mapping".to_string(), |m| m.name);
+        let name = mine.map_or_else(|| tr!("The new mapping"), |m| m.name);
         g.set_status(
-            format!("Done: {name} is in use. Try it, or click any control on screen to change it.")
-                .into(),
+            tr!(
+                "Done: {} is in use. Try it, or click any control on screen to change it.",
+                name
+            )
+            .into(),
         );
     }
 
@@ -1013,7 +1016,7 @@ impl Mapper {
             match &b.own {
                 Some(m) => {
                     if let Err(e) = own::save(&dir, m) {
-                        g.set_status(format!("Couldn't restore the mapping: {e}").into());
+                        g.set_status(tr!("Couldn't restore the mapping: {}", e).into());
                         return;
                     }
                     if !is_own_file(&b.file) {
@@ -1043,7 +1046,7 @@ impl Mapper {
         self.steps.clear();
         g.set_can_undo(false);
         g.set_replaced("".into());
-        g.set_last(format!("Restored the mapping as it was at {when}.").into());
+        g.set_last(tr!("Restored the mapping as it was at {}.", when).into());
         self.fresh = None;
         self.refresh_mapped();
         self.read_table();
@@ -1390,7 +1393,7 @@ impl Mapper {
             .map(|t| t.file.clone())
             .unwrap_or_default();
         let Some(mut mine) = self.own_for(&file) else {
-            g.set_status("Couldn't make a mapping of your own.".into());
+            g.set_status(tr!("Couldn't make a mapping of your own.").into());
             return;
         };
         let before = mine.mapping.clone();
@@ -1407,7 +1410,7 @@ impl Mapper {
             _ => edit::reset_light(&mut mine.mapping, key),
         }
         if let Err(e) = own::save(&dir, &mine) {
-            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            g.set_status(tr!("Couldn't save the mapping: {}", e).into());
             return;
         }
         if let Some(c) = &self.controllers {
@@ -1427,7 +1430,7 @@ impl Mapper {
             walk_at: None,
             removed: true,
         });
-        g.set_last(format!("Light changed: {name}.").into());
+        g.set_last(tr!("Light changed: {}.", name).into());
         g.set_replaced("".into());
         g.set_can_undo(true);
         self.read_table();
@@ -1453,7 +1456,7 @@ impl Mapper {
         };
         let file = t.file.clone();
         let Some(mut mine) = self.own_for(&file) else {
-            g.set_status("Couldn't make a mapping of your own.".into());
+            g.set_status(tr!("Couldn't make a mapping of your own.").into());
             return;
         };
         let before = mine.mapping.clone();
@@ -1461,7 +1464,7 @@ impl Mapper {
         b.control = None;
         edit::set(&mut mine.mapping, &row, &b);
         if let Err(e) = own::save(&dir, &mine) {
-            g.set_status(format!("Couldn't save the mapping: {e}").into());
+            g.set_status(tr!("Couldn't save the mapping: {}", e).into());
             return;
         }
         if let Some(c) = &self.controllers {
@@ -1482,7 +1485,7 @@ impl Mapper {
             walk_at: None,
             removed: true,
         });
-        g.set_last(format!("Removed: {name}.").into());
+        g.set_last(tr!("Removed: {}.", name).into());
         g.set_replaced("".into());
         g.set_can_undo(true);
         g.set_hovered("".into());

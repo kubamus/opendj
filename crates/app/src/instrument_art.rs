@@ -7,6 +7,7 @@
 //! else the icon in its bundle (macOS). Without any, the deck shows its
 //! icon on the deck color, the same square a track without a cover gets.
 
+use opendj_i18n::tr_str;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -337,7 +338,7 @@ pub fn install(app: &AppWindow, take_files: impl Fn() -> Vec<PathBuf> + 'static)
     let weak = app.as_weak();
     ui.on_choose_art(move |live, instrument| {
         let weak = weak.clone();
-        crate::prefs::choose_file("Choose an image", move |path| {
+        crate::prefs::choose_file(tr_str!("Choose an image"), move |path| {
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(app) = weak.upgrade() {
                     if is_image(&path) {

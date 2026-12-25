@@ -5,6 +5,7 @@
 //! before them (see `crate::keep_going`). Start Radio switches it on with
 //! a seed. Off at first, and only in Player mode.
 
+use opendj_i18n::tr;
 use std::collections::HashSet;
 
 use slint::{ComponentHandle, SharedString};
@@ -35,11 +36,11 @@ pub(super) enum Pool {
 }
 
 impl Pool {
-    fn name(&self) -> &str {
+    fn name(&self) -> String {
         match self {
-            Pool::All => "Everything",
-            Pool::List(_, name) => name,
-            Pool::Artist(_, shown) => shown,
+            Pool::All => tr!("Everything"),
+            Pool::List(_, name) => name.clone(),
+            Pool::Artist(_, shown) => shown.clone(),
         }
     }
 }
@@ -299,7 +300,7 @@ impl Browser {
 
     /// What the heading over the greyed picks says.
     pub(super) fn keep_going_heading(&self) -> String {
-        format!(
+        tr!(
             "KEEP GOING · {}",
             self.keep_going.pool.name().to_uppercase()
         )
@@ -319,7 +320,7 @@ impl Browser {
             ui.set_player(k.player);
         }
         let pool = k.pool.name();
-        if ui.get_pool() != pool {
+        if ui.get_pool() != pool.as_str() {
             ui.set_pool(pool.into());
         }
         let list = self.shown_list().map(|(_, n)| n).unwrap_or_default();

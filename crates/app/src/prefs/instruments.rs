@@ -5,6 +5,7 @@
 
 use super::*;
 use crate::hardware_synths::{self, Change};
+use opendj_i18n::{tr, tr_str};
 
 /// Input gain steps offered, in dB (the deck's knob goes to +18).
 const GAINS_DB: [f64; 7] = [0.0, 3.0, 6.0, 9.0, 12.0, 15.0, 18.0];
@@ -33,24 +34,26 @@ impl Prefs {
         let mut items = Vec::new();
         for (id, name) in hardware_synths::found() {
             items.push(PrefItem {
-                action: "Add".into(),
+                action: tr!("Add").into(),
                 ..item(
                     &format!("instr_found:{id}"),
                     BUTTON,
-                    &format!("{name} is plugged in"),
-                    "Add it to play it from the Jam list.",
+                    &tr!("{} is plugged in", name),
+                    &tr!("Add it to play it from the Jam list."),
                 )
             });
         }
         let listed = hardware_synths::added_list();
-        items.push(item("", HEADING, "YOUR INSTRUMENTS", ""));
+        items.push(item("", HEADING, &tr!("Your instruments"), ""));
         if listed.is_empty() {
             items.push(item(
                 "",
                 NOTE,
                 "",
-                "Add the synths you own to play them from the Jam list: openDJ sends them \
-                 notes, knobs and clock over MIDI and plays their sound from an audio input.",
+                &tr!(
+                    "Add the synths you own to play them from the Jam list: openDJ sends them \
+                 notes, knobs and clock over MIDI and plays their sound from an audio input."
+                ),
             ));
         }
         for l in &listed {
@@ -99,14 +102,16 @@ impl Prefs {
             items.push(PrefItem {
                 choices: strings(&choices),
                 chosen: 0,
-                ..item("instr_pick", PICK_ROW, "Add instrument", "")
+                ..item("instr_pick", PICK_ROW, &tr!("Add instrument"), "")
             });
         } else {
             items.push(item(
                 "instr_add",
                 ADD_ROW,
-                "Add instrument",
-                "A synth openDJ knows (named knobs and presets), or any other MIDI instrument.",
+                &tr!("Add instrument"),
+                &tr!(
+                    "A synth openDJ knows (named knobs and presets), or any other MIDI instrument."
+                ),
             ));
         }
         items
@@ -123,23 +128,23 @@ impl Prefs {
                 "",
                 NOTE,
                 "",
-                "Beta: written from the synth's published MIDI chart and not yet tried on one. \
-                 Tell us how it plays.",
+                &tr!("Beta: written from the synth's published MIDI chart and not yet tried on one. \
+                 Tell us how it plays."),
             ));
         }
         if v.other {
             items.push(PrefItem {
                 value: v.name.as_str().into(),
-                ..item(&format!("instr_name:{id}"), TEXT, "Name", "")
+                ..item(&format!("instr_name:{id}"), TEXT, &tr!("Name"), "")
             });
             items.push(PrefItem {
-                choices: strings(&["Mono", "Stereo"]),
+                choices: strings(&[tr!("Mono"), tr!("Stereo")]),
                 chosen: i32::from(v.stereo),
                 ..item(
                     &format!("instr_sound:{id}"),
                     SEGMENTED,
-                    "Sound",
-                    "Its line out: one input, or a pair.",
+                    &tr!("Sound"),
+                    &tr!("Its line out: one input, or a pair."),
                 )
             });
         }
@@ -147,9 +152,9 @@ impl Prefs {
         items.push(PrefItem {
             value: if v.port < 0 {
                 if none(&v.ports) {
-                    "No MIDI outputs".into()
+                    tr_str!("No MIDI outputs").into()
                 } else {
-                    "Pick one".into()
+                    tr_str!("Pick one").into()
                 }
             } else {
                 Default::default()
@@ -159,14 +164,14 @@ impl Prefs {
             ..item(
                 &format!("instr_port:{id}"),
                 MENU,
-                "MIDI out",
-                "Where its notes, knobs and clock go: its USB port, or a MIDI interface's.",
+                &tr!("MIDI out"),
+                &tr!("Where its notes, knobs and clock go: its USB port, or a MIDI interface's."),
             )
         });
         items.push(PrefItem {
             choices: strings(&(1..=16).map(|c| c.to_string()).collect::<Vec<_>>()),
             chosen: i32::from(v.channel),
-            ..item(&format!("instr_channel:{id}"), MENU, "Channel", "")
+            ..item(&format!("instr_channel:{id}"), MENU, &tr!("Channel"), "")
         });
         items.push(PrefItem {
             choices: strings(&v.devices),
@@ -174,20 +179,20 @@ impl Prefs {
             ..item(
                 &format!("instr_device:{id}"),
                 MENU,
-                "Audio interface",
-                "The interface its line out is plugged into.",
+                &tr!("Audio interface"),
+                &tr!("The interface its line out is plugged into."),
             )
         });
         if v.device > 0 {
             items.push(PrefItem {
                 value: if v.input < 0 {
-                    "Pick one".into()
+                    tr_str!("Pick one").into()
                 } else {
                     Default::default()
                 },
                 choices: strings(&v.inputs),
                 chosen: v.input.max(0),
-                ..item(&format!("instr_input:{id}"), MENU, "Audio in", "")
+                ..item(&format!("instr_input:{id}"), MENU, &tr!("Audio in"), "")
             });
         }
         items.push(PrefItem {
@@ -201,8 +206,8 @@ impl Prefs {
             ..item(
                 &format!("instr_gain:{id}"),
                 MENU,
-                "Input gain",
-                "Lifts a quiet line out to the level of a track.",
+                &tr!("Input gain"),
+                &tr!("Lifts a quiet line out to the level of a track."),
             )
         });
         items.push(PrefItem {
@@ -210,8 +215,8 @@ impl Prefs {
             ..item(
                 &format!("instr_limit:{id}"),
                 SWITCH,
-                "Limiter",
-                "Keeps the gain from clipping.",
+                &tr!("Limiter"),
+                &tr!("Keeps the gain from clipping."),
             )
         });
         items.push(PrefItem {
@@ -225,9 +230,11 @@ impl Prefs {
             ..item(
                 &format!("instr_latency:{id}"),
                 MENU,
-                "Latency",
-                "How long its sound takes to come back. Sequenced notes go out this much \
-                 early so they land on the beat.",
+                &tr!("Latency"),
+                &tr!(
+                    "How long its sound takes to come back. Sequenced notes go out this much \
+                 early so they land on the beat."
+                ),
             )
         });
         items.push(PrefItem {
@@ -235,22 +242,29 @@ impl Prefs {
             ..item(
                 &format!("instr_clock:{id}"),
                 SWITCH,
-                "Send clock",
-                "MIDI clock and Start/Stop follow the deck it plays on, so its own \
-                 sequencer and arpeggiator run with the mix.",
+                &tr!("Send clock"),
+                &tr!(
+                    "MIDI clock and Start/Stop follow the deck it plays on, so its own \
+                 sequencer and arpeggiator run with the mix."
+                ),
             )
         });
         let asking = self.removing_instrument.as_deref() == Some(id);
         items.push(PrefItem {
-            action: if asking { "Remove now" } else { "Remove" }.into(),
+            action: if asking {
+                tr_str!("Remove now")
+            } else {
+                tr_str!("Remove")
+            }
+            .into(),
             ..item(
                 &format!("instr_remove:{id}"),
                 BUTTON,
-                "Remove from openDJ",
-                if asking {
-                    "Its setup is forgotten. Press again to remove it."
+                &tr!("Remove from openDJ"),
+                &if asking {
+                    tr!("Its setup is forgotten. Press again to remove it.")
                 } else {
-                    "It leaves the Jam list. Add it again any time."
+                    tr!("It leaves the Jam list. Add it again any time.")
                 },
             )
         });

@@ -297,7 +297,8 @@
     },
     {
       "control": "deck2.play.shift",
-      "bind": "[Channel2],DJCi500.deckB.playButton.input",
+      "js": "DJCi500.deckB.playButton.input",
+      "group": "[Channel2]",
       "description": "SHIFT + Play: Play Stutter"
     },
     {

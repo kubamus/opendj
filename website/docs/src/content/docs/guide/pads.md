@@ -22,13 +22,23 @@ the right, each with its own tabs. Right-click a tab on the right to put
 
 **Right-click** a tab to put another page in it. There are twelve pages in all;
 **STEMS**, **LOOP ROLL**, **SLICER** and **FREEZE** are only there this way. For example, put STEMS
-in place of the sampler. A controller's pad mode button then opens whatever
+in place of the sampler. On the DDJ-FLX4, each mode button opens whatever
 page is in its tab. The menu's last row turns to the other four tabs.
 
+On the DDJ-400, pressing a pad mode button opens the matching page on
+that deck. Hold **SHIFT** and press **HOT CUE**, **BEAT LOOP**, **BEAT JUMP**
+or **SAMPLER** for Keyboard, Pad FX 1, Pad FX 2 or Key shift, respectively.
+
 A page's own setting sits under the pads, on the right: the bank on SAMPLER,
-**×1**, **×½** or **×¼** on BEAT JUMP, **Match** on KEY SHIFT and **Roll**
-on BEAT LOOP. In 2-Deck it shares that row with the loop box. Quantize is on
+the jump sizes on BEAT JUMP, **Match** on KEY SHIFT and **Roll** on BEAT
+LOOP. In 2-Deck it shares that row with the loop box. Quantize is on
 **SYNC**'s right-click menu (see [Sync and quantize](decks.md#sync-and-quantize)).
+
+The Beat Jump pads start at 4, 8, 16 and 32 beats. The arrows around the
+sizes under the pads halve or double all four, from ½ to 4 beats up to 8 to
+64; where the pads have a side column, its **−** and **+** do the same. A
+controller's Beat Jump pads follow, and on the DDJ-FLX4 **SHIFT** + pad 7
+and **SHIFT** + pad 8 step the sizes down and up.
 
 | Page | Pads |
 |---|---|

@@ -44,12 +44,14 @@ impl Turntable {
 
 /// An engine with a minute-long track on deck 1 and a turntable wired to
 /// it, with vinyl control on.
-fn rig() -> (Arc<ControlRegistry>, Engine, EngineInput, Turntable) {
+/// Boxed so the large engine stays off the test thread's stack, as in
+/// `setup` in `tests.rs`.
+fn rig() -> (Arc<ControlRegistry>, Box<Engine>, EngineInput, Turntable) {
     rig_with(0.0)
 }
 
 /// [`rig`] with `lead_in` seconds of record before the track.
-fn rig_with(lead_in: f64) -> (Arc<ControlRegistry>, Engine, EngineInput, Turntable) {
+fn rig_with(lead_in: f64) -> (Arc<ControlRegistry>, Box<Engine>, EngineInput, Turntable) {
     let reg = ControlRegistry::new();
     let (mut engine, mut input) = Engine::new(&reg, SR);
     let seconds = 60.0;
@@ -92,7 +94,7 @@ fn rig_with(lead_in: f64) -> (Arc<ControlRegistry>, Engine, EngineInput, Turntab
         speed: 1.0,
         lifted: false,
     };
-    (reg, engine, input, turntable)
+    (reg, Box::new(engine), input, turntable)
 }
 
 /// Plays the record for `seconds`, a buffer at a time.

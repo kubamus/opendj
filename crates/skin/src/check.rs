@@ -246,11 +246,17 @@ mod tests {
         let circuit = skins.iter().find(|s| s.id == "opendj.circuit").unwrap();
         assert!(circuit.icons.len() >= 10, "{:?}", circuit.icons.len());
         assert_eq!(circuit.faces.len(), 1);
+        assert_eq!(circuit.frames.len(), 3);
+        assert_eq!(circuit.buttons.len(), 8);
         assert_eq!(circuit.number_font.as_deref(), Some("Share Tech Mono"));
         assert_eq!(circuit.fonts.len(), 1);
-        assert_eq!(circuit.layouts.len(), 1);
-        assert_eq!(circuit.layouts[0].name, "Circuit Stage");
-        assert_eq!(circuit.layouts[0].options.len(), 3);
+        assert_eq!(circuit.layouts.len(), 2);
+        let layout = |name: &str| circuit.layouts.iter().find(|l| l.name == name).unwrap();
+        assert_eq!(layout("Circuit Stage").options.len(), 3);
+        // Circuit Console's deck canvas, with its background read.
+        let canvas = layout("Circuit Console").deck.canvas.as_ref().unwrap();
+        assert_eq!(canvas.places.len(), 10);
+        assert!(canvas.art.is_some());
     }
 
     #[test]

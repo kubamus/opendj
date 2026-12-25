@@ -5,6 +5,7 @@
 //! The warning time is picked in Settings › Decks and kept here, so the
 //! decks can read it every frame without reading the settings file.
 
+use opendj_i18n::tr_static;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use crate::settings;
@@ -12,7 +13,7 @@ use crate::settings;
 /// The choices in Settings, in seconds; 0 is off.
 pub const CHOICES: [u32; 6] = [0, 10, 20, 30, 45, 60];
 /// The labels for [`CHOICES`].
-pub const LABELS: [&str; 6] = ["Off", "10 s", "20 s", "30 s", "45 s", "60 s"];
+pub const LABELS: [&str; 6] = [tr_static!("Off"), "10 s", "20 s", "30 s", "45 s", "60 s"];
 const DEFAULT: u32 = 30;
 
 pub const KEY: &str = "track_end_warning";
@@ -28,7 +29,7 @@ pub enum Style {
 }
 
 /// The labels for [`Style`], in order.
-pub const STYLE_LABELS: [&str; 3] = ["Time", "Deck", "Both"];
+pub const STYLE_LABELS: [&str; 3] = [tr_static!("Time"), tr_static!("Deck"), tr_static!("Both")];
 pub const STYLE_KEY: &str = "track_end_style";
 
 static STYLE: AtomicU32 = AtomicU32::new(Style::Time as u32);

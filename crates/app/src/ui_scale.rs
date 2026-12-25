@@ -161,6 +161,7 @@ fn apply(app: &AppWindow) {
         size: physical.to_logical(scale),
     });
     window.request_redraw();
+    crate::skin_frames::scale_changed(app);
 }
 
 #[cfg(test)]

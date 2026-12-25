@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use crate::clip::{Sound, SCENES};
+use crate::clip::Sound;
 use crate::control::{Controls, Mix};
 use crate::engine::SlotState;
 use crate::scale::{LOWER_ROOTS, UPPER_ROOTS};
@@ -584,7 +584,7 @@ impl Surface {
             UP | DOWN => {
                 let next = match (c.selected_scene(), cc) {
                     (None, _) => 0,
-                    (Some(s), DOWN) => (s + 1).min(SCENES - 1),
+                    (Some(s), DOWN) => (s + 1).min(c.scene_count().saturating_sub(1)),
                     (Some(s), _) => s.saturating_sub(1),
                 };
                 c.select(c.selected_track(), Some(next));

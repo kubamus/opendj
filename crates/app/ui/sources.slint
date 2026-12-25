@@ -301,14 +301,14 @@ export component SearchesPanel inherits Rectangle {
         VerticalLayout {
             padding: 6px;
             Line {
-                text: "Search again";
+                text: @tr("Search again");
                 clicked => {
                     SourceUi.search-again(menu-index);
                     search-menu.close();
                 }
             }
             Line {
-                text: "Remove";
+                text: @tr("Remove");
                 text-color: Theme.c-ff6b5e;
                 clicked => {
                     SourceUi.remove-search(menu-index);
@@ -316,7 +316,7 @@ export component SearchesPanel inherits Rectangle {
                 }
             }
             Line {
-                text: "Clear all searches";
+                text: @tr("Clear all searches");
                 text-color: Theme.c-ff6b5e;
                 clicked => {
                     SourceUi.clear-searches();
@@ -338,17 +338,17 @@ export component SearchesPanel inherits Rectangle {
         HorizontalLayout {
             padding-left: 8px;
             height: 26px;
-            Text { text: "Searches"; color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
+            Text { text: @tr("Searches"); color: Theme.text; font-size: 15px; font-weight: 600; vertical-alignment: center; horizontal-stretch: 1; }
             if SourceUi.searches.length > 0: Rectangle {
                 width: clear-text.preferred-width + 12px;
                 border-radius: Theme.corner(5px);
                 background: cta.has-hover ? Theme.n-232326 : transparent;
-                clear-text := Text { text: "Clear all"; color: cta.has-hover ? Theme.c-ff6b5e : Theme.text-dim; font-size: 12px; vertical-alignment: center; }
+                clear-text := Text { text: @tr("Clear all"); color: cta.has-hover ? Theme.c-ff6b5e : Theme.text-dim; font-size: 12px; vertical-alignment: center; }
                 cta := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.clear-searches(); } }
             }
         }
         if SourceUi.searches.length == 0: Text {
-            text: "Type in the search bar to search.";
+            text: @tr("Type in the search bar to search.");
             color: Theme.text-dim;
             font-size: 13px;
             horizontal-alignment: center;
@@ -399,7 +399,7 @@ export component SearchesPanel inherits Rectangle {
         // Downloads, then the source's own page (Sharing), each a place of
         // its own like a search.
         NavRow {
-            title: "Downloads";
+            title: @tr("Downloads");
             sub: SourceUi.queue.length > 0
                 ? SourceUi.downloads-line + " · " + SourceUi.queue[0].text
                 : SourceUi.downloads-line;
@@ -440,8 +440,8 @@ component RowButton inherits Rectangle {
                 border-color: r.state == 3 ? Theme.f-2d6a43 : r.state == 4 ? Theme.f-6a2d2d : Theme.n-48484c;
                 background: r.state == 0 ? (ta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent) : transparent;
                 label := Text {
-                    text: r.state == 0 ? (SourceUi.streams ? "▶ Play" : SourceUi.plays ? (r.kind == 1 ? "+ Album" : "+ Library") : r.kind == 1 ? "↓ Album" : "↓")
-                        : r.state == 1 ? (r.going != "" ? r.going : "Queued") : r.state == 3 ? (r.to-cache ? "✓ Cached" : "✓ Added") : "Retry";
+                    text: r.state == 0 ? (SourceUi.streams ? @tr("▶ Play") : SourceUi.plays ? (r.kind == 1 ? @tr("+ Album") : @tr("+ Library")) : r.kind == 1 ? @tr("↓ Album") : "↓")
+                        : r.state == 1 ? (r.going != "" ? r.going : @tr("Queued")) : r.state == 3 ? (r.to-cache ? @tr("✓ Cached") : @tr("✓ Added")) : @tr("Retry");
                     color: r.state == 0 ? Theme.on-selection : r.state == 3 ? Theme.c-30d158 : r.state == 4 ? Theme.c-ff6b5e : Theme.text-dim;
                     font-size: 11px;
                     font-weight: 700;
@@ -573,21 +573,21 @@ export component SourceResults inherits Rectangle {
             spacing: 10px;
             // Auto reads a link as a playlist. On a music server Playlist
             // lists its playlists and Artist that artist's albums.
-            Text { text: "Search for"; color: Theme.text-dim; font-size: 12px; font-weight: 600; }
+            Text { text: @tr("Search for"); color: Theme.text-dim; font-size: 12px; font-weight: 600; }
             HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
-                for k[i] in ["Auto", "Track", "Album", "Artist", "Playlist"]: Pill {
+                for k[i] in [@tr("Auto"), @tr("Track"), @tr("Album"), @tr("Artist"), @tr("Playlist")]: Pill {
                     text: k;
                     on: i == SourceUi.kind;
                     clicked => { SourceUi.kind = i; }
                 }
             }
-            Text { text: "Prefer"; color: Theme.text-dim; font-size: 12px; font-weight: 600; }
+            Text { text: @tr("Prefer"); color: Theme.text-dim; font-size: 12px; font-weight: 600; }
             HorizontalLayout {
                 spacing: 6px;
                 alignment: start;
-                for p[i] in ["Lossless", "MP3 320", "Any"]: Pill {
+                for p[i] in [@tr("Lossless"), "MP3 320", @tr("Any")]: Pill {
                     text: p;
                     on: i == SourceUi.prefer;
                     clicked => { SourceUi.prefer = i; }
@@ -603,12 +603,12 @@ export component SourceResults inherits Rectangle {
                 VerticalLayout {
                     spacing: 3px;
                     Text {
-                        text: "Auto-download playlists";
+                        text: @tr("Auto-download playlists");
                         color: Theme.text;
                         font-size: 13px;
                         TouchArea { mouse-cursor: pointer; clicked => { SourceUi.auto-download = !SourceUi.auto-download; } }
                     }
-                    Text { text: "The best copy of each song, then the next if one fails."; color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
+                    Text { text: @tr("The best copy of each song, then the next if one fails."); color: Theme.text-dim; font-size: 11px; wrap: word-wrap; }
                 }
             }
         }
@@ -631,11 +631,11 @@ export component SourceResults inherits Rectangle {
             bar := LineEdit {
                 horizontal-stretch: 1;
                 font-size: 14px;
-                placeholder-text: SourceUi.kind == 1 ? "Search tracks"
-                    : SourceUi.kind == 2 ? "Search albums"
-                    : SourceUi.kind == 3 ? "Search artists"
-                    : SourceUi.kind == 4 ? "Search playlists, or paste a playlist link"
-                    : hint != "" ? hint : "Search";
+                placeholder-text: SourceUi.kind == 1 ? @tr("Search tracks")
+                    : SourceUi.kind == 2 ? @tr("Search albums")
+                    : SourceUi.kind == 3 ? @tr("Search artists")
+                    : SourceUi.kind == 4 ? @tr("Search playlists, or paste a playlist link")
+                    : hint != "" ? hint : @tr("Search");
                 accepted => { go(); }
                 key-pressed(e) => {
                     if e.text == Key.Escape && self.text != "" {
@@ -668,37 +668,37 @@ export component SourceResults inherits Rectangle {
                 spacing: 6px;
                 if SourceUi.grouped: VerticalLayout {
                     alignment: center;
-                    PlainButton { text: "Tick best of each"; clicked => { SourceUi.pick-best(); } }
+                    PlainButton { text: @tr("Tick best of each"); clicked => { SourceUi.pick-best(); } }
                 }
                 if !SourceUi.grouped: HorizontalLayout {
                     spacing: 6px;
-                    for f[i] in ["All", "Tracks", "Albums"]: VerticalLayout {
+                    for f[i] in [@tr("All"), @tr("Tracks"), @tr("Albums")]: VerticalLayout {
                     alignment: center;
                         Pill { text: f; on: i == SourceUi.filter; clicked => { SourceUi.set-filter(i); } }
                     }
                 }
                 VerticalLayout {
                     alignment: center;
-                    Pill { text: "Lossless only"; on: SourceUi.lossless-only; clicked => { SourceUi.set-lossless-only(!SourceUi.lossless-only); } }
+                    Pill { text: @tr("Lossless only"); on: SourceUi.lossless-only; clicked => { SourceUi.set-lossless-only(!SourceUi.lossless-only); } }
                 }
                 VerticalLayout {
                     alignment: center;
-                    PlainButton { text: "Search again"; clicked => { SourceUi.search-again(SourceUi.current-search); } }
+                    PlainButton { text: @tr("Search again"); clicked => { SourceUi.search-again(SourceUi.current-search); } }
                 }
             }
             if SourceUi.current-search == -1: HorizontalLayout {
                 spacing: 6px;
                 if SourceUi.failed-count > 0: VerticalLayout {
                     alignment: center;
-                    PlainButton { text: "Retry failed"; clicked => { SourceUi.retry-failed(); } }
+                    PlainButton { text: @tr("Retry failed"); clicked => { SourceUi.retry-failed(); } }
                 }
                 if SourceUi.finished-count > 0: VerticalLayout {
                     alignment: center;
-                    PlainButton { text: "Clear finished"; clicked => { SourceUi.clear-finished(); } }
+                    PlainButton { text: @tr("Clear finished"); clicked => { SourceUi.clear-finished(); } }
                 }
                 if SourceUi.active-count > 0: VerticalLayout {
                     alignment: center;
-                    PlainButton { text: "Cancel all"; clicked => { SourceUi.cancel-downloads(); } }
+                    PlainButton { text: @tr("Cancel all"); clicked => { SourceUi.cancel-downloads(); } }
                 }
             }
         }
@@ -709,13 +709,13 @@ export component SourceResults inherits Rectangle {
             padding-right: 14px;
             Rectangle { width: 22px; }
             Rectangle { width: 16px; }
-            Text { horizontal-stretch: 1; text: "Title"; color: Theme.text; font-size: 13px; font-weight: 500; }
-            Text { width: w-artist; text: "Artist"; color: Theme.text; font-size: 13px; font-weight: 500; }
-            Text { width: w-length; text: "Length"; color: Theme.text; font-size: 13px; font-weight: 500; horizontal-alignment: right; }
-            Text { width: w-format; text: "Format"; color: Theme.text; font-size: 13px; font-weight: 500; }
-            Text { width: w-quality; text: "Quality"; color: Theme.text; font-size: 13px; font-weight: 500; }
-            Text { width: w-size; text: "Size"; color: Theme.text; font-size: 13px; font-weight: 500; horizontal-alignment: right; }
-            Text { width: w-from; text: "From"; color: Theme.text; font-size: 13px; font-weight: 500; }
+            Text { horizontal-stretch: 1; text: @tr("Title"); color: Theme.text; font-size: 13px; font-weight: 500; }
+            Text { width: w-artist; text: @tr("Artist"); color: Theme.text; font-size: 13px; font-weight: 500; }
+            Text { width: w-length; text: @tr("Length"); color: Theme.text; font-size: 13px; font-weight: 500; horizontal-alignment: right; }
+            Text { width: w-format; text: @tr("Format"); color: Theme.text; font-size: 13px; font-weight: 500; }
+            Text { width: w-quality; text: @tr("Quality"); color: Theme.text; font-size: 13px; font-weight: 500; }
+            Text { width: w-size; text: @tr("Size"); color: Theme.text; font-size: 13px; font-weight: 500; horizontal-alignment: right; }
+            Text { width: w-from; text: @tr("From"); color: Theme.text; font-size: 13px; font-weight: 500; }
             Rectangle { width: SourceUi.current-search == -1 ? 126px : SourceUi.plays ? 162px : 96px; }
         }
         EdgeLine { left: 6px; right: 6px; }
@@ -902,11 +902,11 @@ export component SourceResults inherits Rectangle {
                 padding-left: 14px;
                 padding-right: 10px;
                 spacing: 12px;
-                Text { text: SourceUi.selected-count + " selected"; color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
+                Text { text: @tr("{} selected", SourceUi.selected-count); color: Theme.text; font-size: 14px; font-weight: 600; vertical-alignment: center; }
                 Text { text: SourceUi.selected-summary; color: Theme.text-dim; font-size: 13px; vertical-alignment: center; horizontal-stretch: 1; }
                 if SourceUi.plays: VerticalLayout {
                     alignment: center;
-                    PlainButton { text: "Download"; clicked => { SourceUi.cache-selected(); } }
+                    PlainButton { text: @tr("Download"); clicked => { SourceUi.cache-selected(); } }
                 }
                 if !SourceUi.streams: VerticalLayout {
                     alignment: center;
@@ -915,13 +915,13 @@ export component SourceResults inherits Rectangle {
                         width: dl.preferred-width + 28px;
                         border-radius: Theme.corner(14px);
                         background: dta.has-hover ? Theme.accent.brighter(0.15) : Theme.accent;
-                        dl := Text { text: SourceUi.plays ? "+ Add to Library" : "↓ Download selected"; color: Theme.on-selection; font-size: 13px; font-weight: 700; }
+                        dl := Text { text: SourceUi.plays ? @tr("+ Add to Library") : @tr("↓ Download selected"); color: Theme.on-selection; font-size: 13px; font-weight: 700; }
                         dta := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.download-selected(); } }
                     }
                 }
                 VerticalLayout {
                     alignment: center;
-                    PlainButton { text: "Clear"; clicked => { SourceUi.clear-selection(); } }
+                    PlainButton { text: @tr("Clear"); clicked => { SourceUi.clear-selection(); } }
                 }
             }
         }
@@ -940,7 +940,7 @@ export component SourceSetup inherits Rectangle {
             VerticalLayout {
                 width: 420px;
                 spacing: 10px;
-                Text { text: "Set up " + source-name; color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
+                Text { text: @tr("Set up {}", source-name); color: Theme.text; font-size: 15px; font-weight: 600; horizontal-alignment: center; }
                 if SourceUi.setup-intro != "": Text { text: SourceUi.setup-intro; color: Theme.text-dim; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
                 for field in SourceUi.setup: VerticalLayout {
                     spacing: 4px;
@@ -956,12 +956,12 @@ export component SourceSetup inherits Rectangle {
                     height: 32px;
                     border-radius: Theme.corner(16px);
                     background: connect.pressed ? Theme.lilac-dim : Theme.lilac;
-                    Text { text: "Connect"; color: Theme.f-000000; font-size: 13px; font-weight: 700; }
+                    Text { text: @tr("Connect"); color: Theme.f-000000; font-size: 13px; font-weight: 700; }
                     connect := TouchArea { mouse-cursor: pointer; clicked => { SourceUi.setup-connect(); } }
                 }
                 if SourceUi.setup-status != "": Text { text: SourceUi.setup-status; color: Theme.text; font-size: 13px; horizontal-alignment: center; wrap: word-wrap; }
                 Text {
-                    text: "Download folder and cache: Settings › Sources";
+                    text: @tr("Download folder and cache: Settings › Sources");
                     color: more.has-hover ? Theme.text : Theme.text-dim;
                     font-size: 12px;
                     horizontal-alignment: center;

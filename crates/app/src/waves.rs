@@ -4,6 +4,7 @@
 //! image, so a long list costs no more than a screenful; the list draws
 //! them like album art, with no work of its own between changes.
 
+use opendj_i18n::tr_static;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -23,7 +24,7 @@ const HEIGHT: usize = 44;
 /// shades of the accent (lilac unless another is picked), 1 in the deck
 /// waveforms' full color.
 pub const STYLE_KEY: &str = "list_wave_color";
-pub const STYLES: [&str; 2] = ["Accent shades", "Full color"];
+pub const STYLES: [&str; 2] = [tr_static!("Accent shades"), tr_static!("Full color")];
 /// The style chosen, read from the settings when first asked for.
 static STYLE: AtomicU8 = AtomicU8::new(u8::MAX);
 /// Set when the style changes, so the rows in view are drawn again.

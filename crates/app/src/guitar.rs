@@ -10,6 +10,7 @@
 //! the files and the rig playing are kept in settings, and loaded again
 //! with the guitar.
 
+use opendj_i18n::{tr, tr_str};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -701,8 +702,8 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
         let pick = move || {
             let (weak, st, guitar) = (weak.clone(), st.clone(), e.guitar(0));
             let prompt = match pedal {
-                Pedal::Amp => "Pick an amp capture (.nam)",
-                Pedal::Cab => "Pick a cabinet impulse response",
+                Pedal::Amp => tr_str!("Pick an amp capture (.nam)"),
+                Pedal::Cab => tr_str!("Pick a cabinet impulse response"),
             };
             // The system's dialog waits for the user: off the UI thread.
             let (tx, rx) = std::sync::mpsc::channel();
@@ -832,8 +833,8 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
         let weak = weak.clone();
         std::thread::spawn(move || {
             let note = match guitar.save_loop(which.max(0) as usize, &path) {
-                Ok(_) => format!("Saved {}", path.display()),
-                Err(e) => format!("The loop wasn't saved: {e}"),
+                Ok(_) => tr!("Saved {}", path.display()),
+                Err(e) => tr!("The loop wasn't saved: {}", e),
             };
             let _ = slint::invoke_from_event_loop(move || {
                 if let Some(app) = weak.upgrade() {
@@ -981,8 +982,8 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
         };
         let (weak, st) = (weak.clone(), st.clone());
         let prompt = match pedal {
-            Pedal::Amp => "Pick a folder of amp captures",
-            Pedal::Cab => "Pick a folder of impulse responses",
+            Pedal::Amp => tr_str!("Pick a folder of amp captures"),
+            Pedal::Cab => tr_str!("Pick a folder of impulse responses"),
         };
         let (tx, rx) = std::sync::mpsc::channel();
         std::thread::spawn(move || {

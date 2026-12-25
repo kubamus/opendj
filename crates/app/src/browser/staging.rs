@@ -3,6 +3,7 @@
 //! tracks between them from the track menu, a Health page's buttons or by
 //! dropping them on a stage.
 
+use opendj_i18n::{tr, tr_str};
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -19,6 +20,11 @@ use crate::{settings, LibraryEdit};
 /// The settings key holding the detector the library's analysed keys were
 /// last queued to be found with (see [`Browser::queue_key_redetection`]).
 pub(crate) const REDETECTED: &str = "keys_redetected_with";
+
+/// An analysed track whose energy hasn't been measured.
+fn needs_energy(t: &Track) -> bool {
+    !t.info.missing && t.bpm > 0.0 && t.info.energy.is_none()
+}
 
 /// Whether a track's key came from analysis, or it was analysed and has
 /// none: not from tags, an import or the DJ. Tracks from before the key's
@@ -63,9 +69,9 @@ fn stage_from_number(n: i32) -> Option<Stage> {
 /// What the menu and the undo line call a change.
 pub(super) fn change_label(stage: Stage) -> &'static str {
     match stage {
-        Stage::Inbox => "To Inbox",
-        Stage::Triage => "To Prep",
-        Stage::Collection => "To Play Ready",
+        Stage::Inbox => tr_str!("To Inbox"),
+        Stage::Triage => tr_str!("To Prep"),
+        Stage::Collection => tr_str!("To Play Ready"),
     }
 }
 
@@ -219,7 +225,7 @@ impl Browser {
         let n = picked.len();
         self.undo = Some(Undo {
             batch: Some(batch),
-            text: format!("Undo {label} ({n} track{})", if n == 1 { "" } else { "s" }),
+            text: tr!("Undo {} ({})", label, super::health::tracks(n)),
             restore: Vec::new(),
             changes: None,
             relinked: Vec::new(),
@@ -344,18 +350,23 @@ impl Browser {
         // Before this was kept, keys were found with the detector picked
         // in the settings, or the old default, Standard.
         let before = settings::number(REDETECTED, settings::number("key_detector", 0.0));
-        if before as u8 == detector {
-            return;
-        }
+        let redetect = before as u8 != detector;
+        // Tracks analysed before energy was measured get it in the same
+        // quiet pass, from their cached analysis and their audio.
         let tracks: Vec<Arc<Track>> = self
             .library
             .iter()
             .filter(|t| matches!(t.source, Source::File(_)) && !is_browsed(t))
-            .filter(|t| key_from_analysis(t))
+            .filter(|t| {
+                (redetect && key_from_analysis(t))
+                    || (opendj_engine::energy::enabled() && needs_energy(t))
+            })
             .cloned()
             .collect();
         self.analysis.add_quietly(&tracks);
-        settings::set(REDETECTED, serde_json::json!(detector));
+        if redetect {
+            settings::set(REDETECTED, serde_json::json!(detector));
+        }
     }
 
     /// Saves what background analysis found since last time, then the
@@ -365,6 +376,14 @@ impl Browser {
     /// most every [`super::analysis::APPLY_EVERY`], so a long batch doesn't
     /// keep the UI busy.
     pub fn poll_analysis(&mut self) {
+        if self.energy_scale_changed() {
+            let was_off = self.places_scale.is_none();
+            self.refresh_rows();
+            // Turned on: analysed tracks without energy get it now.
+            if was_off && self.places_scale.is_some() {
+                self.queue_key_redetection();
+            }
+        }
         let finished = self.analysis.take();
         let due = self
             .analysis_shown

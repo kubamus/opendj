@@ -7,6 +7,7 @@
 //! `layouts` (as before the chooser), and every layout's place under
 //! `layouts_order`, so one switched off keeps its row.
 
+use opendj_i18n::tr_static;
 use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::{settings, AppWindow, LayoutEntry, LayoutOptionRow, LayoutsUi, SkinsUi};
@@ -23,7 +24,7 @@ const ORDER_KEY: &str = "layouts_order";
 /// `layout`, which never changes so saved settings keep working), its name
 /// and what it's for. Layout 0, the full decks, was "2-Deck Pro" and 4 was
 /// "2-Deck" until 0.7.
-const ALL: [(i32, &str, &str); 5] = [
+const ALL: [(i32, &str, &str); 7] = [
     (
         1,
         "Player",
@@ -32,18 +33,32 @@ const ALL: [(i32, &str, &str); 5] = [
     (
         0,
         "2-Deck",
-        "Two full decks with jogs, tempo faders and pads.",
+        tr_static!("Two full decks with jogs, tempo faders and pads."),
     ),
-    (2, "4-Deck", "Four deck strips around the mixer."),
+    (
+        2,
+        "4-Deck",
+        tr_static!("Four deck strips around the mixer."),
+    ),
     (
         3,
         "Prep",
-        "Deck 1 alone, for getting tracks ready: grid, cues and a checklist.",
+        tr_static!("Deck 1 alone, for getting tracks ready: grid, cues and a checklist."),
     ),
     (
         4,
         "2-Deck Basic",
-        "Two light decks without jogs, with pads and loops in a bar under them.",
+        tr_static!("Two light decks without jogs, with pads and loops in a bar under them."),
+    ),
+    (
+        5,
+        "4-Deck Compact",
+        tr_static!("Decks 1 and 2 in full around the mixer, slim decks 3 and 4 under them."),
+    ),
+    (
+        6,
+        "4-Deck Grid",
+        tr_static!("Four equal decks in two rows, each with its own waveform."),
     ),
 ];
 
@@ -188,7 +203,7 @@ fn entry(l: i32, on: bool, locked: bool) -> LayoutEntry {
         layout: l,
         base: l,
         name: name.into(),
-        detail: detail.into(),
+        detail: opendj_i18n::translate(detail).into(),
         on,
         locked,
         target: l,
@@ -525,6 +540,10 @@ pub fn refresh(app: &AppWindow) {
         }
         None => crate::layout_bands::set_default(app),
     }
+    crate::skin_frames::set_canvas(
+        app,
+        showing.as_ref().and_then(|(_, l)| l.deck.canvas.as_ref()),
+    );
     crate::layout_bands::set_style(
         app,
         showing.as_ref().map(|(_, l)| &l.deck),
@@ -656,7 +675,7 @@ mod tests {
     fn starts_with_player_2deck_4deck_prep() {
         let list = clean(None, None, all);
         assert_eq!(ons(&list), vec![1, 0, 2, 3]);
-        assert_eq!(list.last(), Some(&(4, false)));
+        assert_eq!(list.last(), Some(&(6, false)));
         assert_eq!(ons(&clean(Some(vec![]), None, all)), vec![1, 0, 2, 3]);
     }
 
@@ -677,7 +696,15 @@ mod tests {
         let list = clean(Some(vec![1, 4, 0, 2]), None, all);
         assert_eq!(
             list,
-            vec![(1, true), (4, true), (0, true), (2, true), (3, false)]
+            vec![
+                (1, true),
+                (4, true),
+                (0, true),
+                (2, true),
+                (3, false),
+                (5, false),
+                (6, false)
+            ]
         );
     }
 
@@ -686,7 +713,15 @@ mod tests {
         let list = clean(Some(vec![2, 1]), Some(vec![4, 2, 0, 1, 3]), all);
         assert_eq!(
             list,
-            vec![(4, false), (2, true), (0, false), (1, true), (3, false)]
+            vec![
+                (4, false),
+                (2, true),
+                (0, false),
+                (1, true),
+                (3, false),
+                (5, false),
+                (6, false)
+            ]
         );
         assert_eq!(ons(&list), vec![2, 1]);
     }

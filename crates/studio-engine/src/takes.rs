@@ -159,6 +159,10 @@ mod tests {
             warp: Vec::new(),
             start: 0.0,
             gain: 1.0,
+            vinyl: false,
+            pitch: 0.0,
+            begin: None,
+            once: false,
         });
         Placed::new(start, length, c)
     }

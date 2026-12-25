@@ -67,6 +67,276 @@ pub struct Clip {
     pub stages: Option<Box<Stages>>,
     /// The recording it plays, when it is an audio clip.
     pub audio: Option<AudioClip>,
+    /// Its own colour (0xRRGGBB); None shows the track's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
+    /// How its launch button plays it and what comes after it.
+    #[serde(default, skip_serializing_if = "Launch::is_default")]
+    pub launch: Launch,
+}
+
+/// What a clip's launch button does while it is held and let go.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LaunchMode {
+    /// Press starts it; letting go does nothing.
+    #[default]
+    Trigger,
+    /// Plays while held, stops when let go.
+    Gate,
+    /// Press starts it, the next press stops it.
+    Toggle,
+    /// Starts again on every launch point while held, stops when let go.
+    Repeat,
+}
+
+impl LaunchMode {
+    pub const ALL: [LaunchMode; 4] = [
+        LaunchMode::Trigger,
+        LaunchMode::Gate,
+        LaunchMode::Toggle,
+        LaunchMode::Repeat,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            LaunchMode::Trigger => "Trigger",
+            LaunchMode::Gate => "Gate",
+            LaunchMode::Toggle => "Toggle",
+            LaunchMode::Repeat => "Repeat",
+        }
+    }
+}
+
+/// A clip's own launch quantization, as Live lists them: the grid in
+/// beats (4/4 bars) and its name. Grid 0 is None.
+pub const LAUNCH_GRIDS: [(f64, &str); 14] = [
+    (0.0, "None"),
+    (32.0, "8 Bars"),
+    (16.0, "4 Bars"),
+    (8.0, "2 Bars"),
+    (4.0, "1 Bar"),
+    (2.0, "1/2"),
+    (4.0 / 3.0, "1/2T"),
+    (1.0, "1/4"),
+    (2.0 / 3.0, "1/4T"),
+    (0.5, "1/8"),
+    (1.0 / 3.0, "1/8T"),
+    (0.25, "1/16"),
+    (1.0 / 6.0, "1/16T"),
+    (0.125, "1/32"),
+];
+
+/// What a follow action does when its time comes.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum FollowAction {
+    /// The clip plays on.
+    #[default]
+    None,
+    Stop,
+    /// The clip starts again.
+    Again,
+    Previous,
+    Next,
+    First,
+    Last,
+    /// Any clip on the track, this one too.
+    Any,
+    /// Any other clip on the track.
+    Other,
+    /// The clip in this scene (0-based).
+    Jump(usize),
+}
+
+impl FollowAction {
+    /// The actions without a scene, in the order menus list them.
+    pub const ALL: [FollowAction; 9] = [
+        FollowAction::None,
+        FollowAction::Stop,
+        FollowAction::Again,
+        FollowAction::Previous,
+        FollowAction::Next,
+        FollowAction::First,
+        FollowAction::Last,
+        FollowAction::Any,
+        FollowAction::Other,
+    ];
+
+    pub fn label(self) -> String {
+        match self {
+            FollowAction::None => "No Action".into(),
+            FollowAction::Stop => "Stop".into(),
+            FollowAction::Again => "Play Again".into(),
+            FollowAction::Previous => "Previous".into(),
+            FollowAction::Next => "Next".into(),
+            FollowAction::First => "First".into(),
+            FollowAction::Last => "Last".into(),
+            FollowAction::Any => "Any".into(),
+            FollowAction::Other => "Other".into(),
+            FollowAction::Jump(s) => format!("Jump to {}", s + 1),
+        }
+    }
+}
+
+/// What happens when a clip has played for a while: action A or B, picked
+/// by chance.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Follow {
+    /// Beats after the launch; 0 follows the clip's length (`times` loops).
+    pub after: f64,
+    /// Loops of the clip before the action, when `after` is 0.
+    pub times: u32,
+    pub a: FollowAction,
+    pub b: FollowAction,
+    /// The chance of A, 0..1; B gets the rest.
+    pub chance_a: f32,
+}
+
+impl Default for Follow {
+    fn default() -> Follow {
+        Follow {
+            after: 0.0,
+            times: 1,
+            a: FollowAction::Next,
+            b: FollowAction::None,
+            chance_a: 1.0,
+        }
+    }
+}
+
+impl Follow {
+    /// Beats from the launch to the action, for a clip `beats` long.
+    pub fn beats(&self, beats: f64) -> f64 {
+        if self.after > 0.0 {
+            self.after
+        } else {
+            beats * self.times.max(1) as f64
+        }
+    }
+}
+
+impl Follow {
+    /// How long it waits, as the launch settings say it.
+    pub fn time_label(&self) -> String {
+        if self.after > 0.0 {
+            let bars = self.after / 4.0;
+            if bars >= 1.0 && bars.fract() == 0.0 {
+                format!("{bars} bar{}", if bars == 1.0 { "" } else { "s" })
+            } else {
+                format!("{} beats", self.after)
+            }
+        } else if self.times <= 1 {
+            "1 loop".into()
+        } else {
+            format!("{} loops", self.times)
+        }
+    }
+}
+
+/// The follow times a stepper goes through: loops of the clip (`after` 0)
+/// or bars.
+pub const FOLLOW_TIMES: [(f64, u32); 9] = [
+    (0.0, 1),
+    (0.0, 2),
+    (0.0, 4),
+    (4.0, 1),
+    (8.0, 1),
+    (16.0, 1),
+    (32.0, 1),
+    (64.0, 1),
+    (128.0, 1),
+];
+
+/// The chances of action A a stepper goes through.
+pub const FOLLOW_CHANCES: [f32; 5] = [1.0, 0.75, 0.5, 0.25, 0.0];
+
+/// A clip's launch settings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Launch {
+    #[serde(default)]
+    pub mode: LaunchMode,
+    /// Its own launch grid in beats (0 starts at once); None follows the
+    /// set's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantize: Option<f64>,
+    /// Takes over the play position of the clip it replaces.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub legato: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub follow: Option<Follow>,
+}
+
+impl Launch {
+    pub fn is_default(&self) -> bool {
+        *self == Launch::default()
+    }
+
+    /// Steps one setting back (`step` < 0) or on, wrapping round: "mode"
+    /// (to mode `step`), "legato" and "follow" (on when `step` is 1),
+    /// "quantize", "after", "a", "b" or "chance". `jumps`: the scenes a
+    /// follow action can jump to.
+    pub fn step(&mut self, what: &str, step: i32, jumps: &[usize]) {
+        fn turn<T: PartialEq + Copy>(list: &[T], now: T, step: i32) -> T {
+            let n = list.len() as i32;
+            let at = list.iter().position(|v| *v == now).map_or(0, |i| i as i32);
+            list[(at + step.signum()).rem_euclid(n.max(1)) as usize]
+        }
+        match what {
+            "mode" => self.mode = LaunchMode::ALL[(step.max(0) as usize).min(3)],
+            "legato" => self.legato = step == 1,
+            "follow" => self.follow = (step == 1).then(Follow::default),
+            "quantize" => {
+                // Global, then Live's grids.
+                let list: Vec<Option<f64>> = std::iter::once(None)
+                    .chain(LAUNCH_GRIDS.iter().map(|g| Some(g.0)))
+                    .collect();
+                self.quantize = turn(&list, self.quantize, step);
+            }
+            _ => {
+                let f = self.follow.get_or_insert_with(Follow::default);
+                match what {
+                    "after" => {
+                        let now = if f.after > 0.0 {
+                            (f.after, 1)
+                        } else {
+                            (0.0, f.times.max(1))
+                        };
+                        (f.after, f.times) = turn(&FOLLOW_TIMES, now, step);
+                    }
+                    "a" | "b" => {
+                        let list: Vec<FollowAction> = FollowAction::ALL
+                            .iter()
+                            .copied()
+                            .chain(jumps.iter().map(|&k| FollowAction::Jump(k)))
+                            .collect();
+                        let now = if what == "a" { &mut f.a } else { &mut f.b };
+                        *now = turn(&list, *now, step);
+                    }
+                    "chance" => {
+                        let near = FOLLOW_CHANCES
+                            .iter()
+                            .copied()
+                            .min_by(|x, y| {
+                                (x - f.chance_a).abs().total_cmp(&(y - f.chance_a).abs())
+                            })
+                            .unwrap_or(1.0);
+                        f.chance_a = turn(&FOLLOW_CHANCES, near, step);
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+
+    /// The name of its launch grid: Global or one of [`LAUNCH_GRIDS`].
+    pub fn quantize_label(&self) -> &'static str {
+        match self.quantize {
+            None => "Global",
+            Some(g) => LAUNCH_GRIDS
+                .iter()
+                .find(|(b, _)| (b - g).abs() < 1e-6)
+                .map_or("Global", |(_, l)| l),
+        }
+    }
 }
 
 /// An audio clip: a file played through a warp map, so its beats land on
@@ -86,9 +356,140 @@ pub struct AudioClip {
     /// The clip's loop start, in clip beats.
     pub start: f64,
     pub gain: f32,
+    /// Played as a record would: the file at the warp markers' place
+    /// every frame, its pitch following the speed, backwards too (a
+    /// scratch rebuilt from the track). Else time-stretched at its pitch.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub vinyl: bool,
+    /// Transposed by this many semitones (cents as the fraction), at the
+    /// same speed.
+    #[serde(default, skip_serializing_if = "is_zero_f32")]
+    pub pitch: f32,
+    /// The start marker, in clip beats: where a launch starts playing,
+    /// when that isn't the loop's start.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub begin: Option<f64>,
+    /// Loop off: plays to the loop's end once and is silent after.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once: bool,
+}
+
+fn is_zero_f32(v: &f32) -> bool {
+    *v == 0.0
+}
+
+/// The shortest loop an audio clip keeps, in beats.
+pub const MIN_AUDIO_LOOP: f64 = 0.0625;
+/// How far an audio clip transposes, in semitones each way (as Live).
+pub const MAX_PITCH: f32 = 48.0;
+/// An audio clip's loudest gain: +24 dB (as Live).
+pub const MAX_CLIP_GAIN: f32 = 15.848_932;
+
+/// One change to an audio clip from its editor.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum AudioSet {
+    /// The loop brace: its start and length, in clip beats.
+    Loop { start: f64, beats: f64 },
+    /// The start marker, in clip beats.
+    Begin(f64),
+    /// Loop on or off.
+    Looped(bool),
+    /// Linear gain.
+    Gain(f32),
+    /// Semitones, cents as the fraction.
+    Pitch(f32),
+    /// The file's tempo read as twice (`true`) or half what it was: the
+    /// clip plays half or twice as fast (Live's ×2 and ÷2).
+    Tempo(bool),
 }
 
 impl AudioClip {
+    /// The second in the file at clip beat `beat`, following the warp
+    /// markers wherever they go (backwards too), held past the ends.
+    pub fn place(&self, beat: f64) -> f64 {
+        let w = &self.warp;
+        match w.len() {
+            0 => 0.0,
+            1 => w[0].1,
+            n => {
+                let i = w.partition_point(|p| p.0 <= beat).clamp(1, n - 1);
+                let (a, b) = (w[i - 1], w[i]);
+                let f = ((beat - a.0) / (b.0 - a.0).max(1e-12)).clamp(0.0, 1.0);
+                a.1 + (b.1 - a.1) * f
+            }
+        }
+    }
+
+    /// The clip beat heard `elapsed` beats after a launch, for a loop
+    /// `beats` long: from the start marker up to the loop's end, then
+    /// round the loop; None once a clip with its loop off has ended.
+    pub fn heard(&self, elapsed: f64, beats: f64) -> Option<f64> {
+        let end = self.start + beats;
+        let at = self.begin.unwrap_or(self.start).min(end) + elapsed.max(0.0);
+        if at < end {
+            Some(at)
+        } else if self.once || beats <= 0.0 {
+            None
+        } else {
+            Some(self.start + (at - self.start).rem_euclid(beats))
+        }
+    }
+
+    /// The clip beat `elapsed` beats after a launch were its loop on.
+    pub fn lap(&self, elapsed: f64, beats: f64) -> f64 {
+        let at = self.begin() + elapsed.max(0.0);
+        if beats > 0.0 && at >= self.start + beats {
+            self.start + (at - self.start).rem_euclid(beats)
+        } else {
+            at
+        }
+    }
+
+    /// The start marker: where a launch starts playing.
+    pub fn begin(&self) -> f64 {
+        self.begin.unwrap_or(self.start)
+    }
+
+    /// The file's tempo as its first two warp markers have it; None for
+    /// an unwarped clip.
+    pub fn file_tempo(&self) -> Option<f64> {
+        let (a, b) = (self.warp.first()?, self.warp.get(1)?);
+        let seconds = b.1 - a.1;
+        (seconds > 1e-9).then_some((b.0 - a.0) / seconds * 60.0)
+    }
+
+    /// The clip beat at second `sec` of the file (the warp markers
+    /// extended past their ends); None for an unwarped clip, whose beats
+    /// follow the song's tempo.
+    pub fn beat_at(&self, sec: f64) -> Option<f64> {
+        let w = &self.warp;
+        if w.len() < 2 {
+            return None;
+        }
+        let i = w
+            .windows(2)
+            .position(|p| sec < p[1].1)
+            .unwrap_or(w.len() - 2);
+        let (a, b) = (w[i], w[i + 1]);
+        let per = (b.0 - a.0) / (b.1 - a.1).max(1e-9);
+        Some(a.0 + (sec - a.1) * per)
+    }
+
+    /// The file's length in seconds, when it is decoded or streamed.
+    pub fn file_seconds(&self) -> Option<f64> {
+        match (&self.data, &self.stream) {
+            (Some(d), _) => Some(d.len() as f64 / d.sample_rate as f64),
+            (None, Some(s)) => Some(s.len as f64 / s.sample_rate as f64),
+            (None, None) => None,
+        }
+    }
+
+    /// The clip beats the file covers: from its first sample to its last.
+    /// None for an unwarped clip or a file not read.
+    pub fn file_beats(&self) -> Option<(f64, f64)> {
+        Some((self.beat_at(0.0)?, self.beat_at(self.file_seconds()?)?))
+    }
+
     /// The second in the file at clip beat `beat`, and seconds per beat
     /// there, following the warp markers (extended past the ends).
     pub fn seconds(&self, beat: f64, tempo: f64) -> (f64, f64) {
@@ -108,6 +509,61 @@ impl AudioClip {
 }
 
 impl Clip {
+    /// Makes one change to an audio clip, kept within the file and
+    /// Live's ranges; false for a note clip or a change that changes
+    /// nothing.
+    pub fn set_audio(&mut self, set: AudioSet) -> bool {
+        let Some(a) = self.audio.as_mut() else {
+            return false;
+        };
+        let finite = match set {
+            AudioSet::Loop { start, beats } => start.is_finite() && beats.is_finite(),
+            AudioSet::Begin(beat) => beat.is_finite(),
+            AudioSet::Gain(v) | AudioSet::Pitch(v) => v.is_finite(),
+            AudioSet::Looped(_) | AudioSet::Tempo(_) => true,
+        };
+        if !finite {
+            return false;
+        }
+        let before = (a.start, self.beats, a.begin, a.once, a.gain, a.pitch);
+        let file = a.file_beats();
+        match set {
+            AudioSet::Loop { start, beats } => {
+                let (lo, hi) = file.unwrap_or((0.0, f64::INFINITY));
+                let beats = beats.max(MIN_AUDIO_LOOP).min((hi - lo).max(MIN_AUDIO_LOOP));
+                let start = start.clamp(lo, (hi - beats).max(lo));
+                // The start marker stays where it is in the file, unless
+                // the loop moved past it.
+                let begin = a.begin().min(start + beats - MIN_AUDIO_LOOP);
+                a.begin = (begin != start).then_some(begin);
+                a.start = start;
+                self.beats = beats;
+            }
+            AudioSet::Begin(beat) => {
+                let lo = file.map_or(0.0, |f| f.0);
+                let beat = beat.clamp(lo, (a.start + self.beats - MIN_AUDIO_LOOP).max(lo));
+                a.begin = (beat != a.start).then_some(beat);
+            }
+            AudioSet::Looped(on) => a.once = !on,
+            AudioSet::Gain(g) => a.gain = g.clamp(0.0, MAX_CLIP_GAIN),
+            AudioSet::Pitch(p) => a.pitch = p.clamp(-MAX_PITCH, MAX_PITCH),
+            AudioSet::Tempo(double) => {
+                if a.warp.len() < 2 {
+                    return false;
+                }
+                // The markers keep their place in the file and move in
+                // beats, from the first one; the loop stays on its beats.
+                let k = if double { 2.0 } else { 0.5 };
+                let first = a.warp[0].0;
+                for m in &mut a.warp {
+                    m.0 = first + (m.0 - first) * k;
+                }
+            }
+        }
+        before != (a.start, self.beats, a.begin, a.once, a.gain, a.pitch)
+            || matches!(set, AudioSet::Tempo(_))
+    }
+
     pub fn new(name: &str, beats: f64, mut notes: Vec<Note>) -> Clip {
         notes.retain(|n| n.start >= 0.0 && n.start < beats && n.length > 0.0);
         notes.sort_by(|a, b| a.start.total_cmp(&b.start));
@@ -120,6 +576,8 @@ impl Clip {
             stage_starts: Vec::new(),
             stages: None,
             audio: None,
+            color: None,
+            launch: Launch::default(),
         }
     }
 }
@@ -162,6 +620,8 @@ impl Clip {
             stage_starts: self.stage_starts.clone(),
             stages: None,
             audio: None,
+            color: self.color,
+            launch: self.launch,
         }
     }
 }
@@ -435,8 +895,20 @@ impl Track {
 /// The demo set's track count.
 pub const TRACKS: usize = 4;
 /// The most tracks a set can have.
-pub const MAX_TRACKS: usize = 16;
+pub const MAX_TRACKS: usize = 32;
+/// The scenes a new set starts with.
 pub const SCENES: usize = 8;
+/// The most scenes a set can have.
+pub const MAX_SCENES: usize = 128;
+
+/// A scene's own name and colour (its clips are in the tracks' slots).
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct Scene {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<u32>,
+}
 
 fn n(start: f64, length: f64, pitch: u8, velocity: f32) -> Note {
     Note {
@@ -732,6 +1204,33 @@ pub fn demo_set() -> Vec<Track> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn launch_settings_step_round() {
+        let mut l = Launch::default();
+        l.step("quantize", -1, &[]);
+        assert_eq!(l.quantize_label(), "1/32");
+        l.step("quantize", 1, &[]);
+        assert_eq!(l.quantize_label(), "Global");
+        l.step("mode", 3, &[]);
+        assert_eq!(l.mode, LaunchMode::Repeat);
+        l.step("follow", 1, &[]);
+        let f = l.follow.unwrap();
+        assert_eq!(
+            (f.a, f.time_label()),
+            (FollowAction::Next, "1 loop".to_string())
+        );
+        l.step("after", 1, &[]);
+        l.step("after", 1, &[]);
+        l.step("after", 1, &[]);
+        assert_eq!(l.follow.unwrap().time_label(), "1 bar");
+        l.step("b", -1, &[5]);
+        assert_eq!(l.follow.unwrap().b.label(), "Jump to 6");
+        l.step("chance", 1, &[]);
+        assert_eq!(l.follow.unwrap().chance_a, 0.75);
+        l.step("follow", 0, &[]);
+        assert!(l.follow.is_none());
+    }
 
     #[test]
     fn demo_set_is_four_by_eight() {

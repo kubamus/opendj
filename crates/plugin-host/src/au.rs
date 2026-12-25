@@ -421,9 +421,45 @@ struct AuMain {
     /// Every parameter's range, by its id, for the values openDJ follows
     /// (see `MainThread::values_of`).
     ranges: std::collections::HashMap<u32, (f64, f64)>,
+    sample_rate: f64,
+    /// The latency last passed on, in frames, and when it was last read.
+    latency: u32,
+    latency_read: std::time::Instant,
 }
 
+/// How often the unit's latency is read again.
+const LATENCY_EVERY: std::time::Duration = std::time::Duration::from_millis(500);
+
 impl MainThread for AuMain {
+    /// Read again twice a second (a cheap property read) in place of a
+    /// property listener.
+    fn latency(&mut self) -> Option<u32> {
+        if self.latency_read.elapsed() < LATENCY_EVERY {
+            return None;
+        }
+        self.latency_read = std::time::Instant::now();
+        let mut seconds = 0.0f64;
+        let mut size = 8u32;
+        // SAFETY: the unit lives as long as the helper; `seconds` is the
+        // eight bytes the property fills.
+        let result = unsafe {
+            AudioUnitGetProperty(
+                self.unit,
+                kAudioUnitProperty_Latency,
+                kAudioUnitScope_Global,
+                0,
+                &mut seconds as *mut f64 as *mut c_void,
+                &mut size,
+            )
+        };
+        let frames = (seconds * self.sample_rate).round() as u32;
+        if result != 0 || frames == self.latency {
+            return None;
+        }
+        self.latency = frames;
+        Some(frames)
+    }
+
     fn load_preset(&mut self, reference: &str) -> Result<(), String> {
         let number: i32 = reference
             .strip_prefix(FACTORY)
@@ -1412,6 +1448,9 @@ pub fn load(
                 view: None,
                 param_ids: params.iter().map(|(id, _)| *id).collect(),
                 ranges,
+                sample_rate: sample_rate as f64,
+                latency: (latency * sample_rate as f64).round() as u32,
+                latency_read: std::time::Instant::now(),
             })),
             info: Info {
                 name,

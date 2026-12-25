@@ -203,7 +203,7 @@ export component PageView inherits Rectangle {
                 font-weight: 800;
             }
             if PageUi.kind == 3 && PageUi.shelves.length == 0: Text {
-                text: "Home fills in as you add and play music.";
+                text: @tr("Home fills in as you add and play music.");
                 color: Theme.text-dim;
                 font-size: 14px;
             }
@@ -333,16 +333,16 @@ export component PageView inherits Rectangle {
                     HorizontalLayout {
                         alignment: start;
                         spacing: 10px;
-                        PageButton { text: "▶  Play"; primary: true; clicked => { PageUi.play(0); } }
-                        PageButton { text: "Shuffle"; clicked => { PageUi.play(1); } }
-                        PageButton { text: "Mix"; clicked => { PageUi.play(2); } }
+                        PageButton { text: @tr("▶  Play"); primary: true; clicked => { PageUi.play(0); } }
+                        PageButton { text: @tr("Shuffle"); clicked => { PageUi.play(1); } }
+                        PageButton { text: @tr("Mix"); clicked => { PageUi.play(2); } }
                     }
                 }
             }
 
             if PageUi.kind != 3: Rectangle { height: 8px; }
             Text {
-                text: PageUi.kind == 1 ? "Tracks" : "";
+                text: PageUi.kind == 1 ? @tr("Tracks") : "";
                 visible: PageUi.kind == 1;
                 height: PageUi.kind == 1 ? 26px : 0px;
                 color: Theme.text;
@@ -399,7 +399,7 @@ export component PageView inherits Rectangle {
             if PageUi.kind == 1 && PageUi.albums.length > 0: Text {
                 height: 40px;
                 vertical-alignment: bottom;
-                text: "Albums";
+                text: @tr("Albums");
                 color: Theme.text;
                 font-size: 18px;
                 font-weight: 700;

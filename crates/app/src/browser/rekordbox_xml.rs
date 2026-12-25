@@ -5,6 +5,7 @@
 //! written by `opendj_plugins::rekordbox::xml_export`, on the save
 //! dialog's thread.
 
+use opendj_i18n::tr;
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -69,7 +70,7 @@ impl Browser {
         };
         if tracks.is_empty() {
             if let Some(id) = list {
-                self.export_status(id, "Nothing to export: the list is empty.".into());
+                self.export_status(id, tr!("Nothing to export: the list is empty."));
             }
             return;
         }
@@ -82,7 +83,7 @@ impl Browser {
                 opendj_library::playlist_files::file_name(&self.node_title(node))
             )
         };
-        let prompt = format!(
+        let prompt = tr!(
             "Choose where to save \"{}\" as rekordbox XML",
             self.node_title(node)
         );
@@ -173,11 +174,11 @@ impl Browser {
                         .file_name()
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
-                    format!("Saved {name}")
+                    tr!("Saved {}", name)
                 }
                 Err(e) => {
                     eprintln!("rekordbox XML export failed: {e}");
-                    format!("Couldn't save the rekordbox XML: {e}")
+                    tr!("Couldn't save the rekordbox XML: {}", e)
                 }
             };
             if let Some(id) = list {

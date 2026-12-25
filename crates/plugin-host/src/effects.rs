@@ -35,6 +35,13 @@ pub trait Effect: Send {
 pub trait MainThread {
     fn idle(&mut self);
 
+    /// The plug-in's latency in frames, when it may have changed since the
+    /// last call (a lookahead knob, an oversampling switch); None while
+    /// nothing says so. The helper calls it after each `idle`.
+    fn latency(&mut self) -> Option<u32> {
+        None
+    }
+
     /// The plugin's whole state (its sound and settings), as bytes only it
     /// reads, for `load_state` to bring back later.
     fn save_state(&mut self) -> Result<Vec<u8>, String> {

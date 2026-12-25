@@ -23,7 +23,7 @@ nam-rs = "0.4"
 matrixmultiply = { version = "0.3", features = ["std"] }
 signalsmith-stretch = "0.1"
 serde_json = "1"
-chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
+jiff = "1.1.1"
 # Ableton Link; left out with `no-link` (see src/ablink.rs).
 rusty_link = { version = "0.4", optional = true }
 # Timecode vinyl (DVS) decoding; left out with `no-dvs` (see src/vinyl.rs).
@@ -38,6 +38,8 @@ beat-this = { version = "1.1", default-features = false }
 # Beat This!'s thread pool, to put its threads at low priority.
 rten = { version = "0.24", default-features = false }
 rayon = "1"
+# Physical cores, to size that pool.
+num_cpus = "1"
 # The Groove Box's Analog and Synthetic kits: Mutable Instruments Plaits'
 # drum models (MIT). Not on crates.io, so pinned to a commit.
 mi-plaits-dsp = { git = "https://github.com/sourcebox/mi-plaits-dsp-rs", rev = "effe9864bb67d23aaf5724722ac1ce165d4e7c9f" }
@@ -58,6 +60,11 @@ libc = "0.2"
 # without root or a limits.conf entry.
 [target.'cfg(target_os = "linux")'.dependencies]
 cpal = { version = "0.18", features = ["pipewire", "realtime-dbus"] }
+
+# On Android, request AAudio LowLatency (MMAP fast track) instead of Legacy
+# 40ms-burst AudioTrack playback.
+[target.'cfg(target_os = "android")'.dependencies]
+cpal = { version = "0.18", features = ["realtime"] }
 
 # Whisper on the Mac's GPU.
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -85,4 +85,16 @@
 .sk-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
 .sk-icons figure { margin: 0; text-align: center; font-size: 10px; color: var(--text-3); overflow-wrap: anywhere; }
 .sk-icons img { display: block; margin: 0 auto 4px; width: 22px; height: 22px; padding: 9px; border-radius: 8px; background: #161819; object-fit: contain; }
+.sk-shapes h5 { margin: 12px 0 8px; font-size: 11px; font-weight: 600; color: var(--text-3); text-transform: uppercase; letter-spacing: 0.06em; }
+.sk-shapes h5:first-child { margin-top: 0; }
+.sk-shapes figure { margin: 0; font-size: 10px; color: var(--text-3); }
+.sk-shapes figcaption { margin-top: 4px; }
+.sk-shapes .sk-icons img { width: 40px; height: 40px; padding: 4px; background: none; }
+.sk-frames, .sk-buttons { display: flex; flex-wrap: wrap; gap: 14px; }
+.sk-states { display: flex; gap: 6px; }
+.sk-shape { display: grid; place-items: center; }
+.sk-shape > b { font-size: 10px; }
+.sk-canvas { position: relative; border-radius: 4px; overflow: hidden; background: #0003; }
+.sk-canvas > img { position: absolute; inset: 0; }
+.sk-part { position: absolute; box-sizing: border-box; display: grid; place-items: center; border: 1px dashed currentColor; border-radius: 3px; font-size: 9px; color: #fff; background: #0006; }
 .sk-layouts { margin: 0; padding-left: 18px; line-height: 1.7; }

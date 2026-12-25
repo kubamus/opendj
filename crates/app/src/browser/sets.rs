@@ -2,6 +2,7 @@
 //! track is in, for the Crates column and `crate:`, and tidying the lists
 //! from Library Health.
 
+use opendj_i18n::{tr, tr_str};
 use opendj_library::sets::{ListIssue, ListIssueKind};
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -146,12 +147,12 @@ impl Browser {
                     ));
                 }
                 if s.is_empty() {
-                    "The lists were already tidy.".into()
+                    tr!("The lists were already tidy.")
                 } else {
                     capitalized(&s.join(" and ")) + "."
                 }
             }
-            Err(e) => format!("Couldn't tidy the lists: {e}"),
+            Err(e) => tr!("Couldn't tidy the lists: {}", e),
         };
         self.after_lists_changed();
     }
@@ -169,10 +170,10 @@ impl Browser {
         let Some(db) = &mut self.db else { return };
         self.health_status = match db.fix_list(issue.list, issue.kind) {
             Ok(_) => match issue.kind {
-                ListIssueKind::Empty => format!("Deleted \"{}\".", issue.name),
-                _ => format!("Tidied \"{}\".", issue.name),
+                ListIssueKind::Empty => tr!("Deleted \"{}\".", issue.name),
+                _ => tr!("Tidied \"{}\".", issue.name),
             },
-            Err(e) => format!("Couldn't tidy \"{}\": {e}", issue.name),
+            Err(e) => tr!("Couldn't tidy \"{}\": {}", issue.name, e),
         };
         self.after_lists_changed();
     }
@@ -222,32 +223,26 @@ fn issue_text(i: &ListIssue) -> (String, &'static str) {
     let n = i.count;
     match i.kind {
         ListIssueKind::Removed => (
-            format!(
-                "{} for tracks taken out of your library",
-                if n == 1 {
-                    "1 entry".into()
-                } else {
-                    format!("{n} entries")
-                }
+            opendj_i18n::trn!(
+                "1 entry for tracks taken out of your library",
+                "{0} entries for tracks taken out of your library",
+                n
             ),
-            "Take out",
+            tr_str!("Take out"),
         ),
         ListIssueKind::Twice => (
-            format!(
-                "{} listed more than once",
-                if n == 1 {
-                    "1 track".into()
-                } else {
-                    format!("{n} tracks")
-                }
+            opendj_i18n::trn!(
+                "1 track listed more than once",
+                "{0} tracks listed more than once",
+                n
             ),
-            "Keep the first",
+            tr_str!("Keep the first"),
         ),
-        ListIssueKind::Empty if i.sure => ("Empty since it was brought in".into(), "Delete"),
-        ListIssueKind::Empty => ("Empty".into(), "Delete"),
+        ListIssueKind::Empty if i.sure => (tr!("Empty since it was brought in"), tr_str!("Delete")),
+        ListIssueKind::Empty => (opendj_i18n::tr_in!("list", "Empty"), tr_str!("Delete")),
         ListIssueKind::SameName => (
-            "Another list or folder beside it has this name".into(),
-            "Rename",
+            tr!("Another list or folder beside it has this name"),
+            tr_str!("Rename"),
         ),
     }
 }

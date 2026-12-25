@@ -312,19 +312,33 @@ var PioneerDDJFLX4Lite = {};
 
     // ---------------------------------------------------------------- beat FX
 
-    // CH SELECT: CH1 (note 0x10 on channel 5) or CH2 (0x11 on channel 6)
-    // sends the Beat FX to that deck alone. Only the note for the new
-    // position acts; the one for the position left behind changes nothing.
-    var ROUTES = {0x10: 1, 0x11: 2};
+    // CH SELECT: each position sends the state of both deck notes (0x10 on
+    // channel 5 for deck 1, 0x11 on channel 6 for deck 2): CH1 is on/off,
+    // CH2 is off/on and CH1&CH2 is on/on. Both are tracked, so the second of
+    // a CH1&CH2 pair doesn't overwrite the first. Neither on is a move still
+    // under way and changes nothing.
+    var DECKS = {0x10: 1, 0x11: 2};
     var ROUTE_TARGETS = {1: "[Channel1]", 2: "[Channel2]", 6: "[Master]"};
+    var fxDeckOn = {1: false, 2: false};
     L.fxChannel = function(channel, control, value) {
-        if (!pressed(value) || !(control in ROUTES)) {
+        if (!(control in DECKS)) {
             return;
         }
-        var route = ROUTES[control];
+        fxDeckOn[DECKS[control]] = value > 0;
+        var route;
+        if (fxDeckOn[1] && fxDeckOn[2]) {
+            route = 5;
+        } else if (fxDeckOn[1]) {
+            route = 1;
+        } else if (fxDeckOn[2]) {
+            route = 2;
+        } else {
+            return;
+        }
         engine.setValue(BEAT_FX, "route", route);
         for (var r in ROUTE_TARGETS) {
-            engine.setValue(BEAT_FX, "group_" + ROUTE_TARGETS[r] + "_enable", Number(r) === route ? 1 : 0);
+            var on = Number(r) === route || (route === 5 && Number(r) <= 2);
+            engine.setValue(BEAT_FX, "group_" + ROUTE_TARGETS[r] + "_enable", on ? 1 : 0);
         }
     };
 

@@ -7,6 +7,7 @@
 //! the file is saved where the DJ picks. A recording in Mixed Sets gets
 //! them from the `.cue` beside it, and the file is written next to it.
 
+use opendj_i18n::tr;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -38,13 +39,16 @@ pub(super) fn youtube_note(notes: &[YoutubeNote]) -> String {
         .iter()
         .map(|n| match n {
             YoutubeNote::TooFew => {
-                " YouTube shows chapters only when there are three or more.".to_string()
+                tr!(" YouTube shows chapters only when there are three or more.")
             }
             YoutubeNote::Joined(1) => {
-                " One track under 10 seconds was joined to the one before.".to_string()
+                tr!(" One track under 10 seconds was joined to the one before.")
             }
             YoutubeNote::Joined(n) => {
-                format!(" {n} tracks under 10 seconds were joined to the one before.")
+                tr!(
+                    " {} tracks under 10 seconds were joined to the one before.",
+                    n
+                )
             }
         })
         .collect()
@@ -61,9 +65,9 @@ fn write(path: &Path, text: &str, note: &str) -> String {
         Ok(()) => {
             crate::files::reveal(path);
             let name = path.file_name().unwrap_or_default().to_string_lossy();
-            format!("Saved {name}.{note}")
+            tr!("Saved {}.{}", name, note)
         }
-        Err(e) => format!("Couldn't save the YouTube chapters: {e}"),
+        Err(e) => tr!("Couldn't save the YouTube chapters: {}", e),
     }
 }
 
@@ -94,7 +98,7 @@ impl Browser {
             }
             _ => {
                 if let Some(app) = self.app.upgrade() {
-                    app.set_alert("Pick a set in History or Mixed Sets first.".into());
+                    app.set_alert(tr!("Pick a set in History or Mixed Sets first.").into());
                 }
             }
         }
@@ -105,10 +109,7 @@ impl Browser {
     fn history_chapters(&mut self, node: usize, id: i64) {
         let plays = self.session_plays_of(id);
         if plays.is_empty() {
-            self.export_status(
-                id,
-                "No YouTube chapters: this set has no play times.".into(),
-            );
+            self.export_status(id, tr!("No YouTube chapters: this set has no play times."));
             return;
         }
         let (chapters, length) = set_chapters::from_plays(&plays);
@@ -116,7 +117,7 @@ impl Browser {
         let note = youtube_note(&notes);
         let title = self.node_title(node);
         let tx = self.youtube_chapters.tx.clone();
-        let prompt = format!("Choose where to save the YouTube chapters of \"{title}\"");
+        let prompt = tr!("Choose where to save the YouTube chapters of \"{}\"", title);
         crate::prefs::choose_folder(&prompt, move |dir: PathBuf| {
             let said = write(&dir.join(chapters_file(&title)), &text, &note);
             let _ = tx.send((id, said));
@@ -165,13 +166,13 @@ impl Browser {
             });
         let Some((path, title)) = picked else {
             if let Some(app) = self.app.upgrade() {
-                app.set_alert("Pick a mixed set in Mixed Sets first.".into());
+                app.set_alert(tr!("Pick a mixed set in Mixed Sets first.").into());
             }
             return;
         };
         let said = match mix_export::sections(&path) {
             Ok((sections, _)) if sections.is_empty() => {
-                "No YouTube chapters: this recording has no tracklist.".to_string()
+                tr!("No YouTube chapters: this recording has no tracklist.")
             }
             Ok((sections, length)) => {
                 let chapters: Vec<Chapter> = sections
@@ -197,7 +198,7 @@ impl Browser {
                     &youtube_note(&notes),
                 )
             }
-            Err(e) => format!("Couldn't read the recording's tracklist: {e}"),
+            Err(e) => tr!("Couldn't read the recording's tracklist: {}", e),
         };
         self.set_mix_status(&said);
     }

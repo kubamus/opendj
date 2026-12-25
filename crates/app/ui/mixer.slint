@@ -2,7 +2,9 @@
 // controllers only), gain and channel
 // faders in the middle with the main meter between them, crossfader below.
 // Dark knobs with white pointers, ticked faders.
+import { Frames, PanelFrame } from "frames.slint";
 import { SkinPicture } from "skin_picture.slint";
+import { FourCrossfader } from "four_crossfader.slint";
 import { LayoutStyle } from "layout_bands.slint";
 import { FieldInput } from "line_edit.slint";
 import { Theme, EdgeLine, CloseIcon } from "theme.slint";
@@ -86,9 +88,9 @@ export global AudioSettings {
     // How the audio runs, for every output: the sample rate and buffer
     // menus beside the first output in Settings (picked by index, 0 the
     // device's own).
-    in property <[string]> rates: ["Device default"];
+    in property <[string]> rates: [@tr("Device default")];
     in property <int> rate;
-    in property <[string]> buffers: ["Device default"];
+    in property <[string]> buffers: [@tr("Device default")];
     in property <int> buffer;
     callback set-rate(index: int);
     callback set-buffer(index: int);
@@ -221,10 +223,10 @@ component ColumnTitles inherits HorizontalLayout {
     spacing: 3px;
     padding-left: 2px;
     Text { text: first; width: first-width; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
-    Text { text: "Device"; horizontal-stretch: 1; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
-    Text { text: "Channels"; width: last-width; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
-    if timing: Text { text: "Sample rate"; width: 110px; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
-    if timing: Text { text: "Buffer"; width: 150px; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
+    Text { text: @tr("Device"); horizontal-stretch: 1; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
+    Text { text: @tr("Channels"); width: last-width; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
+    if timing: Text { text: @tr("Sample rate"); width: 110px; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
+    if timing: Text { text: @tr("Buffer"); width: 150px; color: bright ? Theme.text : Theme.text-dim; font-size: 11px; font-weight: 600; }
     Rectangle { width: 20px; }
 }
 
@@ -234,22 +236,22 @@ export component OutputsTable inherits VerticalLayout {
     // Lighter words, for the tour's setup dialog.
     in property <bool> bright;
     spacing: roomy ? 8px : 6px;
-    ColumnTitles { first: "Output"; first-width: roomy ? 120px : 78px; last-width: roomy ? 90px : 62px; bright: bright; timing: roomy; }
+    ColumnTitles { first: @tr("Output"); first-width: roomy ? 120px : 78px; last-width: roomy ? 90px : 62px; bright: bright; timing: roomy; }
     for row[r] in AudioSettings.rows: VerticalLayout {
         spacing: 2px;
         HorizontalLayout {
             spacing: 3px;
             MenuField {
-                title: "Output";
+                title: @tr("Output");
                 width: roomy ? 120px : 78px;
-                text: ["Master", "Phones", "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"][row.role];
-                choices: ["Master", "Headphones", "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"];
+                text: ["Master", @tr("Phones"), "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"][row.role];
+                choices: ["Master", @tr("Headphones"), "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"];
                 chosen: row.role;
                 menu-width: 140px;
                 picked(i) => { AudioSettings.set-role(r, i); }
             }
             MenuField {
-                title: "Device";
+                title: @tr("Device");
                 horizontal-stretch: 1;
                 text: row.device-name;
                 choices: AudioSettings.devices;
@@ -259,7 +261,7 @@ export component OutputsTable inherits VerticalLayout {
                 picked(i) => { AudioSettings.set-device(r, i); }
             }
             if !row.single: MenuField {
-                title: "Channels";
+                title: @tr("Channels");
                 width: roomy ? 90px : 62px;
                 text: row.pairs[row.pair];
                 choices: row.pairs;
@@ -270,7 +272,7 @@ export component OutputsTable inherits VerticalLayout {
             if row.single: Rectangle { width: roomy ? 90px : 62px; }
             // The whole setup's sample rate and buffer, on the first row.
             if roomy && r == 0: MenuField {
-                title: "Sample rate";
+                title: @tr("Sample rate");
                 width: 110px;
                 text: AudioSettings.rates[AudioSettings.rate];
                 choices: AudioSettings.rates;
@@ -279,7 +281,7 @@ export component OutputsTable inherits VerticalLayout {
                 picked(i) => { AudioSettings.set-rate(i); }
             }
             if roomy && r == 0: MenuField {
-                title: "Buffer";
+                title: @tr("Buffer");
                 width: 150px;
                 text: AudioSettings.buffers[AudioSettings.buffer];
                 choices: AudioSettings.buffers;
@@ -316,14 +318,14 @@ export component OutputsTable inherits VerticalLayout {
 export component ExternalOutputsTable inherits VerticalLayout {
     in property <bool> bright;
     spacing: 8px;
-    ColumnTitles { first: "Output"; first-width: 120px; last-width: 90px; bright: bright; timing: true; }
+    ColumnTitles { first: @tr("Output"); first-width: 120px; last-width: 90px; bright: bright; timing: true; }
     for row[r] in AudioSettings.fixed-rows: VerticalLayout {
         spacing: 2px;
         HorizontalLayout {
             spacing: 3px;
             Text { text: row.name; width: 120px; color: Theme.text; font-size: 12px; vertical-alignment: center; }
             MenuField {
-                title: "Device";
+                title: @tr("Device");
                 horizontal-stretch: 1;
                 text: row.device-name;
                 choices: AudioSettings.fixed-devices;
@@ -333,7 +335,7 @@ export component ExternalOutputsTable inherits VerticalLayout {
                 picked(i) => { AudioSettings.set-fixed-device(r, i); }
             }
             if !row.single: MenuField {
-                title: "Channels";
+                title: @tr("Channels");
                 width: 90px;
                 text: row.pairs[row.pair];
                 choices: row.pairs;
@@ -344,7 +346,7 @@ export component ExternalOutputsTable inherits VerticalLayout {
             if row.single: Rectangle { width: 90px; }
             // The whole setup's sample rate and buffer, on the first row.
             if r == 0: MenuField {
-                title: "Sample rate";
+                title: @tr("Sample rate");
                 width: 110px;
                 text: AudioSettings.rates[AudioSettings.rate];
                 choices: AudioSettings.rates;
@@ -353,7 +355,7 @@ export component ExternalOutputsTable inherits VerticalLayout {
                 picked(i) => { AudioSettings.set-rate(i); }
             }
             if r == 0: MenuField {
-                title: "Buffer";
+                title: @tr("Buffer");
                 width: 150px;
                 text: AudioSettings.buffers[AudioSettings.buffer];
                 choices: AudioSettings.buffers;
@@ -373,7 +375,7 @@ export component ExternalOutputsTable inherits VerticalLayout {
 // the outputs are.
 export component InputsTable inherits VerticalLayout {
     spacing: 8px;
-    ColumnTitles { first: "Input"; first-width: 120px; last-width: 110px; }
+    ColumnTitles { first: @tr("Input"); first-width: 120px; last-width: 110px; }
     for row[r] in InputSettings.rows: VerticalLayout {
         spacing: 2px;
         HorizontalLayout {
@@ -387,7 +389,7 @@ export component InputsTable inherits VerticalLayout {
                 Text { x: 8px; text: row.name; color: Theme.text; font-size: 12px; vertical-alignment: center; height: parent.height; }
             }
             MenuField {
-                title: "Device";
+                title: @tr("Device");
                 horizontal-stretch: 1;
                 text: row.devices[row.device];
                 choices: row.devices;
@@ -396,7 +398,7 @@ export component InputsTable inherits VerticalLayout {
                 picked(i) => { InputSettings.set-device(r, i); }
             }
             MenuField {
-                title: "Channels";
+                title: @tr("Channels");
                 width: 110px;
                 text: row.channels[row.channel];
                 choices: row.channels;
@@ -476,9 +478,9 @@ export component OutputList inherits VerticalLayout {
                         plain: true;
                         align-left: true;
                         width: 130px;
-                        title: "Output";
-                        text: ["Main", "Headphones", "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"][row.role];
-                        choices: ["Main", "Headphones", "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"];
+                        title: @tr("Output");
+                        text: [@tr("Main"), @tr("Headphones"), "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"][row.role];
+                        choices: [@tr("Main"), @tr("Headphones"), "Booth", "Deck 1", "Deck 2", "Deck 3", "Deck 4", "Sampler"];
                         chosen: row.role;
                         menu-width: 150px;
                         picked(i) => { AudioSettings.set-role(r, i); }
@@ -497,7 +499,7 @@ export component OutputList inherits VerticalLayout {
                     alignment: center;
                     MenuField {
                         plain: true;
-                        title: "Device";
+                        title: @tr("Device");
                         text: row.device-name;
                         choices: AudioSettings.devices;
                         chosen: row.device;
@@ -511,7 +513,7 @@ export component OutputList inherits VerticalLayout {
                     MenuField {
                         plain: true;
                         width: parent.width;
-                        title: "Channels";
+                        title: @tr("Channels");
                         text: row.pairs[row.pair];
                         choices: row.pairs;
                         chosen: row.pair;
@@ -552,7 +554,7 @@ export component ExternalOutputList inherits VerticalLayout {
                 MenuField {
                     plain: true;
                     dim: row.device == 0;
-                    title: "Device";
+                    title: @tr("Device");
                     text: row.device-name;
                     choices: AudioSettings.fixed-devices;
                     chosen: row.device;
@@ -566,7 +568,7 @@ export component ExternalOutputList inherits VerticalLayout {
                 MenuField {
                     plain: true;
                     width: parent.width;
-                    title: "Channels";
+                    title: @tr("Channels");
                     text: row.pairs[row.pair];
                     choices: row.pairs;
                     chosen: row.pair;
@@ -629,7 +631,7 @@ export component InputList inherits VerticalLayout {
                     MenuField {
                         plain: true;
                         dim: row.device == 0;
-                        title: "Device";
+                        title: @tr("Device");
                         text: row.devices[row.device];
                         choices: row.devices;
                         chosen: row.device;
@@ -642,7 +644,7 @@ export component InputList inherits VerticalLayout {
                     MenuField {
                         plain: true;
                         width: parent.width;
-                        title: "Channels";
+                        title: @tr("Channels");
                         text: row.channels[row.channel];
                         choices: row.channels;
                         chosen: row.channel;
@@ -698,7 +700,7 @@ export global MixerMode {
     // PlayDifferently's Model 1 (low-pass, sculpt frequency and cut/boost,
     // high-pass).
     in-out property <int> mode: 0;
-    out property <[string]> names: ["EQ", "Stems", "Sculpt"];
+    out property <[string]> names: ["EQ", "Stems", @tr("Sculpt")];
 }
 
 // A mixer knob, centred in its grid cell.
@@ -773,7 +775,7 @@ export component SideKnob inherits Rectangle {
             caps: caps;
             group: stem;
             key: "volume";
-            label: ["Hi-hat", "Vocal", "Kick", "Bass"][place];
+            label: [@tr("Hi-hat"), @tr("Vocal"), @tr("Kick"), @tr("Bass")][place];
             origin: 0;
             look: 4;
             readout: 1;
@@ -784,7 +786,7 @@ export component SideKnob inherits Rectangle {
             caps: caps;
             group: sculpt;
             key: ["lpf", "freq", "gain", "hpf"][place];
-            label: ["LPF", "Freq", "Cut/Boost", "HPF"][place];
+            label: ["LPF", @tr("Freq"), @tr("Cut/Boost"), "HPF"][place];
             origin: [1, 0.5, 0.5, 0][place];
             look: place == 1 || place == 2 ? 1 : 2;
         }
@@ -847,7 +849,7 @@ export component ModeIcon inherits Rectangle {
 // The knob mode over the middle of the 2-Deck mixer: a dark pill naming
 // the mode in caps; a press drops a list of EQ, STEMS and SCULPT, each with
 // its icon, straight down from the pill, a check on the current one.
-component ModeStack inherits Rectangle {
+export component ModeStack inherits Rectangle {
     width: 58px;
     height: 22px;
     // Plain text, no pill, in the knob labels' grey; white under the
@@ -952,11 +954,12 @@ component Channel inherits VerticalLayout {
 // headphone cues, with the same gap above, between and below them.
 component SideColumn inherits VerticalLayout {
     in property <int> deck;
-    width: 48px;
-    alignment: space-evenly;
     // The crossfader row (28 px) and the gap above it (4 px), less the
     // 12 px the column reaches into it.
-    padding-bottom: 20px;
+    in property <length> foot: 20px;
+    width: 48px;
+    alignment: space-evenly;
+    padding-bottom: foot;
     for place in LayoutStyle.mixer-knobs: SideKnob { deck: deck; place: place; caps: true; size: 34px; }
 }
 
@@ -1002,7 +1005,7 @@ export component ExternalMixer inherits Rectangle {
     VerticalLayout {
         padding: 12px;
         spacing: 8px;
-        Text { text: "EXTERNAL MIXER"; color: Theme.text-dim; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; horizontal-alignment: center; }
+        Text { text: @tr("EXTERNAL MIXER"); color: Theme.text-dim; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; horizontal-alignment: center; }
         HorizontalLayout {
             vertical-stretch: 1;
             alignment: center;
@@ -1020,7 +1023,7 @@ export component ExternalMixer inherits Rectangle {
             }
         }
         Text {
-            text: "Each deck plays on its own output";
+            text: @tr("Each deck plays on its own output");
             color: Theme.text-dim;
             font-size: 10px;
             horizontal-alignment: center;
@@ -1030,13 +1033,18 @@ export component ExternalMixer inherits Rectangle {
 }
 
 export component Mixer inherits Rectangle {
-    // A near-solid plate over a skin's picture.
-    background: SkinPicture.plate;
-    border-width: SkinPicture.plate-edge-width;
+    // 4-Deck Compact: the crossfader with the decks on each side as chips
+    // at its ends, its menu offering the mixer choice.
+    in property <bool> four-chips: false;
+    // A near-solid plate over a skin's picture, or the skin's frame.
+    property <bool> framed: Frames.mixer.art.width > 0;
+    background: framed ? transparent : SkinPicture.plate;
+    border-width: framed ? 0px : SkinPicture.plate-edge-width;
     border-color: SkinPicture.plate-edge;
     // The Beat FX under it in the FX bar matches this width.
     width: 254px;
-    HorizontalLayout {
+    PanelFrame { frame: Frames.mixer; width: parent.width; height: parent.height; }
+    if !four-chips: HorizontalLayout {
         padding: 8px;
         SideColumn { deck: 0; }
         VerticalLayout {
@@ -1051,5 +1059,18 @@ export component Mixer inherits Rectangle {
             }
         }
         SideColumn { deck: 1; }
+    }
+    // 4-Deck Compact: the crossfader the mixer's full width, under the
+    // knobs, with room for the deck chips at its ends.
+    if four-chips: VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            vertical-stretch: 1;
+            SideColumn { deck: 0; foot: 0px; }
+            ChannelGrid { horizontal-stretch: 1; }
+            SideColumn { deck: 1; foot: 0px; }
+        }
+        FourCrossfader { height: 28px; mixer-choice: true; }
     }
 }

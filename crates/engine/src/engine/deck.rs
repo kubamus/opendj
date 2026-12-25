@@ -194,6 +194,9 @@ pub(super) struct Deck {
     /// or shifted, and this buffer's audio from it.
     pub(super) stem_shifter: KeyShifter,
     pub(super) stem_shifted: Vec<[f32; 2]>,
+    /// The stems effect slots work on alone (see
+    /// [`crate::effects::STEM_LANES`]), each rendered apart from the rest.
+    pub(super) lanes: Box<[StemLane]>,
     /// Gapless playback: this deck's track ends during this buffer and the
     /// deck plays on past its end into the next track (see `join_after`),
     /// which carries on from there at the start of the next buffer.
@@ -1465,5 +1468,31 @@ impl Deck {
             self.search_quiet = JOG_SEARCH_HOLD;
         }
         speed
+    }
+}
+
+/// One stem lane of a deck: stems an effect slot works on alone, played
+/// apart from the rest of the deck and added back to it, so the deck sounds
+/// the same while the slot can take that stem on its own.
+pub(super) struct StemLane {
+    /// Each stem's gain in the lane at the end of the last buffer (0 for
+    /// stems not in it, or with no slot on it).
+    pub(super) gains: [f32; MAX_STEMS],
+    /// The lane through its own time-stretcher while the deck is key-locked
+    /// or shifted, and this buffer's audio from it.
+    pub(super) shifter: KeyShifter,
+    pub(super) shifted: Vec<[f32; 2]>,
+    /// The deck's EQ, filter and sculpt again, for the lane alone.
+    pub(super) chain: DryChain,
+}
+
+impl StemLane {
+    pub(super) fn new(sample_rate: f64) -> Self {
+        Self {
+            gains: [0.0; MAX_STEMS],
+            shifter: KeyShifter::new(sample_rate),
+            shifted: vec![[0.0; 2]; 4096],
+            chain: DryChain::new(sample_rate),
+        }
     }
 }

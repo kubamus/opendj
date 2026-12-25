@@ -53,7 +53,7 @@ impl Viewer {
     /// The display's shape (width / height).
     fn aspect(&self) -> Option<f32> {
         let (w, h) = self.display()?.content();
-        (w > 0 && h > 0).then(|| w as f32 / h as f32)
+        (w > 0 && h > 0).then_some(w as f32 / h as f32)
     }
 
     /// Shows the display in an area `w` by `h` logical pixels (0 hides it),

@@ -26,13 +26,13 @@ pub fn name(device: &cpal::Device) -> String {
         .unwrap_or_else(|_| "audio device".into())
 }
 
-fn no_audio() -> bool {
+pub(crate) fn no_audio() -> bool {
     std::env::var_os("OPENDJ_NO_AUDIO").is_some()
 }
 
 /// The output called `name`, or the system default for an empty name (or
 /// one no longer there).
-fn find_output(want: &str) -> Option<cpal::Device> {
+pub(crate) fn find_output(want: &str) -> Option<cpal::Device> {
     let host = cpal::default_host();
     if !want.is_empty() {
         if let Some(d) = host
@@ -47,7 +47,7 @@ fn find_output(want: &str) -> Option<cpal::Device> {
     host.default_output_device()
 }
 
-fn find_input(want: &str) -> Option<cpal::Device> {
+pub(crate) fn find_input(want: &str) -> Option<cpal::Device> {
     let host = cpal::default_host();
     if !want.is_empty() {
         if let Some(d) = host
@@ -102,7 +102,7 @@ pub fn rate(settings: &AudioSettings) -> f64 {
 
 /// A config of `device` at `rate`: its default if that runs at `rate`,
 /// else the one with the most channels that can.
-fn config_at(
+pub(crate) fn config_at(
     default: Result<cpal::SupportedStreamConfig, String>,
     configs: Result<Vec<cpal::SupportedStreamConfigRange>, String>,
     rate: u32,

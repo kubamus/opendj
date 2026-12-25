@@ -3,6 +3,7 @@
 //! a set ends when nothing has played for an hour.
 
 use chrono::{Duration, Local, NaiveDate, TimeZone};
+use opendj_i18n::tr_str;
 
 /// Plays before this time of day (seconds after midnight) count to the
 /// day before.
@@ -49,9 +50,9 @@ pub fn new_set(last: i64, now: i64) -> bool {
 pub fn day_label(day: NaiveDate, today: NaiveDate) -> String {
     use chrono::Datelike;
     if day == today {
-        "Today".into()
+        tr_str!("Today").into()
     } else if Some(day) == today.checked_sub_signed(Duration::days(1)) {
-        "Yesterday".into()
+        tr_str!("Yesterday").into()
     } else if day.year() == today.year() {
         day.format("%a %-d %b").to_string()
     } else {

@@ -2,6 +2,7 @@
 //! over the network on its own with the switches that stop it.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 /// Shows or hides the next usage stats payload.
 const SHOW_USAGE: &str = "usage_show";
@@ -12,12 +13,17 @@ const OPEN_WEBSITE: &str = "open_website";
 /// row draws its button only with a label in `action`.
 fn see_whats_sent(shown: bool) -> PrefItem {
     PrefItem {
-        action: if shown { "Hide" } else { "Show" }.into(),
+        action: if shown {
+            tr_str!("Hide")
+        } else {
+            tr_str!("Show")
+        }
+        .into(),
         ..item(
             SHOW_USAGE,
             BUTTON,
-            "See what's sent",
-            "The exact text of the next weekly send.",
+            &tr!("See what's sent"),
+            &tr!("The exact text of the next weekly send."),
         )
     }
 }
@@ -27,74 +33,80 @@ impl Prefs {
     /// switch, and "See what's sent" under usage stats.
     pub(super) fn privacy_items(&self) -> Vec<PrefItem> {
         let mut items = vec![
-            item("", HEADING, "openDJ", ""),
+            item("", HEADING, &tr!("openDJ"), ""),
             PrefItem {
-                action: "Website".into(),
+                action: tr!("Website").into(),
                 ..item(
                     OPEN_WEBSITE,
                     BUTTON,
                     &format!("openDJ {}", env!("CARGO_PKG_VERSION")),
-                    "Free and open source under the GPL, version 2 or later. \
-                     Built with love in Oakland, CA by DJ Nahuel.",
+                    &tr!("Free and open source under the GPL, version 2 or later. \
+                     Built with love in Oakland, CA by DJ Nahuel."),
                 )
             },
             PrefItem {
-                choices: strings(&crate::quit_prompt::LABELS),
+                choices: choices(&crate::quit_prompt::LABELS),
                 chosen: crate::quit_prompt::chosen() as i32,
                 ..item(
                     crate::quit_prompt::KEY,
                     MENU,
-                    "Ask before quitting",
-                    "Closing openDJ or picking Quit asks first, naming the decks \
+                    &tr!("Ask before quitting"),
+                    &tr!(
+                        "Closing openDJ or picking Quit asks first, naming the decks \
                      playing and any recording or broadcast that would stop. \
-                     Cancel is the default, so a stray Return keeps playing.",
+                     Cancel is the default, so a stray Return keeps playing."
+                    ),
                 )
             },
-            item("", HEADING, "Help", ""),
+            item("", HEADING, &tr!("Help"), ""),
             PrefItem {
-                action: "Report…".into(),
+                action: tr!("Report…").into(),
                 ..item(
                     "report_bug",
                     BUTTON,
-                    "Report a bug",
-                    "Opens a bug report on GitHub with your system filled in.",
+                    &tr!("Report a bug"),
+                    &tr!("Opens a bug report on GitHub with your system filled in."),
                 )
             },
             PrefItem {
-                action: "Suggest…".into(),
+                action: tr!("Suggest…").into(),
                 ..item(
                     "suggest_feature",
                     BUTTON,
-                    "Suggest a feature",
-                    "Opens a feature request on GitHub.",
+                    &tr!("Suggest a feature"),
+                    &tr!("Opens a feature request on GitHub."),
                 )
             },
             PrefItem {
-                action: "Show".into(),
+                action: tr!("Show").into(),
                 ..item(
                     "show_logs",
                     BUTTON,
-                    "Logs and crash reports",
-                    "Opens the folder to attach to a bug report.",
+                    &tr!("Logs and crash reports"),
+                    &tr!("Opens the folder to attach to a bug report."),
                 )
             },
-            item("", HEADING, "Privacy", ""),
+            item("", HEADING, &tr!("Privacy"), ""),
             switch(
                 crate::app_menu::UPDATE_CHECK,
-                "Check for updates",
-                "Once at start, openDJ asks GitHub whether a newer release is out. \
-                 Nothing about you or your music is sent.",
+                &tr!("Check for updates"),
+                &tr!(
+                    "Once at start, openDJ asks GitHub whether a newer release is out. \
+                 Nothing about you or your music is sent."
+                ),
                 settings::flag(crate::app_menu::UPDATE_CHECK, true),
             ),
             switch(
                 crate::usage::KEY,
-                "Share usage stats",
-                "Once a week, anonymous totals go to opendj.app: version, system, \
+                &tr!("Share usage stats"),
+                &tr!(
+                    "Once a week, anonymous totals go to opendj.app: version, system, \
                  minutes played, layouts, controller models and features used, \
                  and audio dropouts and crashes. Never track names, file paths, \
                  searches or anything that identifies you or this computer. The \
                  totals help decide what to fix and build next, and are public at \
-                 opendj.app/stats.",
+                 opendj.app/stats."
+                ),
                 crate::usage::enabled(),
             ),
         ];
@@ -103,7 +115,7 @@ impl Prefs {
                 "",
                 NOTE,
                 "",
-                "Usage stats are off in this build or by DO_NOT_TRACK.",
+                &tr!("Usage stats are off in this build or by DO_NOT_TRACK."),
             ));
         } else if crate::usage::enabled() {
             items.push(see_whats_sent(self.usage_shown));

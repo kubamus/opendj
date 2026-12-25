@@ -115,7 +115,7 @@ export component TempoRangeRow inherits Rectangle {
     height: 24px;
     HorizontalLayout {
         spacing: 6px;
-        Text { text: "Range"; color: plain ? Theme.text : Theme.text-dim; font-size: plain ? 12px : 11px; vertical-alignment: center; horizontal-stretch: 1; }
+        Text { text: @tr("Range"); color: plain ? Theme.text : Theme.text-dim; font-size: plain ? 12px : 11px; vertical-alignment: center; horizontal-stretch: 1; }
         if plain: Rectangle {
             width: plain-row.preferred-width;
             plain-row := HorizontalLayout {
@@ -146,7 +146,7 @@ export component TempoRangeRow inherits Rectangle {
         width: 96px;
         close-policy: close-on-click-outside;
         TitledList {
-            title: "Range";
+            title: @tr("Range");
             for option in Controls.rate-ranges: ink-row := ListRow {
                 selected: abs(root.current - option) < 0.0001;
                 clicked => {
@@ -381,7 +381,7 @@ export component BpmEditor inherits VerticalLayout {
         background: Theme.pill;
         border-width: 1px;
         border-color: Theme.n-2c2c31;
-        PanelPush { width: parent.width; height: parent.height; group: group; key: "bpm_tap"; text: "Tap"; }
+        PanelPush { width: parent.width; height: parent.height; group: group; key: "bpm_tap"; text: @tr("Tap"); }
     }
     // The grid type (beats_mode: Auto 0, Fixed 1, Flexible 2): one
     // segmented row when compact.
@@ -393,7 +393,7 @@ export component BpmEditor inherits VerticalLayout {
         border-color: Theme.n-2c2c31;
         clip: true;
         HorizontalLayout {
-            for item[i] in [{ text: "Auto", id: 0, detail: "Follows the music" }, { text: "Fixed", id: 1, detail: "One BPM" }, { text: "Flexible", id: 2, detail: "Keeps anchors" }]: Rectangle {
+            for item[i] in [{ text: @tr("Auto"), id: 0, detail: @tr("Follows the music") }, { text: @tr("Fixed"), id: 1, detail: @tr("One BPM") }, { text: @tr("Flexible"), id: 2, detail: @tr("Keeps anchors") }]: Rectangle {
                 property <bool> on: (root.draft-mode >= 0 ? root.draft-mode : root.mode) == item.id;
                 horizontal-stretch: 1;
                 background: on ? Theme.tab-on : gta.has-hover ? Theme.pill-hover : transparent;
@@ -403,14 +403,14 @@ export component BpmEditor inherits VerticalLayout {
             }
         }
     }
-    if !compact: Text { text: "Grid"; color: Theme.text-dim; font-size: 11px; x: 2px; }
+    if !compact: Text { text: @tr("Grid"); color: Theme.text-dim; font-size: 11px; x: 2px; }
     if !compact: Rectangle {
         border-radius: Theme.small-radius;
         background: Theme.tab-strip;
         border-width: 1px;
         border-color: Theme.n-2c2c31;
         VerticalLayout {
-            for item[i] in [{ text: "Auto", id: 0, detail: "Follows the music" }, { text: "Fixed", id: 1, detail: "One BPM" }, { text: "Flexible", id: 2, detail: "Keeps anchors" }]: Rectangle {
+            for item[i] in [{ text: @tr("Auto"), id: 0, detail: @tr("Follows the music") }, { text: @tr("Fixed"), id: 1, detail: @tr("One BPM") }, { text: @tr("Flexible"), id: 2, detail: @tr("Keeps anchors") }]: Rectangle {
                 height: 30px;
                 background: mta.has-hover ? Theme.pill-hover : transparent;
                 if i > 0: Rectangle { y: 0; height: 1px; background: Theme.n-2c2c31; }
@@ -437,8 +437,8 @@ export component BpmEditor inherits VerticalLayout {
     HorizontalLayout {
         spacing: 6px;
         // Reset: back to the grid analysis found. Apply: the changes above.
-        PanelTextButton { horizontal-stretch: 1; text: "Reset"; clicked => { root.forget(); root.press("beats_reset"); } }
-        PanelTextButton { horizontal-stretch: 1; text: "Apply"; lit: root.pending; clicked => { root.apply(); } }
+        PanelTextButton { horizontal-stretch: 1; text: @tr("Reset"); clicked => { root.forget(); root.press("beats_reset"); } }
+        PanelTextButton { horizontal-stretch: 1; text: @tr("Apply"); lit: root.pending; clicked => { root.apply(); } }
     }
 }
 
@@ -505,7 +505,7 @@ export component TempoPanelMenu inherits Rectangle {
                     padding: 2px;
                     spacing: 2px;
                     PadTab { height: 20px; text: "Tempo"; on: !root.editing; clicked(shift) => { root.editing = false; } }
-                    PadTab { height: 20px; text: "Edit BPM"; on: root.editing; clicked(shift) => { root.editing = true; } }
+                    PadTab { height: 20px; text: @tr("Edit BPM"); on: root.editing; clicked(shift) => { root.editing = true; } }
                 }
             }
             if !root.editing: VerticalLayout {
@@ -547,7 +547,7 @@ export component TempoPanelMenu inherits Rectangle {
                             padding-right: 7px;
                             spacing: 6px;
                             KeyLockIcon { group: group; y: (parent.height - self.height) / 2; }
-                            Text { text: "Key lock"; color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
+                            Text { text: @tr("Key lock"); color: Theme.text; font-size: 12px; vertical-alignment: center; horizontal-stretch: 1; }
                             Switch {
                                 y: (parent.height - self.height) / 2;
                                 on: Controls.value(root.keylock-index, Controls.tick) > 0;
@@ -563,7 +563,7 @@ export component TempoPanelMenu inherits Rectangle {
                     }
                 }
                 // Back to the track's own tempo.
-                PanelTextButton { text: "Reset"; clicked => { Controls.set-value(rate-index, 0); } }
+                PanelTextButton { text: @tr("Reset"); clicked => { Controls.set-value(rate-index, 0); } }
             }
             // The track's beat grid (see BpmEditor).
             if root.editing: BpmEditor { group: group; }

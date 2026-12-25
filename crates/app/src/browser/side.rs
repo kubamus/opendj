@@ -67,16 +67,16 @@ impl Browser {
         }
         let total: f64 = ids.iter().map(|&id| self.library[id].duration).sum();
         app.set_side_total(
-            format!(
-                "{} · {} song{}",
+            opendj_i18n::trn!(
+                "{1} · {0} song",
+                "{1} · {0} songs",
+                ids.len(),
                 // Past an hour, as hours and minutes: easier to read.
                 if total >= 3600.0 {
                     total_time(total)
                 } else {
                     short_time(total).to_string()
-                },
-                ids.len(),
-                if ids.len() == 1 { "" } else { "s" }
+                }
             )
             .into(),
         );

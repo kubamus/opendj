@@ -11,6 +11,7 @@
 //! first loads; the answers are kept in `Instruments/Synth presets.json`
 //! and asked again from the picker's ↻.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -464,7 +465,7 @@ pub fn install(app: &AppWindow, engine: Rc<AudioEngine>, reg: Arc<ControlRegistr
                 }
             }
             None => ui.set_read_note(
-                "The synth didn't answer. Check it is plugged in by USB, then ↻.".into(),
+                tr!("The synth didn't answer. Check it is plugged in by USB, then ↻.").into(),
             ),
         }
     });

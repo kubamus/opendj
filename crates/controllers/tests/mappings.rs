@@ -213,14 +213,16 @@ fn ddj_400_backspin_follows_the_wheel_without_slip() {
         assert_eq!(get(&reg, &group, "jog_bend"), 0.0);
 
         // Between the last movement and the idle deadline, the deck still
-        // follows the slowing platter instead of ramping up to playback.
+        // follows the slowing platter instead of releasing to playback.
         settle(&mut c, 60);
-        assert!(get(&reg, &group, "scratch2") < 0.25);
-        settle(&mut c, 100);
         assert_eq!(get(&reg, &group, "scratch2_enable"), 1.0);
+        assert!(get(&reg, &group, "scratch2") < 0.25);
+        // Once still past the 80 ms coast deadline, DDJ-400 ends scratch
+        // ownership promptly without a slow alpha-beta ramp.
+        settle(&mut c, 90);
+        assert_eq!(get(&reg, &group, "scratch2_enable"), 0.0);
         c.receive(&[0xB0 + channel, 0x21, 65]);
         assert_eq!(get(&reg, &group, "jog_bend"), 1.0);
-        settle(&mut c, 500);
         assert_eq!(get(&reg, &group, "scratch2_enable"), 0.0);
         assert_eq!(get(&reg, &group, "play"), 1.0);
         assert!(c.errors().is_empty());
@@ -244,10 +246,153 @@ fn ddj_400_stopped_release_resumes_playback_and_allows_rim_bend() {
         c.receive(&[0xB0, 0x21, 64]); // A neutral message never confirms a coast.
         std::thread::sleep(Duration::from_millis(wait_after_release));
 
+        // Even before the next timer poll, a rim bend after release must
+        // find scratch2_enable cleared so the engine applies the nudge.
         c.receive(&[0xB0, 0x21, 67]);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
         assert_eq!(get(&reg, group, "jog_bend"), 3.0);
-        settle(&mut c, 65);
+        assert_eq!(get(&reg, group, "play"), 1.0);
+    }
+}
+
+#[test]
+fn ddj_400_stationary_release_ends_scratch_immediately() {
+    for slip in [0.0, 1.0] {
+        for play in [0.0, 1.0] {
+            let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+            let group = "[Channel1]";
+            reg.get(group, "vinyl_mode").unwrap().set(1.0);
+            reg.get(group, "track_loaded").unwrap().set(1.0);
+            reg.get(group, "play").unwrap().set(play);
+            reg.get(group, "slip_enabled").unwrap().set(slip);
+
+            // Stationary touch and lift (no motion at all).
+            c.receive(&[0x90, 0x36, 127]);
+            assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+            c.receive(&[0x90, 0x36, 0]);
+            assert_eq!(
+                get(&reg, group, "scratch2_enable"),
+                0.0,
+                "stationary lift must end scratch immediately (slip={slip}, play={play})"
+            );
+            c.receive(&[0xB0, 0x21, 67]);
+            assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+            assert_eq!(get(&reg, group, "jog_bend"), 3.0);
+
+            // Retouch after release still scratches, and after >12 ms stillness
+            // a lift also ends scratch immediately.
+            c.receive(&[0x90, 0x36, 127]);
+            assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+            c.receive(&[0xB0, 0x22, 63]);
+            std::thread::sleep(Duration::from_millis(20));
+            c.poll(Instant::now());
+            c.receive(&[0x90, 0x36, 0]);
+            assert_eq!(
+                get(&reg, group, "scratch2_enable"),
+                0.0,
+                "still lift after earlier motion must end scratch immediately (slip={slip}, play={play})"
+            );
+            assert_eq!(get(&reg, group, "play"), play);
+            assert!(c.errors().is_empty());
+        }
+    }
+}
+
+#[test]
+fn ddj_400_stray_rim_tick_does_not_confirm_long_coast() {
+    for slip in [0.0, 1.0] {
+        let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+        let group = "[Channel1]";
+        for key in ["vinyl_mode", "track_loaded", "play"] {
+            reg.get(group, key).unwrap().set(1.0);
+        }
+        reg.get(group, "slip_enabled").unwrap().set(slip);
+
+        c.receive(&[0x90, 0x36, 127]);
+        c.receive(&[0xB0, 0x22, 63]);
+        c.receive(&[0x90, 0x36, 0]);
+        // A tiny stray +/-1 rim tick right after lift must not promote to an 80 ms coast.
+        c.receive(&[0xB0, 0x21, 65]);
+        // Past the 12 ms handoff window (well before 80 ms), scratch ownership is over.
+        settle(&mut c, 20);
+        assert_eq!(
+            get(&reg, group, "scratch2_enable"),
+            0.0,
+            "stray rim tick must not extend coast past 12 ms (slip={slip})"
+        );
+        c.receive(&[0xB0, 0x21, 67]);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+        assert_eq!(get(&reg, group, "jog_bend"), 3.0);
+        assert!(c.errors().is_empty());
+    }
+}
+
+#[test]
+fn ddj_400_rim_nudge_between_polls_releases_expired_coast() {
+    let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+    let group = "[Channel1]";
+    for key in ["vinyl_mode", "track_loaded", "play"] {
+        reg.get(group, key).unwrap().set(1.0);
+    }
+    reg.get(group, "slip_enabled").unwrap().set(0.0);
+
+    // Case 1: AwaitingMotion expires without a poll, then a rim nudge arrives.
+    c.receive(&[0x90, 0x36, 127]);
+    c.receive(&[0xB0, 0x22, 60]);
+    c.receive(&[0x90, 0x36, 0]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+    std::thread::sleep(Duration::from_millis(20));
+    c.receive(&[0xB0, 0x21, 66]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+    assert_eq!(get(&reg, group, "jog_bend"), 2.0);
+
+    // Case 2: Confirmed spin stops and 80 ms elapses without a poll, then a rim nudge arrives.
+    reg.get(group, "jog_bend").unwrap().set(0.0);
+    c.receive(&[0x90, 0x36, 127]);
+    c.receive(&[0xB0, 0x22, 48]);
+    c.receive(&[0x90, 0x36, 0]);
+    c.receive(&[0xB0, 0x21, 44]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+    std::thread::sleep(Duration::from_millis(95));
+    c.receive(&[0xB0, 0x21, 66]);
+    assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+    assert_eq!(get(&reg, group, "jog_bend"), 2.0);
+    assert!(c.errors().is_empty());
+}
+
+#[test]
+fn ddj_400_forward_spin_follows_wheel_and_ends_promptly() {
+    for slip in [0.0, 1.0] {
+        let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+        let group = "[Channel1]";
+        for key in ["vinyl_mode", "track_loaded", "play"] {
+            reg.get(group, key).unwrap().set(1.0);
+        }
+        reg.get(group, "slip_enabled").unwrap().set(slip);
+
+        c.receive(&[0x90, 0x36, 127]);
+        c.receive(&[0xB0, 0x22, 80]);
+        c.receive(&[0x90, 0x36, 0]);
+        c.receive(&[0xB0, 0x21, 84]);
+        for _ in 0..10 {
+            std::thread::sleep(Duration::from_millis(10));
+            c.receive(&[0xB0, 0x21, 84]);
+            c.poll(Instant::now());
+            assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+        }
         assert!(get(&reg, group, "scratch2") > 0.5);
+        assert_eq!(get(&reg, group, "jog_bend"), 0.0);
+
+        // Still coasting before the 80 ms stillness deadline.
+        settle(&mut c, 55);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 1.0);
+        // Released promptly once still past 80 ms.
+        settle(&mut c, 90);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+        c.receive(&[0xB0, 0x21, 65]);
+        assert_eq!(get(&reg, group, "scratch2_enable"), 0.0);
+        assert_eq!(get(&reg, group, "jog_bend"), 1.0);
+        assert!(c.errors().is_empty());
     }
 }
 
@@ -939,9 +1084,7 @@ fn ddj_flx4_mixer_pads_and_eq_modes() {
     c.receive(&[0x94, 0x4A, 0x7F]);
     let halve = reg.get(fx, "beats_halve").unwrap();
     assert!(halve.version() > 0 && !halve.get_bool());
-    for v in 0..=0x40 {
-        c.receive(&[0xB4, 0x02, v]);
-    }
+    sweep14(&mut c, 0xB4, 0x02, 0x22, 0x40);
     assert!((get(&reg, fx, "meta") - 0.5).abs() < 0.01);
     c.receive(&[0x94, 0x47, 0x7F]);
     assert_eq!(get(&reg, fx, "enabled"), 1.0);
@@ -2679,6 +2822,38 @@ fn ddj_1000_decks_buttons_and_jog_displays() {
 }
 
 #[test]
+fn ddj_400_mode_buttons_open_the_matching_panel_on_press() {
+    let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
+    for (status, group, other) in [
+        (0x90, "[Channel1]", "[Channel2]"),
+        (0x91, "[Channel2]", "[Channel1]"),
+    ] {
+        let request = reg.get(group, "pad_panel").unwrap();
+        for (note, panel) in [
+            (0x1b, 0),
+            (0x6d, 5),
+            (0x20, 2),
+            (0x22, 3),
+            (0x69, 7),
+            (0x1e, 1),
+            (0x6b, 6),
+            (0x6f, 8),
+        ] {
+            // Tempo and jog CCs share numbers with the mode notes.
+            c.receive(&[status + 0x20, note, 0x40]);
+            assert_eq!(request.get(), -1.0, "{group} CC {note:x}");
+            c.receive(&[status, note, 0x7f]);
+            assert_eq!(request.get(), f64::from(panel), "{group} note {note:x}");
+            assert_eq!(get(&reg, other, "pad_panel"), -1.0);
+            request.set(-1.0);
+            c.receive(&[status, note, 0]);
+            assert_eq!(request.get(), -1.0);
+        }
+    }
+    assert!(c.errors().is_empty());
+}
+
+#[test]
 fn ddj_400_secondary_pad_modes() {
     let (reg, mut c) = load("Pioneer-DDJ-400.opendj-mapping");
     for (deck, status) in [(1, 0x97), (2, 0x99)] {
@@ -3819,6 +3994,212 @@ fn ddj_flx4_ch_select_sends_the_beat_fx_to_one_deck() {
     }
 }
 
+/// The official list sends the state of both deck notes (0x10 on 0x94,
+/// 0x11 on 0x95) for every CH SELECT position: CH1 is 7F/00, CH2 is 00/7F
+/// and CH1&CH2 is 7F/7F, so the last one must end on both decks.
+#[test]
+fn ddj_flx4_ch_select_ch1_and_ch2_send_the_beat_fx_to_both_decks() {
+    let reg = ControlRegistry::new();
+    let (mut engine, _) = opendj_engine::engine::Engine::new(&reg, 44_100.0);
+    let path = default_mappings_dir()
+        .unwrap()
+        .join("Pioneer-DDJ-FLX4.opendj-mapping");
+    let mut c = Controller::new("test", Mapping::load(&path).unwrap(), reg.clone()).unwrap();
+    let unit = "[EffectRack1_EffectUnit5]";
+    let position = |c: &mut Controller, ch1: u8, ch2: u8| {
+        c.receive(&[0x94, 0x10, ch1]);
+        c.receive(&[0x94, 0x11, 0x00]);
+        c.receive(&[0x95, 0x10, 0x00]);
+        c.receive(&[0x95, 0x11, ch2]);
+    };
+    let check =
+        |engine: &mut opendj_engine::engine::Engine, route: f64, decks: [f64; 3], at: &str| {
+            engine.process(&mut [0.0; 128], 2);
+            assert_eq!(get(&reg, unit, "route"), route, "route at {at}");
+            for (t, want) in ["Channel1", "Channel2", "Master"].iter().zip(decks) {
+                assert_eq!(
+                    get(&reg, unit, &format!("group_[{t}]_enable")),
+                    want,
+                    "{t} at {at}"
+                );
+            }
+        };
+    position(&mut c, 0x7f, 0x00);
+    check(&mut engine, 1.0, [1.0, 0.0, 0.0], "CH1");
+    position(&mut c, 0x00, 0x7f);
+    check(&mut engine, 2.0, [0.0, 1.0, 0.0], "CH2");
+    position(&mut c, 0x7f, 0x7f);
+    check(&mut engine, 5.0, [1.0, 1.0, 0.0], "CH1&CH2 from CH2");
+    position(&mut c, 0x7f, 0x00);
+    check(&mut engine, 1.0, [1.0, 0.0, 0.0], "CH1 from CH1&CH2");
+    position(&mut c, 0x7f, 0x7f);
+    check(&mut engine, 5.0, [1.0, 1.0, 0.0], "CH1&CH2 from CH1");
+    position(&mut c, 0x00, 0x7f);
+    check(&mut engine, 2.0, [0.0, 1.0, 0.0], "CH2 from CH1&CH2");
+    // The second note of a pair arriving first still ends on both decks.
+    c.receive(&[0x95, 0x11, 0x7f]);
+    c.receive(&[0x94, 0x10, 0x7f]);
+    check(
+        &mut engine,
+        5.0,
+        [1.0, 1.0, 0.0],
+        "CH1&CH2, deck 2 note first",
+    );
+    assert_eq!(c.errors(), Vec::<String>::new());
+}
+
+/// SHIFT + PLAY/PAUSE lights on 0x0E and SHIFT + CUE on 0x48 (official
+/// list); 0x47 on those channels is no LED.
+#[test]
+fn ddj_flx4_shift_play_and_cue_leds_use_the_official_notes() {
+    let (reg, mut c) = load("Pioneer-DDJ-FLX4.opendj-mapping");
+    c.take_output();
+    for (key, status, note) in [
+        ("play_indicator", 0x90u8, 0x0Eu8),
+        ("cue_indicator", 0x90, 0x48),
+        ("play_indicator", 0x91, 0x0E),
+        ("cue_indicator", 0x91, 0x48),
+    ] {
+        let group = if status == 0x90 {
+            "[Channel1]"
+        } else {
+            "[Channel2]"
+        };
+        let control = reg.get(group, key).unwrap();
+        control.set(1.0);
+        c.poll(Instant::now());
+        let out = c.take_output();
+        assert!(
+            out.iter().any(|m| m[..] == [status, note, 0x7F]),
+            "{group},{key} lights {status:x} {note:x}: {out:x?}"
+        );
+        assert!(
+            !out.iter().any(|m| m[0] == status && m[1] == 0x47),
+            "{group},{key} must not touch note 0x47: {out:x?}"
+        );
+        control.set(0.0);
+        c.poll(Instant::now());
+        let out = c.take_output();
+        assert!(
+            out.iter().any(|m| m[..] == [status, note, 0x00]),
+            "{group},{key} goes out on {status:x} {note:x}: {out:x?}"
+        );
+    }
+}
+
+/// The channel level meters clear on their own channel: deck 1 on 0xB0 and
+/// deck 2 on 0xB1, at start-up and at shutdown.
+#[test]
+fn ddj_flx4_clears_each_decks_level_meter() {
+    let reg = ControlRegistry::new();
+    let _engine = opendj_engine::engine::Engine::new(&reg, 44_100.0);
+    let path = default_mappings_dir()
+        .unwrap()
+        .join("Pioneer-DDJ-FLX4.opendj-mapping");
+    let mut c = Controller::new("test", Mapping::load(&path).unwrap(), reg.clone()).unwrap();
+    let init = c.take_output();
+    for status in [0xB0, 0xB1] {
+        assert!(
+            init.iter().any(|m| m[..] == [status, 0x02, 0x00]),
+            "init clears {status:x} 02: {init:x?}"
+        );
+    }
+    c.shutdown();
+    let end = c.take_output();
+    for status in [0xB0, 0xB1] {
+        assert!(
+            end.iter().any(|m| m[..] == [status, 0x02, 0x00]),
+            "shutdown clears {status:x} 02: {end:x?}"
+        );
+    }
+}
+
+/// The DDJ-800 shares the FLX4's script but sends LEVEL/DEPTH as 7 bits (B4 02).
+#[test]
+fn ddj_800_fx_level_depth_moves_the_effect_depth() {
+    let (reg, mut c) = load("Pioneer-DDJ-800.opendj-mapping");
+    let fx = "[EffectRack1_EffectUnit5_Effect1]";
+    // As a hand would, from the bottom up and back to the middle, so that
+    // pick-up takes over.
+    for v in (0..=0x7F).chain((0x40..0x7F).rev()) {
+        c.receive(&[0xB4, 0x02, v]);
+    }
+    assert!((get(&reg, fx, "meta") - 0x40 as f64 / 127.0).abs() < 1e-4);
+    assert_eq!(c.errors(), Vec::<String>::new());
+}
+
+/// Every handler a bundled mapping names is defined by one of its scripts
+/// (only the plain `Name.handler = ` form is checked: mappings whose
+/// scripts build their handlers at run time are skipped).
+#[test]
+fn bundled_ddj_mappings_only_name_handlers_their_scripts_define() {
+    let dir = default_mappings_dir().unwrap();
+    let mut checked = 0;
+    for file in [
+        "Pioneer-DDJ-FLX4.opendj-mapping",
+        "Pioneer-DDJ-FLX4-Stems.opendj-mapping",
+        "Pioneer-DDJ-FLX2.opendj-mapping",
+        "Pioneer-DDJ-800.opendj-mapping",
+    ] {
+        let mapping: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(dir.join(file)).unwrap()).unwrap();
+        let scripts: String = mapping["scripts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| std::fs::read_to_string(dir.join(s["file"].as_str().unwrap())).unwrap())
+            .collect();
+        let mut handlers = Vec::new();
+        collect_handlers(&mapping, &mut handlers);
+        for js in handlers {
+            assert!(
+                scripts.contains(&format!("{js} = ")),
+                "{file} binds {js}, which its scripts don't define"
+            );
+            checked += 1;
+        }
+    }
+    assert!(checked > 100, "{checked} handlers checked");
+}
+
+fn collect_handlers(v: &serde_json::Value, out: &mut Vec<String>) {
+    match v {
+        serde_json::Value::Object(o) => {
+            if let Some(js) = o.get("js").and_then(|j| j.as_str()) {
+                out.push(js.to_string());
+            }
+            o.values().for_each(|v| collect_handlers(v, out));
+        }
+        serde_json::Value::Array(a) => a.iter().for_each(|v| collect_handlers(v, out)),
+        _ => {}
+    }
+}
+
+/// LEVEL/DEPTH is 14 bits (B4 02 MSB, B4 22 LSB): the LSB refines the value.
+#[test]
+fn ddj_flx4_fx_level_depth_uses_both_halves() {
+    let (reg, mut c) = load("Pioneer-DDJ-FLX4.opendj-mapping");
+    let fx = "[EffectRack1_EffectUnit5_Effect1]";
+    sweep14(&mut c, 0xB4, 0x02, 0x22, 0x40);
+    let low = get(&reg, fx, "meta");
+    assert!(
+        (low - 0x2000 as f64 / 16383.0).abs() < 1e-4,
+        "MSB only: {low}"
+    );
+    c.receive(&[0xB4, 0x02, 0x40]);
+    c.receive(&[0xB4, 0x22, 0x7F]);
+    let high = get(&reg, fx, "meta");
+    assert!(
+        (high - (0x2000 + 0x7F) as f64 / 16383.0).abs() < 1e-4,
+        "MSB and LSB: {high}"
+    );
+    assert!(high > low);
+    c.receive(&[0xB4, 0x02, 0x7F]);
+    c.receive(&[0xB4, 0x22, 0x7F]);
+    assert!((get(&reg, fx, "meta") - 1.0).abs() < 1e-4);
+    assert_eq!(c.errors(), Vec::<String>::new());
+}
+
 /// HOT CUE pads play and light the deck's bank (`hotcue_page`); HOT CUE
 /// pressed again flips it.
 #[test]
@@ -4014,5 +4395,173 @@ fn apc_mini_mk2_faders_and_grid() {
     // Scene 7: the sequencer.
     c.receive(&[0x90, 0x76, 0x7F]);
     assert_eq!(get(&reg, "[Instrument1]", "seq"), 1.0);
+    assert_eq!(c.errors(), Vec::<String>::new());
+}
+
+#[test]
+fn ddj_flx4_shift_pads_7_and_8_step_the_beat_jump_sizes() {
+    let (reg, mut c) = load("Pioneer-DDJ-FLX4.opendj-mapping");
+    let press = |c: &mut Controller, status: u8, note: u8| {
+        c.receive(&[status, note, 0x7F]);
+        c.receive(&[status, note, 0x00]);
+    };
+    // Pad 1 jumps 4 beats until the sizes are stepped.
+    press(&mut c, 0x97, 0x20);
+    assert_eq!(get(&reg, "[Channel1]", "beatjump_size"), 4.0);
+    // SHIFT + pad 7 halves every pad, and stops at 1/2 beat.
+    for _ in 0..5 {
+        press(&mut c, 0x98, 0x26);
+    }
+    assert_eq!(get(&reg, "[Channel1]", "beatjump_step"), -3.0);
+    press(&mut c, 0x97, 0x20);
+    assert_eq!(get(&reg, "[Channel1]", "beatjump_size"), 0.5);
+    // SHIFT + pad 8 doubles them, and stops at 8 beats on pad 1.
+    for _ in 0..6 {
+        press(&mut c, 0x98, 0x27);
+    }
+    assert_eq!(get(&reg, "[Channel1]", "beatjump_step"), 1.0);
+    press(&mut c, 0x97, 0x20);
+    assert_eq!(get(&reg, "[Channel1]", "beatjump_size"), 8.0);
+    // The other deck keeps its own sizes.
+    assert_eq!(get(&reg, "[Channel2]", "beatjump_step"), 0.0);
+}
+
+/// Roland DJ-707M, with the messages of Roland's MIDI implementation chart
+/// (version 1.02).
+#[test]
+fn roland_dj_707m() {
+    let (reg, mut c) = load("Roland_DJ-707M.opendj-mapping");
+    let out = c.take_output();
+    assert!(
+        out.iter()
+            .any(|m| m[..] == [0xF0, 0x00, 0x20, 0x7F, 0x00, 0xF7]),
+        "init asks the controller for its state: {out:x?}"
+    );
+    settle(&mut c, 600);
+    let out = c.take_output();
+    assert!(
+        out.iter().any(|m| m[..] == [0xBF, 0x64, 0x00]),
+        "keep-alive: {out:x?}"
+    );
+
+    // Play on deck 1 and on deck 3 (channel 3).
+    c.receive(&[0x90, 0x00, 0x7F]);
+    c.receive(&[0x90, 0x00, 0x00]);
+    assert_eq!(get(&reg, "[Channel1]", "play"), 1.0);
+    c.receive(&[0x92, 0x00, 0x7F]);
+    c.receive(&[0x92, 0x00, 0x00]);
+    assert_eq!(get(&reg, "[Channel3]", "play"), 1.0);
+    assert_eq!(get(&reg, "[Channel2]", "play"), 0.0);
+
+    // Channel fader, 14-bit (CC 28 and 58).
+    sweep14(&mut c, 0xB1, 0x1C, 0x3A, 0x20);
+    let v = get(&reg, "[Channel2]", "volume");
+    assert!((v - 0.25).abs() < 0.02, "volume {v}");
+
+    // Headphone cue.
+    c.receive(&[0x91, 0x1B, 0x7F]);
+    c.receive(&[0x91, 0x1B, 0x00]);
+    assert_eq!(get(&reg, "[Channel2]", "pfl"), 1.0);
+
+    // Platter: with VINYL lit a touch scratches.
+    c.receive(&[0x90, 0x06, 0x7F]);
+    c.poll(Instant::now());
+    assert_eq!(get(&reg, "[Channel1]", "scratch2_enable"), 1.0);
+    let start = Instant::now();
+    for i in 0..20u64 {
+        c.receive(&[0xB0, 0x06, 0x48]);
+        c.poll(start + Duration::from_millis(i));
+    }
+    assert!(get(&reg, "[Channel1]", "scratch2") > 0.0);
+    c.receive(&[0x90, 0x06, 0x00]);
+    settle(&mut c, 500);
+    assert_eq!(get(&reg, "[Channel1]", "scratch2_enable"), 0.0);
+
+    // VINYL off: a touch no longer scratches and the light goes out.
+    c.take_output();
+    c.receive(&[0x90, 0x07, 0x7F]);
+    c.receive(&[0x90, 0x07, 0x00]);
+    let out = c.take_output();
+    assert!(
+        out.iter().any(|m| m[..] == [0x90, 0x07, 0x00]),
+        "VINYL light off: {out:x?}"
+    );
+    c.receive(&[0x90, 0x06, 0x7F]);
+    c.poll(Instant::now());
+    assert_eq!(get(&reg, "[Channel1]", "scratch2_enable"), 0.0);
+    c.receive(&[0x90, 0x06, 0x00]);
+
+    // SHIFT + VINYL is slip.
+    c.receive(&[0x9F, 0x00, 0x7F]);
+    c.receive(&[0x90, 0x07, 0x7F]);
+    c.receive(&[0x90, 0x07, 0x00]);
+    c.receive(&[0x9F, 0x00, 0x00]);
+    assert_eq!(get(&reg, "[Channel1]", "slip_enabled"), 1.0);
+
+    // RANGE steps the tempo range, SYNC OFF leaves sync.
+    let range = get(&reg, "[Channel1]", "rateRange");
+    c.receive(&[0x90, 0x0E, 0x7F]);
+    c.receive(&[0x90, 0x0E, 0x00]);
+    assert_ne!(get(&reg, "[Channel1]", "rateRange"), range);
+    reg.get("[Channel1]", "sync_enabled").unwrap().set(1.0);
+    c.receive(&[0x90, 0x03, 0x7F]);
+    c.receive(&[0x90, 0x03, 0x00]);
+    assert_eq!(get(&reg, "[Channel1]", "sync_enabled"), 0.0);
+
+    // Hot cue pad 1 on deck 2 (pads are on channel 6).
+    c.receive(&[0x95, 0x14, 0x7F]);
+    assert_eq!(get(&reg, "[Channel2]", "hotcue_1_activate"), 1.0);
+    c.receive(&[0x95, 0x14, 0x00]);
+    assert_eq!(get(&reg, "[Channel2]", "hotcue_1_activate"), 0.0);
+
+    // AUTO LOOP pad mode (note 3): pad 5 is a 2-beat loop.
+    c.receive(&[0x95, 0x03, 0x7F]);
+    c.receive(&[0x95, 0x03, 0x00]);
+    c.receive(&[0x95, 0x18, 0x7F]);
+    assert_eq!(get(&reg, "[Channel2]", "beatloop_2_toggle"), 1.0);
+    c.receive(&[0x95, 0x18, 0x00]);
+    assert_eq!(get(&reg, "[Channel2]", "hotcue_5_activate"), 0.0);
+
+    // MANUAL LOOP pad mode (note 5): pad 1 is loop in, pad 4 loop on/off.
+    c.receive(&[0x95, 0x05, 0x7F]);
+    c.receive(&[0x95, 0x05, 0x00]);
+    c.receive(&[0x95, 0x14, 0x7F]);
+    assert_eq!(get(&reg, "[Channel2]", "loop_in"), 1.0);
+    c.receive(&[0x95, 0x14, 0x00]);
+    c.receive(&[0x95, 0x17, 0x7F]);
+    c.receive(&[0x95, 0x17, 0x00]);
+    assert_eq!(get(&reg, "[Channel2]", "loop_enabled"), 1.0);
+
+    // SAMPLER pad mode (note 9): pad 1 plays sampler 1.
+    c.receive(&[0x95, 0x09, 0x7F]);
+    c.receive(&[0x95, 0x09, 0x00]);
+    c.receive(&[0x95, 0x14, 0x7F]);
+    assert_eq!(get(&reg, "[Channel2]", "loop_in"), 0.0);
+    c.receive(&[0x95, 0x14, 0x00]);
+
+    // Pads take a colour in every mode (note on, colour number).
+    let out = c.take_output();
+    assert!(
+        out.iter()
+            .any(|m| m.len() == 3 && m[0] == 0x95 && m[1] == 0x14 && m[2] != 0),
+        "pad 1 lit: {out:x?}"
+    );
+
+    // SELECT moves through the list, either way.
+    let moved = reg.free("[BrowseLibrary]", "move");
+    c.receive(&[0xBF, 0x00, 0x41]);
+    assert_eq!(moved.get(), 1.0);
+    c.receive(&[0xBF, 0x00, 0x3F]);
+    c.receive(&[0xBF, 0x00, 0x3F]);
+    assert_eq!(moved.get(), -1.0);
+
+    // FX 1 on channel 2.
+    c.receive(&[0x98, 0x06, 0x7F]);
+    c.receive(&[0x98, 0x06, 0x00]);
+    assert_eq!(
+        get(&reg, "[EffectRack1_EffectUnit1]", "group_[Channel2]_enable"),
+        1.0
+    );
+
     assert_eq!(c.errors(), Vec::<String>::new());
 }

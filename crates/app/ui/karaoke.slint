@@ -303,9 +303,9 @@ export component KaraokeWindow inherits Window {
             wrap: word-wrap;
         }
         Text {
-            text: root.state == 0 ? "Lyrics show here for the track playing."
-                : root.state == 1 ? "No lyrics for this track"
-                : "These lyrics aren't timed, so they can't follow the song.";
+            text: root.state == 0 ? @tr("Lyrics show here for the track playing.")
+                : root.state == 1 ? @tr("No lyrics for this track")
+                : @tr("These lyrics aren't timed, so they can't follow the song.");
             color: root.state == 1 ? lilac : root.dim-color;
             font-size: root.height * 0.04;
             font-weight: 600;
@@ -461,14 +461,14 @@ export component KaraokeWindow inherits Window {
         animate opacity { duration: 250ms; }
         cover-button := ScreenButton {
             on: root.cover-on;
-            tip: "Cover";
+            tip: @tr("Cover");
             tip-key: "C";
             icon: Icons.picture;
             clicked => { root.toggle-cover(); }
         }
         screen-button := ScreenButton {
             on: false;
-            tip: root.is-full-screen ? "Exit full screen" : "Full screen";
+            tip: root.is-full-screen ? @tr("Exit full screen") : @tr("Full screen");
             tip-key: root.is-full-screen ? "Esc" : "F";
             icon: root.is-full-screen
                 ? Icons.full-screen-exit

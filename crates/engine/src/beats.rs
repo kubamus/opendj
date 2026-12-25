@@ -73,15 +73,18 @@ impl BeatGrid {
             GridEdit::SetTempo(bpm) => self.with_bpm_at(seconds, bpm),
             GridEdit::AddSection => self.with_marker(seconds, self.bpm_at(seconds)),
             GridEdit::RemoveSection => self.without_marker_at(seconds),
-            GridEdit::Scale(f) => Self::new(
-                self.markers
-                    .iter()
-                    .map(|m| GridMarker {
-                        seconds: m.seconds,
-                        bpm: m.bpm * f,
-                    })
-                    .collect(),
-            ),
+            GridEdit::Scale(f) => {
+                let g = Self::new(
+                    self.markers
+                        .iter()
+                        .map(|m| GridMarker {
+                            seconds: m.seconds,
+                            bpm: m.bpm * f,
+                        })
+                        .collect(),
+                );
+                self.keep_meter(g)
+            }
             GridEdit::Clear => Self::default(),
             GridEdit::Undo | GridEdit::Lock(_) | GridEdit::Reset | GridEdit::Mode(_) => {
                 self.clone()
@@ -97,11 +100,135 @@ pub struct GridMarker {
     pub bpm: f64,
 }
 
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct BeatGrid {
     markers: Vec<GridMarker>,
     /// The beat number of each marker.
     index: Vec<f64>,
+    /// Beats in a bar: the meter, measured from the downbeats.
+    beats_per_bar: f64,
+}
+
+impl Default for BeatGrid {
+    fn default() -> Self {
+        BeatGrid {
+            markers: Vec::new(),
+            index: Vec::new(),
+            beats_per_bar: DEFAULT_BEATS_PER_BAR,
+        }
+    }
+}
+
+/// Beats in a bar when the meter is not known.
+pub const DEFAULT_BEATS_PER_BAR: f64 = 4.0;
+
+/// How far apart whole bars must be for downbeats to be trusted (in beats).
+const MIN_DOWNBEAT_GAP: f64 = 1.5;
+
+/// Drops downbeats that sit together (duplicates or split detections),
+/// snapping them to the nearest detected beat first. A downbeat is kept at
+/// least [`MIN_DOWNBEAT_GAP`] beats after the last kept one.
+pub fn clean_downbeats(beats: &[f64], downbeats: &[f64], bpm: f64) -> Vec<f64> {
+    if downbeats.is_empty() {
+        return Vec::new();
+    }
+    let period = if bpm > 0.0 { 60.0 / bpm } else { 0.0 };
+    let nearest = |t: f64| -> Option<f64> {
+        let i = beats.partition_point(|&b| b < t);
+        [i.checked_sub(1), Some(i)]
+            .into_iter()
+            .flatten()
+            .filter_map(|k| beats.get(k))
+            .min_by(|a, b| (*a - t).abs().total_cmp(&(*b - t).abs()))
+            .copied()
+    };
+    let mut sorted: Vec<f64> = downbeats
+        .iter()
+        .copied()
+        .filter(|t| t.is_finite())
+        .collect();
+    sorted.sort_by(f64::total_cmp);
+    let min_gap = if period > 0.0 {
+        MIN_DOWNBEAT_GAP * period
+    } else {
+        0.05
+    };
+    let mut out: Vec<f64> = Vec::with_capacity(sorted.len());
+    for t in sorted {
+        let snapped = if period > 0.0 {
+            nearest(t)
+                .filter(|&b| (b - t).abs() <= 0.5 * period)
+                .unwrap_or(t)
+        } else {
+            t
+        };
+        if out.last().is_none_or(|&p| snapped - p >= min_gap) {
+            out.push(snapped);
+        }
+    }
+    out
+}
+
+/// The meter from downbeat times and the beat tempo: the median whole
+/// number of beats between consecutive downbeats, 4 when too few to tell.
+/// Downbeats are cleaned first so duplicates and split detections do not
+/// distort the count.
+pub fn beats_per_bar_from_times(beats: &[f64], downbeats: &[f64], bpm: f64) -> f64 {
+    if bpm <= 0.0 || beats.len() < 2 || downbeats.len() < 2 {
+        return DEFAULT_BEATS_PER_BAR;
+    }
+    let beat = 60.0 / bpm;
+    let downbeats = clean_downbeats(beats, downbeats, bpm);
+    let mut spans: Vec<u32> = downbeats
+        .windows(2)
+        .filter_map(|w| {
+            let n = ((w[1] - w[0]) / beat).round();
+            (2.0..=16.0).contains(&n).then_some(n as u32)
+        })
+        .collect();
+    if spans.is_empty() {
+        return DEFAULT_BEATS_PER_BAR;
+    }
+    spans.sort_unstable();
+    spans[spans.len() / 2] as f64
+}
+
+/// The meter of `downbeats`: the median whole number of beats between
+/// consecutive downbeats on `grid`, 4 when there are too few to tell. One
+/// beat between downbeats is a split detection, not a meter.
+pub fn beats_per_bar_from_downbeats(grid: &BeatGrid, downbeats: &[f64]) -> f64 {
+    if grid.markers.is_empty() {
+        return DEFAULT_BEATS_PER_BAR;
+    }
+    let mut sorted: Vec<f64> = downbeats
+        .iter()
+        .copied()
+        .filter(|t| t.is_finite())
+        .collect();
+    sorted.sort_by(f64::total_cmp);
+    let mut kept: Vec<f64> = Vec::new();
+    for t in sorted {
+        let n = grid.beat_at(t);
+        let whole = n.round();
+        if (n - whole).abs() > 0.25 {
+            continue;
+        }
+        if kept.last().is_none_or(|&p| whole - p >= MIN_DOWNBEAT_GAP) {
+            kept.push(whole);
+        }
+    }
+    let mut spans: Vec<u32> = kept
+        .windows(2)
+        .filter_map(|w| {
+            let beats = w[1] - w[0];
+            (2.0..=16.0).contains(&beats).then_some(beats as u32)
+        })
+        .collect();
+    if spans.is_empty() {
+        return DEFAULT_BEATS_PER_BAR;
+    }
+    spans.sort_unstable();
+    spans[spans.len() / 2] as f64
 }
 
 /// Shortest section the grid keeps, in beats; markers closer than this to the
@@ -148,6 +275,7 @@ impl BeatGrid {
         BeatGrid {
             markers: kept,
             index,
+            beats_per_bar: DEFAULT_BEATS_PER_BAR,
         }
     }
 
@@ -165,6 +293,30 @@ impl BeatGrid {
 
     pub fn markers(&self) -> &[GridMarker] {
         &self.markers
+    }
+
+    /// Beats in a bar: the meter measured from the downbeats, 4 when unknown.
+    pub fn beats_per_bar(&self) -> f64 {
+        self.beats_per_bar
+    }
+
+    /// A copy of this grid with its meter taken from `downbeats`.
+    pub fn with_downbeats(self, downbeats: &[f64]) -> Self {
+        let meter = beats_per_bar_from_downbeats(&self, downbeats);
+        self.with_beats_per_bar(meter)
+    }
+
+    /// A copy of this grid with its meter set to `beats` whole beats a bar.
+    pub fn with_beats_per_bar(mut self, beats: f64) -> Self {
+        if beats.is_finite() && (1.0..=16.0).contains(&beats) && beats.fract().abs() < 1e-6 {
+            self.beats_per_bar = beats.round();
+        }
+        self
+    }
+
+    fn keep_meter(&self, mut g: Self) -> Self {
+        g.beats_per_bar = self.beats_per_bar;
+        g
     }
 
     /// Whether the tempo changes anywhere.
@@ -300,6 +452,15 @@ impl BeatGrid {
         self.seconds_at(b).max(0.0)
     }
 
+    /// The bar line at or before `seconds`, on this grid's meter.
+    pub fn bar_line_before(&self, seconds: f64) -> f64 {
+        if self.markers.is_empty() {
+            return seconds;
+        }
+        let bar = self.beats_per_bar;
+        self.seconds_at((self.beat_at(seconds) / bar + 1e-6).floor() * bar)
+    }
+
     /// The nearest beat to `seconds` (or the one before, with `floor`).
     pub fn snap(&self, seconds: f64, floor: bool) -> f64 {
         if self.markers.is_empty() {
@@ -322,6 +483,7 @@ impl BeatGrid {
                 })
                 .collect(),
             index: self.index.clone(),
+            beats_per_bar: self.beats_per_bar,
         }
     }
 
@@ -332,13 +494,14 @@ impl BeatGrid {
     }
 
     /// The grid renumbered so the beat nearest `seconds` starts a bar (bars
-    /// are four beats from beat 0). Beats stay where they are: a marker a
+    /// are a meter long from beat 0). Beats stay where they are: a marker a
     /// few beats before the first one takes its place.
     pub fn with_bar_at(&self, seconds: f64) -> Self {
         let Some(&first) = self.markers.first() else {
             return self.clone();
         };
-        let to_bar = (4.0 - self.beat_at(seconds).round().rem_euclid(4.0)).rem_euclid(4.0);
+        let bar = self.beats_per_bar;
+        let to_bar = (bar - self.beat_at(seconds).round().rem_euclid(bar)).rem_euclid(bar);
         if to_bar == 0.0 {
             return self.clone();
         }
@@ -347,7 +510,7 @@ impl BeatGrid {
             seconds: first.seconds - to_bar * 60.0 / first.bpm,
             bpm: first.bpm,
         });
-        Self::new(markers)
+        self.keep_meter(Self::new(markers))
     }
 
     /// The grid renumbered so bar 1 falls `beats` beats later (earlier when
@@ -358,7 +521,8 @@ impl BeatGrid {
         };
         // Starting the count this many beats before the first marker puts
         // a bar on the beat `beats` after the old bar line.
-        let before = (4 - beats.rem_euclid(4)).rem_euclid(4);
+        let bar = self.beats_per_bar as i32;
+        let before = (bar - beats.rem_euclid(bar)).rem_euclid(bar);
         if before == 0 {
             return self.clone();
         }
@@ -367,7 +531,7 @@ impl BeatGrid {
             seconds: first.seconds - before as f64 * 60.0 / first.bpm,
             bpm: first.bpm,
         });
-        Self::new(markers)
+        self.keep_meter(Self::new(markers))
     }
 
     /// The grid with the tempo change nearest `seconds` moved by `by`
@@ -399,7 +563,7 @@ impl BeatGrid {
             let beats = self.index[k + 1] - self.index[k];
             markers[k].bpm = beats * 60.0 / (markers[k + 1].seconds - markers[k].seconds);
         }
-        Self::new(markers)
+        self.keep_meter(Self::new(markers))
     }
 
     /// The grid with a new tempo section starting on the beat nearest
@@ -416,7 +580,7 @@ impl BeatGrid {
             .filter(|m| (m.seconds - at).abs() > 1e-6)
             .collect();
         markers.push(GridMarker { seconds: at, bpm });
-        Self::new(markers)
+        self.keep_meter(Self::new(markers))
     }
 
     /// The grid with the tempo of the section around `seconds` set to `bpm`.
@@ -437,7 +601,7 @@ impl BeatGrid {
             }
         }
         markers[k].bpm = bpm;
-        Self::new(markers)
+        self.keep_meter(Self::new(markers))
     }
 
     /// The grid without the tempo change that starts the section around
@@ -449,7 +613,7 @@ impl BeatGrid {
         }
         let mut markers = self.markers.clone();
         markers.remove(k);
-        Self::new(markers)
+        self.keep_meter(Self::new(markers))
     }
 
     /// Up to `N` sections around the window from `from` to `to` seconds: each
@@ -517,28 +681,42 @@ impl BeatGrid {
         out
     }
 
-    /// Stores the grid as text: `seconds:bpm` pairs separated by spaces.
+    /// Stores the grid as text: `seconds:bpm` pairs separated by spaces,
+    /// with `meter:beats` first when the meter is not four.
     pub fn to_text(&self) -> String {
-        self.markers
+        let mut text: Vec<String> = self
+            .markers
             .iter()
             .map(|m| format!("{}:{}", m.seconds, m.bpm))
-            .collect::<Vec<_>>()
-            .join(" ")
+            .collect();
+        if self.beats_per_bar != DEFAULT_BEATS_PER_BAR {
+            text.insert(0, format!("meter:{}", self.beats_per_bar));
+        }
+        text.join(" ")
     }
 
     /// Reads a grid stored with [`BeatGrid::to_text`].
     pub fn from_text(text: &str) -> Self {
-        Self::new(
-            text.split_whitespace()
-                .filter_map(|pair| {
-                    let (s, b) = pair.split_once(':')?;
-                    Some(GridMarker {
-                        seconds: s.parse().ok()?,
-                        bpm: b.parse().ok()?,
-                    })
+        let mut meter = None;
+        let markers = text
+            .split_whitespace()
+            .filter_map(|pair| {
+                let (s, b) = pair.split_once(':')?;
+                if s == "meter" {
+                    meter = b.parse().ok();
+                    return None;
+                }
+                Some(GridMarker {
+                    seconds: s.parse().ok()?,
+                    bpm: b.parse().ok()?,
                 })
-                .collect(),
-        )
+            })
+            .collect();
+        let mut g = Self::new(markers);
+        if let Some(m) = meter {
+            g = g.with_beats_per_bar(m);
+        }
+        g
     }
 }
 
@@ -851,5 +1029,32 @@ mod tests {
             },
         ]);
         assert!(g.tempo_labels(600.0, false).is_empty());
+    }
+
+    #[test]
+    fn the_meter_comes_from_the_downbeats_and_round_trips() {
+        let g = BeatGrid::constant(120.0, 0.0);
+        let downbeats: Vec<f64> = (0..20).map(|i| i as f64 * 7.0 * 0.5).collect();
+        assert_eq!(beats_per_bar_from_downbeats(&g, &downbeats), 7.0);
+        assert_eq!(beats_per_bar_from_downbeats(&g, &[1.0]), 4.0);
+        // Duplicate and split downbeats are cleaned before counting.
+        let mut noisy = Vec::new();
+        for &d in &downbeats {
+            noisy.extend([d, d + 0.01, d + 0.5]);
+        }
+        assert_eq!(beats_per_bar_from_downbeats(&g, &noisy), 7.0);
+        let dense: Vec<f64> = (0..40).map(|i| i as f64 * 0.5).collect();
+        assert_eq!(beats_per_bar_from_downbeats(&g, &dense), 2.0);
+        let seven = g.clone().with_beats_per_bar(7.0);
+        assert_eq!(seven.beats_per_bar(), 7.0);
+        assert_eq!(seven.beat_at(seven.bar_line_before(7.5)), 14.0);
+        assert!((seven.bar_line_before(7.5) - 7.0).abs() < 1e-9);
+        let text = seven.to_text();
+        assert_eq!(BeatGrid::from_text(&text), seven);
+        assert!(!g.to_text().contains("meter:"));
+        // Edits keep the meter.
+        assert_eq!(seven.shifted(1.0).beats_per_bar(), 7.0);
+        assert_eq!(seven.edited(GridEdit::BarHere, 1.0).beats_per_bar(), 7.0);
+        assert_eq!(seven.edited(GridEdit::Scale(2.0), 0.0).beats_per_bar(), 7.0);
     }
 }

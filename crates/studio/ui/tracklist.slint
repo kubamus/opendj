@@ -3,7 +3,95 @@
 // dropped between two rows plays there, one dropped on a row (or on a
 // clip in the Arrangement) takes its place, and rows drag to reorder.
 
-import { Theme, SearchBox } from "theme.slint";
+import { Theme, SearchBox, Pill } from "theme.slint";
+import { ListView } from "std-widgets.slint";
+
+// A Check my mix finding: when, what, and whether most would hear it.
+export struct CheckRow {
+    time: string,
+    kind: string,
+    text: string,
+    problem: bool,
+}
+
+// Check my mix: things worth a second listen in the Arrangement, found by
+// rendering it; a click goes there.
+export component CheckPanel inherits Rectangle {
+    in property <[CheckRow]> rows;
+    // What the check is doing, or what it found.
+    in property <string> status;
+    in property <bool> running;
+    callback run();
+    callback row-clicked(int);
+    background: Theme.panel;
+    clip: true;
+    VerticalLayout {
+        Rectangle {
+            height: 44px;
+            HorizontalLayout {
+                padding: 6px;
+                padding-left: 10px;
+                padding-right: 10px;
+                spacing: 8px;
+                Text {
+                    text: root.status;
+                    color: Theme.dim;
+                    font-size: 11px;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    wrap: word-wrap;
+                    overflow: elide;
+                }
+                Rectangle {
+                    width: 96px;
+                    height: 26px;
+                    y: (parent.height - self.height) / 2;
+                    border-radius: Theme.radius;
+                    background: root.running ? Theme.slot : run-ta.has-hover ? Theme.slot-hover : Theme.slot;
+                    Text {
+                        text: root.running ? "Checking…" : "Check my mix";
+                        color: root.running ? Theme.dim : Theme.text;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    run-ta := TouchArea {
+                        enabled: !root.running;
+                        clicked => { root.run(); }
+                    }
+                }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        ListView {
+            vertical-stretch: 1;
+            for r[i] in root.rows: Rectangle {
+                height: 40px;
+                background: row-ta.has-hover ? Theme.slot-hover : transparent;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    Rectangle {
+                        width: 6px;
+                        height: 6px;
+                        y: (parent.height - self.height) / 2;
+                        border-radius: 3px;
+                        background: r.problem ? Theme.effect : Theme.queued;
+                    }
+                    Text { text: r.time; color: Theme.dim; font-size: 11px; vertical-alignment: center; width: 44px; }
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text { text: r.kind; color: Theme.text; font-size: 12px; overflow: elide; }
+                        Text { text: r.text; color: Theme.dim; font-size: 11px; overflow: elide; }
+                    }
+                }
+                row-ta := TouchArea { clicked => { root.row-clicked(i); } }
+            }
+        }
+    }
+}
 
 export struct TlRow {
     number: int,
@@ -17,6 +105,12 @@ export struct TlRow {
     bpm: string,
     key: string,
     selected: bool,
+    // How it mixes in from the song before ("" for the first): "8 bars",
+    // and its length in bars.
+    mix: string,
+    mix-bars: int,
+    // A style redrew its transition: how it was played can come back.
+    played: bool,
 }
 
 export struct ColRow {
@@ -212,12 +306,73 @@ export component TracklistPanel inherits Rectangle {
     callback song-double-clicked(int);
     // How many Collection rows are selected.
     in property <int> picked-count;
+    // How many bars a song added overlaps the one before; picked here.
+    in property <int> mix-bars: 8;
+    callback pick-mix(int);
+    // A song's transition from the one before: its length in bars and a
+    // style (0 Smooth, 1 Bass swap, 2 Filter, 3 Cut, 4 as played; -1 keeps
+    // the moves).
+    callback transition(int, int, int);
+    property <int> tr-row: -1;
+    property <length> tr-y;
     // How tall the Collection is, dragged by the line above it.
     in-out property <float> col-share: 0.46;
     property <length> col-height: root.height * root.col-share;
     property <length> row-h: 50px;
     background: Theme.panel;
     clip: true;
+
+    tr-menu := PopupWindow {
+        x: root.width - 260px - 8px;
+        y: min(root.tr-y, root.height - 150px);
+        width: 260px;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.panel-2;
+            border-width: 1px;
+            border-color: Theme.line;
+            border-radius: 4px;
+            VerticalLayout {
+                padding: 10px;
+                spacing: 6px;
+                Text { text: "Mix in over"; color: Theme.dim; font-size: 11px; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    for bars in [4, 8, 16, 32]: Pill {
+                        label: bars + " bars";
+                        on: root.tr-row >= 0 && root.rows[root.tr-row].mix-bars == bars;
+                        clicked => {
+                            root.transition(root.tr-row, bars, -1);
+                            tr-menu.close();
+                        }
+                    }
+                }
+                Text { text: "Style (redraws both songs' moves)"; color: Theme.dim; font-size: 11px; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    alignment: start;
+                    for name[k] in ["Smooth", "Bass swap", "Filter", "Cut"]: Pill {
+                        label: name;
+                        clicked => {
+                            root.transition(root.tr-row, root.tr-row >= 0 ? root.rows[root.tr-row].mix-bars : 8, k);
+                            tr-menu.close();
+                        }
+                    }
+                }
+                if root.tr-row >= 0 && root.rows[root.tr-row].played: HorizontalLayout {
+                    alignment: start;
+                    Pill {
+                        label: "↺ As played";
+                        clicked => {
+                            root.transition(root.tr-row, root.rows[root.tr-row].mix-bars, 4);
+                            tr-menu.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     // The Tracklist.
     Rectangle {
@@ -229,8 +384,24 @@ export component TracklistPanel inherits Rectangle {
                 HorizontalLayout {
                     padding-left: 10px;
                     padding-right: 10px;
-                    Text { text: root.summary; color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; }
-                    Text { text: "In · Length"; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+                    spacing: 2px;
+                    Text { text: root.summary; color: Theme.dim; font-size: 11px; vertical-alignment: center; horizontal-stretch: 1; overflow: elide; }
+                    // The mix for songs added: 4, 8, 16 or 32 bars.
+                    Text { text: "Mix"; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
+                    for bars in [4, 8, 16, 32]: Rectangle {
+                        width: 20px;
+                        border-radius: 3px;
+                        background: root.mix-bars == bars ? Theme.select : mix-ta.has-hover ? Theme.panel-2 : transparent;
+                        Text {
+                            text: bars;
+                            color: root.mix-bars == bars ? Theme.text : Theme.dim;
+                            font-size: 11px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        mix-ta := TouchArea { clicked => { root.pick-mix(bars); } }
+                    }
+                    Text { text: "bars · In · Length"; color: Theme.faint; font-size: 11px; vertical-alignment: center; }
                 }
             }
             Rectangle { height: 1px; background: Theme.line; }
@@ -310,7 +481,8 @@ export component TracklistPanel inherits Rectangle {
                             }
                         }
                         VerticalLayout {
-                            alignment: center;
+                            alignment: start;
+                            padding-top: 6px;
                             spacing: 2px;
                             Text {
                                 text: "in " + r.start;
@@ -336,6 +508,32 @@ export component TracklistPanel inherits Rectangle {
                         clicked => { root.row-clicked(i); }
                         double-clicked => { root.row-double-clicked(i); }
                         begin => { SongDrag.start(r.title, -1, i); }
+                    }
+                    // Its transition from the song before: a click picks
+                    // its length and style.
+                    if r.mix != "": Rectangle {
+                        x: parent.width - self.width - 6px;
+                        y: parent.height - self.height - 2px;
+                        width: 76px;
+                        height: 15px;
+                        border-radius: 3px;
+                        background: mix-chip.has-hover ? Theme.slot-hover : transparent;
+                        Text {
+                            text: "⤳ " + r.mix + " ▾";
+                            color: r.selected ? #ffffffcc : Theme.accent;
+                            font-size: 10px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                            width: parent.width - 4px;
+                            x: 0;
+                        }
+                        mix-chip := TouchArea {
+                            clicked => {
+                                root.tr-row = i;
+                                root.tr-y = row.y + list.content-y + root.row-h + 22px;
+                                tr-menu.show();
+                            }
+                        }
                     }
                 }
                 // Below the last song: a song dropped here plays last.

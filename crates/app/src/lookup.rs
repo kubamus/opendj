@@ -10,6 +10,7 @@
 //! counts as unreachable. Nothing is saved here: what is found goes to the
 //! clean-up's review table.
 
+use opendj_i18n::tr_str;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -96,10 +97,10 @@ impl Step {
     /// A short line for the Info panel.
     pub fn line(self) -> &'static str {
         match self {
-            Step::Listening => "Listening to the track…",
-            Step::Searching => "Searching MusicBrainz…",
-            Step::Discogs => "Checking Discogs…",
-            Step::Genre => "Finding the genre…",
+            Step::Listening => tr_str!("Listening to the track…"),
+            Step::Searching => tr_str!("Searching MusicBrainz…"),
+            Step::Discogs => tr_str!("Checking Discogs…"),
+            Step::Genre => tr_str!("Finding the genre…"),
         }
     }
 }

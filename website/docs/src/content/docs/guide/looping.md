@@ -22,7 +22,8 @@ then the loop length. The box keeps the same width whatever the length.
   start (it lights grey while the waveform marks out the loop), then **OUT**
   where it should end. The loop plays at once, in lilac.
 
-In 4-Deck each deck has the same loop box, smaller, beside PLAY and CUE.
+In 4-Deck each strip's bar has the auto loop (‹ length ›) beside PLAY, CUE
+and the headphone cue; IN and OUT are on controllers and in 2-Deck.
 
 With [quantize](decks.md#sync-and-quantize) on, IN, OUT and the start of a
 loop snap to the nearest beat.

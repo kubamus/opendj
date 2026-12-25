@@ -10,6 +10,7 @@
 //! next scan only opens files that changed. Only effects the DJ ticks show
 //! in the FX lists, and only those are handed to the engine.
 
+use opendj_i18n::{tr, tr_static, trn};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::mpsc::{self, Receiver};
@@ -208,7 +209,7 @@ fn picker_rows(
         if it.kind != last_kind {
             last_kind = it.kind;
             all.push(FxRow {
-                label: KINDS[it.kind].into(),
+                label: opendj_i18n::translate(KINDS[it.kind]).into(),
                 index: -1,
                 kind: it.kind as i32,
                 ..Default::default()
@@ -488,7 +489,7 @@ impl AudioPlugins {
             });
         if spawned.is_ok() {
             self.scan = Some(rx);
-            self.note = "Looking for plugins…".into();
+            self.note = tr!("Looking for plugins…");
         }
     }
 
@@ -508,7 +509,7 @@ impl AudioPlugins {
             changed = true;
             match p {
                 Progress::Checking(done, total, name) => {
-                    self.note = format!("Checking {} of {total}: {name}", (done + 1).min(total));
+                    self.note = tr!("Checking {} of {}: {}", (done + 1).min(total), total, name);
                 }
                 Progress::Done(catalog) => {
                     self.catalog = catalog;
@@ -652,14 +653,14 @@ fn neighbours(plugins: usize) -> (Vec<i32>, Vec<i32>) {
 
 /// The kinds of effect the menu groups by, in its order.
 const KINDS: [&str; 8] = [
-    "Delay & Echo",
-    "Reverb",
-    "Filter & EQ",
-    "Modulation",
-    "Distortion",
-    "Dynamics",
-    "Rhythm",
-    "Other",
+    tr_static!("Delay & Echo"),
+    tr_static!("Reverb"),
+    tr_static!("Filter & EQ"),
+    tr_static!("Modulation"),
+    tr_static!("Distortion"),
+    tr_static!("Dynamics"),
+    tr_static!("Rhythm"),
+    tr_static!("Other"),
 ];
 const OTHER: usize = KINDS.len() - 1;
 
@@ -793,7 +794,7 @@ fn grouped(items: Vec<MenuItem>) -> Vec<FxRow> {
             first += size;
         }
         rows.push(FxRow {
-            label: KINDS[k].into(),
+            label: opendj_i18n::translate(KINDS[k]).into(),
             index: -1,
             kind: k as i32,
             column,
@@ -846,7 +847,7 @@ fn plugin_rows(chosen: &[Found], names: &[String]) -> Vec<FxRow> {
 fn maker_name(f: &Found) -> String {
     let v = f.vendor.trim();
     if v.is_empty() {
-        "Other makers".to_string()
+        tr!("Other makers")
     } else {
         v.to_string()
     }
@@ -1031,30 +1032,23 @@ fn entry(f: &Found) -> PluginEntry {
 
 /// What a scan found, in a sentence.
 fn found_note(effects: usize, instruments: usize, failed: usize) -> String {
-    let mut parts = Vec::new();
-    if effects > 0 {
-        parts.push(format!("{effects} effect{}", plural(effects)));
-    }
-    if instruments > 0 {
-        parts.push(format!("{instruments} instrument{}", plural(instruments)));
-    }
-    let found = if parts.is_empty() {
-        "No plugins found in these folders".to_string()
-    } else {
-        format!("Found {}", parts.join(" and "))
+    let effects_n = trn!("{} effect", "{} effects", effects);
+    let instruments_n = trn!("{} instrument", "{} instruments", instruments);
+    let found = match (effects, instruments) {
+        (0, 0) => tr!("No plugins found in these folders"),
+        (_, 0) => tr!("Found {}", effects_n),
+        (0, _) => tr!("Found {}", instruments_n),
+        _ => tr!("Found {} and {}", effects_n, instruments_n),
     };
     if failed > 0 {
-        format!("{found}; {failed} file{} couldn't be read.", plural(failed))
+        trn!(
+            "{1}; {0} file couldn't be read.",
+            "{1}; {0} files couldn't be read.",
+            failed,
+            found
+        )
     } else {
         format!("{found}.")
-    }
-}
-
-fn plural(n: usize) -> &'static str {
-    if n == 1 {
-        ""
-    } else {
-        "s"
     }
 }
 
@@ -1234,8 +1228,8 @@ fn scan_file(helper: &Path, path: &Path, known: &Catalog) -> FileEntry {
 
 fn scan_error(e: &ScanError) -> String {
     match e {
-        ScanError::TimedOut => "It took too long to answer.".into(),
-        ScanError::Crashed(how) => format!("It crashed while being looked at ({how})."),
+        ScanError::TimedOut => tr!("It took too long to answer."),
+        ScanError::Crashed(how) => tr!("It crashed while being looked at ({}).", how),
         ScanError::Failed(why) => why.clone(),
     }
 }

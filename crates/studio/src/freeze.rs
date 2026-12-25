@@ -107,9 +107,14 @@ pub fn render(
     let path = file_for(folder, &track.name);
     let job = export::Job {
         tracks: vec![solo],
-        timeline: timeline.clone(),
+        // No locators: a freeze writes no chapters beside its render.
+        timeline: Timeline {
+            locators: Vec::new(),
+            ..timeline.clone()
+        },
         tempo,
         main_volume: opendj_studio_engine::control::UNITY,
+        loudness: None,
     };
     export::render(job, &path, progress)?;
     let bpm = timeline.tempo_at(end).unwrap_or(tempo).max(1.0);

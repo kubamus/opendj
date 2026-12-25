@@ -1,6 +1,7 @@
 //! Picking a source, and the stores' tree, search and rows.
 
 use super::*;
+use opendj_i18n::{tr, tr_str};
 
 impl Browser {
     /// Shows the tree of the source picked in the rail. Sources without a
@@ -187,7 +188,7 @@ impl Browser {
                     match &self.inbox.dir {
                         Some(dir) => self.store.stores.download(store, item, dir.clone()),
                         None => {
-                            self.store.download = "There's no inbox folder to download into.".into()
+                            self.store.download = tr!("There's no inbox folder to download into.")
                         }
                     }
                 }
@@ -325,9 +326,9 @@ impl Browser {
                 wanted::sort(&mut shown, column, ascending);
                 rows.extend(shown.into_iter().map(StoreRow::Wanted));
                 if rows.is_empty() && !needle.is_empty() {
-                    notice = "Nothing on the Wanted list matches.".into();
+                    notice = tr!("Nothing on the Wanted list matches.");
                 } else if rows.is_empty() {
-                    notice = "Tracks you click Buy on, or Add to Wanted on a streaming service, wait here until your library has them.".into();
+                    notice = tr!("Tracks you click Buy on, or Add to Wanted on a streaming service, wait here until your library has them.");
                 }
             }
             Some(Contents::Quarantine) => {
@@ -349,9 +350,9 @@ impl Browser {
                         .map(StoreRow::Removed),
                 );
                 if rows.is_empty() && !needle.is_empty() {
-                    notice = "Nothing in quarantine matches.".into();
+                    notice = tr!("Nothing in quarantine matches.");
                 } else if rows.is_empty() {
-                    notice = "Nothing here: tracks you merge, quarantine or remove from your library wait here until you bring them back.".into();
+                    notice = tr!("Nothing here: tracks you merge, quarantine or remove from your library wait here until you bring them back.");
                 }
             }
             Some(which @ (Contents::Store(_) | Contents::OtherStores)) => {
@@ -397,17 +398,17 @@ impl Browser {
                     }
                 }
                 if self.store.query.is_empty() {
-                    notice = "Search the stores above, or right-click a track in your library and choose Find in stores.".into();
+                    notice = tr!("Search the stores above, or right-click a track in your library and choose Find in stores.");
                 } else if rows.is_empty() && waiting {
-                    notice = "Searching…".into();
+                    notice = tr_str!("Searching…").into();
                 } else if rows.is_empty() {
                     notice = errors
                         .first()
                         .cloned()
-                        .unwrap_or_else(|| "Nothing found.".into());
+                        .unwrap_or_else(|| tr_str!("Nothing found.").into());
                 }
                 summary = match (waiting && !rows.is_empty(), errors.first()) {
-                    (true, _) => "Searching…".into(),
+                    (true, _) => tr_str!("Searching…").into(),
                     (false, Some(e)) if !rows.is_empty() => e.clone(),
                     _ => String::new(),
                 };
@@ -439,33 +440,33 @@ impl Browser {
                             .join(" · "),
                         it.duration,
                         if it.download.is_some() {
-                            "Get"
+                            tr_str!("Get")
                         } else if it.kind == ItemKind::Track {
-                            "Buy"
+                            tr_str!("Buy")
                         } else {
-                            "Open"
+                            tr_str!("Open")
                         },
                     ),
                     StoreRow::Link(i, _) => (
-                        format!("Search {} for “{}”", names[*i], self.store.query),
+                        tr!("Search {} for “{}”", names[*i], self.store.query),
                         String::new(),
                         names[*i].clone(),
                         0.0,
-                        "Search",
+                        tr_str!("Search"),
                     ),
                     StoreRow::Wanted(w) => (
                         w.title.clone(),
                         w.artist.clone(),
                         self.wanted_detail(w),
                         w.duration,
-                        "Buy",
+                        tr_str!("Buy"),
                     ),
                     StoreRow::Removed(r) => (
                         r.title.clone(),
                         r.artist.clone(),
                         health::removed_detail(r, quarantine.as_deref()),
                         r.duration,
-                        "Bring back",
+                        tr_str!("Bring back"),
                     ),
                 };
                 let row = TrackRow {
@@ -486,7 +487,7 @@ impl Browser {
                 let prep = match r {
                     StoreRow::Removed(_) => columns::PrepFacts {
                         problem: row.genre.to_string(),
-                        fix: "Bring back".into(),
+                        fix: tr!("Bring back"),
                         ..Default::default()
                     },
                     _ => Default::default(),

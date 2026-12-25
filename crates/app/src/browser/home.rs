@@ -4,6 +4,7 @@
 //! and mixes show four of their tracks' covers, with their name on a bar.
 //! A tile opens its album, artist or mix page, or lists its crate.
 
+use opendj_i18n::tr_str;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -77,9 +78,9 @@ pub(super) fn with_covers(covers: Vec<Image>) -> HomeTile {
 /// "Good morning" and so on, by the hour.
 fn greeting(hour: u32) -> &'static str {
     match hour {
-        5..=11 => "Good morning",
-        12..=17 => "Good afternoon",
-        _ => "Good evening",
+        5..=11 => tr_str!("Good morning"),
+        12..=17 => tr_str!("Good afternoon"),
+        _ => tr_str!("Good evening"),
     }
 }
 
@@ -156,7 +157,7 @@ impl Browser {
                 },
                 _ => HomeTile {
                     name: artist.into(),
-                    detail: "Artist".into(),
+                    detail: tr_str!("Artist").into(),
                     round: true,
                     ..Default::default()
                 },
@@ -253,7 +254,7 @@ impl Browser {
                     .find(|x| x.to_lowercase() == *g)
                     .unwrap_or(g)
                     .to_string();
-                (format!("{shown} Mix"), shown, "Genre mix")
+                (format!("{shown} Mix"), shown, tr_str!("Genre mix"))
             }
             Mix::Decade(d) => {
                 let label = if *d < 2000 {
@@ -261,7 +262,7 @@ impl Browser {
                 } else {
                     format!("{d}s")
                 };
-                (format!("{label} Mix"), label, "Decade mix")
+                (format!("{label} Mix"), label, tr_str!("Decade mix"))
             }
         }
     }
@@ -371,11 +372,11 @@ impl Browser {
         added.sort_by_key(|&i| Reverse(self.library[i].info.added));
         let [genre, decade] = self.mix_tiles(&tracks);
         let shelves = [
-            ("Recently played", self.release_tiles(&played)),
-            ("Recently added", self.release_tiles(&added)),
-            ("Your crates and playlists", self.list_tiles()),
-            ("Genre mixes", genre),
-            ("Decade mixes", decade),
+            (tr_str!("Recently played"), self.release_tiles(&played)),
+            (tr_str!("Recently added"), self.release_tiles(&added)),
+            (tr_str!("Your crates and playlists"), self.list_tiles()),
+            (tr_str!("Genre mixes"), genre),
+            (tr_str!("Decade mixes"), decade),
         ];
         let mut opens = Vec::new();
         let mut shown = Vec::new();

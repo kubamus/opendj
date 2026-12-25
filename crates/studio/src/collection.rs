@@ -89,6 +89,10 @@ impl Song {
             warp,
             start: 0.0,
             gain: 1.0,
+            vinyl: false,
+            pitch: 0.0,
+            begin: None,
+            once: false,
         });
         Placed::new(0.0, beats, clip)
     }
@@ -256,6 +260,73 @@ pub fn relinker() -> impl Fn(&Path, &str, &str) -> Option<PathBuf> {
         opendj_library::relocate::Lookup::Found(f) => Some(f.path),
         _ => None,
     }
+}
+
+/// The files a playlist file (.m3u or .m3u8) lists, in order: its lines
+/// that aren't comments, relative ones from the playlist's folder.
+pub fn read_playlist(path: &Path) -> Result<Vec<PathBuf>, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let folder = path.parent().unwrap_or(Path::new(""));
+    Ok(text
+        .lines()
+        .map(|l| l.trim().trim_start_matches('\u{feff}'))
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let l = l.strip_prefix("file://").unwrap_or(l);
+            let p = PathBuf::from(l);
+            if p.is_absolute() {
+                p
+            } else {
+                folder.join(p)
+            }
+        })
+        .collect())
+}
+
+/// The songs at `paths`, from the collection (its beat grids warp them)
+/// or, for a file it hasn't got, from the file alone (unwarped); a file
+/// that moved is found again by its name. Files that can't be found are
+/// left out and named.
+pub fn songs_at(paths: &[PathBuf]) -> (Vec<Song>, Vec<String>) {
+    let list = read_library().unwrap_or_default();
+    let mut index = opendj_library::relocate::Index::new(std::iter::empty());
+    for s in &list {
+        index.know(&s.path, &s.artist, &s.title, s.duration);
+    }
+    let known = Songs::new(list);
+    let (mut found, mut missing) = (Vec::new(), Vec::new());
+    for path in paths {
+        if let Some(s) = known.find(path) {
+            found.push(s.clone());
+            continue;
+        }
+        if !path.is_file() {
+            let moved = match index.find(path, "", "", 0.0) {
+                opendj_library::relocate::Lookup::Found(f) => known.find(&f.path).cloned(),
+                _ => None,
+            };
+            match moved {
+                Some(s) => found.push(s),
+                None => missing.push(path.display().to_string()),
+            }
+            continue;
+        }
+        let duration = opendj_engine::decode::Decoder::open(path)
+            .ok()
+            .and_then(|d| d.frames())
+            .map_or(0.0, |(rate, frames)| frames as f64 / rate.max(1) as f64);
+        found.push(Song {
+            path: path.clone(),
+            title: path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            duration,
+            ..Song::default()
+        });
+    }
+    (found, missing)
 }
 
 fn read_library() -> Option<Vec<Song>> {

@@ -54,7 +54,8 @@ and B). Press **KEYBOARD** twice for the [stems pads](../stems.md#stems-pads).
 
 - **CFX** turns each channel's [Color FX](../fx.md#color-fx).
 - **BEAT FX**: pick an effect with **FX SELECT** and a deck with
-  **CH SELECT**, set **LEVEL/DEPTH**, then press **ON/OFF**.
+  **CH SELECT** (deck 1, deck 2, or both on **CH1&CH2**), set
+  **LEVEL/DEPTH**, then press **ON/OFF**.
   See [Beat FX](../fx.md#beat-fx).
 
 <details>

@@ -314,6 +314,11 @@ pub(crate) struct DeckControls {
     /// Clicks on each beat of the grid, louder on bar 1 (openDJ's own), to
     /// check the grid by ear.
     pub(crate) metronome: ControlHandle,
+    /// How loud the metronome clicks: 0 silent, 0.5 as it always was, 1
+    /// twice that.
+    pub(crate) metronome_level: ControlHandle,
+    /// The metronome clicks only on bar 1, not on every beat.
+    pub(crate) metronome_bars: ControlHandle,
     /// The deck's grid edit mode (openDJ's own): while on, the scrolling
     /// waveform draws the grid louder and dragging it moves the grid. Turns
     /// off when a new track loads.
@@ -392,6 +397,16 @@ impl DeckControls {
         // Which bank of hot cues the deck's HOT CUES pads show and play: 0
         // hot cues 1-8, 1 hot cues 9-16.
         reg.create(g, "hotcue_page", 0.0, 0.0, 1.0, Behavior::Free);
+        // Which sizes the deck's BEAT JUMP pads jump, on screen and on a
+        // controller: see [`BEATJUMP_STEPS`].
+        reg.create(
+            g,
+            "beatjump_step",
+            0.0,
+            *BEATJUMP_STEPS.start() as f64,
+            *BEATJUMP_STEPS.end() as f64,
+            Behavior::Free,
+        );
         alias(reg, g, "pitch_adjust", g, "pitch");
         // Mixxx's old name for reloop_toggle, which many mappings still use.
         alias(reg, g, "reloop_exit", g, "reloop_toggle");
@@ -630,6 +645,8 @@ impl DeckControls {
             bpmlock: reg.toggle(g, "bpmlock"),
             beats_mode: reg.create(g, "beats_mode", 0.0, 0.0, 2.0, Behavior::Free),
             metronome: reg.toggle(g, "metronome"),
+            metronome_level: reg.create(g, "metronome_level", 0.5, 0.0, 1.0, Behavior::Linear),
+            metronome_bars: reg.toggle(g, "metronome_bars"),
             beats_edit: reg.toggle(g, "beats_edit"),
             live_input: reg.create(
                 g,
@@ -664,7 +681,11 @@ pub const BEATLOOP_SIZES: [f64; 11] = [
 /// The top row climbs from the cue's own key, the bottom row goes below it.
 pub const KEYBOARD_SEMITONES: [f64; 8] = [0.0, 1.0, 2.0, 3.0, -4.0, -3.0, -2.0, -1.0];
 /// Beat jump sizes with their own buttons (Mixxx `beatjump_N_forward` / `_backward`).
-pub const BEATJUMP_SIZES: [f64; 6] = [1.0, 2.0, 4.0, 8.0, 16.0, 32.0];
+pub const BEATJUMP_SIZES: [f64; 8] = [0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0];
+/// How far the Beat Jump pads' sizes step down and up (`beatjump_step`):
+/// each step halves or doubles all of them. At 0 they jump 4, 8, 16 and 32
+/// beats; at the lowest ½ to 4, at the highest 8 to 64.
+pub const BEATJUMP_STEPS: std::ops::RangeInclusive<i32> = -3..=1;
 
 /// Formats a beat count the way Mixxx control names do: `0.5`, `1`, `16`.
 pub fn size_name(size: f64) -> String {
@@ -957,6 +978,9 @@ pub(crate) fn create_global_controls(reg: &ControlRegistry) -> MasterControls {
         1.0,
         Behavior::Free,
     );
+    // The deck (1-4) open in the Prep layout, where a load replaces the
+    // track even while it plays; 0 outside Prep.
+    reg.create("[Controls]", "PrepDeck", 0.0, 0.0, 4.0, Behavior::Free);
     MasterControls {
         balance: reg.create("[Master]", "balance", 0.0, -1.0, 1.0, Behavior::Linear),
         vu: reg.indicator("[Master]", "VuMeter", 1.0),

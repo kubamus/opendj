@@ -1749,6 +1749,12 @@ mod tests {
                 "Pioneer-DDJ-GRV6.opendj-mapping",
             ),
             ("XDJ-RX3", "Pioneer-XDJ-RX3.opendj-mapping"),
+            ("DJ-707M", "Roland_DJ-707M.opendj-mapping"),
+            (
+                "DJ-707M:DJ-707M MIDI 1 28:0",
+                "Roland_DJ-707M.opendj-mapping",
+            ),
+            ("DJ-505", "Roland_DJ-505.opendj-mapping"),
             ("DDJ-400", "Pioneer-DDJ-400.opendj-mapping"),
             ("DDJ-200", "Pioneer DDJ-200.opendj-mapping"),
             ("DJM-900NXS2", "Pioneer-DJM-900NXS2.opendj-mapping"),

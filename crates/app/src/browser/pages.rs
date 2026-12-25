@@ -73,7 +73,11 @@ fn total_time(seconds: f64) -> String {
 }
 
 pub(super) fn plural(n: usize, one: &str) -> String {
-    format!("{n} {one}{}", if n == 1 { "" } else { "s" })
+    match one {
+        "track" => opendj_i18n::trn!("1 track", "{0} tracks", n),
+        "album" => opendj_i18n::trn!("1 album", "{0} albums", n),
+        _ => format!("{n} {one}{}", if n == 1 { "" } else { "s" }),
+    }
 }
 
 pub(super) fn initials(name: &str) -> String {

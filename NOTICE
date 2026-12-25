@@ -148,3 +148,8 @@ and others, under the GNU GPL version 2 or later; and Lua 5.4.7
 the MIT licence. On Windows it links pthreads4w (headers in
 third_party/pd-libs/pthreads-win), Copyright (c) 1998 John E. Bossom and
 1999-2018 the Pthreads4w contributors, under the Apache License 2.0.
+
+The genre table (crates/library/src/genres.txt) was seeded from the genre
+tree of beets (https://github.com/beetbox/beets, beetsplug/lastgenre),
+Copyright (c) 2010-2016 Adrian Sampson and the beets contributors, under
+the MIT licence, and rearranged and extended by hand.

@@ -1,59 +1,86 @@
 // The 4-Deck layout, after djay Pro's Four Decks: four strips side by side,
-// decks 3, 1, 2 and 4 from the left, each with its header, a small mixer
-// channel, PLAY, CUE, the loop and pads. Under them a bar with each deck's
-// crossfader side, SYNC and tempo either side of the crossfader; the FX
-// are in the FX bar under that.
+// decks 3, 1, 2 and 4 from the left. Each strip has its header, then its
+// channel: the EQ knobs over a flush bar with PLAY, CUE, the headphone cue,
+// the loop and Instrumental | Acapella, the meter over the bar's end and
+// the level fader the row's full height. Under the strips a bar with each
+// deck's SYNC, BPM and tempo on its outer side and the crossfader in the
+// middle, then each strip's pads. The FX are in the FX bar under that.
 // A two-deck controller (the DDJ-FLX4) plays decks 1 and 2 until a strip's
-// deck number is clicked: then that side plays deck 3 or 4.
-import { LibraryEdit, TrackDrag } from "library.slint";
+// deck number (on the cover, on hover) is clicked: then that side plays
+// deck 3 or 4.
+import { TrackDrag } from "library.slint";
 import { InstrumentsUi } from "instruments.slint";
 import { SessionUi } from "session.slint";
 import { Theme } from "theme.slint";
-import { ControlButton, ControlFader, Controls, Crossfader, CueHeadphones, StereoMeter, SyncButton } from "controls.slint";
-import { DeckInfo, Header, LiveStrip, LoopStepper, Pads, PadsUi, PlayButton, TempoRangeRow } from "deck.slint";
-import { AudioSettings, Knob, ModeMenu, SideKnob } from "mixer.slint";
-import { PillCaret, SectionTitle, SegmentBar } from "pills.slint";
+import { ControlButton, ControlFader, Controls, CueHeadphones, StereoMeter, SyncButton } from "controls.slint";
+import { DeckInfo, Header, LiveStrip, Pads, PlayButton, TempoRangeRow } from "deck.slint";
+import { StemMixButtons, StepperPart } from "deck_pads.slint";
+import { AudioSettings, Knob, MixerMode, SideKnob } from "mixer.slint";
+import { PillCaret } from "pills.slint";
+import { FourCrossfader } from "four_crossfader.slint";
 
-// Which side of the crossfader a deck is on, as Mixxx's `orientation`:
-// 0 left, 1 thru (not faded), 2 right. Click to pick, as in djay.
-component CrossfaderAssign inherits Rectangle {
-    in property <int> deck;
-    property <string> group: "[Channel" + (deck + 1) + "]";
-    property <int> index: Controls.resolve(group, "orientation");
-    property <int> side: Controls.value(index, Controls.tick);
-    // Dimmed while the crossfader is switched off; the choice stays.
-    property <int> enabled-index: Controls.resolve("[Mixer]", "crossfader_enabled");
-    width: 56px;
-    opacity: Controls.value(enabled-index, Controls.tick) > 0 ? 1 : 0.35;
-    // L | T | R: joined segments, the side picked filled grey.
-    SegmentBar {
-        y: (parent.height - self.height) / 2;
-        width: parent.width;
-        height: 22px;
-        font-size: 10.5px;
-        even: true;
-        choices: ["L", "T", "R"];
-        chosen: side;
-        picked(i) => { Controls.set-value(index, i); }
+// The strips' flush bar: cells side by side with 1 px lines between them,
+// as the 2-Deck deck's bar.
+component BarLine inherits Rectangle {
+    width: 1px;
+    background: Theme.key-bed;
+}
+
+// The knob mode (EQ, Stems, Sculpt), from a right-click on a strip's EQ
+// knobs: the 4-Deck strips have no mode button.
+component ModeList inherits PopupWindow {
+    width: 120px;
+    Rectangle {
+        background: Theme.panel-raised;
+        border-radius: Theme.radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        drop-shadow-blur: 8px;
+        drop-shadow-color: Theme.s-00000080;
+    }
+    VerticalLayout {
+        padding: 4px;
+        for name[i] in MixerMode.names: Rectangle {
+            height: 24px;
+            border-radius: Theme.corner(4px);
+            background: mta.has-hover ? Theme.panel-raised.brighter(0.3) : transparent;
+            Text {
+                x: 10px;
+                text: name;
+                color: i == MixerMode.mode ? Theme.lilac-text : Theme.text;
+                font-size: 11px;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            if i == MixerMode.mode: Text { x: parent.width - 20px; text: "✓"; color: Theme.lilac-text; font-size: 11px; vertical-alignment: center; }
+            mta := TouchArea {
+                clicked => {
+                    MixerMode.mode = i;
+                    // Controllers' EQ knobs follow the mode.
+                    Controls.set-value(Controls.resolve("[Mixer]", "knob_mode"), i);
+                }
+            }
+        }
     }
 }
 
-// One deck's strip.
+// One deck's strip: its header and its channel. The pads are under the
+// crossfader bar (StripPads).
 export component DeckStrip inherits Rectangle {
     in property <int> deck;
     in property <DeckInfo> info;
     in property <image> overview;
-    // The pad grid: off when the DJ hid it, or while the window is too
-    // short for it (main.slint folds it).
-    in property <bool> pads-shown: PadsUi.visible;
     out property <length> overview-width: header.overview-width;
     out property <length> overview-height: header.overview-height;
+    // A live input or Session track plays through the deck: its strip
+    // takes the pads' place.
+    out property <bool> live-on: live > 0;
     property <string> group: "[Channel" + (deck + 1) + "]";
     property <color> tint: Theme.deck-color(deck);
     // A two-deck controller's left side plays deck 1 or 3, its right side
     // deck 2 or 4, as `[Controller],deck3` and `deck4` say. Clicking a deck's
-    // number moves that side to it; the number is lit on the deck the side
-    // plays while a controller is connected.
+    // number moves that side to it; the number stays up on the deck the
+    // side plays while a controller is connected.
     property <int> layer-index: Controls.resolve("[Controller]", Math.mod(deck, 2) == 0 ? "deck3" : "deck4");
     property <bool> layer-on: Controls.value(layer-index, Controls.tick) > 0;
     property <bool> controller-here: AudioSettings.controllers != "None" && (deck >= 2) == layer-on;
@@ -75,10 +102,13 @@ export component DeckStrip inherits Rectangle {
     // A live input played through the deck (see Header.live).
     property <bool> groove: Controls.value(Controls.resolve("[Groove" + (deck + 1) + "]", "enabled"), Controls.tick) > 0;
     property <int> live: info.loaded || groove ? 0 : InstrumentsUi.live(deck);
-    property <bool> session-face: live == InstrumentsUi.session-track-live && deck < SessionUi.deck-faces.length && SessionUi.deck-faces[deck].track >= 0;
+    // The channel row: knobs over the bar, the fader its full height.
+    property <length> bar-h: 40px;
+    property <length> fader-w: 40px;
+    // The bar's cells: PLAY and CUE square-ish, the loop takes the rest.
+    property <length> cell: 46px;
 
     // Tracks dragged from the browser load here, as on the other layouts.
-    // First, so the sampler pads' own drop areas sit above it.
     drop := DropArea {
         can-drop(e) => { TrackDrag.accepts(e.data) || InstrumentsUi.item(e.data) >= 0 ? DragAction.copy : DragAction.none }
         dropped(e) => {
@@ -100,75 +130,115 @@ export component DeckStrip inherits Rectangle {
             overview: overview;
             group: group;
             compact: true;
+            beat-counter: false;
             number-lit: controller-here;
             number-clicked => { Controls.set-value(layer-index, deck >= 2 ? 1 : 0); }
         }
-        Rectangle {
+        channel := Rectangle {
             background: Theme.panel;
             vertical-stretch: 1;
-            VerticalLayout {
-                padding: 6px;
-                spacing: 6px;
-                // The channel: the knob mode and headphone cue, the EQs (or
-                // stems or sculpt), the fader, and gain over the meter.
-                HorizontalLayout {
-                    height: 74px;
-                    spacing: 4px;
-                    if external: Text {
-                        horizontal-stretch: 1;
-                        text: "On the external mixer";
-                        color: Theme.text-dim;
-                        font-size: 11px;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    if !external: VerticalLayout {
-                        width: 44px;
-                        alignment: space-around;
-                        Rectangle {
-                            height: 22px;
-                            border-radius: Theme.corner(6px);
-                            background: Theme.n-2a2a2d;
-                            ModeMenu { width: parent.width; height: parent.height; }
+            if external: Text {
+                width: parent.width;
+                height: parent.height - bar-h;
+                text: @tr("On the external mixer");
+                color: Theme.text-dim;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            // GAIN, HIGH, MID, LOW and the filter, evenly over the bar. A
+            // right-click on HIGH, MID or LOW picks the knob mode (the filter
+            // knob's own right-click picks its Color FX).
+            // The `if` round the `for`: a repeater whose count reads
+            // `external` is rebuilt on every Controls tick, which drops
+            // the knob under a drag (only the scroll wheel got through).
+            if !external: HorizontalLayout {
+                x: 2px;
+                y: 4px;
+                // Clear of the meter over the bar's end.
+                width: bar.width - 38px;
+                height: parent.height - bar-h - 6px;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    HorizontalLayout { alignment: center; Knob { group: group; key: "pregain"; label: "Gain"; size: 36px; look: 4; readout: 1; arc-color: Theme.accent; } }
+                }
+                for place in 4: Rectangle {
+                    horizontal-stretch: 1;
+                    SideKnob { width: parent.width; height: parent.height; deck: deck; place: [2, 1, 0, 3][place]; size: 36px; cfx-menu-left: false; }
+                    if place < 3: TouchArea {
+                        pointer-event(e) => {
+                            if e.button == PointerEventButton.right && e.kind == PointerEventKind.down {
+                                modes.show();
+                            }
                         }
-                        HorizontalLayout { alignment: center; CueHeadphones { group: group; tint: tint; width: 30px; } }
-                    }
-                    // The `if` round the `for`: a repeater whose count reads
-                    // `external` is rebuilt on every Controls tick, which drops
-                    // the knob under a drag (only the scroll wheel got through).
-                    if !external: HorizontalLayout {
-                        spacing: 4px;
-                        horizontal-stretch: 4;
-                        for place in 4: SideKnob { deck: deck; place: [2, 1, 0, 3][place]; size: 32px; cfx-menu-left: false; horizontal-stretch: 1; min-width: 40px; }
-                    }
-                    if !external: ControlFader { group: group; key: "volume"; tint: tint; ticks: 5; width: 40px; look: 1; }
-                    VerticalLayout {
-                        spacing: 4px;
-                        if !external: Knob { group: group; key: "pregain"; size: 20px; look: 4; readout: 1; arc-color: Theme.accent; }
-                        HorizontalLayout { alignment: center; vertical-stretch: 1; StereoMeter { group: group; } }
                     }
                 }
-                // A Session track on its own: its chain and the picked
-                // device's knobs; any other live source: its strip.
-                if live > 0: LiveStrip { live: live; slot: session-face ? InstrumentsUi.session-slot(deck) : -1; group: group; tint: tint; vertical-stretch: 1; min-height: 115px; }
-                // PLAY, CUE and the loop.
-                if live == 0: HorizontalLayout {
-                    spacing: 6px;
-                    PlayButton { group: group; tint: tint; width: 48px; height: 32px; }
-                    ControlButton { group: group; key: "cue_default"; text: "CUE"; momentary: true; tint: Theme.cue-lit; outline-when-lit: true; font-size: 13px; width: 48px; height: 32px; }
-                    // The loop as on 2-Deck: length, LOOP, then IN/OUT.
-                    HorizontalLayout {
+            }
+            modes := ModeList { x: 8px; y: 8px; }
+            // The meter over the bar's last cell (Acapella), the fader the
+            // row's full height at the strip's edge.
+            if !external: StereoMeter {
+                x: bar.x + bar.width - 18px - self.preferred-width / 2;
+                y: 8px;
+                height: parent.height - bar-h - 14px;
+                group: group;
+            }
+            if !external: ControlFader {
+                x: parent.width - fader-w - 2px;
+                y: 6px;
+                width: fader-w;
+                height: parent.height - 12px;
+                group: group;
+                key: "volume";
+                tint: tint;
+                ticks: 5;
+                look: 1;
+            }
+            if external: StereoMeter {
+                x: parent.width - fader-w / 2 - self.preferred-width / 2;
+                y: 8px;
+                height: parent.height - 16px;
+                group: group;
+            }
+            // The flush bar along the row's foot, from the strip's edge to
+            // the fader: PLAY, CUE, the headphone cue, the loop (halve,
+            // length, double) and Instrumental | Acapella.
+            bar := Rectangle {
+                x: 0px;
+                y: parent.height - bar-h;
+                width: parent.width - fader-w - 6px;
+                height: bar-h;
+                background: Theme.flat ? Theme.pad-fill-empty : @linear-gradient(180deg, Theme.pad-fill.brighter(0.12) 0%, Theme.pad-fill-empty 100%);
+                Rectangle { y: 0px; height: 1px; background: Theme.key-bed; }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.key-bed; }
+                HorizontalLayout {
+                    y: 1px;
+                    height: parent.height - 1px;
+                    width: parent.width - 1px;
+                    PlayButton { group: group; tint: tint; flat: true; width: cell; }
+                    BarLine { }
+                    StepperPart { width: cell; index: Controls.resolve(group, "cue_default"); text: "CUE"; font-size: 12px; label-color: Theme.text; tour-id: group + ",cue_default"; }
+                    BarLine { }
+                    Rectangle {
+                        width: 40px;
+                        property <bool> cueing: Controls.value(Controls.resolve(group, "pfl"), Controls.tick) > 0;
+                        background: cueing ? Theme.lit-fill : transparent;
+                        CueHeadphones { group: group; tint: tint; }
+                    }
+                    BarLine { }
+                    StepperPart { width: 22px; index: Controls.resolve(group, "loop_halve"); text: "‹"; font-size: 15px; label-color: Theme.text-dim; tour-id: group + ",loop_halve"; }
+                    StepperPart {
                         horizontal-stretch: 1;
-                        alignment: end;
-                        spacing: 6px;
-                        LoopStepper { group: group; info: info; width: 88px; height: 32px; }
-                        // The word goes in a small window, so OUT keeps its room.
-                        if LibraryEdit.window-width >= 1440px: SectionTitle { title: "Loop"; font-size: 11px; }
-                        ControlButton { group: group; key: "loop_in"; light-key: "loop_in_pending"; text: "IN"; momentary: true; tint: Theme.n-d1d1d6; font-size: 11px; width: 40px; height: 32px; }
-                        ControlButton { group: group; key: "loop_out"; light-key: "loop_enabled"; text: "OUT"; momentary: true; tint: Theme.lilac; font-size: 11px; width: 40px; height: 32px; }
+                        index: Controls.resolve(group, "beatloop_activate");
+                        text: info.loop-size;
+                        font-size: 13px;
+                        label-color: Controls.value(Controls.resolve(group, "loop_enabled"), Controls.tick) > 0 ? Theme.loop : Theme.text;
+                        tour-id: group + ",beatloop_activate";
                     }
+                    StepperPart { width: 22px; index: Controls.resolve(group, "loop_double"); text: "›"; font-size: 15px; label-color: Theme.text-dim; tour-id: group + ",loop_double"; }
+                    BarLine { }
+                    StemMixButtons { deck: deck; flat: true; height: parent.height; }
                 }
-                if live == 0 && pads-shown: Pads { deck: deck; group: group; info: info; vertical-stretch: 1; min-height: 77px; }
             }
         }
     }
@@ -179,6 +249,21 @@ export component DeckStrip inherits Rectangle {
         border-color: drop.has-drag || files-here ? tint : tint.transparentize(0.55);
         background: drop.has-drag || files-here ? tint.transparentize(0.9) : transparent;
     }
+}
+
+// A strip's pads, under the crossfader bar; a live input or Session track
+// shows its strip here instead.
+export component StripPads inherits Rectangle {
+    in property <int> deck;
+    in property <DeckInfo> info;
+    property <string> group: "[Channel" + (deck + 1) + "]";
+    property <color> tint: Theme.deck-color(deck);
+    property <bool> groove: Controls.value(Controls.resolve("[Groove" + (deck + 1) + "]", "enabled"), Controls.tick) > 0;
+    property <int> live: info.loaded || groove ? 0 : InstrumentsUi.live(deck);
+    property <bool> session-face: live == InstrumentsUi.session-track-live && deck < SessionUi.deck-faces.length && SessionUi.deck-faces[deck].track >= 0;
+    background: Theme.panel;
+    if live > 0: LiveStrip { width: parent.width; height: parent.height; live: live; slot: session-face ? InstrumentsUi.session-slot(deck) : -1; group: group; tint: tint; }
+    if live == 0: Pads { width: parent.width; height: parent.height; deck: deck; group: group; info: info; }
 }
 
 // The tempo under its BPM: a click opens key lock, quantize, a reset and
@@ -223,15 +308,15 @@ export component TempoMenu inherits Rectangle {
         VerticalLayout {
             padding: 8px;
             spacing: 6px;
-            ControlButton { group: group; key: "keylock"; text: "Key lock"; tint: tint; pill: true; font-size: 11px; height: 26px; }
-            ControlButton { group: group; key: "quantize"; text: "Quantize"; tint: tint; pill: true; font-size: 11px; height: 26px; }
+            ControlButton { group: group; key: "keylock"; text: @tr("Key lock"); tint: tint; pill: true; font-size: 11px; height: 26px; }
+            ControlButton { group: group; key: "quantize"; text: @tr("Quantize"); tint: tint; pill: true; font-size: 11px; height: 26px; }
             Rectangle {
                 height: 26px;
                 border-radius: Theme.radius;
                 background: rta.pressed ? Theme.control-pressed : rta.has-hover ? Theme.n-1d1d20 : Theme.control;
                 border-width: 1px;
                 border-color: Theme.border;
-                Text { text: "Reset"; color: Theme.text; font-size: 11px; font-weight: 600; }
+                Text { text: @tr("Reset"); color: Theme.text; font-size: 11px; font-weight: 600; }
                 rta := TouchArea {
                     clicked => {
                         Controls.set-value(rate-index, 0);
@@ -244,64 +329,77 @@ export component TempoMenu inherits Rectangle {
     }
 }
 
-// One deck's part of the bar under the strips: which side of the
-// crossfader it is on, SYNC, the BPM and tempo, and fine + and −. Decks 2
-// and 4 have the crossfader side last, towards the outside.
-component DeckBarSection inherits Rectangle {
+// The BPM, beside SYNC.
+component Bpm inherits Text {
+    in property <DeckInfo> info;
+    text: info.loaded ? info.bpm : "– –";
+    color: Theme.text;
+    font-size: 13px;
+    font-weight: 700;
+    vertical-alignment: center;
+    horizontal-alignment: center;
+    min-width: 40px;
+}
+
+// The tempo, centred on the bar.
+component Tempo inherits VerticalLayout {
+    in property <string> group;
+    in property <DeckInfo> info;
+    in property <color> tint;
+    in property <bool> right;
+    alignment: center;
+    TempoMenu { group: group; rate: info.rate; range: info.range; tint: tint; mirrored: right; }
+}
+
+// The tempo as a thin fader along the bar.
+component TempoFader inherits VerticalLayout {
+    in property <string> group;
+    in property <color> tint;
+    alignment: center;
+    horizontal-stretch: 1;
+    min-width: 0px;
+    ControlFader { height: 20px; group: group; key: "rate"; vertical: false; center-mark: true; ticks: 3; look: 1; tint: tint; }
+}
+
+// One deck's part of the bar under the strips, on the strip's outer side:
+// SYNC, the BPM, the tempo (a click opens key lock, quantize, a reset and
+// the range) and a thin tempo fader. Decks 2 and 4 run right to left.
+component DeckBarSection inherits HorizontalLayout {
     in property <int> deck;
     in property <DeckInfo> info;
     property <string> group: "[Channel" + (deck + 1) + "]";
     property <color> tint: Theme.deck-color(deck);
     property <bool> right: Math.mod(deck, 2) == 1;
-    property <bool> external: Controls.value(Controls.resolve("[Master]", "external_mixer"), Controls.tick) > 0;
-    background: Theme.panel;
-    horizontal-stretch: 1;
-    min-width: 0px;
-    preferred-width: 0px;
-    HorizontalLayout {
-        padding-left: 12px;
-        padding-right: 12px;
-        spacing: 22px;
-        alignment: start;
-        if !right && !external: CrossfaderAssign { deck: deck; }
-        SyncButton { group: group; tint: tint; menu-right-aligned: right; font-size: 12px; width: 60px; height: 28px; y: (parent.height - self.height) / 2; }
-        VerticalLayout {
-            width: 52px;
-            alignment: center;
-            Text { text: info.loaded ? info.bpm : "--"; color: Theme.text; font-size: 14px; font-weight: 600; horizontal-alignment: center; }
-            HorizontalLayout { alignment: center; TempoMenu { group: group; rate: info.rate; range: info.range; tint: tint; mirrored: right; } }
-        }
-        if right && !external: CrossfaderAssign { deck: deck; }
+    spacing: 8px;
+    if right: TempoFader { group: group; tint: tint; }
+    if right: Tempo { group: group; info: info; tint: tint; right: right; }
+    if right: Bpm { info: info; }
+    VerticalLayout {
+        alignment: center;
+        SyncButton { group: group; tint: tint; menu-right-aligned: right; font-size: 10.5px; width: 46px; height: 22px; }
     }
+    if !right: Bpm { info: info; }
+    if !right: Tempo { group: group; info: info; tint: tint; right: right; }
+    if !right: TempoFader { group: group; tint: tint; }
 }
 
-// 4-Deck: the bar under the strips, decks 3, 1 | the crossfader | 2, 4,
-// the middle as wide as the Beat FX under it. A right-click on the
-// crossfader switches it off and on.
+// 4-Deck: the bar under the strips, each deck's tempo on its strip's
+// outer side and the crossfader in the middle.
 export component FourDeckBar inherits Rectangle {
     in property <[DeckInfo]> decks;
-    property <int> enabled-index: Controls.resolve("[Mixer]", "crossfader_enabled");
-    property <bool> on: Controls.value(enabled-index, Controls.tick) > 0;
     property <bool> external: Controls.value(Controls.resolve("[Master]", "external_mixer"), Controls.tick) > 0;
-    background: Theme.n-000000;
-    height: 48px;
-    HorizontalLayout {
-        spacing: 1px;
-        DeckBarSection { deck: 2; info: decks[2]; }
-        DeckBarSection { deck: 0; info: decks[0]; }
-        Rectangle {
-            background: Theme.panel;
-            width: 254px;
-            if external: Text { text: "EXTERNAL MIXER"; color: Theme.text-dim; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; }
-            if !external: HorizontalLayout {
-                padding-left: 14px;
-                padding-right: 14px;
-                spacing: 10px;
-                // A right-click switches it off and on.
-                VerticalLayout { alignment: center; horizontal-stretch: 1; Crossfader { } }
-            }
-        }
-        DeckBarSection { deck: 1; info: decks[1]; }
-        DeckBarSection { deck: 3; info: decks[3]; }
-    }
+    // The crossfader's width; each middle deck's section gets the rest of
+    // its strip.
+    property <length> xf-w: 260px;
+    property <length> strip: (root.width - 3px) / 4;
+    property <length> outer-w: min(216px, strip - 12px);
+    property <length> inner-w: max(0px, min(216px, strip - xf-w / 2 - 18px));
+    background: Theme.panel;
+    height: 32px;
+    DeckBarSection { x: 6px; width: outer-w; height: root.height; deck: 2; info: decks[2]; }
+    DeckBarSection { x: strip + 1px + 6px; width: inner-w; height: root.height; deck: 0; info: decks[0]; }
+    DeckBarSection { x: strip * 3 + 2px - 6px - inner-w; width: inner-w; height: root.height; deck: 1; info: decks[1]; }
+    DeckBarSection { x: root.width - 6px - outer-w; width: outer-w; height: root.height; deck: 3; info: decks[3]; }
+    if external: Text { x: (root.width - self.preferred-width) / 2; height: root.height; text: @tr("EXTERNAL MIXER"); color: Theme.text-dim; font-size: 10px; font-weight: 600; letter-spacing: 0.5px; vertical-alignment: center; }
+    if !external: FourCrossfader { x: (root.width - xf-w) / 2; width: xf-w; height: root.height; }
 }

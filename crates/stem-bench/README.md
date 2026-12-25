@@ -19,7 +19,7 @@ It is a tool for choosing settings, not part of the app.
    ```
 
 It prints how long each model takes. `--onnx` times HTDemucs on the app's
-CPU path instead (needs `htdemucs.onnx` and `htdemucs.f16` in `models`). With `--out stems` it also writes every
+CPU path instead (needs `htdemucs-fused.onnx` and `htdemucs.f16` in `models`). With `--out stems` it also writes every
 stem as a WAV file to listen to.
 
 ## From source

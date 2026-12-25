@@ -182,6 +182,7 @@ fn main() {
             None => &mut no_main,
         };
         m.idle();
+        serve::serve_latency(m, h);
         if serve::serve_state(m, h, state.as_deref(), &say) {
             params.loaded(h);
         }
@@ -210,6 +211,7 @@ fn main() {
             None => &mut no_main,
         };
         m.idle();
+        serve::serve_latency(m, h);
         if serve::serve_state(m, h, state.as_deref(), &say) {
             params.loaded(h);
         }

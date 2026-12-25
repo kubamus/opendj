@@ -75,7 +75,7 @@ fn is_relative_control(h: &ControlHandle) -> bool {
 /// One-shot library actions. Each press is counted, so presses arriving
 /// faster than the UI polls are not lost; the UI performs them and subtracts
 /// what it handled. Only applies to the free controls the UI creates.
-const ACTIONS: [&str; 18] = [
+const ACTIONS: [&str; 21] = [
     "LoadSelectedTrack",
     "LoadSelectedTrackAndPlay",
     "LoadSelectedIntoFirstStopped",
@@ -93,6 +93,9 @@ const ACTIONS: [&str; 18] = [
     "AutoDjAddBottom",
     "AutoDjAddTop",
     "ToggleSelectedSidebarItem",
+    "stars_up",
+    "stars_down",
+    "set_bpmlock",
     // openDJ's own: opens the Linked tab of the side panel.
     "ShowLinked",
 ];
@@ -357,6 +360,9 @@ const SCRATCH_TRUST: f64 = 2.0;
 /// The DDJ-400 switches jog messages at lift-off. A short window on either
 /// side of the release accepts that handoff without catching a later rim nudge.
 const WHEEL_COAST_START: Duration = Duration::from_millis(12);
+/// Minimum normalized platter ticks accumulated during [`WHEEL_COAST_START`]
+/// to confirm an intentional coast rather than a tiny stray rim tick.
+const WHEEL_COAST_MIN_TICKS: f64 = 1.5;
 /// How long a let-go wheel has to be still before the deck lets go of it.
 const WHEEL_RELEASE_STILL: Duration = Duration::from_millis(80);
 const BRAKE_RAMP_TO: f64 = 0.01;
@@ -391,8 +397,21 @@ impl WheelCoast {
 
 #[derive(Clone, Copy)]
 struct WheelRelease {
+    follow_wheel: bool,
     slip: bool,
     coast: WheelCoast,
+    coast_ticks: f64,
+}
+
+impl WheelRelease {
+    fn quiet_timeout(self) -> Duration {
+        match self.coast {
+            WheelCoast::Moving => WHEEL_RELEASE_STILL,
+            WheelCoast::AwaitingMotion => WHEEL_COAST_START,
+            WheelCoast::Inactive if self.slip => WHEEL_RELEASE_STILL,
+            WheelCoast::Inactive => Duration::ZERO,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -1169,6 +1188,7 @@ impl Host {
             self.log("Invalid rpm or intervalsPerRev supplied to scratchEnable");
             return;
         }
+        self.expire_follow_wheel_release(d, Instant::now());
         let enable = self.control(d, "scratch2_enable");
         let mut v0 = 0.0;
         if ramp {
@@ -1213,21 +1233,65 @@ impl Host {
         self.scratch[d].active = true;
     }
 
+    fn finish_scratch(&mut self, d: usize) {
+        self.scratch[d] = Scratch::default();
+        self.control(d, "scratch2_enable").set_bool(false);
+    }
+
+    /// Finishes a `follow_wheel` release immediately once its quiet timeout has
+    /// elapsed, so rim nudges arriving between 1 kHz timer polls do not see
+    /// stale `scratch2_enable = true`.
+    fn expire_follow_wheel_release(&mut self, d: usize, now: Instant) {
+        let Some(release) = self.scratch[d].wheel_release else {
+            return;
+        };
+        if !release.follow_wheel {
+            return;
+        }
+        let still = self.scratch[d]
+            .last_movement
+            .is_none_or(|at| now.saturating_duration_since(at) >= release.quiet_timeout());
+        if still || !self.control(d, "track_loaded").get_bool() {
+            self.finish_scratch(d);
+        }
+    }
+
     pub(crate) fn scratch_tick(&mut self, deck: f64, interval: f64) {
         let Some(d) = Self::deck_ok(deck) else { return };
+        let now = Instant::now();
+        self.expire_follow_wheel_release(d, now);
         let s = &mut self.scratch[d];
+        if !s.active {
+            return;
+        }
         if interval != 0.0 {
-            let now = Instant::now();
             if let Some(release) = &mut s.wheel_release {
                 if s.last_movement
                     .is_some_and(|at| release.coast.accepts_tick(now.duration_since(at)))
                 {
-                    release.coast = WheelCoast::Moving;
+                    match release.coast {
+                        WheelCoast::AwaitingMotion => {
+                            release.coast_ticks += interval;
+                            if release.coast_ticks.abs() >= WHEEL_COAST_MIN_TICKS {
+                                release.coast = WheelCoast::Moving;
+                                s.last_movement = Some(now);
+                                s.accumulator += release.coast_ticks;
+                                release.coast_ticks = 0.0;
+                            }
+                            return;
+                        }
+                        WheelCoast::Moving => {
+                            s.last_movement = Some(now);
+                        }
+                        WheelCoast::Inactive => {}
+                    }
                 } else {
                     release.coast = WheelCoast::Inactive;
+                    s.last_movement = Some(now);
                 }
+            } else {
+                s.last_movement = Some(now);
             }
-            s.last_movement = Some(now);
         }
         s.accumulator += interval;
     }
@@ -1235,21 +1299,44 @@ impl Host {
     pub(crate) fn scratch_disable(&mut self, deck: f64, ramp: bool, follow_wheel: bool) {
         let Some(d) = Self::deck_ok(deck) else { return };
         let now = Instant::now();
+        self.expire_follow_wheel_release(d, now);
         let s = &self.scratch[d];
+        if follow_wheel {
+            // A duplicate lift keeps the pending window and a confirmed coast.
+            if s.wheel_release.is_some_and(|r| r.follow_wheel) {
+                return;
+            }
+            if s.active && !s.ramp && self.control(d, "scratch2_enable").get_bool() {
+                let await_coast = ramp
+                    && s.last_movement
+                        .is_some_and(|at| now.duration_since(at) < WHEEL_COAST_START);
+                if await_coast {
+                    let slip = self.control(d, "slip_enabled").get_bool();
+                    let s = &mut self.scratch[d];
+                    s.wheel_release = Some(WheelRelease {
+                        follow_wheel: true,
+                        slip,
+                        coast: WheelCoast::AwaitingMotion,
+                        coast_ticks: 0.0,
+                    });
+                    s.last_movement = Some(now);
+                    return;
+                }
+            }
+            if self.scratch[d].active || self.scratch[d].held {
+                self.finish_scratch(d);
+            }
+            return;
+        }
         if s.active && !s.ramp && self.control(d, "scratch2_enable").get_bool() {
-            let await_coast = follow_wheel
-                && s.last_movement
-                    .is_some_and(|at| now.duration_since(at) < WHEEL_COAST_START);
             let slip = self.control(d, "slip_enabled").get_bool();
-            if slip || (ramp && await_coast) {
+            if slip {
                 let s = &mut self.scratch[d];
                 s.wheel_release = Some(WheelRelease {
+                    follow_wheel: false,
                     slip,
-                    coast: if await_coast {
-                        WheelCoast::AwaitingMotion
-                    } else {
-                        WheelCoast::Inactive
-                    },
+                    coast: WheelCoast::Inactive,
+                    coast_ticks: 0.0,
                 });
                 s.last_movement = Some(now);
                 return;
@@ -1273,16 +1360,26 @@ impl Host {
         s.ramp = true;
     }
 
-    pub(crate) fn is_scratching(&self, deck: f64) -> bool {
-        Self::deck_ok(deck).is_some_and(|d| self.control(d, "scratch2_enable").get_bool())
+    pub(crate) fn is_scratching(&mut self, deck: f64) -> bool {
+        let Some(d) = Self::deck_ok(deck) else {
+            return false;
+        };
+        self.expire_follow_wheel_release(d, Instant::now());
+        self.control(d, "scratch2_enable").get_bool()
     }
 
-    pub(crate) fn is_scratch_coasting(&self, deck: f64) -> bool {
-        Self::deck_ok(deck).is_some_and(|d| {
-            let s = &self.scratch[d];
-            s.wheel_release.is_some_and(|release| {
-                s.last_movement
-                    .is_some_and(|at| release.coast.accepts_tick(at.elapsed()))
+    pub(crate) fn is_scratch_coasting(&mut self, deck: f64) -> bool {
+        let Some(d) = Self::deck_ok(deck) else {
+            return false;
+        };
+        let now = Instant::now();
+        self.expire_follow_wheel_release(d, now);
+        let s = &self.scratch[d];
+        s.wheel_release.is_some_and(|release| {
+            s.last_movement.is_some_and(|at| {
+                release
+                    .coast
+                    .accepts_tick(now.saturating_duration_since(at))
             })
         })
     }
@@ -1410,16 +1507,9 @@ impl Host {
             |t: Duration| last_movement.is_none_or(|at| now.saturating_duration_since(at) >= t);
         let idle = still(Duration::from_millis(1));
         if let Some(release) = self.scratch[d].wheel_release {
-            let quiet = match release.coast {
-                WheelCoast::Moving => WHEEL_RELEASE_STILL,
-                _ if release.slip => WHEEL_RELEASE_STILL,
-                WheelCoast::AwaitingMotion => WHEEL_COAST_START,
-                WheelCoast::Inactive => Duration::ZERO,
-            };
-            let wheel_stopped = still(quiet);
-            if !loaded || (wheel_stopped && release.slip) {
-                self.scratch[d] = Scratch::default();
-                self.control(d, "scratch2_enable").set_bool(false);
+            let wheel_stopped = still(release.quiet_timeout());
+            if !loaded || (wheel_stopped && (release.slip || release.follow_wheel)) {
+                self.finish_scratch(d);
                 return;
             }
             if wheel_stopped {
@@ -1858,6 +1948,71 @@ mod tests {
         h.scratch_enable(1.0, 720.0, 100.0 / 3.0, 1.0 / 8.0, 1.0 / 256.0, true);
         h.scratch_disable(1.0, true, false);
         assert!(h.scratch[1].ramp && h.scratch[1].wheel_release.is_none());
+    }
+
+    #[test]
+    fn expired_coast_is_cleared_before_retouch_without_a_timer_poll() {
+        for vinyl in [true, false] {
+            let mut h = host();
+            h.control(1, "play").set_bool(true);
+            h.control(1, "slip_enabled").set_bool(true);
+            let touch =
+                |h: &mut Host| h.scratch_enable(1.0, 720.0, 100.0 / 3.0, 0.125, 1.0 / 256.0, true);
+            touch(&mut h);
+            h.scratch_tick(1.0, -4.0);
+            h.scratch_disable(1.0, true, true);
+            h.scratch_tick(1.0, -8.0);
+            h.control(1, "scratch2").set(-1.0);
+            h.scratch[1].last_movement = Some(Instant::now() - WHEEL_RELEASE_STILL);
+            if vinyl {
+                touch(&mut h);
+                assert_eq!(h.scratch[1].filter.v, h.deck_rate(1));
+                assert!(h.is_scratching(1.0));
+            } else {
+                // With Vinyl off the mapping sends scratchDisable on touch.
+                h.scratch_disable(1.0, true, false);
+                assert!(!h.is_scratching(1.0));
+            }
+        }
+    }
+
+    #[test]
+    fn follow_wheel_release_handles_stationary_stray_and_gentle_spin() {
+        let mut h = host();
+        h.control(1, "play").set_bool(true);
+
+        // Stationary lift ends scratch immediately in both slip modes.
+        for slip in [false, true] {
+            h.control(1, "slip_enabled").set_bool(slip);
+            h.scratch_enable(1.0, 720.0, 100.0 / 3.0, 1.0 / 8.0, 1.0 / 256.0, true);
+            h.scratch_disable(1.0, true, true);
+            assert!(!h.is_scratching(1.0));
+            assert!(!h.scratch[1].active && !h.scratch[1].ramp);
+        }
+
+        // A tiny stray tick during the 12 ms handoff does not confirm a long coast.
+        h.control(1, "slip_enabled").set_bool(true);
+        h.scratch_enable(1.0, 720.0, 100.0 / 3.0, 1.0 / 8.0, 1.0 / 256.0, true);
+        h.scratch_tick(1.0, -1.0);
+        h.scratch_disable(1.0, true, true);
+        h.scratch_tick(1.0, 0.4);
+        assert!(h.is_scratching(1.0));
+        std::thread::sleep(WHEEL_COAST_START + Duration::from_millis(5));
+        assert!(!h.is_scratching(1.0));
+
+        // Multiple smaller ticks within 12 ms still confirm a real spin.
+        h.control(1, "slip_enabled").set_bool(false);
+        h.scratch_enable(1.0, 720.0, 100.0 / 3.0, 1.0 / 8.0, 1.0 / 256.0, true);
+        h.scratch_tick(1.0, 2.0);
+        h.scratch_disable(1.0, true, true);
+        h.scratch_tick(1.0, 0.8);
+        h.scratch_tick(1.0, 0.8);
+        std::thread::sleep(WHEEL_COAST_START + Duration::from_millis(5));
+        assert!(h.is_scratching(1.0));
+        assert!(h.is_scratch_coasting(1.0));
+        std::thread::sleep(WHEEL_RELEASE_STILL + Duration::from_millis(5));
+        assert!(!h.is_scratching(1.0));
+        assert!(!h.scratch[1].ramp);
     }
 
     #[test]

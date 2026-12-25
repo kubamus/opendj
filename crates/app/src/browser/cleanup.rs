@@ -3,12 +3,14 @@
 //! up tags online for many tracks at once, and making (and taking back)
 //! changes to tags, in the library and in the files.
 
+use opendj_i18n::{tr, tr_str};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 
 use opendj_engine::{tags, Track};
 use opendj_library::cleanup::{self, Change, Field, Logged};
+use opendj_library::genres::twin_key;
 use opendj_library::health::{self, says_nothing, Check};
 use opendj_library::query::Indexed;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
@@ -104,27 +106,30 @@ enum Review {
     FileNames,
     AlbumTags,
     FixNames,
+    Split,
 }
 
 impl Review {
-    fn heading(self) -> &'static str {
+    fn heading(self, tracks: &str) -> String {
         match self {
-            Review::CleanUp => "Clean up",
-            Review::LookUp => "Look-up results for",
-            Review::FileNames => "From file names for",
-            Review::AlbumTags => "Album tags for",
-            Review::FixNames => "Fix names for",
+            Review::CleanUp => tr!("Clean up {}", tracks),
+            Review::LookUp => tr!("Look-up results for {}", tracks),
+            Review::FileNames => tr!("From file names for {}", tracks),
+            Review::AlbumTags => tr!("Album tags for {}", tracks),
+            Review::FixNames => tr!("Fix names for {}", tracks),
+            Review::Split => tr!("Split genres for {}", tracks),
         }
     }
 
     /// For "Undo …".
-    fn what(self) -> &'static str {
+    fn what(self) -> String {
         match self {
-            Review::CleanUp => "clean-up",
-            Review::LookUp => "look-up",
-            Review::FileNames => "file names",
-            Review::AlbumTags => "album tags",
-            Review::FixNames => "fix names",
+            Review::CleanUp => tr!("clean-up"),
+            Review::LookUp => tr!("look-up"),
+            Review::FileNames => tr!("file names"),
+            Review::AlbumTags => tr!("album tags"),
+            Review::FixNames => tr!("fix names"),
+            Review::Split => tr!("genre split"),
         }
     }
 }
@@ -380,6 +385,12 @@ impl Browser {
         ui.on_show_tags(move |i| w(&|b| b.show_tags(i.max(0) as usize)));
         let w = with.clone();
         ui.on_roll_up(move || w(&|b| b.roll_up_tags()));
+        let w = with.clone();
+        ui.on_fix_unknown(move || w(&|b| b.fix_unknown_genres()));
+        let w = with.clone();
+        ui.on_split(move || w(&|b| b.split_genres()));
+        let w = with.clone();
+        ui.on_pick_split_group(move |i| w(&|b| b.pick_split_group(i.max(0) as usize)));
     }
 
     pub(super) fn install_fix_names(
@@ -521,7 +532,7 @@ impl Browser {
         self.cleanup.kind = Review::CleanUp;
         self.refresh_cleanup_ui();
         if self.cleanup.review.is_empty() {
-            "Nothing to clean up with the rules turned on in Settings › Library.".into()
+            tr!("Nothing to clean up with the rules turned on in Settings › Library.")
         } else {
             String::new()
         }
@@ -543,17 +554,33 @@ impl Browser {
                         new: new.to_string(),
                     },
                     on: true,
-                    note: "Most of its album".into(),
+                    note: tr!("Most of its album"),
                 })
             })
             .collect();
         self.cleanup.kind = Review::AlbumTags;
         self.refresh_cleanup_ui();
         if self.cleanup.review.is_empty() {
-            "Every album already shares one album tag.".into()
+            tr!("Every album already shares one album tag.")
         } else {
             String::new()
         }
+    }
+
+    /// Opens the review table with a combined genre's tracks: each change
+    /// with its track (an index into `library`) and a note on it.
+    pub(super) fn review_split(&mut self, changes: Vec<(usize, Change, String)>) {
+        self.cleanup.review = changes
+            .into_iter()
+            .map(|(index, change, note)| Pending {
+                index,
+                change,
+                on: true,
+                note,
+            })
+            .collect();
+        self.cleanup.kind = Review::Split;
+        self.refresh_cleanup_ui();
     }
 
     /// Shows the review table and the genres as things are now.
@@ -582,15 +609,15 @@ impl Browser {
             .collect();
         let n: HashSet<usize> = review.iter().map(|p| p.index).collect();
         ui.set_open(!review.is_empty());
-        ui.set_heading(format!("{} {}", self.cleanup.kind.heading(), tracks(n.len())).into());
+        ui.set_heading(self.cleanup.kind.heading(&tracks(n.len())).into());
         ui.set_rows(ModelRc::new(VecModel::from(rows)));
         ui.set_picked(review.iter().filter(|p| p.on).count() as i32);
         let all = self.genre_counts();
         let mut keys: HashMap<String, usize> = HashMap::new();
         for g in all.keys() {
-            *keys.entry(genre_key(g)).or_default() += 1;
+            *keys.entry(twin_key(g)).or_default() += 1;
         }
-        let alike = |g: &str| keys.get(&genre_key(g)).is_some_and(|&n| n > 1);
+        let alike = |g: &str| keys.get(&twin_key(g)).is_some_and(|&n| n > 1);
         ui.set_genre_count(if self.saved() { all.len() as i32 } else { 0 });
         ui.set_alike(all.keys().filter(|g| alike(g)).count() as i32);
         self.refresh_tags_ui(&ui);
@@ -605,7 +632,7 @@ impl Browser {
             .map(|p| (p.index, p.change.field, p.change.new))
             .collect();
         let what = self.cleanup.kind.what();
-        self.health_status = self.make_changes(changes, what);
+        self.health_status = self.make_changes(changes, &what);
         self.refresh_cleanup_ui();
         self.refresh_tree();
         self.refresh_rows();
@@ -621,7 +648,7 @@ impl Browser {
     ) -> String {
         let (logged, unwritten) = self.set_fields(changes);
         if logged.is_empty() {
-            return "Nothing changed.".into();
+            return tr!("Nothing changed.");
         }
         let n = logged.iter().map(|l| l.0).collect::<HashSet<_>>().len();
         if let Some(db) = &mut self.db {
@@ -629,7 +656,7 @@ impl Browser {
                 Ok(batch) => {
                     self.undo = Some(Undo {
                         batch: None,
-                        text: format!("Undo {what} ({})", tracks(n)),
+                        text: tr!("Undo {} ({})", what, tracks(n)),
                         restore: Vec::new(),
                         changes: Some(batch),
                         relinked: Vec::new(),
@@ -639,7 +666,7 @@ impl Browser {
                 Err(e) => eprintln!("can't log the changes: {e}"),
             }
         }
-        let mut s = format!("Changed {}.", tracks(n));
+        let mut s = tr!("Changed {}.", tracks(n));
         if unwritten > 0 {
             s += &format!(
                 " {} couldn't be written to the file (not on this computer, or locked), only to your library.",
@@ -744,7 +771,7 @@ impl Browser {
     /// one at a time in the background, and embeds the largest found.
     pub(super) fn batch_covers(&mut self, indices: &[usize]) -> String {
         if self.cleanup.covers.is_some() {
-            return "Still looking for covers for the last batch.".into();
+            return tr!("Still looking for covers for the last batch.");
         }
         let token = settings::discogs_token();
         let jobs: Vec<(usize, Wanted)> = indices
@@ -765,7 +792,7 @@ impl Browser {
             })
             .collect();
         if jobs.is_empty() {
-            return "None of these files is on this computer.".into();
+            return tr!("None of these files is on this computer.");
         }
         let total = jobs.len();
         let (tx, done) = channel();
@@ -790,7 +817,7 @@ impl Browser {
             back: 0,
             found: 0,
         });
-        format!("Looking online for covers for {}…", tracks(total))
+        tr!("Looking online for covers for {}…", tracks(total))
     }
 
     /// Looks these tracks (indices into `library`) up online, one at a
@@ -798,7 +825,7 @@ impl Browser {
     /// once all are back.
     pub(super) fn batch_lookup(&mut self, indices: &[usize]) -> String {
         if self.cleanup.lookups.is_some() {
-            return "Still looking up the last batch.".into();
+            return tr!("Still looking up the last batch.");
         }
         let (key, token) = (settings::acoustid_key(), settings::discogs_token());
         let mut names = HashMap::new();
@@ -827,12 +854,10 @@ impl Browser {
         }
         if jobs.is_empty() {
             return if key.is_empty() {
-                "These tracks have no artist and title to look up by, in their tags or file names. \
-                 An AcoustID key in Settings › Library lets openDJ recognise them by their sound."
-                    .into()
+                tr!("These tracks have no artist and title to look up by, in their tags or file names. \
+                 An AcoustID key in Settings › Library lets openDJ recognise them by their sound.")
             } else {
-                "None of these files is on this computer, and they have no artist and title to look up by."
-                    .into()
+                tr!("None of these files is on this computer, and they have no artist and title to look up by.")
             };
         }
         let total = jobs.len();
@@ -859,7 +884,7 @@ impl Browser {
             offloaded,
             names,
         });
-        format!("Looking up {} online…", tracks(total))
+        tr!("Looking up {} online…", tracks(total))
     }
 
     /// Opens the review table with the artist and title each of these
@@ -878,18 +903,20 @@ impl Browser {
                     index: i,
                     change,
                     on: true,
-                    note: "File name".into(),
+                    note: tr_str!("File name").into(),
                 })
             })
             .collect();
         self.cleanup.kind = Review::FileNames;
         self.refresh_cleanup_ui();
         if self.cleanup.review.is_empty() {
-            "None of these has an \"Artist - Title\" file name for an artist or title it lacks."
-                .into()
+            tr!(
+                "None of these has an \"Artist - Title\" file name for an artist or title it lacks."
+            )
         } else {
-            "Check the names before Apply: a file called \"Title - Artist\" gives them the wrong way round."
-                .into()
+            tr!(
+                "Check the names before Apply: a file called \"Title - Artist\" gives them the wrong way round."
+            )
         }
     }
 
@@ -924,7 +951,7 @@ impl Browser {
         let (back, total) = (batch.back, batch.total);
         if back < total {
             let found = batch.found.len();
-            self.health_status = format!("Looking up: {back} of {total}, {found} found…");
+            self.health_status = tr!("Looking up: {} of {}, {} found…", back, total, found);
             self.refresh_health_ui();
             return;
         }
@@ -964,7 +991,7 @@ impl Browser {
                 index: i,
                 change,
                 on: true,
-                note: "File name".into(),
+                note: tr!("File name"),
             }));
         }
         // Not found online: the file name is still worth offering.
@@ -984,7 +1011,7 @@ impl Browser {
                         index: i,
                         change,
                         on: true,
-                        note: "File name, not found online".into(),
+                        note: tr!("File name, not found online"),
                     }),
             );
         }
@@ -1023,13 +1050,18 @@ impl Browser {
         let (found, back, total) = (batch.found, batch.back, batch.total);
         self.health_status = if back >= total {
             self.cleanup.covers = None;
-            let mut s = format!("Found covers for {found} of {}.", tracks(total));
+            let mut s = tr!("Found covers for {} of {}.", found, tracks(total));
             if found < total {
-                s += " Search the rest one by one from the track's info panel.";
+                s += tr_str!(" Search the rest one by one from the track's info panel.");
             }
             s
         } else {
-            format!("Looking for covers: {back} of {total}, {found} found…")
+            tr!(
+                "Looking for covers: {} of {}, {} found…",
+                back,
+                total,
+                found
+            )
         };
         self.refresh_tree();
         if matches!(
@@ -1048,22 +1080,22 @@ impl Browser {
 fn lookup_summary(batch: &LookupBatch, nothing_new: bool) -> String {
     let (found, total) = (batch.found.len(), batch.total);
     let mut s = if found == 0 {
-        format!("Nothing found online for {}.", tracks(total))
+        tr!("Nothing found online for {}.", tracks(total))
     } else {
-        let mut s = format!("Found {found} of {}", tracks(total));
+        let mut s = tr!("Found {} of {}", found, tracks(total));
         if batch.by_sound > 0 {
-            s += &format!(" ({} by their sound)", batch.by_sound);
+            s += &tr!(" ({} by their sound)", batch.by_sound);
         }
         s + "."
     };
     if batch.not_found > 0 {
-        s += &format!(
+        s += &tr!(
             " {} aren't on MusicBrainz: often DJ edits, promos and bootlegs.",
             batch.not_found
         );
     }
     if batch.unreachable > 0 {
-        s += &format!(
+        s += &tr!(
             " {} couldn't be looked up (no connection, or MusicBrainz busy): try them again later.",
             batch.unreachable
         );

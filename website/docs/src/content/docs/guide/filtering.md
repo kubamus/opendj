@@ -19,6 +19,12 @@ groups (see [Your tags](music.md#your-tags)), **BPM** and
 - **Genre, Grouping, Artist, Album**: tick the values you want. Each one
   shows how many tracks of the list have it, and a search box at the top
   finds one in a long list.
+- **Main genre** (add it with **+**): the parent genre of each track's
+  genre, from the list of genres that comes with openDJ. Tick **House** to
+  see Deep House, Tech House and every other kind of house at once, however
+  they are spelled; the Genre chip then lists only those. A genre the list
+  doesn't know has no main genre: see
+  [Library Health › Tags](library-health.md#tags) to tidy those.
 - **Tag groups** such as Mood: tick tags, and choose **Match Any** (a track
   needs one of them) or **Match All** (it needs all of them).
 - **BPM**: type a range, **From** and **To**, or turn on **Near the playing
@@ -52,13 +58,18 @@ box for a moment to see everything search understands:
 | `duration:>6m played:0` | Length; times played |
 | `added:<7d added:>=2026-01-31` | Days or weeks ago, or a date |
 | `~key:8A ~bpm:124` | Keys that mix with 8A; a tempo within 6% of 124 |
+| `bpm:locked` `bpm:const` | A locked grid; one steady tempo all through |
+| `directory:house` | In a folder with "house" in its path |
+| `t:glue a:"daft punk"` | Short field names as in Mixxx (`a` `t` `al` `g` `cm` `lo` `dir` `k` `b` `r` `y`…) |
 | `~deck` | Tracks that mix with the one playing |
 | `color:red` | A track color |
 | `crate:yoga crate:""` | In a crate with "yoga" in its name; in no crate |
 | `stage:inbox` `stage:prep` `stage:playready` | A [stage](music.md#stages-inbox-in-prep-and-play-ready) |
+| `energy:>=7` `setstage:peak` | [Energy and set stage](energy.md) (`stage:peak` works too) |
 | `is:prepped` | Tracks with tags, rating, tempo and key |
 | `is:duplicate is:missing is:nocover` | A [Library Health](library-health.md) check |
 | `-genre:techno` | Leaves those out |
+| `family:=House` | Every genre under House in openDJ's genre list: Deep House, Tech House… |
 | `glue \| daft` | Either one |
 
 The chips are searches too, so a chip and the same typed search always

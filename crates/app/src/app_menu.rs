@@ -11,6 +11,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use opendj_i18n::tr_static;
+
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use crate::{AppMenu, AppWindow, LibraryEdit, MenuEntry, Preferences, QuitPrompt};
@@ -102,8 +104,8 @@ const _: () = assert!(TUTORIALS.len() == crate::tutorials::TUTORIALS.len());
 pub const UPDATE_CHECK: &str = "update_check";
 
 /// View › Full Screen's titles, as the window is and isn't.
-const FULL_SCREEN: &str = "Enter Full Screen";
-const EXIT_FULL_SCREEN: &str = "Exit Full Screen";
+const FULL_SCREEN: &str = tr_static!("Enter Full Screen");
+const EXIT_FULL_SCREEN: &str = tr_static!("Exit Full Screen");
 
 /// Where the user guide is.
 const USER_GUIDE: &str = "https://opendj.app/docs";
@@ -235,27 +237,27 @@ pub struct Menu {
 
 pub const MENUS: &[Menu] = &[
     Menu {
-        title: "File",
+        title: tr_static!("File"),
         entries: &[
             Entry::Item {
                 action: Action::NewSession,
-                title: "New Session",
+                title: tr_static!("New Session"),
                 key: None,
             },
             Entry::Item {
                 action: Action::OpenLiveSet,
-                title: "Open Session or Live Set…",
+                title: tr_static!("Open Session or Live Set…"),
                 key: Some("o"),
             },
             Entry::Item {
                 action: Action::SaveSession,
-                title: "Save Session",
+                title: tr_static!("Save Session"),
                 key: Some("s"),
             },
             // ⇧⌘S (Ctrl+Shift+S), the window's key.
             Entry::Item {
                 action: Action::SaveSessionAs,
-                title: "Save Session As…",
+                title: tr_static!("Save Session As…"),
                 key: None,
             },
             Entry::Separator,
@@ -263,61 +265,61 @@ pub const MENUS: &[Menu] = &[
             // shows that button only while recording).
             Entry::Item {
                 action: Action::RecordMix,
-                title: "Record Mix",
+                title: tr_static!("Record Mix"),
                 key: None,
             },
             // The phone remote: its pill shows in the top bar only while
             // it is on.
             Entry::Item {
                 action: Action::Remote,
-                title: "Remote…",
+                title: tr_static!("Remote…"),
                 key: None,
             },
             // Map mode, with the table of what the controller has mapped;
             // also in the MASTER panel.
             Entry::Item {
                 action: Action::MidiMap,
-                title: "MIDI Map",
+                title: tr_static!("MIDI Map"),
                 key: Some("l"),
             },
             Entry::Separator,
             Entry::Submenu {
-                title: "Export",
+                title: tr_static!("Export"),
                 entries: &[
                     Entry::Item {
                         action: Action::ExportM3u,
-                        title: "M3U8…",
+                        title: tr_static!("M3U8…"),
                         key: None,
                     },
                     Entry::Item {
                         action: Action::ExportUsb,
-                        title: "USB…",
+                        title: tr_static!("USB…"),
                         key: None,
                     },
                     Entry::Item {
                         action: Action::ExportSpotify,
-                        title: "Spotify Playlist",
+                        title: tr_static!("Spotify Playlist"),
                         key: None,
                     },
                     Entry::Item {
                         action: Action::ExportRekordboxXml,
-                        title: "rekordbox XML…",
+                        title: tr_static!("rekordbox XML…"),
                         key: None,
                     },
                     Entry::Item {
                         action: Action::ExportStemFiles,
-                        title: "Stem Files…",
+                        title: tr_static!("Stem Files…"),
                         key: None,
                     },
                     Entry::Separator,
                     Entry::Item {
                         action: Action::ExportMixcloud,
-                        title: "Mixcloud…",
+                        title: tr_static!("Mixcloud…"),
                         key: None,
                     },
                     Entry::Item {
                         action: Action::ExportYoutubeChapters,
-                        title: "YouTube Chapters…",
+                        title: tr_static!("YouTube Chapters…"),
                         key: None,
                     },
                 ],
@@ -325,36 +327,36 @@ pub const MENUS: &[Menu] = &[
         ],
     },
     Menu {
-        title: "Edit",
+        title: tr_static!("Edit"),
         entries: &[
             Entry::Item {
                 action: Action::Undo,
-                title: "Undo",
+                title: tr_static!("Undo"),
                 key: Some("z"),
             },
             Entry::Separator,
             Entry::Item {
                 action: Action::Find,
-                title: "Find",
+                title: tr_static!("Find"),
                 key: Some("f"),
             },
         ],
     },
     Menu {
-        title: "View",
+        title: tr_static!("View"),
         entries: &[
             // ⇧⌘M (Ctrl+Shift+M), handled by the window's keys; the
             // shortcut text here has no Shift.
             Entry::Item {
                 action: Action::MiniPlayer,
-                title: "Mini Player",
+                title: tr_static!("Mini Player"),
                 key: None,
             },
             // Opens or closes the karaoke screen from any layout; ⇧⌘K
             // (Ctrl+Shift+K) is the window's key, as for the mini player.
             Entry::Item {
                 action: Action::KaraokeScreen,
-                title: "Karaoke Screen",
+                title: tr_static!("Karaoke Screen"),
                 key: None,
             },
             // F11, the window's key; the line shows it (see entries).
@@ -368,17 +370,17 @@ pub const MENUS: &[Menu] = &[
             // the window's keys; a key here too would zoom twice on macOS.
             Entry::Item {
                 action: Action::ZoomIn,
-                title: "Zoom Waveforms In",
+                title: tr_static!("Zoom Waveforms In"),
                 key: None,
             },
             Entry::Item {
                 action: Action::ZoomOut,
-                title: "Zoom Waveforms Out",
+                title: tr_static!("Zoom Waveforms Out"),
                 key: None,
             },
             Entry::Item {
                 action: Action::ResetZoom,
-                title: "Reset Waveform Zoom",
+                title: tr_static!("Reset Waveform Zoom"),
                 key: None,
             },
             Entry::Separator,
@@ -386,37 +388,37 @@ pub const MENUS: &[Menu] = &[
             // window's keys, as for the zoom.
             Entry::Item {
                 action: Action::TallerWaveforms,
-                title: "Taller Waveforms",
+                title: tr_static!("Taller Waveforms"),
                 key: None,
             },
             Entry::Item {
                 action: Action::ShorterWaveforms,
-                title: "Shorter Waveforms",
+                title: tr_static!("Shorter Waveforms"),
                 key: None,
             },
             Entry::Item {
                 action: Action::ResetWaveformHeight,
-                title: "Reset Waveform Height",
+                title: tr_static!("Reset Waveform Height"),
                 key: None,
             },
             Entry::Separator,
             Entry::Item {
                 action: Action::WaveformLook,
-                title: "Waveform Look…",
+                title: tr_static!("Waveform Look…"),
                 key: None,
             },
         ],
     },
     Menu {
-        title: "Help",
+        title: tr_static!("Help"),
         entries: &[
             Entry::Item {
                 action: Action::Tour,
-                title: "Take the Tour",
+                title: tr_static!("Take the Tour"),
                 key: None,
             },
             Entry::Submenu {
-                title: "Tour Part",
+                title: tr_static!("Tour Part"),
                 entries: &[
                     Entry::Item {
                         action: Action::TourPart0,
@@ -441,7 +443,7 @@ pub const MENUS: &[Menu] = &[
                 ],
             },
             Entry::Submenu {
-                title: "Tutorials",
+                title: tr_static!("Tutorials"),
                 entries: &[
                     Entry::Item {
                         action: Action::Tutorial0,
@@ -472,29 +474,29 @@ pub const MENUS: &[Menu] = &[
             },
             Entry::Item {
                 action: Action::UserGuide,
-                title: "User Guide",
+                title: tr_static!("User Guide"),
                 key: None,
             },
             Entry::Separator,
             Entry::Item {
                 action: Action::ReportProblem,
-                title: "Report a Problem…",
+                title: tr_static!("Report a Problem…"),
                 key: None,
             },
             Entry::Item {
                 action: Action::SuggestFeature,
-                title: "Suggest a Feature…",
+                title: tr_static!("Suggest a Feature…"),
                 key: None,
             },
             Entry::Item {
                 action: Action::ShowLogs,
-                title: "Show Logs and Crash Reports",
+                title: tr_static!("Show Logs and Crash Reports"),
                 key: None,
             },
             Entry::Separator,
             Entry::Item {
                 action: Action::About,
-                title: "About openDJ",
+                title: tr_static!("About openDJ"),
                 key: None,
             },
         ],
@@ -507,17 +509,17 @@ pub const MENUS: &[Menu] = &[
 pub const APP_ITEMS: &[Entry] = &[
     Entry::Item {
         action: Action::Settings,
-        title: "Settings…",
+        title: tr_static!("Settings…"),
         key: Some(","),
     },
     Entry::Item {
         action: Action::CheckForUpdates,
-        title: "Check for Updates Automatically",
+        title: tr_static!("Check for Updates Automatically"),
         key: None,
     },
     Entry::Item {
         action: Action::Quit,
-        title: "Quit",
+        title: tr_static!("Quit"),
         key: Some("q"),
     },
 ];
@@ -616,7 +618,7 @@ pub fn entries() -> Vec<MenuEntry> {
                 }
                 Entry::Submenu { title, entries } => {
                     line.kind = 2;
-                    line.text = (*title).into();
+                    line.text = opendj_i18n::translate(title).into();
                     let at = out.len() as i32;
                     out.push(line);
                     top += LINE_HEIGHT;
@@ -666,7 +668,7 @@ pub fn install(app: &AppWindow) {
         .iter()
         .enumerate()
         .filter(|(m, _)| lines.iter().any(|l| l.menu == *m as i32))
-        .map(|(_, menu)| menu.title.into())
+        .map(|(_, menu)| opendj_i18n::translate(menu.title).into())
         .collect();
     ui.set_menus(ModelRc::new(VecModel::from(titles)));
     // Menus left empty on this platform keep their number, so the lines
@@ -743,7 +745,7 @@ pub fn run(app: &AppWindow, action: Action) {
             let full = !window.is_fullscreen();
             window.set_fullscreen(full);
             let title = if full { EXIT_FULL_SCREEN } else { FULL_SCREEN };
-            set_item(action, Some(title), true);
+            set_item(action, Some(&opendj_i18n::translate(title)), true);
         }
         Action::MidiMap => {
             let map = app.global::<crate::MapMode>();
@@ -940,8 +942,8 @@ fn default_title(action: Action) -> String {
         .iter()
         .find_map(|m| find(m.entries, action))
         .or_else(|| find(APP_ITEMS, action))
+        .map(opendj_i18n::translate)
         .unwrap_or_default()
-        .to_owned()
 }
 
 #[cfg(test)]

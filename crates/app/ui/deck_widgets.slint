@@ -1,5 +1,6 @@
 // Small pieces shared across the deck: menu rows and backgrounds, the
 // Groove-style buttons, PLAY, section rules, note steppers and pad tabs.
+import { ButtonFaces, ButtonFace, FaceArt } from "frames.slint";
 import { Theme } from "theme.slint";
 import { Controls } from "controls.slint";
 import { TourMark } from "tourmark.slint";
@@ -139,10 +140,13 @@ export component PadTab inherits Rectangle {
     border-radius: flush ? 0px : Theme.pad-radius;
     border-top-left-radius: flush ? Theme.corner(2px) : Theme.pad-radius;
     border-top-right-radius: flush ? Theme.corner(2px) : Theme.pad-radius;
-    background: flush && Theme.flat ? (on ? Theme.pad-fill : key)
+    // A skin's tab face.
+    property <bool> skinned: ButtonFaces.tab.plain.art.width > 0;
+    background: skinned ? transparent : flush && Theme.flat ? (on ? Theme.pad-fill : key)
         : flush ? @linear-gradient(180deg, key.brighter(on ? 0.12 : 0.15) 0%, on ? Theme.pad-fill.brighter(0.2) : key.darker(0.08) 100%)
         : on ? Theme.tab-on : ta.has-hover ? Theme.pill-hover : transparent;
-    if flush: Rectangle { x: 2px; y: 0px; width: parent.width - 4px; height: 1px; background: Theme.key-hi; }
+    if skinned: FaceArt { width: parent.width; height: parent.height; face: ButtonFaces.tab; on: root.on; hover: ta.has-hover; pressed: ta.pressed; }
+    if flush && !skinned: Rectangle { x: 2px; y: 0px; width: parent.width - 4px; height: 1px; background: Theme.key-hi; }
     Text {
         x: 4px;
         width: parent.width - 8px;
@@ -183,16 +187,27 @@ export component PlayButton inherits Rectangle {
     property <bool> blink: Controls.paused-blink(group, Controls.blink, Controls.tick);
     // Round in a layout's transport rings.
     in property <length> radius: Theme.radius;
-    border-radius: radius;
+    // A cell of a flush bar (the 4-Deck strips): no box, a green tint that
+    // deepens while playing or blinking.
+    in property <bool> flat: false;
+    border-radius: flat ? 0px : radius;
     property <bool> outlined: playing || blink;
-    border-width: outlined ? 2px : 1px;
+    // A skin's play face (else its plain button face, so PLAY matches
+    // CUE), lit while playing or blinking.
+    property <ButtonFace> face: ButtonFaces.play.plain.art.width > 0 ? ButtonFaces.play : ButtonFaces.button;
+    property <bool> skinned: !flat && face.plain.art.width > 0;
+    border-width: flat || skinned ? 0px : outlined ? 2px : 1px;
     border-color: outlined ? Theme.play-lit : Theme.border;
-    background: touch.pressed ? Theme.control-pressed : Theme.control;
+    background: skinned ? transparent : touch.pressed ? Theme.control-pressed
+        : flat ? Theme.play-lit.with-alpha(outlined ? 0.24 : 0.08) : Theme.control;
+    if skinned: FaceArt { width: parent.width; height: parent.height; face: root.face; on: root.outlined; hover: touch.has-hover; pressed: touch.pressed; }
     Image {
         width: 16px;
         height: 18px;
         source: Icons.deck-play;
-        colorize: playing ? Theme.play-lit : Theme.text;
+        // On a skin's lit face: white on a dark selection, near-black on a light one.
+        colorize: skinned && outlined ? (Theme.selection.to-hsv().value < 0.7 ? Theme.n-ffffff : Theme.f-000000.with-alpha(0.82))
+            : playing || flat ? Theme.play-lit : Theme.text;
     }
     // Shift-click is censor, as SHIFT+PLAY on the DDJ-FLX4: the deck plays
     // backwards while held, then carries on as if it hadn't.

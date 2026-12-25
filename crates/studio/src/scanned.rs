@@ -3,8 +3,7 @@
 //! scans: it reads what openDJ found, so a plug-in that crashes while it is
 //! looked at never takes the studio down either.
 
-use std::path::{Path, PathBuf};
-
+use opendj_plugin_host::Plugin;
 use serde_json::Value;
 
 use crate::clip::{DeviceInfo, PluginFormat, PluginRef};
@@ -21,58 +20,31 @@ pub fn load() -> Vec<DeviceInfo> {
 
 /// The devices a scan list holds (Pure Data patches aren't in it).
 pub fn from_json(v: &Value) -> Vec<DeviceInfo> {
-    let mut out = Vec::new();
-    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
-    for f in list(&v["files"]) {
-        let Some(path) = f["path"].as_str().map(PathBuf::from) else {
-            continue;
-        };
-        let vst3 = is_vst3(&path);
-        for d in list(&f["found"]) {
-            let Some(id) = d["id"].as_str().map(String::from) else {
-                continue;
+    // The list is read in one place, shared with `opendj plugins check`.
+    opendj_plugin_host::scan_list::targets(v)
+        .into_iter()
+        .filter_map(|t| {
+            let format = match t.plugin {
+                Plugin::Vst3 { file, id } => PluginFormat::Vst3File { file, id },
+                Plugin::Clap { file, id } => PluginFormat::Clap { file, id },
+                Plugin::Au { id } => PluginFormat::Au(id),
+                _ => return None,
             };
-            let file = path.clone();
-            let format = if vst3 {
-                PluginFormat::Vst3File { file, id }
-            } else {
-                PluginFormat::Clap { file, id }
-            };
-            out.push(device(&d, format, if vst3 { "VST3" } else { "CLAP" }));
-        }
-    }
-    for d in list(&v["audio_units"]) {
-        let Some(id) = d["id"].as_str() else { continue };
-        out.push(device(&d, PluginFormat::Au(id.into()), "AU"));
-    }
-    out.sort_by_key(|d| (d.name.to_lowercase(), d.kind.clone()));
-    out
-}
-
-fn is_vst3(p: &Path) -> bool {
-    p.extension()
-        .is_some_and(|e| e.eq_ignore_ascii_case("vst3"))
-}
-
-fn device(d: &Value, format: PluginFormat, kind: &str) -> DeviceInfo {
-    let s = |k: &str| d[k].as_str().unwrap_or_default().to_string();
-    let instrument = d["features"]
-        .as_array()
-        .is_some_and(|a| a.iter().any(|f| f.as_str() == Some("instrument")));
-    let name = s("name");
-    DeviceInfo {
-        name: name.clone(),
-        kind: kind.into(),
-        on: true,
-        plugin: Some(PluginRef {
-            name,
-            vendor: s("vendor"),
-            format,
-            instrument,
-            state: None,
-        }),
-        builtin: None,
-    }
+            Some(DeviceInfo {
+                name: t.name.clone(),
+                kind: t.format.into(),
+                on: true,
+                plugin: Some(PluginRef {
+                    name: t.name,
+                    vendor: t.vendor,
+                    format,
+                    instrument: t.instrument,
+                    state: None,
+                }),
+                builtin: None,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

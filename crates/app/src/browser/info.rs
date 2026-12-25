@@ -4,6 +4,7 @@
 //! 2, the gain) only in the library. It also has a preview player for the
 //! headphones, and finds and saves album art.
 
+use opendj_i18n::{tr, tr_str};
 use std::path::Path;
 use std::sync::mpsc::{self, Receiver, Sender};
 
@@ -189,7 +190,7 @@ fn parse_gain(text: &str) -> Result<Option<f32>, String> {
         .ok()
         .filter(|g| (-24.0..=12.0).contains(g))
         .map(Some)
-        .ok_or_else(|| "Gain is a number of dB from -24 to +12.".to_string())
+        .ok_or_else(|| tr!("Gain is a number of dB from -24 to +12."))
 }
 
 fn field(id: &str, label: &str, value: impl Into<SharedString>, kind: i32) -> InfoField {
@@ -215,7 +216,7 @@ fn chips_field(tracks: &[&Track], group: i64, label: &str) -> InfoField {
     let id = Field::Tag(group).name();
     InfoField {
         chips: tag_chips::chip_model(tracks, group),
-        hint: "+ tag".into(),
+        hint: tr!("+ tag").into(),
         ..on(TAGS_TAB, field(&id, label, "", CHIPS))
     }
 }
@@ -310,19 +311,19 @@ fn site_name(url: &str) -> String {
 /// "Your edit · Locked", "rekordbox", "Analysis · Check by ear".
 fn grid_text(info: &opendj_engine::LibraryInfo) -> String {
     let from = match info.grid_from.as_str() {
-        "analysis" => "Analysis".to_string(),
-        "user" => "Your edit".to_string(),
-        "" if info.grid_analysed => "Analysis".to_string(),
-        "" if info.fixed_grid => "Tags or import".to_string(),
+        "analysis" => tr_str!("Analysis").to_string(),
+        "user" => tr!("Your edit"),
+        "" if info.grid_analysed => tr_str!("Analysis").to_string(),
+        "" if info.fixed_grid => tr!("Tags or import"),
         "" => String::new(),
         app => app_name(app),
     };
     let mut out = vec![from];
     if info.grid_locked {
-        out.push("Locked".into());
+        out.push(tr_str!("Locked").into());
     }
     if info.grid_unsure {
-        out.push("Check by ear".into());
+        out.push(tr!("Check by ear"));
     }
     out.retain(|s| !s.is_empty());
     out.join(" · ")
@@ -353,7 +354,13 @@ fn app_name(app: &str) -> String {
 /// groups, grouping and comment) and File (where it is, format, size, when
 /// it was added and where it came from).
 /// The rating is in the panel's header.
-fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<InfoField> {
+fn fields_of(
+    t: &Track,
+    camelot: bool,
+    file_manager: &str,
+    more: bool,
+    place: opendj_library::set_stage::Place,
+) -> Vec<InfoField> {
     let names = query::field_names();
     let text = |id: &str, label: &str, value: &str| field(id, label, value, TEXT);
     let bpm = if t.bpm > 0.0 {
@@ -382,6 +389,18 @@ fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<In
             hint: "8A or Am".into(),
             ..text("key", "KEY", &show_key(&t.key, camelot))
         }),
+        half(field(
+            "",
+            "ENERGY",
+            place.energy.map(|e| e.to_string()).unwrap_or_default(),
+            READ,
+        )),
+        half(field(
+            "",
+            "SET STAGE",
+            place.stage.map_or("", |s| s.label()).to_string(),
+            READ,
+        )),
         half(InfoField {
             hint: "0.0 dB".into(),
             ..text("gain", "GAIN", &gain_text(t.info.gain_db))
@@ -430,7 +449,7 @@ fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<In
         if more {
             ""
         } else {
-            "Label, composer, disc, ISRC"
+            tr_str!("Label, composer, disc, ISRC")
         },
         MORE,
     ));
@@ -442,7 +461,7 @@ fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<In
                 TAGS_TAB,
                 InfoField {
                     menu: true,
-                    hint: "Pick…".into(),
+                    hint: tr_str!("Pick…").into(),
                     ..field(
                         &Field::Tag(g.id).name(),
                         &g.name.to_uppercase(),
@@ -510,8 +529,8 @@ fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<In
             audio.push(format!("{b}-bit"));
         }
         match f.channels {
-            Some(1) => audio.push("Mono".into()),
-            Some(2) => audio.push("Stereo".into()),
+            Some(1) => audio.push(tr_str!("Mono").into()),
+            Some(2) => audio.push(tr_str!("Stereo").into()),
             Some(n) => audio.push(format!("{n} channels")),
             None => {}
         }
@@ -531,7 +550,7 @@ fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<In
         file.push(match link {
             Some(url) => InfoField {
                 hint: url.into(),
-                action: "Open".into(),
+                action: tr_str!("Open").into(),
                 ..field("", "SOURCE", from, LINK)
             },
             None => field("", "SOURCE", from, READ),
@@ -543,8 +562,8 @@ fn fields_of(t: &Track, camelot: bool, file_manager: &str, more: bool) -> Vec<In
     }
     if !t.key.is_empty() {
         let key = match t.info.key_detected {
-            Some(true) => "Analysis",
-            Some(false) => "Tags or import",
+            Some(true) => tr_str!("Analysis"),
+            Some(false) => tr_str!("Tags or import"),
             None => "",
         };
         file.push(field("", "KEY FROM", key, READ));
@@ -855,21 +874,19 @@ fn apply(t: &mut Track, id: &str, value: &str) -> Result<(), String> {
             t.info.disc_number = if v.is_empty() {
                 0
             } else {
-                v.parse()
-                    .map_err(|_| "Disc # is a whole number.".to_string())?
+                v.parse().map_err(|_| tr!("Disc # is a whole number."))?
             }
         }
         tag if tag.starts_with("tag") => match Field::from_name(tag) {
             Some(f @ Field::Tag(_)) => f.set(t, v),
-            _ => return Err(format!("No field {tag}.")),
+            _ => return Err(tr!("No field {}.", tag)),
         },
         "key" => t.key = v,
         "track_number" => {
             t.info.track_number = if v.is_empty() {
                 0
             } else {
-                v.parse()
-                    .map_err(|_| "Track # is a whole number.".to_string())?
+                v.parse().map_err(|_| tr!("Track # is a whole number."))?
             }
         }
         "rating" => t.rating = v.parse::<u8>().unwrap_or(0).min(5),
@@ -1187,7 +1204,13 @@ impl Browser {
         ui.set_artist(t.artist.clone().into());
         ui.set_rating(t.rating as i32);
         let mut fields = first_on_tags(
-            fields_of(t, self.camelot, files::file_manager(), self.info.more),
+            fields_of(
+                t,
+                self.camelot,
+                files::file_manager(),
+                self.info.more,
+                self.places.get(t.id),
+            ),
             self.list_fields(),
         );
         // What a look-up found waits for Apply, as typing does for
@@ -1262,18 +1285,20 @@ impl Browser {
             match writable(&t) {
                 Some(path) => {
                     if let Err(e) = tags::write(path, &file_fields(&t)) {
-                        status = format!("Couldn't write the tags to the file: {e}");
+                        status = tr!("Couldn't write the tags to the file: {}", e);
                     }
                 }
                 None => {
-                    status = "The file isn't on this computer, so only your library has the change."
-                        .into()
+                    status = tr_str!(
+                        "The file isn't on this computer, so only your library has the change."
+                    )
+                    .into()
                 }
             }
         }
         if let Some(db) = &self.db {
             if let Err(e) = db.save_info(t.id, &t) {
-                status = format!("Couldn't save to your library: {e}");
+                status = tr!("Couldn't save to your library: {}", e);
             }
             // Clean-up and Look up online leave what the DJ typed alone.
             if opendj_library::cleanup::Field::from_name(id).is_some() {
@@ -1281,7 +1306,7 @@ impl Browser {
             }
             if id == "bpm" && t.bpm > 0.0 {
                 if let Err(e) = db.save_grid(t.id, &t.beat_grid(), t.bpm) {
-                    status = format!("Couldn't save the beat grid: {e}");
+                    status = tr!("Couldn't save the beat grid: {}", e);
                 }
             }
         }
@@ -1315,7 +1340,7 @@ impl Browser {
                 .iter()
                 .any(|t| writable(t).is_some() || opendj_library::row_id(t.id).is_some()),
         );
-        ui.set_title(format!("{} tracks", tracks.len()).into());
+        ui.set_title(opendj_i18n::trn!("1 track", "{0} tracks", tracks.len()).into());
         ui.set_artist(names_summary(tracks.iter().map(|t| t.artist.as_str())).into());
         let ratings: HashSet<u8> = tracks.iter().map(|t| t.rating).collect();
         ui.set_rating(if ratings.len() == 1 {
@@ -1443,7 +1468,7 @@ impl Browser {
                 }
             }
         }
-        let status = self.make_changes(changes, "edit");
+        let status = self.make_changes(changes, &tr!("edit"));
         if let Some(db) = &self.db {
             for &i in &targets {
                 let id = self.library[i].id;
@@ -1488,18 +1513,17 @@ impl Browser {
             crate::settings::discogs_token(),
         );
         let Some(QueryFor { query, .. }) = query_for(&t, &key, &token) else {
-            let missing = match (blank(&t.artist), blank(&t.title)) {
-                (true, true) => "an artist and a title",
-                (true, false) => "an artist",
-                _ => "a title",
-            };
-            ui.set_status(
-                format!(
-                    "Needs {missing} to search by. Or add an AcoustID key in \
+            let needs = match (blank(&t.artist), blank(&t.title)) {
+                (true, true) => tr!(
+                    "Needs an artist and a title to search by. Or add an AcoustID key in \
                      Settings › Library to match by sound."
-                )
-                .into(),
-            );
+                ),
+                (true, false) => tr!("Needs an artist to search by. Or add an AcoustID key in \
+                     Settings › Library to match by sound."),
+                _ => tr!("Needs a title to search by. Or add an AcoustID key in \
+                     Settings › Library to match by sound."),
+            };
+            ui.set_status(needs.into());
             ui.set_status_ok(false);
             return;
         };
@@ -1518,7 +1542,7 @@ impl Browser {
         }
         self.info.lookup = Some((index, rx));
         ui.set_looking_up(true);
-        ui.set_status("Looking up online…".into());
+        ui.set_status(tr_str!("Looking up online…").into());
         ui.set_status_ok(true);
     }
 
@@ -1563,22 +1587,30 @@ impl Browser {
         let (found, status) = match &result {
             Ok(f) => (
                 Some(f),
-                format!("Found on {} ({:.0}% sure).", f.source, f.score * 100.0),
+                tr!(
+                    "Found on {} ({}% sure).",
+                    f.source,
+                    (f.score * 100.0).round() as i64
+                ),
             ),
-            Err(Miss::NotFound) => (None, "Not found on MusicBrainz.".to_string()),
+            Err(Miss::NotFound) => (None, tr!("Not found on MusicBrainz.")),
             Err(Miss::Unreachable) => {
                 ui.set_status(
+                    tr!(
                     "Couldn't reach MusicBrainz or AcoustID. Check the connection and try again."
-                        .into(),
+                )
+                    .into(),
                 );
                 ui.set_status_ok(false);
                 return;
             }
             Err(Miss::BadKey) => {
                 ui.set_status(
-                    "AcoustID didn't accept the key in Settings › Library. It needs an \
+                    tr!(
+                        "AcoustID didn't accept the key in Settings › Library. It needs an \
                      application key (acoustid.org/new-application), not your user key."
-                        .into(),
+                    )
+                    .into(),
                 );
                 ui.set_status_ok(false);
                 return;
@@ -1683,9 +1715,12 @@ impl Browser {
     /// the cover dialog); it is read on the dialog's thread.
     fn load_cover_file(&mut self) {
         let tx = self.info.picked_tx.clone();
-        crate::prefs::choose_file("Choose a cover picture (JPEG or PNG)", move |path| {
-            let _ = tx.send(coverart::from_file(&path));
-        });
+        crate::prefs::choose_file(
+            tr_str!("Choose a cover picture (JPEG or PNG)"),
+            move |path| {
+                let _ = tx.send(coverart::from_file(&path));
+            },
+        );
     }
 
     /// Puts a picture picked with Load File… first in the cover dialog,
@@ -1731,12 +1766,14 @@ impl Browser {
     /// shows it everywhere the track is; Err says why it couldn't be.
     pub(super) fn keep_cover(&mut self, i: usize, data: &[u8]) -> Result<(), String> {
         let Some(t) = self.library.get(i).cloned() else {
-            return Err("The track is gone.".into());
+            return Err(tr!("The track is gone."));
         };
         let Some(path) = writable(&t) else {
-            return Err("The file isn't on this computer, so the cover can't be saved.".into());
+            return Err(tr!(
+                "The file isn't on this computer, so the cover can't be saved."
+            ));
         };
-        tags::write_cover(path, data).map_err(|e| format!("Couldn't save the cover: {e}"))?;
+        tags::write_cover(path, data).map_err(|e| tr!("Couldn't save the cover: {}", e))?;
         self.adopt(&[i]);
         let t = self.library[i].clone();
         if let Some(db) = &self.db {
@@ -1877,7 +1914,7 @@ mod tests {
         let mut t = track();
         t.info.gain_db = Some(-1.5);
         t.info.play_count = 3;
-        let f = fields_of(&t, true, "Finder", false);
+        let f = fields_of(&t, true, "Finder", false, Default::default());
         let labels = |tab: i32| -> Vec<String> {
             shown_fields(f.clone(), tab)
                 .iter()
@@ -1895,6 +1932,8 @@ mod tests {
                 "YEAR",
                 "BPM",
                 "KEY",
+                "ENERGY",
+                "SET STAGE",
                 "GAIN",
                 "TIME",
                 "TRACK #",
@@ -1923,7 +1962,7 @@ mod tests {
     fn short_fields_share_a_line() {
         let t = track();
         let l = lines(shown_fields(
-            fields_of(&t, true, "Finder", false),
+            fields_of(&t, true, "Finder", false, Default::default()),
             TRACK_TAB,
         ));
         let pairs: Vec<(String, String)> = l
@@ -1936,13 +1975,14 @@ mod tests {
             [
                 ("GENRE", "YEAR"),
                 ("BPM", "KEY"),
+                ("ENERGY", "SET STAGE"),
                 ("GAIN", "TIME"),
                 ("TRACK #", "PLAYS"),
                 ("LAST PLAYED", "")
             ]
             .map(|(a, b)| (a.to_string(), b.to_string()))
         );
-        assert_eq!(l.len(), 10, "four long lines, two columns, then More");
+        assert_eq!(l.len(), 11, "four long lines, two columns, then More");
     }
 
     #[test]
@@ -1951,12 +1991,15 @@ mod tests {
         t.info.label = "Ninja Tune".into();
         t.info.disc_number = 2;
         let labels = |more: bool| -> Vec<String> {
-            shown_fields(fields_of(&t, true, "Finder", more), TRACK_TAB)
-                .iter()
-                .rev()
-                .take(5)
-                .map(|f| f.label.to_string())
-                .collect()
+            shown_fields(
+                fields_of(&t, true, "Finder", more, Default::default()),
+                TRACK_TAB,
+            )
+            .iter()
+            .rev()
+            .take(5)
+            .map(|f| f.label.to_string())
+            .collect()
         };
         assert_eq!(labels(false)[0], "MORE");
         assert_eq!(
@@ -1991,7 +2034,10 @@ mod tests {
         assert_eq!(site_name("https://example.org/x"), "example.org");
         let mut t = track();
         t.info.comment = c.into();
-        let f = shown_fields(fields_of(&t, true, "Finder", false), FILE_TAB);
+        let f = shown_fields(
+            fields_of(&t, true, "Finder", false, Default::default()),
+            FILE_TAB,
+        );
         let source = f.iter().find(|f| f.label == "SOURCE").unwrap();
         assert_eq!(source.value, "YouTube download");
         assert_eq!(source.kind, LINK);
@@ -2014,7 +2060,10 @@ mod tests {
         assert_eq!(grid_text(&info), "rekordbox · Check by ear");
         let mut t = track();
         t.info.key_detected = Some(true);
-        let f = shown_fields(fields_of(&t, true, "Finder", false), FILE_TAB);
+        let f = shown_fields(
+            fields_of(&t, true, "Finder", false, Default::default()),
+            FILE_TAB,
+        );
         let line = |l: &str| f.iter().find(|f| f.label == l).map(|f| f.value.to_string());
         assert_eq!(line("KEY FROM").as_deref(), Some("Analysis"));
         assert!(line("BEATGRID").is_some());
@@ -2046,7 +2095,10 @@ mod tests {
         let mut t = track();
         t.source = Source::File("/m/Downloaded/YouTube/Bonobo - Kerala.m4a".into());
         t.info.missing = true;
-        let f = shown_fields(fields_of(&t, true, "Finder", false), FILE_TAB);
+        let f = shown_fields(
+            fields_of(&t, true, "Finder", false, Default::default()),
+            FILE_TAB,
+        );
         let labels: Vec<String> = f.iter().map(|f| f.label.to_string()).collect();
         assert_eq!(
             labels,

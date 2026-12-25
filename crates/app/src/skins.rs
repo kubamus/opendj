@@ -17,6 +17,7 @@
 //! the values changed, for every skin or the one in use (SkinsUi in
 //! skins.slint).
 
+use opendj_i18n::{tr, tr_static, tr_static_in};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::SystemTime;
@@ -64,6 +65,11 @@ thread_local! {
     static ICON_MAP: RefCell<Option<Vec<u16>>> = const { RefCell::new(None) };
 }
 
+/// The colours set last (Theme tokens in `opendj_skin::NAMES` order).
+pub fn current_colors() -> Vec<slint::Color> {
+    CURRENT.with_borrow(Clone::clone)
+}
+
 /// The colours just set, for Inspect.
 pub fn set_current(colors: &[slint::Color]) {
     CURRENT.with_borrow_mut(|c| *c = colors.to_vec());
@@ -72,7 +78,12 @@ pub fn set_current(colors: &[slint::Color]) {
 /// The settings keys, in Settings' order: Dark, Light, High contrast dark,
 /// High contrast light.
 pub const KEYS: [&str; 4] = ["skin_dark", "skin_light", "skin_hc_dark", "skin_hc_light"];
-const TITLES: [&str; 4] = ["Dark", "Light", "High contrast dark", "High contrast light"];
+const TITLES: [&str; 4] = [
+    tr_static!("Dark"),
+    tr_static_in!("theme", "Light"),
+    tr_static!("High contrast dark"),
+    tr_static!("High contrast light"),
+];
 const BUILTIN: &str = "builtin";
 
 /// A Settings choice: `None` for no choice (the built-in look, or the same
@@ -539,6 +550,11 @@ pub fn active_assets(light: bool) -> Assets {
     with_active(light, |k| (k.icons.clone(), k.faces.clone())).unwrap_or_default()
 }
 
+/// The skin in use's frames and button faces for Dark or Light.
+pub fn active_art(light: bool) -> (Vec<opendj_skin::Art>, Vec<opendj_skin::Art>) {
+    with_active(light, |k| (k.frames.clone(), k.buttons.clone())).unwrap_or_default()
+}
+
 /// The skin in use's logo for Dark or Light (SVG or PNG bytes) and the
 /// places it shows ("jog", "deck-art").
 pub fn skin_logo(light: bool) -> Option<(Vec<u8>, Vec<String>)> {
@@ -689,16 +705,16 @@ fn strings(v: Vec<String>) -> ModelRc<SharedString> {
 /// One slot's choices: their names, and what each picks.
 fn slot_choices(slot: usize) -> (Vec<String>, Vec<Pick>) {
     let light = slot % 2 == 1;
-    let base = if light { "Light" } else { "Dark" };
+    let base = opendj_i18n::translate_here("theme", if light { "Light" } else { "Dark" });
     let mut names = Vec::new();
     let mut picks = Vec::new();
     if slot >= 2 {
-        names.push(format!("Same as {base}"));
+        names.push(tr!("Same as {}", base));
         picks.push(None);
-        names.push(format!("Built-in {base}"));
+        names.push(tr!("Built-in {}", base));
         picks.push(Some((BUILTIN.to_string(), String::new())));
     } else {
-        names.push(format!("Built-in {base}"));
+        names.push(tr!("Built-in {}", base));
         picks.push(None);
     }
     STATE.with_borrow(|s| {
@@ -727,7 +743,7 @@ fn builtin_card(light: bool) -> SkinCard {
     SkinCard {
         id: BUILTIN.into(),
         name: "openDJ".into(),
-        what: "The default look · Dark + Light".into(),
+        what: tr!("The default look · Dark + Light").into(),
         look: look(&colors_for(None, &Overrides::default(), light)),
         can_uninstall: false,
         bundled: true,
@@ -863,7 +879,7 @@ pub fn refresh_ui(app: &AppWindow) {
             .and_then(|(id, scheme)| scheme_over(&id, &scheme, light).map(|o| (Some(id), o)))
             .unwrap_or_default();
         slots.push(SkinSlot {
-            title: TITLES[slot].into(),
+            title: opendj_i18n::translate_here("theme", TITLES[slot]).into(),
             choices: strings(names),
             chosen: chosen as i32,
             look: look(&colors_for(id.as_deref(), &over, light)),
@@ -880,7 +896,7 @@ pub fn refresh_ui(app: &AppWindow) {
         .map(|k| {
             let mut by = Vec::new();
             if k.bundled {
-                by.push("Comes with openDJ".to_string());
+                by.push(tr!("Comes with openDJ"));
             } else if !k.author.is_empty() {
                 by.push(format!("by {}", k.author));
             }
@@ -926,7 +942,12 @@ fn refresh_tweaks_ui(app: &AppWindow) {
         .and_then(|id| {
             STATE.with_borrow(|s| s.skins.iter().find(|k| &k.id == id).map(|k| k.name.clone()))
         })
-        .unwrap_or_else(|| format!("Built-in {}", if light { "Light" } else { "Dark" }));
+        .unwrap_or_else(|| {
+            tr!(
+                "Built-in {}",
+                opendj_i18n::translate_here("theme", if light { "Light" } else { "Dark" })
+            )
+        });
     let (labels, t, this) = STATE.with_borrow_mut(|s| {
         let section = if s.tweak_this_skin {
             Some(
@@ -1033,7 +1054,7 @@ pub fn install_ui(app: &AppWindow) {
             Err(e) => {
                 eprintln!("skins: make a copy: {e}");
                 app.global::<SkinsUi>()
-                    .set_note(format!("Couldn't make a copy: {e}").into());
+                    .set_note(tr!("Couldn't make a copy: {}", e).into());
             }
         }
     });
@@ -1074,7 +1095,7 @@ pub fn install_ui(app: &AppWindow) {
         if let Err(e) = uninstall(&app, &id) {
             eprintln!("skins: uninstall {id}: {e}");
             app.global::<SkinsUi>()
-                .set_note(format!("Couldn't uninstall the skin: {e}").into());
+                .set_note(tr!("Couldn't uninstall the skin: {}", e).into());
         }
         crate::gallery::refresh(&app);
     });
@@ -1174,9 +1195,11 @@ pub fn install_ui(app: &AppWindow) {
     }
     if safe() {
         ui.set_note(
-            "Started with the built-in look (Shift held or --default-skin). \
+            tr!(
+                "Started with the built-in look (Shift held or --default-skin). \
              Your skins and tweaks are back at the next start."
-                .into(),
+            )
+            .into(),
         );
     }
     let weak = app.as_weak();
@@ -1289,7 +1312,7 @@ fn snapshot_soon(app: &AppWindow) {
             Err(e) => {
                 eprintln!("skins: inspect can't read the window: {e}");
                 app.global::<SkinInspect>()
-                    .set_text("This graphics driver can't show the window's colours.".into());
+                    .set_text(tr!("This graphics driver can't show the window's colours.").into());
             }
         }
     });
@@ -1433,6 +1456,35 @@ fn assets_line(s: &opendj_skin::Skin) -> Option<String> {
             names.join(", ")
         ));
     }
+    if !s.frames.is_empty() {
+        let names: Vec<&str> = s.frames.iter().map(|a| a.name.as_str()).collect();
+        parts.push(format!(
+            "{} ({})",
+            plural(s.frames.len(), "frame", "frames"),
+            names.join(", ")
+        ));
+    }
+    if !s.buttons.is_empty() {
+        // One per button, with its states: "button +on +pressed".
+        let mut faces: Vec<String> = Vec::new();
+        for b in opendj_skin::BUTTONS {
+            let has = |n: &str| s.buttons.iter().any(|a| a.name == n);
+            if !has(b) {
+                continue;
+            }
+            let states: Vec<String> = opendj_skin::BUTTON_STATES
+                .iter()
+                .filter(|st| has(&format!("{b}-{st}")))
+                .map(|st| format!(" +{st}"))
+                .collect();
+            faces.push(format!("{b}{}", states.concat()));
+        }
+        parts.push(format!(
+            "{} ({})",
+            plural(faces.len(), "button face", "button faces"),
+            faces.join(", ")
+        ));
+    }
     let mut fonts = Vec::new();
     if let Some(f) = &s.ui_font {
         fonts.push(format!("ui {f}"));
@@ -1444,7 +1496,24 @@ fn assets_line(s: &opendj_skin::Skin) -> Option<String> {
         parts.push(format!("fonts ({})", fonts.join(", ")));
     }
     if !s.layouts.is_empty() {
-        let names: Vec<&str> = s.layouts.iter().map(|l| l.name.as_str()).collect();
+        // A layout with a deck canvas says so: "Console with a deck canvas of 10 parts".
+        let names: Vec<String> = s
+            .layouts
+            .iter()
+            .map(|l| match &l.deck.canvas {
+                Some(c) => format!(
+                    "{} with a deck canvas of {}{}",
+                    l.name,
+                    plural(c.places.len(), "part", "parts"),
+                    if c.art.is_some() {
+                        " on a background"
+                    } else {
+                        ""
+                    }
+                ),
+                None => l.name.clone(),
+            })
+            .collect();
         parts.push(format!(
             "{} ({})",
             plural(s.layouts.len(), "layout", "layouts"),
@@ -1458,7 +1527,7 @@ fn assets_line(s: &opendj_skin::Skin) -> Option<String> {
     if let Some(l) = &s.logo {
         parts.push(format!("logo ({})", l.show.join(", ")));
     }
-    (!parts.is_empty()).then(|| format!("Assets: {}", parts.join(", ")))
+    (!parts.is_empty()).then(|| tr!("Assets: {}", parts.join(", ")))
 }
 
 fn validate_command(target: &str) -> i32 {
@@ -1526,6 +1595,24 @@ fn validate_command(target: &str) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn validate_lists_frames_and_button_faces() {
+        let circuit = opendj_skin::bundled()
+            .into_iter()
+            .find(|s| s.id == "opendj.circuit")
+            .unwrap();
+        let line = assets_line(&circuit).unwrap();
+        assert!(line.contains("3 frames (deck, fx-slot, mixer)"), "{line}");
+        assert!(
+            line.contains("3 button faces (button +hover +on +pressed, pad +on, tab +on)"),
+            "{line}"
+        );
+        assert!(
+            line.contains("Circuit Console with a deck canvas of 10 parts on a background"),
+            "{line}"
+        );
+    }
 
     #[test]
     fn one_skin_for_both_appearances_and_the_old_keys_move() {

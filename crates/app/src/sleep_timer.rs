@@ -3,6 +3,7 @@
 //! when the track playing now ends, with Automix switched off so nothing
 //! mixes in after it. Runs on the UI thread a few times a second.
 
+use opendj_i18n::tr;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -116,7 +117,7 @@ impl Sleep {
                         c.set(start * fade_level(FADE - rest));
                     }
                 }
-                (true, format!("Stops in {}", left(rest)))
+                (true, tr!("Stops in {}", left(rest)))
             }
             Timer::EndOfTrack(deck, id) => {
                 let playing = self
@@ -132,7 +133,7 @@ impl Sleep {
                     self.stop();
                     return (false, String::new());
                 }
-                (true, "Stops after this track".into())
+                (true, tr!("Stops after this track"))
             }
         }
     }

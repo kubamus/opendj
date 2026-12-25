@@ -7,6 +7,7 @@
 //! audio is added where it is, and zips nobody recognises are left alone,
 //! so a sample pack in Downloads doesn't flood the library.
 
+use opendj_i18n::{tr, trn};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -184,10 +185,14 @@ impl Worker {
     fn status(&self) {
         let dir = self.watcher.dir.display();
         let text = match (self.on, self.imported) {
-            (false, _) => format!("Off. Turn it on to import from {dir}."),
-            (true, 0) => format!("Watching {dir}"),
-            (true, 1) => format!("Watching {dir} · 1 track imported"),
-            (true, n) => format!("Watching {dir} · {n} tracks imported"),
+            (false, _) => tr!("Off. Turn it on to import from {}.", dir),
+            (true, 0) => tr!("Watching {}", dir),
+            (true, n) => trn!(
+                "Watching {1} · {0} track imported",
+                "Watching {1} · {0} tracks imported",
+                n,
+                dir
+            ),
         };
         let _ = self.tx.send(Event::Status(text));
     }

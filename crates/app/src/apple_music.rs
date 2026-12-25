@@ -17,6 +17,7 @@
 //! Network calls run on a worker thread, which speaks the same [`Request`]s
 //! and [`Event`]s as Spotify's.
 
+use opendj_i18n::tr;
 use std::net::TcpListener;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -103,12 +104,12 @@ impl Key {
     /// A developer token signed with the key.
     fn developer_token(&self) -> Result<String, String> {
         if self.team.is_empty() || self.id.is_empty() || self.path.is_empty() {
-            return Err(
-                "Enter your Team ID, MusicKit Key ID and the path to its .p8 file first.".into(),
-            );
+            return Err(tr!(
+                "Enter your Team ID, MusicKit Key ID and the path to its .p8 file first."
+            ));
         }
         let pem = std::fs::read_to_string(expand_home(&self.path))
-            .map_err(|e| format!("Couldn't read the key file {}: {e}", self.path))?;
+            .map_err(|e| tr!("Couldn't read the key file {}: {}", self.path, e))?;
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs())
@@ -134,10 +135,10 @@ fn sign_jwt(pem: &str, team: &str, key_id: &str, now: u64) -> Result<String, Str
         .collect();
     let der = STANDARD
         .decode(der)
-        .map_err(|_| "The key file isn't a .p8 key.".to_string())?;
+        .map_err(|_| tr!("The key file isn't a .p8 key."))?;
     let rng = SystemRandom::new();
     let key = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &der, &rng)
-        .map_err(|_| "The key file isn't a MusicKit .p8 key.".to_string())?;
+        .map_err(|_| tr!("The key file isn't a MusicKit .p8 key."))?;
     let header = json!({ "alg": "ES256", "kid": key_id });
     let claims = json!({ "iss": team, "iat": now, "exp": now + TOKEN_LIFETIME });
     let signing_input = format!(
@@ -147,7 +148,7 @@ fn sign_jwt(pem: &str, team: &str, key_id: &str, now: u64) -> Result<String, Str
     );
     let signature = key
         .sign(&rng, signing_input.as_bytes())
-        .map_err(|_| "Couldn't sign with the key.".to_string())?;
+        .map_err(|_| tr!("Couldn't sign with the key."))?;
     Ok(format!(
         "{signing_input}.{}",
         URL_SAFE_NO_PAD.encode(signature.as_ref())
@@ -191,7 +192,7 @@ impl Worker {
             self.saved_key = Key::from_saved(saved);
         }
         if let Some(saved) = saved.filter(|s| !s.refresh_token.is_empty()) {
-            self.emit(Event::Status("Signing in…".into()));
+            self.emit(Event::Status(tr!("Signing in…")));
             let key = Key::from_saved(&saved);
             let result = key.developer_token().and_then(|developer_token| {
                 self.session = Some(Session {
@@ -203,7 +204,7 @@ impl Worker {
             });
             if let Err(e) = result {
                 self.session = None;
-                self.emit(Event::SignInFailed(format!("Couldn't sign in again: {e}")));
+                self.emit(Event::SignInFailed(tr!("Couldn't sign in again: {}", e)));
             }
         }
         for request in requests {
@@ -228,16 +229,16 @@ impl Worker {
                 Request::Playlists => {
                     let result = match self.session {
                         Some(_) => self.connected(),
-                        None => Err("Not signed in".into()),
+                        None => Err(tr!("Not signed in")),
                     };
                     if let Err(e) = result {
-                        self.emit(Event::SignInFailed(format!("Couldn't refresh: {e}")));
+                        self.emit(Event::SignInFailed(tr!("Couldn't refresh: {}", e)));
                     }
                 }
                 // Only Spotify makes playlists.
                 Request::Export { list, .. } => self.emit(Event::ExportFailed {
                     list,
-                    error: "Only Spotify can be exported to.".into(),
+                    error: tr!("Only Spotify can be exported to."),
                 }),
                 // Only TIDAL browses through an add-on, or searches the
                 // catalog.
@@ -288,15 +289,20 @@ impl Worker {
     /// Signs a developer token, then has the DJ sign in on openDJ's page.
     fn login(&mut self, key: Key) -> Result<Session, String> {
         let developer_token = key.developer_token()?;
-        let listener = TcpListener::bind(("127.0.0.1", PORT))
-            .map_err(|e| format!("Couldn't listen on port {PORT} for Apple Music's reply: {e}"))?;
+        let listener = TcpListener::bind(("127.0.0.1", PORT)).map_err(|e| {
+            tr!(
+                "Couldn't listen on port {} for Apple Music's reply: {}",
+                PORT,
+                e
+            )
+        })?;
         let state = random_token(12);
         let page = sign_in_page(&developer_token, &state);
         let url = format!("http://127.0.0.1:{PORT}/start");
         if !open_in_browser(&url) {
             eprintln!("Open this address to sign in to Apple Music: {url}");
         }
-        self.emit(Event::Status("Finish signing in in your browser…".into()));
+        self.emit(Event::Status(tr!("Finish signing in in your browser…")));
         let user_token = wait_for_code_after(&listener, &state, "Apple Music", Some(&page))?;
         key.saved(&user_token).store(SAVED);
         self.saved_key = key.clone();
@@ -315,7 +321,7 @@ impl Worker {
             let s = self
                 .session
                 .as_ref()
-                .ok_or("Not signed in to Apple Music")?;
+                .ok_or_else(|| tr!("Not signed in to Apple Music"))?;
             let mut response = self
                 .agent
                 .get(url)
@@ -349,7 +355,7 @@ impl Worker {
                 _ => return Err(error_message(status, &body)),
             }
         }
-        Err("Apple Music kept refusing the request".into())
+        Err(tr!("Apple Music kept refusing the request"))
     }
 
     /// Follows `next` until the end or `max` items.
@@ -379,9 +385,9 @@ fn error_message(status: u16, body: &Value) -> String {
         .as_str()
         .or(body["errors"][0]["title"].as_str());
     match (status, detail) {
-        (401 | 403, _) => "Apple Music signed you out. Sign in again.".into(),
-        (_, Some(d)) => format!("Apple Music said: {d}"),
-        _ => format!("Apple Music answered {status}"),
+        (401 | 403, _) => tr!("Apple Music signed you out. Sign in again."),
+        (_, Some(d)) => tr!("Apple Music said: {}", d),
+        _ => tr!("Apple Music answered {}", status),
     }
 }
 

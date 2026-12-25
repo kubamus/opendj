@@ -10,6 +10,9 @@ base64 = "0.22"
 chrono = { version = "0.4.45", default-features = false, features = ["clock"] }
 getrandom = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+# Skin frames and button faces drawn to pixels for nine-slice stretching
+# (skin_frames.rs); the same resvg Slint draws SVGs with.
+resvg = { version = "0.48.1", default-features = false }
 # Media keys and the system's Now Playing: MPNowPlayingInfoCenter on macOS,
 # SystemMediaTransportControls on Windows, MPRIS over pure-Rust zbus on Linux.
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
@@ -18,6 +21,7 @@ opendj-control = { path = "../control" }
 opendj-controllers = { path = "../controllers" }
 opendj-script = { path = "../script" }
 opendj-skin = { path = "../skin" }
+opendj-i18n = { path = "../i18n" }
 opendj-engine = { path = "../engine" }
 # The Session: openDJ Studio's clips on a channel of their own, without
 # Ableton Link (it follows the master deck).

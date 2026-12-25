@@ -8,7 +8,7 @@ Previewing an effect before the crowd hears it, and choosing pre- or post-fader 
 
 ## What Changes
 
-- Each deck FX unit can be pre- or post-fader.
+- Each deck FX unit can be pre- or post-fader (now in `add-fx-trails`, v0.9.9).
 - A headphone-only mode: the effect is heard in the cue mix only until switched to the master.
 
 ## Capabilities

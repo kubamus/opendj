@@ -4,6 +4,7 @@
 //! are kept in settings.json and handed to the engine's clock thread (see
 //! `opendj_engine::midi_clock`). CLOCK OUT itself is in the MASTER panel.
 
+use opendj_i18n::tr;
 use std::sync::OnceLock;
 
 use opendj_control::ControlRegistry;
@@ -158,8 +159,12 @@ pub fn items() -> Vec<PrefItem> {
             ..row(
                 &format!("{PORT}{i}"),
                 15,
-                &format!("Output {}", i + 1),
-                if missing { "Not connected" } else { "" },
+                &tr!("Output {}", i + 1),
+                &if missing {
+                    tr!("Not connected")
+                } else {
+                    String::new()
+                },
             )
         });
         items.push(PrefItem {
@@ -171,20 +176,16 @@ pub fn items() -> Vec<PrefItem> {
             ..row(
                 &format!("{OFFSET}{i}"),
                 1,
-                "Offset",
-                "+ when the gear plays early, − when it plays late.",
+                &tr!("Offset"),
+                &tr!("+ when the gear plays early, − when it plays late."),
             )
         });
     }
     items.push(row(
         ADD,
         14,
-        "Add output",
-        if outputs.is_empty() {
-            "Send clock to drum machines, synths or other apps. Turn it on with CLOCK OUT in the MASTER panel."
-        } else {
-            ""
-        },
+        &tr!("Add output"),
+        &if outputs.is_empty() { tr!("Send clock to drum machines, synths or other apps. Turn it on with CLOCK OUT in the MASTER panel.") } else { String::new() },
     ));
     // Clock in: a drum machine or another app leading the decks.
     let input = saved_input();
@@ -204,11 +205,11 @@ pub fn items() -> Vec<PrefItem> {
         ..row(
             INPUT,
             1,
-            "Clock input",
-            if not_open {
-                "Not connected"
+            &tr!("Clock input"),
+            &if not_open {
+                tr!("Not connected")
             } else {
-                "Decks follow it with SYNC follows: Clock in the MASTER panel."
+                tr!("Decks follow it with SYNC follows: Clock in the MASTER panel.")
             },
         )
     });
@@ -217,8 +218,8 @@ pub fn items() -> Vec<PrefItem> {
         ..row(
             KEEP_RUNNING,
             0,
-            "Keep running when the decks stop",
-            "Off sends Stop to the gear.",
+            &tr!("Keep running when the decks stop"),
+            &tr!("Off sends Stop to the gear."),
         )
     });
     items
