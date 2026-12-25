@@ -24,8 +24,10 @@ export global LayoutStyle {
     // Play and CUE: 0 buttons under the jog, 1 round buttons beside it.
     in property <int> transport: 0;
     // The tempo fader: 0 at the deck's outer edge, 1 thin beside the jog,
-    // 2 hidden.
+    // 2 hidden, 3 at the outer edge with its range ("±8%") under it.
     in property <int> tempo: 0;
+    out property <bool> tempo-edge: tempo == 0 || tempo == 3;
+    out property <bool> tempo-range: tempo == 3;
     // The jog shows the BPM in its centre.
     in property <bool> jog-bpm: true;
     // The 2-Deck mixer's knobs down each side, top to bottom: 0 high,

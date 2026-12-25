@@ -88,6 +88,7 @@ pub fn set_style(
     ui.set_tempo(match d.tempo.as_deref() {
         Some("beside-jog") => 1,
         Some("hidden") => 2,
+        Some("edge-range") => 3,
         _ => 0,
     });
     ui.set_jog_bpm(d.jog_bpm.unwrap_or(true));

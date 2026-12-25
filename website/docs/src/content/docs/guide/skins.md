@@ -440,9 +440,10 @@ controls = "band.mic.show"
   `medium`, `large` or `xl`) and `slots` for the sampler (8 or 16).
 - `[deck]` picks a built-in style for each deck part: `pads` (`tiles` or
   `bars`), `pad-times`, `transport` (`buttons` or `rings` beside the jog),
-  `jog-bpm`, `tempo` (`edge`, `beside-jog` or `hidden`) and `header`, the
-  labelled buttons in each deck's header (`key-sync`, `beat-sync`,
-  `master`).
+  `jog-bpm`, `tempo` (`edge`, `edge-range`, `beside-jog` or `hidden`) and
+  `header`, the labelled buttons in each deck's header (`key-sync`,
+  `beat-sync`, `master`). `edge-range` is `edge` with the fader's range
+  (**±8%**) under it; click it to pick another.
 - `[mixer] knobs` sets the mixer's knob rows from `trim`, `high`, `mid`,
   `low` and `filter`.
 - Each `[[option]]` shows under **Settings › Appearance › Skins › Adjust

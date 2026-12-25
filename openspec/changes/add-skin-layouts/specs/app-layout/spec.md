@@ -11,6 +11,10 @@ A skin SHALL be able to hold layout files that start from a built-in layout and 
 - **WHEN** a layout sets `pads = "bars"` and `pad-times = false`
 - **THEN** each deck's hot cues show as solid bars in their cue colours without times, and every other deck part keeps the base layout's style
 
+#### Scenario: Tempo range under the fader
+- **WHEN** a 2-Deck layout sets `tempo = "edge-range"`
+- **THEN** each deck shows its tempo fader's range (such as ±8%) under the fader, and a click on it lists the ranges; with `edge` the tempo column stays as in the built-in layout
+
 #### Scenario: A layout option
 - **WHEN** the layout showing has an option `sampler` (a switch on `band.sampler.show`) and the DJ turns it off in Settings › Appearance
 - **THEN** the sampler strip hides, and it stays hidden the next time that layout shows

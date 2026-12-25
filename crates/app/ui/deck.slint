@@ -304,21 +304,21 @@ export component Deck inherits Rectangle {
                     HorizontalLayout {
                         vertical-stretch: 1;
                         spacing: 0px;
-                        if !mirrored && LayoutStyle.tempo == 0: VerticalLayout {
+                        if !mirrored && LayoutStyle.tempo-edge: VerticalLayout {
                             width: 82px;
-                            padding-top: 6px;
-                            padding-bottom: 5px;
+                            padding-top: LayoutStyle.tempo-range ? 6px : 7px;
+                            padding-bottom: LayoutStyle.tempo-range ? 5px : 8px;
                             alignment: stretch;
-                            HorizontalLayout { alignment: center; vertical-stretch: 1; Pitch { group: group; info: info; tint: tint; sync: false; } }
+                            HorizontalLayout { alignment: center; vertical-stretch: 1; Pitch { group: group; info: info; tint: tint; sync: false; show-range: LayoutStyle.tempo-range; } }
                         }
-                        if !mirrored && LayoutStyle.tempo == 0: Rectangle { width: 1px; background: Theme.key-bed; }
+                        if !mirrored && LayoutStyle.tempo-edge: Rectangle { width: 1px; background: Theme.key-bed; }
                         pads := Pads { deck: deck; group: group; info: info; flush: true; mirrored: mirrored; two: LibraryEdit.window-width >= 2000px; horizontal-stretch: 1; }
-                        if mirrored && LayoutStyle.tempo == 0: Rectangle { width: 1px; background: Theme.key-bed; }
-                        if mirrored && LayoutStyle.tempo == 0: VerticalLayout {
+                        if mirrored && LayoutStyle.tempo-edge: Rectangle { width: 1px; background: Theme.key-bed; }
+                        if mirrored && LayoutStyle.tempo-edge: VerticalLayout {
                             width: 82px;
-                            padding-top: 6px;
-                            padding-bottom: 5px;
-                            HorizontalLayout { alignment: center; vertical-stretch: 1; Pitch { group: group; info: info; tint: tint; mirrored: true; sync: false; } }
+                            padding-top: LayoutStyle.tempo-range ? 6px : 7px;
+                            padding-bottom: LayoutStyle.tempo-range ? 5px : 8px;
+                            HorizontalLayout { alignment: center; vertical-stretch: 1; Pitch { group: group; info: info; tint: tint; mirrored: true; sync: false; show-range: LayoutStyle.tempo-range; } }
                         }
                     }
                     DeckBar { deck: deck; group: group; info: info; tint: tint; mirrored: mirrored; hotcues: pads.on-hotcues; }

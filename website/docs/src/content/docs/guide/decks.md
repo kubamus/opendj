@@ -395,13 +395,13 @@ Click a deck's tempo % (over the tempo fader in 2-Deck, beside SYNC in
 
 In 4-Deck the menu has **KEY LOCK**, **QUANTIZE** and **RESET**.
 
-**Range** shows how far the tempo fader goes either way — in 2-Deck the
-selected range (**±8%**, **±16%**, …) also sits directly under the tempo
-fader — and a click lists the ranges: **4%**, **6%**, **8%**, **10%**,
-**16%**, **24%**, **50%** and **100%**, the current one ticked. The new
-range applies to that deck straight away and the tempo stays where it is:
-the fader moves to match, or goes to its end when the tempo doesn't fit
-the new range.
+**Range** shows how far the tempo fader goes either way, and a
+click lists the ranges: **4%**, **6%**, **8%**, **10%**, **16%**, **24%**,
+**50%** and **100%**, the current one ticked. The new range applies to that
+deck straight away and the tempo stays where it is: the fader moves to
+match, or goes to its end when the tempo doesn't fit the new range. A
+[skin layout](skins.md#layouts) can also show the range (**±8%**) right under
+the tempo fader, where a click lists the same ranges.
 **Settings › Decks › Tempo fader range** sets the range every deck starts
 with, and changing it there also changes every deck's range the same way.
 Custom controller mappings can set a deck's range the same way with

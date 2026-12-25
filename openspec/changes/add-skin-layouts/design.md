@@ -22,7 +22,7 @@ pads = "bars"                 # tiles | bars
 pad-times = false
 transport = "rings"           # buttons | rings
 jog-bpm = true
-tempo = "beside-jog"          # edge | beside-jog | hidden
+tempo = "beside-jog"          # edge | edge-range | beside-jog | hidden
 
 [mixer]
 knobs = ["trim", "high", "mid", "low", "filter"]

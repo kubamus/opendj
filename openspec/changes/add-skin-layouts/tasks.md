@@ -22,6 +22,7 @@
 - [x] 4.2 Deck header buttons chosen by the layout (Key sync, Beat sync, Master)
 - [x] 4.3 Transport rings beside the jog, BPM inside the jog, tempo fader beside the jog
 - [x] 4.4 Mixer knob rows chosen by the layout (2-Deck mixer: gain and the four side knobs)
+- [x] 4.5 Tempo fader at the edge with its range under it (`tempo = "edge-range"`)
 
 ## 5. Options and sharing
 

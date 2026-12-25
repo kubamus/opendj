@@ -362,7 +362,8 @@ controls = "band.mic.show"
   (`small`, `medium`, `large`, `xl`); `slots` for `sampler` only (8 or 16).
 - `[deck]`: `pads` (`tiles`, `bars`), `pad-times` (true/false),
   `transport` (`buttons`, `rings`), `jog-bpm` (true/false), `tempo`
-  (`edge`, `beside-jog`, `hidden`), `header` (a list from `key-sync`,
+  (`edge`, `edge-range` (`edge` with the fader's range, ±8%, as a button
+  under it), `beside-jog`, `hidden`), `header` (a list from `key-sync`,
   `beat-sync`, `master`).
 - `[mixer] knobs`: a list from `trim`, `high`, `mid`, `low`, `filter`.
 - `[[option]]`: shown in Settings while the layout shows. `id`, `label`,

@@ -1,9 +1,9 @@
 #:schema https://opendj.app/schema/skin/1/skin.json
 id = "opendj.phosphor"
 name = "Phosphor"
-version = "1.0.0"
+version = "1.1.0"
 author = "openDJ"
-description = "Green phosphor on black, monospaced readouts and a tall-waveform layout."
+description = "Green phosphor on black, monospaced readouts, a tall-waveform layout and one with the tempo range under the fader."
 license = "CC0-1.0"
 skin_api = 1
 base = "dark"

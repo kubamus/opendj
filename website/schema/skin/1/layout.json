@@ -272,6 +272,7 @@
         "tempo": {
           "enum": [
             "edge",
+            "edge-range",
             "beside-jog",
             "hidden"
           ]

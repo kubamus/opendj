@@ -38,7 +38,7 @@ pub const MIXER_KNOBS: [&str; 5] = ["trim", "high", "mid", "low", "filter"];
 const DECK_CHOICES: [(&str, &[&str]); 3] = [
     ("pads", &["tiles", "bars"]),
     ("transport", &["buttons", "rings"]),
-    ("tempo", &["edge", "beside-jog", "hidden"]),
+    ("tempo", &["edge", "edge-range", "beside-jog", "hidden"]),
 ];
 
 /// The `[deck]` keys that are switches.
@@ -607,6 +607,14 @@ controls = "band.sampler.show"
         assert_eq!(l.mixer_knobs.as_ref().unwrap().len(), 5);
         assert_eq!(l.options[0].controls, "band.sampler.show");
         assert_eq!(l.options[0].default, "true");
+    }
+
+    #[test]
+    fn tempo_takes_the_range_style() {
+        let text = "name = \"X\"\nbase = \"2-deck\"\n[deck]\ntempo = \"edge-range\"\n";
+        let (l, w) = parse_layout("layouts/x.toml", text).unwrap();
+        assert!(w.is_empty(), "{w:?}");
+        assert_eq!(l.deck.tempo.as_deref(), Some("edge-range"));
     }
 
     #[test]
