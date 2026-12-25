@@ -1,8 +1,12 @@
 #:schema https://opendj.app/schema/skin/1/layout.json
-# Phosphor Tempo Range: the usual 2-Deck with each tempo fader's range
-# (±8%) under it; click it to pick another.
+# Phosphor Tempo Range: the usual 2-Deck, waveforms at medium
+# height, with each tempo fader's range (±8%) under it; click it to pick
+# another.
 name = "Phosphor Tempo Range"
 base = "2-deck"
+
+[band.waveforms]
+height = "medium"
 
 [deck]
 tempo = "edge-range"
