@@ -116,14 +116,24 @@ One-time setup:
    secret `SIGNPATH_API_TOKEN` (the token) and the variable
    `SIGNPATH_ORGANIZATION_ID` (the organization id from SignPath's URLs).
    Optional variables: `SIGNPATH_PROJECT_SLUG` (default `opendj`) and
-   `SIGNPATH_SIGNING_POLICY` (default `test-signing`).
+   `SIGNPATH_SIGNING_POLICY` (the policy for tagged releases, default
+   `test-signing`; nightlies always use `test-signing`).
 8. Run Actions > Release > Run workflow on main to publish a nightly and
    check that the job's last signing step lists both files as signed.
 
 The first builds use SignPath's self-signed test certificate. Once SignPath
 has reviewed the setup and imported the production certificate, set
-`SIGNPATH_SIGNING_POLICY` to `release-signing`. Release signing may wait for
-an approval in SignPath; the job waits up to an hour per request.
+`SIGNPATH_SIGNING_POLICY` to `release-signing`. From then on, tagged
+releases are signed with the production certificate and nightlies stay
+test-signed, so they still show the SmartScreen warning.
+
+With SignPath Foundation's certificate, every release-signing request waits
+for a manual approval in SignPath (Signing requests > Browse), where a
+maintainer checks what is signed and which build made it. A release makes
+two requests, a few minutes apart: `binaries` (the app and plugin helper),
+then `setup` once the installer is built from them. The job waits up to 3
+hours for each; if one isn't approved in time, the Windows build fails and
+the release isn't published; re-run the failed jobs from the run's page.
 
 The in-app updater requires each new setup to carry a valid signature from
 the same publisher as the running copy, but only when the running
