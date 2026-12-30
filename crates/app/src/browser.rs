@@ -667,6 +667,11 @@ struct CueWatch {
     /// The Smart Cues settings `smart` was placed with;
     /// None before they were placed or while Smart Cues are off.
     smart_for: Option<smart_cues::Placing>,
+    /// What the DJ chose for this track with the deck's Smart Cues button:
+    /// shown or not; None follows the "On every track" setting. Off once
+    /// the set is kept, as nothing unsaved is left to show. It lasts until
+    /// another track is on the deck (loading the same track again keeps it).
+    smart_on: Option<bool>,
     /// Seconds played since it was loaded, and whether that was recorded.
     played: f64,
     recorded: bool,

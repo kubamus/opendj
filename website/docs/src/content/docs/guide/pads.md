@@ -95,7 +95,7 @@ DELETE removes the one the playhead is on, so CALL to it, then DELETE.
 
 ### Smart Cues
 
-Smart Cues place hot cues from the track's phrases when it loads, always on
+Smart Cues place hot cues from the track's phrases, always on
 the same pads, so pad 5 of the bank is the first drop on every track:
 
 | Pad | Cue |
@@ -113,16 +113,21 @@ Each cue sits on a bar line and is named after the phrase it is in, such as
 **Build** or **Drop + 16**. A pad stays empty when the track has no such
 part.
 
-Turn them on with the **Smart Cues** button (a sparkle) in the 2-Deck deck bar, or in
-**Settings › Decks › Smart Cues**, which also sets the **Bank** (B by
-default, so pads 1–8 stay yours) and the **Number of cues**. Your own cues
+Press the **Smart Cues** button (a sparkle) in a deck's bar in 2-Deck to
+place them for the track on that deck; press it again to take off the ones
+you haven't kept. The other decks stay as they are. To get them on every
+track as it loads, turn on **Settings › Decks › Smart Cues › On every track**;
+a deck's button then takes them off for the track it holds. The same page
+sets the **Bank** (B by default, so pads 1–8 stay yours) and the **Number
+of cues**. Your own cues
 are never moved or deleted: a pad that holds one keeps it. Turn on **Hide own
 cues** to let the Smart cues take the whole bank; your cues there come back
-when Smart Cues are off.
+when the Smart cues are taken off.
 
 Smart cues are not saved on their own. Move, delete, rename or recolor any
 one of them, or press **K** in Prep, and the whole set is saved as your own
-cues. Own cues the set covered are then kept as memory cues.
+cues. Prep and 4-Deck have no Smart Cues button, so they show the set only
+with **On every track** on. Own cues the set covered are then kept as memory cues.
 
 Right-click the Smart Cues button for the bank menu, which works on the bank
 the pads show:

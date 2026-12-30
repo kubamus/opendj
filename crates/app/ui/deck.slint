@@ -128,8 +128,8 @@ export component DeckBar inherits Rectangle {
         // Icon only; the name is in the tooltip.
         text: @tr("Smart Cues");
         compact: true;
-        on: SmartCuesUi.on;
-        clicked => { SmartCuesUi.toggle(); }
+        on: deck < SmartCuesUi.on.length && SmartCuesUi.on[deck];
+        clicked => { SmartCuesUi.toggle(deck); }
         right-clicked => { bank-menu.show(); }
     }
     // Right-click the Smart Cues button: the shown bank's menu.

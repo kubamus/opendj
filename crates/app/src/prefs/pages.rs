@@ -641,13 +641,18 @@ impl Prefs {
                     let on = crate::browser::smart_cues_chosen().is_some();
                     items.push(switch(
                         "smart_cues",
-                        &tr!("Smart Cues"),
-                        &tr!("Hot cues placed from each track's phrases when it loads: Start, Intro \
-                         end, All in, Build, Drop, Break, Drop 2 and Outro, always on the same \
-                         pads. Your own cues stay. Smart cues aren't saved until you change one."),
+                        &tr!("On every track"),
+                        &tr!(
+                            "Every track gets Smart cues when it loads: hot cues placed from its \
+                             phrases (Start, Intro end, All in, Build, Drop, Break, Drop 2 and \
+                             Outro), always on the same pads. Your own cues stay. Smart cues \
+                             aren't saved until you change one."
+                        ),
                         on,
                     ));
-                    if on {
+                    // The bank, count and hide choices also place the set a
+                    // deck's button shows, so they show with the switch off.
+                    {
                         items.extend([
                             PrefItem {
                                 choices: strings(&[tr!("Bank A"), tr!("Bank B")]),
@@ -680,8 +685,8 @@ impl Prefs {
                                 &tr!("Hide own cues"),
                                 &tr!(
                                     "Smart cues take every pad of their bank. Your own cues there \
-                                 come back when Smart Cues are off, and become memory cues if \
-                                 you keep the Smart cues."
+                                 come back when the Smart cues are taken off, and become memory \
+                                 cues if you keep the Smart cues."
                                 ),
                                 settings::flag("smart_cues_hide", false),
                             ),

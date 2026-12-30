@@ -67,6 +67,8 @@ pub(super) struct CueState {
     mix_shown: Option<(Option<usize>, [Option<f64>; 2])>,
     /// The hot cue names the decks' pads show, deck by deck.
     names_shown: Vec<String>,
+    /// Which decks' Smart Cues buttons the window shows lit.
+    smart_lit: Vec<bool>,
 }
 
 impl CueState {
@@ -107,6 +109,7 @@ impl CueState {
             shown: None,
             mix_shown: None,
             names_shown: Vec::new(),
+            smart_lit: Vec::new(),
         }
     }
 }
@@ -297,6 +300,12 @@ impl Browser {
         // The Smart Cues bank menu, and Save Smart Cues on list rows.
         let smart = app.global::<SmartCuesUi>();
         let w = with.clone();
+        smart.on_toggle(move |deck| {
+            if let Ok(deck) = usize::try_from(deck) {
+                w(&|b| b.toggle_smart(deck))
+            }
+        });
+        let w = with.clone();
         smart.on_bank(move |deck, action| {
             if let Ok(deck) = usize::try_from(deck) {
                 w(&|b| b.smart_bank(deck, action))
@@ -375,6 +384,12 @@ impl Browser {
             return;
         };
         self.refresh_pad_names(&app);
+        let lit = self.smart_lit();
+        if lit != self.cues.smart_lit {
+            app.global::<SmartCuesUi>()
+                .set_on(ModelRc::new(VecModel::from(lit.clone())));
+            self.cues.smart_lit = lit;
+        }
         let deck = self.cue_deck();
         let prep = app.get_layout() == PREP_LAYOUT;
         if prep {
@@ -548,7 +563,7 @@ impl Browser {
         if w.track.map(|(t, _)| t) == Some(id) {
             w.saved = cues.clone();
             // An edit keeps the Smart cues shown with the rest.
-            w.smart.clear();
+            super::smart_cues::kept(w);
         }
         if opendj_library::row_id(id).is_some() && self.saved() {
             if let Some(db) = &mut self.db {

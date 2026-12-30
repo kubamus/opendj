@@ -143,6 +143,9 @@ impl Browser {
                 continue;
             };
             if opendj_library::row_id(t.id).is_none() {
+                // Not a library track: nothing of the track before it
+                // (its cues, its Smart Cues choice) carries over.
+                self.watch[d] = CueWatch::default();
                 continue;
             }
             if self.watch[d].track.map(|(id, _)| id) != Some(t.id) {

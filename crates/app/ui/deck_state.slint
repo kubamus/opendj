@@ -200,11 +200,14 @@ export global CueNames {
     callback rename(deck: int, number: int, name: string);
 }
 
-// Smart Cues: hot cues placed from the track's phrases (Settings ›
-// Decks › Smart Cues), switched from the 2-Deck deck bar too.
+// Smart Cues: hot cues placed from the track's phrases. Each deck's
+// button in the 2-Deck deck bar shows them for the track on that deck;
+// Settings › Decks › Smart Cues shows them on every track that loads.
 export global SmartCuesUi {
-    in property <bool> on;
-    callback toggle();
+    // Whether each deck shows Smart cues, in deck order.
+    in property <[bool]> on;
+    // Shows the Smart cues on `deck`'s track, or takes them off.
+    callback toggle(deck: int);
     // The Bank menu on `deck`'s shown bank: 0 Save (keep the Smart set),
     // 1 Fill (Smart cues on the empty pads), 2 Sort (in track order, no
     // gaps), 3 Clear (every cue in the bank).

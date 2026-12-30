@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Smart Cues
-When Smart Cues are on, a loaded track SHALL get hot cues placed from its phrases on bar lines of its grid, in fixed slots of the chosen bank, without deleting, moving or renaming the DJ's own or imported cues. The set SHALL NOT be stored until the DJ keeps it.
+Each deck SHALL have a Smart Cues button that shows the Smart set for the track on that deck, or takes off the ones not kept, leaving other decks as they are; a setting (off by default) SHALL show the set on every track as it loads, until a deck's button says otherwise for its track. When Smart Cues are on for a deck, its loaded track SHALL get hot cues placed from its phrases on bar lines of its grid, in fixed slots of the chosen bank, without deleting, moving or renaming the DJ's own or imported cues. The set SHALL NOT be stored until the DJ keeps it.
 
 #### Scenario: Phrases set on load
 - **WHEN** Smart Cues are on with Bank B and a track with Intro, Build, Drop, Breakdown, Drop and Outro phrases is loaded
 - **THEN** pads 9, 10, 12, 13, 14, 15 and 16 hold Start, Intro end, Build, Drop, Break, Drop 2 and Outro on the bar lines where those phrases start, and pad 11 (All in) stays empty
+
+#### Scenario: One deck's button
+- **WHEN** the every-track setting is off, tracks are on decks 1 and 2, and the DJ presses deck 1's Smart Cues button
+- **THEN** deck 1's pads show the Smart set, deck 2's pads are unchanged, and the next track loaded on deck 1 shows no Smart set
 
 #### Scenario: Own cues kept
 - **WHEN** Smart Cues use Bank A and the track has an own cue on pad 5

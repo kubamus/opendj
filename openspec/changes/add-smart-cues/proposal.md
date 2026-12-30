@@ -8,10 +8,10 @@ Setting hot cues by hand on every track is the slowest part of getting a collect
 
 ## What Changes
 
-- **Smart Cues.** Hot cues placed from the track's phrases when it loads, each on a bar line of the grid. A switch in Settings and a SMART button under the deck's hot cue pads turn them on.
+- **Smart Cues.** Hot cues placed from the track's phrases when it loads, each on a bar line of the grid. A Smart Cues button under each deck's hot cue pads shows them for the track on that deck; a switch in Settings (On every track, off by default) shows them on every track as it loads.
 - **Phrases set (Automatic).** Eight fixed slots, so the same pad means the same thing on every track: 1 Start (first downbeat with music), 2 Intro end (first phrase after the Intro), 3 All in (first Chorus, Verse or Drop phrase, skipped when it is the first Drop), 4 Build (the phrase right before the first Drop, whatever its label), 5 Drop (first Drop), 6 Break (longest Breakdown after the first Drop), 7 Drop 2 (the Drop after that Break), 8 Outro (start of the Outro, else 16 bars before the music ends). A slot whose section is missing stays empty. Colours follow the phrase colours.
 - **Names say where the cue sits:** the section, plus a bar offset when it is not on the section's start ("Build + 4", "Drop − 8").
-- **Settings › Decks › Smart Cues:** on/off; Number of cues (8 by default, follows the pad count of a connected controller with fewer pads); Bank A or B (B by default, so they sit beside the DJ's own 1–8); Hide own cues (shows only the Smart set, own cues hidden, never deleted).
+- **Settings › Decks › Smart Cues:** On every track; Number of cues (8 by default, follows the pad count of a connected controller with fewer pads); Bank A or B (B by default, so they sit beside the DJ's own 1–8); Hide own cues (shows only the Smart set, own cues hidden, never deleted).
 - **The DJ's cues come first.** Smart Cues never delete, move or rename the DJ's own or imported cues. In Bank A, a pad that holds an own cue keeps it.
 - **Kept only when kept.** The Smart set is made on load and not stored. Editing any one Smart cue (move, rename, recolour, delete) or Bank › Save stores the whole set as the DJ's own cues. Kept cues are exported like any hot cue.
 - **Bank menu** on the hot cue pads: Save, Fill (Smart cues only on empty pads), Sort (cues in track order, no gaps), Clear.

@@ -2,6 +2,10 @@
 //! phrases (see `opendj_engine::smart_cues`), shown on the pads but not
 //! saved until the DJ keeps them. Editing any of them keeps the whole set.
 //!
+//! Each deck's Smart Cues button shows or takes off the set for the track
+//! on that deck only. The "Smart Cues on every track" setting (off unless
+//! chosen) is what a deck does until its button is pressed.
+//!
 //! With "Hide own cues" on, the Smart cues take their whole bank: the DJ's
 //! own cues there stay saved but off the pads while the set is shown, and
 //! turn into memory cues if the set is kept, so none is lost.
@@ -43,6 +47,17 @@ pub fn placing() -> Placing {
 /// The Smart Cues settings, or None while Smart Cues are off.
 pub fn chosen() -> Option<Placing> {
     settings::flag(ON_KEY, false).then(placing)
+}
+
+/// Whether a deck shows Smart cues: what its button chose for the track
+/// (`choice`), else the "on every track" setting.
+pub(super) fn wanted(choice: Option<bool>, every_track: bool) -> bool {
+    choice.unwrap_or(every_track)
+}
+
+/// How deck watch `w` places Smart cues now, or None while it shows none.
+fn wanted_for(w: &CueWatch) -> Option<Placing> {
+    wanted(w.smart_on, settings::flag(ON_KEY, false)).then(placing)
 }
 
 /// The Smart cues for a track with cues `own`, phrases `found`, placed as
@@ -121,16 +136,26 @@ pub(super) fn settle(w: &mut CueWatch, now: &mut Vec<Hotcue>) {
         now.sort_by_key(|c| c.number);
     } else {
         keep_hidden(w, now);
+        kept(w);
+    }
+}
+
+/// The Smart cues on the pads were kept: they are the DJ's cues now, so
+/// none is left to show or take off.
+pub(super) fn kept(w: &mut CueWatch) {
+    if !w.smart.is_empty() {
         w.smart.clear();
+        w.smart_on = Some(false);
     }
 }
 
 impl Browser {
     /// Places the Smart cues on deck `deck`'s pads once its track `t` is
     /// settled, places them again when the settings change, and takes the
-    /// unsaved ones off when Smart Cues are switched off. Called every frame.
+    /// unsaved ones off when the deck's Smart Cues are switched off. Called
+    /// every frame.
     pub(super) fn place_smart_cues(&mut self, deck: usize, t: &Track) {
-        let want = chosen();
+        let want = wanted_for(&self.watch[deck]);
         if self.watch[deck].smart_for == want {
             return;
         }
@@ -166,6 +191,33 @@ impl Browser {
         let w = &mut self.watch[deck];
         w.smart = set;
         w.smart_for = want;
+    }
+
+    /// The deck's Smart Cues button: shows the Smart cues for the track on
+    /// deck `deck`, or takes off the ones not kept. Other decks stay as
+    /// they are, and the deck's next track follows the setting again.
+    pub(super) fn toggle_smart(&mut self, deck: usize) {
+        if deck >= NUM_DECKS || self.loaded[deck].is_none() {
+            return;
+        }
+        let w = &mut self.watch[deck];
+        // Only a library track's cues are watched and can be kept.
+        if w.track.map(|(id, _)| id) != self.loaded[deck] {
+            return;
+        }
+        w.smart_on = Some(wanted_for(w).is_none());
+    }
+
+    /// Whether each deck's Smart Cues button is lit: only with a library
+    /// track on the deck, the one the button can act on.
+    pub(super) fn smart_lit(&self) -> Vec<bool> {
+        self.watch
+            .iter()
+            .zip(&self.loaded)
+            .map(|(w, loaded)| {
+                loaded.is_some() && w.track.map(|(id, _)| id) == *loaded && wanted_for(w).is_some()
+            })
+            .collect()
     }
 
     /// The Smart Cues bank menu on deck `deck`, for the bank it shows:
@@ -299,6 +351,30 @@ mod tests {
             smart: vec![cue(8, 0.5, "Intro"), cue(9, 31.5, "Build")],
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_decks_button_wins_over_the_every_track_setting() {
+        // Untouched, a deck follows the setting.
+        assert!(!wanted(None, false));
+        assert!(wanted(None, true));
+        // The button shows the set on its deck with the setting off, and
+        // takes it off with the setting on.
+        assert!(wanted(Some(true), false));
+        assert!(!wanted(Some(false), true));
+    }
+
+    #[test]
+    fn a_kept_set_leaves_nothing_to_show() {
+        let mut w = watch();
+        w.smart_on = Some(true);
+        kept(&mut w);
+        assert!(w.smart.is_empty());
+        assert_eq!(w.smart_on, Some(false));
+        // A deck that showed no set keeps following the setting.
+        let mut plain = CueWatch::default();
+        kept(&mut plain);
+        assert_eq!(plain.smart_on, None);
     }
 
     #[test]

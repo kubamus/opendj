@@ -143,11 +143,6 @@ impl Prefs {
             "pfl_on_load" => self.set("[Controls]", "pfl_on_load", f(on)),
             "bpm_match_on_load" => self.set("[Controls]", "bpm_match_on_load", f(on)),
             "sync_on_play" => self.set("[Controls]", "sync_on_play", f(on)),
-            "smart_cues" => {
-                if let Some(app) = self.app.upgrade() {
-                    app.global::<crate::SmartCuesUi>().set_on(on);
-                }
-            }
             "phase_meter" => {
                 if let Some(app) = self.app.upgrade() {
                     app.global::<BeatCounter>().set_phase_meter(on);
