@@ -1,14 +1,15 @@
 //! `export.pdb` and `exportExt.pdb`, the Device Library the CDJ-3000,
 //! CDJ-2000NXS2 and older players read, written with rbox's DeviceSQL engine.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
-use rbox_devlib::models::NewDevContent;
+use rbox_devlib::binary::{PlaylistEntryRow, Row, StandardRow};
+use rbox_devlib::models::{DevPlaylistContent, NewDevContent};
 use rbox_devlib::{DeviceLibrary, LibraryCreateOptions};
 
 use crate::layout;
-use crate::model::{Model, MASTER_DB_ID};
+use crate::model::{ListRow, Model, MASTER_DB_ID};
 use crate::Error;
 
 /// Ids of named rows (artists, albums, genres, labels, keys) made on first use.
@@ -43,6 +44,14 @@ impl Names {
 
 /// Writes both files into `dir` (a fresh `PIONEER/rekordbox` folder).
 pub fn write(dir: &Path, model: &Model) -> Result<(), Error> {
+    write_with(dir, model, append_entries)
+}
+
+/// Fills a new, empty playlist with these tracks, in order.
+type AddEntries = fn(&mut DeviceLibrary, i64, &[i64]) -> Result<(), Error>;
+
+/// [`write`], with the way playlists are filled given, for the tests.
+fn write_with(dir: &Path, model: &Model, add_entries: AddEntries) -> Result<(), Error> {
     let options = LibraryCreateOptions::new(&model.date, &model.device_name, MASTER_DB_ID);
     let mut db = DeviceLibrary::create(dir, &options)?;
 
@@ -129,19 +138,60 @@ pub fn write(dir: &Path, model: &Model) -> Result<(), Error> {
 
     let mut ids = Vec::with_capacity(model.lists.len());
     for list in &model.lists {
+        check_list(list, model.tracks.len())?;
         let parent = list.parent.map(|p| ids[p]);
         let made = if list.folder {
             db.create_playlist_folder(&list.name, parent, None)?
         } else {
             db.create_playlist(&list.name, parent, None)?
         };
-        for &track in &list.tracks {
-            db.create_playlist_content(made.id, track, None)?;
-        }
+        add_entries(&mut db, made.id, &list.tracks)?;
         ids.push(made.id);
     }
 
     db.save()?;
+    Ok(())
+}
+
+/// What rbox would check again for every entry it adds, checked once: only
+/// a playlist holds tracks, each of them on the stick (ids 1 to `tracks`) and
+/// there once.
+fn check_list(list: &ListRow, tracks: usize) -> Result<(), Error> {
+    let wrong = |why: &str| Err(Error::Other(format!("list \"{}\" {why}", list.name)));
+    if list.folder && !list.tracks.is_empty() {
+        return wrong("is a folder with tracks of its own");
+    }
+    let mut seen = HashSet::new();
+    for &track in &list.tracks {
+        if track < 1 || track > tracks as i64 {
+            return wrong("holds a track that isn't on the stick");
+        }
+        if !seen.insert(track) {
+            return wrong("holds a track twice");
+        }
+    }
+    Ok(())
+}
+
+/// Appends entries to a new playlist that passed [`check_list`]. rbox's
+/// `create_playlist_content` reads every entry already written for each one
+/// it adds, which took over a minute for 200 lists of 100. One commit per
+/// row, as it does, so the files come out byte for byte the same.
+fn append_entries(db: &mut DeviceLibrary, playlist: i64, tracks: &[i64]) -> Result<(), Error> {
+    let id = |id: i64| u32::try_from(id).map_err(|_| Error::Other("id out of range".into()));
+    for (position, &track) in (DevPlaylistContent::START_SEQ..).zip(tracks) {
+        let row = PlaylistEntryRow {
+            position,
+            track_id: id(track)?,
+            playlist_id: id(playlist)?,
+        };
+        let mut tx = db.standard_mut().transaction();
+        tx.insert(
+            DevPlaylistContent::TABLE,
+            &Row::Standard(StandardRow::PlaylistEntry(row)),
+        )?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -153,5 +203,143 @@ pub fn valid_isrc(isrc: &str) -> String {
         isrc.to_ascii_uppercase()
     } else {
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::time::Instant;
+
+    use super::*;
+    use crate::model::TrackRow;
+
+    /// The reference: every entry through rbox, with its checks.
+    fn through_rbox(db: &mut DeviceLibrary, playlist: i64, tracks: &[i64]) -> Result<(), Error> {
+        for &track in tracks {
+            db.create_playlist_content(playlist, track, None)?;
+        }
+        Ok(())
+    }
+
+    fn model(tracks: usize, lists: Vec<ListRow>) -> Model {
+        Model {
+            device_name: "STICK".into(),
+            date: "2026-01-02".into(),
+            export_dir: "PIONEER",
+            tracks: (1..=tracks)
+                .map(|i| TrackRow {
+                    path: format!("/Contents/Artist/Album/{i}.mp3"),
+                    anlz_path: format!("/PIONEER/USBANLZ/P000/{i:08X}/ANLZ0000.DAT"),
+                    title: format!("Title {i}"),
+                    artist: format!("Artist {}", i % 7),
+                    date_added: "2026-01-02".into(),
+                    ..TrackRow::default()
+                })
+                .collect(),
+            lists,
+            ..Model::default()
+        }
+    }
+
+    fn list(name: &str, parent: Option<usize>, tracks: Vec<i64>) -> ListRow {
+        ListRow {
+            name: name.into(),
+            parent,
+            folder: false,
+            tracks,
+        }
+    }
+
+    fn folder(name: &str, parent: Option<usize>) -> ListRow {
+        ListRow {
+            folder: true,
+            ..list(name, parent, Vec::new())
+        }
+    }
+
+    /// Both files as written with `add_entries`.
+    fn written(model: &Model, add_entries: AddEntries) -> [Vec<u8>; 2] {
+        let dir = tempfile::tempdir().unwrap();
+        write_with(dir.path(), model, add_entries).unwrap();
+        ["export.pdb", "exportExt.pdb"].map(|name| fs::read(dir.path().join(name)).unwrap())
+    }
+
+    #[test]
+    fn playlists_come_out_as_rbox_writes_them() {
+        let all: Vec<i64> = (1..=200).collect();
+        // 1,000 entries of 12 bytes: several 4 KB pages.
+        let model = model(
+            200,
+            vec![
+                folder("Gigs", None),
+                folder("2026", Some(0)),
+                list("All", Some(1), all.clone()),
+                list("Empty", Some(1), Vec::new()),
+                list("Backwards", Some(0), all.iter().rev().copied().collect()),
+                list("Few", None, vec![7, 3, 200]),
+                list("Again", None, all.clone()),
+                list("Odd", None, all.iter().step_by(2).copied().collect()),
+                list("More", None, all.clone()),
+                list("Last", None, all[..97].to_vec()),
+            ],
+        );
+        let [pdb, ext] = written(&model, append_entries);
+        let [expected_pdb, expected_ext] = written(&model, through_rbox);
+        // Not assert_eq: a failure would print both files.
+        assert!(pdb == expected_pdb, "export.pdb differs");
+        assert!(ext == expected_ext, "exportExt.pdb differs");
+    }
+
+    #[test]
+    fn lists_that_cannot_be_on_a_stick_are_refused() {
+        let full_folder = ListRow {
+            tracks: vec![1],
+            ..folder("Folder", None)
+        };
+        for (bad, why) in [
+            (full_folder, "is a folder with tracks"),
+            (list("Gone", None, vec![1, 3]), "isn't on the stick"),
+            (list("Zero", None, vec![0]), "isn't on the stick"),
+            (list("Twice", None, vec![2, 1, 2]), "holds a track twice"),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let error = write(dir.path(), &model(2, vec![bad])).unwrap_err();
+            assert!(error.to_string().contains(why), "{error}");
+        }
+    }
+
+    /// `cargo test --release -p opendj-export playlist_bench -- --ignored --nocapture`,
+    /// sized by `PDB_BENCH_TRACKS`, `PDB_BENCH_LISTS` and `PDB_BENCH_PER_LIST`.
+    #[test]
+    #[ignore = "a benchmark"]
+    fn playlist_bench() {
+        let size = |name: &str, default: usize| {
+            std::env::var(name).map_or(default, |v| v.parse().expect("a number"))
+        };
+        let tracks = size("PDB_BENCH_TRACKS", 1000);
+        let lists = size("PDB_BENCH_LISTS", 200);
+        let per_list = size("PDB_BENCH_PER_LIST", 100).min(tracks);
+        let model = model(
+            tracks,
+            (0..lists)
+                .map(|l| {
+                    let ids = (0..per_list).map(|i| ((l * per_list + i) % tracks + 1) as i64);
+                    list(&format!("List {l}"), None, ids.collect())
+                })
+                .collect(),
+        );
+        let time = |add_entries| {
+            let start = Instant::now();
+            let files = written(&model, add_entries);
+            (start.elapsed().as_secs_f64(), files)
+        };
+        let (reference, expected) = time(through_rbox);
+        let (appended, files) = time(append_entries);
+        println!(
+            "{tracks} tracks, {lists} lists of {per_list}: \
+             through rbox {reference:.2} s, pdb::write {appended:.2} s"
+        );
+        assert!(files == expected, "the files differ");
     }
 }
