@@ -124,6 +124,7 @@ mod quick_search;
 mod quit_prompt;
 mod remote;
 mod remote_deck;
+mod remote_session;
 mod room_eq;
 mod sample_store;
 mod sampler;

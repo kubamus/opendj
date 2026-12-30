@@ -299,3 +299,69 @@ fn page_asks_only_for_art_sizes_the_server_sends() {
     }
     assert!(found >= 3);
 }
+
+#[test]
+fn notes_play_on_the_socket_thread_and_stop_when_the_phone_goes() {
+    let server = start();
+    let heard = Arc::new(Mutex::new(Vec::<String>::new()));
+    let h = heard.clone();
+    server.set_note_sink(Arc::new(move |_client, method, params| {
+        h.lock().unwrap().push(format!("{method} {params}"));
+    }));
+    let mut ws = connect(server.port(), None).unwrap();
+    // Not paired: no note.
+    send(
+        &mut ws,
+        json!({"id": 1, "method": "note.on", "params": {"f": 1}}),
+    );
+    assert_eq!(recv(&mut ws)["error"]["message"], "Not paired");
+    pair(&server, &mut ws);
+    // Without an id nothing comes back; with one, a plain yes.
+    send(
+        &mut ws,
+        json!({"method": "note.on", "params": {"f": 1, "t": 0, "p": 60, "v": 0.8}}),
+    );
+    send(
+        &mut ws,
+        json!({"id": 2, "method": "note.off", "params": {"f": 1}}),
+    );
+    assert_eq!(recv(&mut ws), json!({"id": 2, "result": true}));
+    // Many moves at once go through, past the other requests' limit.
+    for i in 0..200 {
+        send(
+            &mut ws,
+            json!({"method": "note.move", "params": {"f": 1, "bend": i}}),
+        );
+    }
+    send(
+        &mut ws,
+        json!({"id": 3, "method": "note.off", "params": {"f": 1}}),
+    );
+    assert_eq!(recv(&mut ws)["id"], 3);
+    // Notes never reach the app's frame as requests.
+    assert!(server
+        .poll()
+        .iter()
+        .all(|e| !matches!(e, Event::Request { .. })));
+    drop(ws);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !heard
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|m| m.starts_with("note.gone"))
+    {
+        assert!(
+            Instant::now() < deadline,
+            "the phone's notes weren't let go"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let heard = heard.lock().unwrap();
+    assert!(heard[0].starts_with("note.on "));
+    assert!(heard[1].starts_with("note.off "));
+    assert_eq!(
+        heard.iter().filter(|m| m.starts_with("note.move")).count(),
+        200
+    );
+}

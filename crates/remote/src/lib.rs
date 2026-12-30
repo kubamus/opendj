@@ -55,6 +55,10 @@ const MAX_MESSAGE: usize = 64 * 1024;
 /// DJ may move two at once while tapping pads.
 const RATE: f64 = 60.0;
 const BURST: f64 = 120.0;
+/// Notes have a bucket of their own: ten fingers moving at the screen's
+/// rate are far more than other requests, and must never wait.
+const NOTE_RATE: f64 = 1500.0;
+const NOTE_BURST: f64 = 600.0;
 /// Wrong `hello`s before the connection is closed.
 const MAX_BAD_HELLOS: u32 = 3;
 /// How often a quiet connection is pinged, and when it counts as gone.
@@ -104,6 +108,12 @@ enum Outgoing {
 /// track and the longest side wanted in pixels, the image as JPEG.
 pub type ArtSource = Arc<dyn Fn(&str, u32) -> Option<Vec<u8>> + Send + Sync>;
 
+/// Plays what the page's keys and pads send, on the socket's own thread so
+/// a note never waits for the app's next frame: the phone (client id), the
+/// method (`note.on`, `note.move`, `note.off`) and its params. On a phone
+/// going away it gets `note.gone`, to let go of the notes it still held.
+pub type NoteSink = Arc<dyn Fn(u64, &str, &Value) + Send + Sync>;
+
 /// Art sizes the page asks for: list thumbnails, the deck header's cover
 /// and the big cover.
 pub const ART_SIZES: [u32; 3] = [96, 192, 640];
@@ -113,6 +123,7 @@ const ART_CACHE: usize = 600;
 struct Shared {
     pairing: pairing::Pairing,
     art: Option<ArtSource>,
+    notes: Option<NoteSink>,
     /// Paired phones put this in art addresses, so nobody else can fetch
     /// covers; new each time the remote starts.
     art_key: String,
@@ -148,6 +159,7 @@ impl Server {
         let shared = Arc::new(Mutex::new(Shared {
             pairing: pairing::Pairing::new(devices),
             art: None,
+            notes: None,
             art_key: pairing::random_hex(16),
             art_cache: HashMap::new(),
             waves: HashMap::new(),
@@ -179,6 +191,11 @@ impl Server {
     /// Where album art comes from.
     pub fn set_art_source(&self, source: ArtSource) {
         lock(&self.shared).art = Some(source);
+    }
+
+    /// Where the keys' and pads' notes go (see [`NoteSink`]).
+    pub fn set_note_sink(&self, sink: NoteSink) {
+        lock(&self.shared).notes = Some(sink);
     }
 
     /// What phones asked for since the last call.
@@ -508,6 +525,7 @@ fn websocket(mut ws: WebSocket<TcpStream>, shared: &Arc<Mutex<Shared>>, stop: &A
         authed: false,
         bad_hellos: 0,
         tokens: BURST,
+        note_tokens: NOTE_BURST,
         last_fill: Instant::now(),
     };
     run(&mut ws, &mut conn, &rx, stop);
@@ -515,6 +533,11 @@ fn websocket(mut ws: WebSocket<TcpStream>, shared: &Arc<Mutex<Shared>>, stop: &A
     let _ = ws.flush();
     let mut s = lock(shared);
     s.clients.remove(&client);
+    if let Some(sink) = s.notes.clone().filter(|_| conn.authed) {
+        drop(s);
+        sink(client, "note.gone", &Value::Null);
+        s = lock(shared);
+    }
     if conn.authed {
         s.events.push(Event::Disconnected { client });
     }
@@ -527,6 +550,8 @@ struct Connection<'a> {
     bad_hellos: u32,
     /// Rate limit: a bucket of messages that refills at [`RATE`].
     tokens: f64,
+    /// Notes' own bucket, refilling at [`NOTE_RATE`].
+    note_tokens: f64,
     last_fill: Instant,
 }
 
@@ -608,18 +633,22 @@ fn error(id: &Value, message: &str) -> String {
 impl Connection<'_> {
     fn handle(&mut self, text: &str) -> Handled {
         let now = Instant::now();
-        self.tokens =
-            (self.tokens + now.duration_since(self.last_fill).as_secs_f64() * RATE).min(BURST);
+        let gap = now.duration_since(self.last_fill).as_secs_f64();
+        self.tokens = (self.tokens + gap * RATE).min(BURST);
+        self.note_tokens = (self.note_tokens + gap * NOTE_RATE).min(NOTE_BURST);
         self.last_fill = now;
         let Ok(msg) = serde_json::from_str::<Value>(text) else {
             return Handled::Reply(error(&Value::Null, "Not JSON"));
         };
         let id = msg.get("id").cloned().unwrap_or(Value::Null);
+        let method = msg["method"].as_str().unwrap_or("");
+        if self.authed && method.starts_with("note.") {
+            return self.note(id, method, msg.get("params").unwrap_or(&Value::Null));
+        }
         if self.tokens < 1.0 {
             return Handled::Reply(error(&id, "Too many messages"));
         }
         self.tokens -= 1.0;
-        let method = msg["method"].as_str().unwrap_or("");
         let params = msg.get("params").cloned().unwrap_or(Value::Null);
         match method {
             "hello" => self.hello(id, &params),
@@ -644,6 +673,37 @@ impl Connection<'_> {
                 });
                 Handled::Nothing
             }
+        }
+    }
+
+    /// A note from the keys or pads: played straight away, answered only
+    /// when it carries an id.
+    fn note(&mut self, id: Value, method: &str, params: &Value) -> Handled {
+        // Moves may be dropped when there are too many; a note on or off
+        // never is, or a note could hang.
+        let moving = method == "note.move";
+        if moving && self.note_tokens < 1.0 {
+            return Handled::Nothing;
+        }
+        self.note_tokens -= 1.0;
+        let sink = {
+            let s = lock(self.shared);
+            if !s
+                .clients
+                .get(&self.client)
+                .is_some_and(|c| c.device.is_some())
+            {
+                return Handled::Close(json!({"event": "revoked"}).to_string());
+            }
+            s.notes.clone()
+        };
+        if let Some(sink) = sink {
+            sink(self.client, method, params);
+        }
+        if id.is_null() {
+            Handled::Nothing
+        } else {
+            Handled::Reply(json!({"id": id, "result": true}).to_string())
         }
     }
 

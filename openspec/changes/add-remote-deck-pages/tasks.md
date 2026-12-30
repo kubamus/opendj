@@ -40,6 +40,18 @@
 - [ ] 3.1 FX tab with two X-Y pads (deck FX slot and Beat FX): touch turns on, X beats, Y dry/wet, HOLD latches; effect pickers and targets as on the FX bar
 - [ ] 3.2 Filter sweep as a pad effect; one pad on a phone upright
 
+## 5. Session page
+
+- [x] 5.1 Session page in the page picker: one view, or two stacked, picked from a layout menu in the top bar (Clips, Mixer, Devices, Keys, XY; recent layouts)
+- [x] 5.2 Clips: the Session's grid with clip progress in the track's colour, queued clips counting down to their start, scenes and Stop all; tap a header to pick the track, hold it to show it on a deck or bring it back
+- [x] 5.3 Launch quantize, tempo, beat and play in the top bar; quantize is the Session's own setting
+- [x] 5.4 Mixer (headphones, arm, solo, mute, sends A and B, pan, meters, faders, returns, main) and Devices (the picked track's devices, their knobs and on/off)
+- [x] 5.5 Keys for the picked MIDI track: piano, drum pads, and a note grid as on Push and Launchpad (in key or chromatic, rows in fourths, thirds or sequential, 8×8 when it fills the page); velocity from where a pad is hit; notes played on the remote's socket thread, one per finger
+- [x] 5.6 Finger moves: slide up and down for timbre, Glide to bend, Apple Pencil pressure; on the track's channel until per-note expression lands (`Controls::note_expression`, then MPE)
+- [x] 5.7 XY: four balls, each moving two of the picked track's knobs; gestures recorded in time loop with the Session; four snapshots
+- [x] 5.8 Finger moves go to the Session's per-note expression (`Controls::note_expression`); per-note channels for MPE synths come with the engine change add-session-mpe
+- [ ] 5.9 Test on an iPad: touch, note latency over Wi-Fi, Keys with two hands
+
 ## 4. Waveform on the GPU
 
 - [ ] 4.1 Draw the waveform with WebGPU (the app's WGSL shader), WebGL2 where WebGPU is missing, canvas as the last fallback

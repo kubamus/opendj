@@ -32,3 +32,14 @@ The Deck page SHALL draw the deck's waveform in the colour scheme picked in the 
 #### Scenario: Track loads on the deck
 - **WHEN** a track loads on the deck the page shows
 - **THEN** its waveform appears within a second or two and scrolls with playback
+
+### Requirement: Session page
+The page SHALL have a Session page for the Session open in openDJ, with five views: Clips, Mixer, Devices, Keys and XY. On a wide screen the DJ SHALL pick one view or two stacked from a layout menu in the top bar; a phone SHALL show one. Clips SHALL show the Session's grid as the app does, launch clips and scenes, stop tracks, and show each queued clip's wait until its start. The launch quantize SHALL be the Session's own setting, shown and changed from the top bar. Devices, Keys and XY SHALL work on the track picked in Clips. Keys SHALL play that track from a piano, drum pads or a note grid laid out as on Push and Launchpad; each finger SHALL play its own note, which SHALL go to the Session without waiting for the app's next frame, and every note a phone holds SHALL end when it disconnects.
+
+#### Scenario: Launch on the bar
+- **WHEN** the DJ taps a clip while launch quantize is 1 Bar
+- **THEN** the clip shows queued with the beats left until the next bar, and plays from there
+
+#### Scenario: Play the picked track
+- **WHEN** the DJ picks a MIDI track in Clips and plays the grid in Keys
+- **THEN** that track plays the notes, and a note held while the iPad loses Wi-Fi ends

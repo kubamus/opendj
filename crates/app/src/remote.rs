@@ -59,6 +59,7 @@ pub struct Remote {
     server: Option<Server>,
     /// The Deck page's controls and state.
     deck: crate::remote_deck::DeckRemote,
+    session: crate::remote_session::SessionRemote,
     decks: [DeckHandles; DECKS],
     crossfader: ControlHandle,
     master: ControlHandle,
@@ -117,6 +118,7 @@ impl Remote {
         Self {
             server: None,
             deck: crate::remote_deck::DeckRemote::new(reg),
+            session: crate::remote_session::SessionRemote::new(),
             decks: std::array::from_fn(|d| {
                 let g = deck_group(d);
                 DeckHandles {
@@ -207,6 +209,7 @@ impl Remote {
             ) {
                 Ok(s) => {
                     let map = self.art.clone();
+                    s.set_note_sink(Arc::new(crate::remote_session::notes));
                     s.set_art_source(Arc::new(move |id: &str, size: u32| {
                         find_art(&map, id, size)
                     }));
@@ -333,7 +336,10 @@ impl Remote {
                 } => {
                     let result = match self.deck.handle(&method, &params, browser) {
                         Some(r) => r,
-                        None => self.handle(&method, &params, app, automix, browser, tracks),
+                        None => match self.session.handle(&method, &params, app) {
+                            Some(r) => r,
+                            None => self.handle(&method, &params, app, automix, browser, tracks),
+                        },
                     };
                     if let Some(s) = &self.server {
                         s.reply(client, id, result);
@@ -357,6 +363,7 @@ impl Remote {
             server.publish("mixer", self.mixer_state(app));
             server.publish("look", crate::appearance::remote_look(app));
         }
+        self.session.publish(server, app);
         let art = &self.art;
         self.deck
             .publish(server, tracks, browser.camelot(), &|t| art_id(art, t));

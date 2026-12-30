@@ -1016,6 +1016,23 @@ impl Running {
     }
 }
 
+/// Sets knob `k` of track `t`'s device `d` (0..1), as the device bar's
+/// knobs do: for the remote, which may play another track than the bar's.
+pub(crate) fn set_knob(t: usize, d: usize, k: usize, value: f32) {
+    with_running(|r| {
+        if t >= r.tracks {
+            return;
+        }
+        if let Some(b) = r.controls.builtin(t, d) {
+            if let Some(p) = b.params().get(k) {
+                r.controls.set_device_param(t, d, k, p.at_norm(value));
+            }
+        } else {
+            r.controls.set_plugin_knob(t, d, k, value);
+        }
+    })
+}
+
 /// Runs `f` on the device bar's track and device `device`.
 fn on_device(device: i32, f: impl FnOnce(&mut Running, usize, usize)) {
     with_running(|r| {
@@ -1214,7 +1231,7 @@ fn install_device_bar(ui: &SessionUi) {
 
 /// Runs a track menu action on track `track`; a new track goes after it.
 /// Tracks come and go while the set plays.
-fn track_action(app: &AppWindow, track: i32, action: &str) {
+pub(crate) fn track_action(app: &AppWindow, track: i32, action: &str) {
     let Ok(t) = usize::try_from(track) else {
         return;
     };
@@ -2060,8 +2077,10 @@ fn tick(app: &AppWindow) {
     if RUNNING.with(|r| r.borrow().is_none()) {
         set_keys(None);
         release_keys();
+        crate::remote_session::share(None);
     }
     with_running(|r| {
+        crate::remote_session::share(Some(&r.controls));
         // Edits the audio thread let go of are freed here.
         while r.trash.pop().is_ok() {}
         while r.midi_out.pop().is_ok() {}
@@ -2427,6 +2446,7 @@ fn close() {
     // After the channel let go of the feed, so its last block isn't waited
     // on; dropping the thread joins it.
     RUNNING.with(|r| r.borrow_mut().take());
+    crate::remote_session::share(None);
 }
 
 /// Clears the grid after [`close`].

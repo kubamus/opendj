@@ -520,6 +520,161 @@ body.wide #searchView.load .row .c.mix { color: #59d98e; }
 #searchView .lnote { font-size: 12px; font-weight: 700; color: var(--dim); text-align: right; white-space: nowrap; }
 #searchView .lnote.warn { color: #ffb347; }
 #searchView .lnote.done { color: var(--lilac); }
+
+/* Session page: the open Session's clips, mixer, devices, keys and XY,
+   one view or two stacked, picked in the top bar's layout menu */
+#sessView {
+  --bed: #0c0c0e; --cell: #1a1a1d; --cell-off: #151517; --strip: #121214; --well2: #0a0a0b;
+  --knob: #232327; --keytext: #f2f2f7; --off: #8e8e93; --go: #30d158;
+  position: fixed; left: 0; right: 0; top: var(--tt); bottom: var(--tb); display: flex; flex-direction: column;
+  padding: 8px max(12px, env(safe-area-inset-right)) 10px max(12px, env(safe-area-inset-left));
+}
+#sHalves { flex: 1; min-height: 0; display: grid; gap: 8px; grid-template-rows: minmax(0, 1fr); }
+:root.light #sessView { --bed: #c9c9d0; --cell: #f4f4f6; --cell-off: #e9e9ed; --strip: #ffffff; --well2: #e2e2e7; --knob: #e6e6ea; --keytext: #18181b; --off: #5f5f68; --go: #1fa84a; }
+#sHalves.two { grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr); }
+#sessView .half { background: var(--sheet); border-radius: 10px; min-height: 0; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 6px; }
+:root:not(.light) #sessView .half { background: #0d0d0f; }
+#sessView button { touch-action: manipulation; }
+#sessView .empty { margin: auto; color: var(--dim); text-align: center; padding: 20px; font-size: 15px; line-height: 1.45; }
+.sbar2 { display: flex; align-items: center; gap: 6px; padding: 0 0 6px; flex: none; }
+.sbar2 .sp { flex: 1; }
+body.wide .sbar2.phoneonly { display: none; }
+.spill { height: 32px; padding: 0 11px; border-radius: 7px; box-shadow: inset 0 0 0 1.5px #44444b; font-size: 13px; font-weight: 650; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: #f4f4f6; }
+.half .spill, .smenu .spill, .sbar2 .spill { color: var(--text); box-shadow: inset 0 0 0 1.5px var(--edge); }
+.spill.on, .spill b { color: var(--lilac); }
+.spill.on { box-shadow: inset 0 0 0 1.5px var(--lilac); }
+.spill .ico { width: 16px; height: 16px; }
+.beats { display: flex; gap: 3px; } .beats i { width: 11px; height: 8px; border-radius: 2px; background: #3a3a40; } .beats i.on { background: #e8e8ee; }
+body:not(.sesspage) .topbar .sessonly { display: none; }
+.topbar .tl { gap: 8px; }
+body.port.sesspage .topbar .logo, body.port.sesspage #sTempo { display: none; }
+body.port.sesspage .topbar { display: flex; justify-content: space-between; }
+body.port.sesspage .topbar .tl, body.port.sesspage .topbar .tr { flex: none; }
+.topbar .sessonly { display: flex; align-items: center; gap: 6px; }
+.sseg { display: flex; background: var(--well); border-radius: 7px; padding: 2px; flex: none; }
+.sseg button { padding: 5px 12px; border-radius: 6px; color: var(--dim); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.sseg button.on { background: var(--raised); color: var(--text); }
+.smenu { position: fixed; z-index: 30; background: var(--well); border: 1px solid var(--edge); border-radius: 10px; padding: 6px; box-shadow: 0 12px 30px #000a; min-width: 240px; max-width: calc(100vw - 24px); }
+.smenu .h { color: var(--dim); font-size: 12px; padding: 5px 6px 4px; }
+.smenu .r { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 2px; }
+.smenu .r.wrap { grid-auto-flow: row; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); }
+.smenu .r button { min-height: 36px; padding: 0 10px; border-radius: 6px; background: var(--raised); font-weight: 600; font-size: 13px; white-space: nowrap; }
+.smenu .r button.on { background: var(--lilac-deep); color: #fff; }
+.smenu .list { max-height: 50vh; overflow: auto; display: grid; gap: 2px; }
+.smenu .list button { text-align: left; padding: 9px 10px; border-radius: 7px; font-size: 14px; display: flex; gap: 8px; align-items: center; }
+.smenu .list button.on { background: var(--lilac-deep); color: #fff; }
+.smenu .list button:disabled { color: var(--faint); }
+.smenu .f { color: var(--faint); font-size: 12px; padding: 6px; line-height: 1.35; }
+.smenu hr { border: 0; border-top: 1px solid var(--edge); margin: 4px 0; }
+/* Clips */
+.cgrid { flex: 1; min-height: 0; overflow: auto; display: grid; gap: 2px; background: var(--bed); border-radius: 5px; align-content: stretch; }
+.cgrid > * { min-width: 0; }
+.cth { background: var(--c); color: #111; padding: 5px 8px; display: flex; flex-direction: column; justify-content: center; position: relative; position: sticky; top: 0; z-index: 1; cursor: pointer; }
+.cth b { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cth small { font-size: 11px; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cth.sel { box-shadow: inset 0 -3px 0 #fff; }
+.cth .dk { position: absolute; right: 6px; top: 6px; background: #2b6be0; color: #fff; font-size: 11px; font-weight: 800; padding: 1px 5px; border-radius: 3px; }
+.cth.main { background: var(--raised); color: var(--text); right: 0; z-index: 2; }
+.ccell { background: var(--cell); display: flex; align-items: center; gap: 8px; padding: 0 10px; font-size: 13px; color: var(--faint); position: relative; overflow: hidden; min-height: 40px; }
+.ccell .sq { width: 10px; height: 10px; border: 1.5px solid #4a4a50; border-radius: 2px; flex: none; }
+.ccell.clip { background: color-mix(in srgb, var(--c) 34%, var(--cell)); color: var(--text); }
+.ccell .tri { width: 0; height: 0; border-left: 9px solid color-mix(in srgb, var(--c) 80%, #fff); border-top: 6px solid transparent; border-bottom: 6px solid transparent; flex: none; position: relative; z-index: 1; }
+.ccell.play { background: linear-gradient(90deg, color-mix(in srgb, var(--c) 92%, #fff) 0 var(--p, 0%), color-mix(in srgb, var(--c) 48%, var(--cell)) var(--p, 0%)); color: #fff; }
+.ccell.play::after { content: ""; position: absolute; left: calc(var(--p, 0%) - 1px); top: 0; bottom: 0; width: 2px; background: #fff; opacity: .9; }
+.ccell.play .tri { border-left-color: var(--go); }
+.ccell span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; z-index: 1; }
+.ccell.play span { text-shadow: 0 1px 2px #0008; }
+.ccell.queued { box-shadow: inset 0 0 0 2px var(--go); }
+.ccell .wait { position: absolute; left: 29px; bottom: 3px; font-size: 10px; font-weight: 700; font-style: normal; color: var(--go); }
+.ccell.stopc { justify-content: center; background: var(--cell-off); cursor: pointer; } .ccell.stopc i { width: 12px; height: 12px; background: #5c5c64; border-radius: 2px; }
+.ccell.stopc.live i { background: var(--text); } .ccell.stopc.stopping i { background: var(--go); }
+.ccell.scene, .ccell.stopall { --c: var(--text); z-index: 1; }
+.ccell.scene { background: var(--raised); color: var(--text); font-weight: 600; position: sticky; right: 0; }
+.ccell.scene .tri { border-left-color: var(--text); }
+.ccell.scene.now { background: color-mix(in srgb, var(--go) 18%, var(--raised)); } .ccell.scene.now .tri { border-left-color: var(--go); }
+.ccell.stopall { background: var(--raised); color: var(--text); font-weight: 600; cursor: pointer; position: sticky; right: 0; } .ccell.stopall i { width: 12px; height: 12px; background: var(--text); border-radius: 2px; }
+.ccell:active { filter: brightness(1.25); }
+/* Mixer */
+.strips { flex: 1; min-height: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(78px, 1fr); gap: 2px; overflow-x: auto; }
+.mstrip { background: color-mix(in srgb, var(--c) 10%, var(--strip)); border-top: 2px solid var(--c); border-bottom: 3px solid var(--c); display: flex; flex-direction: column; gap: 5px; padding: 6px; min-height: 0; min-width: 0; }
+.mstrip .nm { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: color-mix(in srgb, var(--c) 60%, var(--text)); flex: none; }
+.mstrip button { height: 38px; border-radius: 5px; background: var(--knob); font-weight: 700; color: var(--text); }
+.mstrip .cue.on { background: #f5c84c; color: #111; }
+.mstrip button .ico { width: 18px; height: 18px; margin: auto; }
+#sPlay .ico, #sPlay2 .ico { width: 16px; height: 16px; fill: currentColor; }
+.chev2 { width: 13px; height: 13px; color: var(--dim); }
+.mstrip .r3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; flex: none; }
+.mstrip .r3 .arm { color: #777; } .mstrip .r3 .arm.on { background: #e5484d; color: #fff; } .mstrip .r3 .arm:disabled { opacity: .35; }
+.mstrip .s.on { background: #5a8fd8; color: #fff; } .mstrip .m.on { background: var(--lilac); color: var(--ink); }
+.hbar { height: 30px; border-radius: 4px; background: var(--well2); position: relative; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; padding: 0 6px; overflow: hidden; flex: none; touch-action: none; }
+.hbar::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: calc(var(--v) * 100%); background: color-mix(in srgb, var(--c2) 70%, transparent); }
+.hbar span { position: relative; } .hbar .pct { color: var(--dim); }
+.pbar2 { height: 30px; border-radius: 4px; background: var(--well2); position: relative; flex: none; touch-action: none; }
+.pbar2::before { content: ""; position: absolute; left: calc(5% + var(--v) * 90% - 1.5px); top: 6px; bottom: 6px; width: 3px; background: var(--c); border-radius: 2px; }
+.pbar2 span { position: absolute; right: 5px; top: 8px; font-size: 11px; color: var(--dim); }
+.mstrip .db { display: flex; justify-content: flex-end; font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; flex: none; } .mstrip .db.hot { color: #ff9f0a; }
+.lvl { flex: 1; min-height: 36px; display: grid; grid-template-columns: 10px 1fr; gap: 5px; }
+.meter2 { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; background: var(--well2); padding: 2px; border-radius: 3px; }
+.meter2 i { align-self: end; height: calc(var(--h, 0) * 100%); background: linear-gradient(to top, #30d158 0 70%, #ffd60a 70% 90%, #ff453a 90%); background-size: 100% var(--full, 200px); background-position: bottom; border-radius: 1px; }
+.vfader { background: var(--well2); border-radius: 3px; position: relative; touch-action: none; }
+.vfader::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--v) * 100%); background: color-mix(in srgb, var(--c) 55%, #222); border-top: 2px solid color-mix(in srgb, var(--c) 70%, #fff); }
+/* Devices */
+.devs2 { flex: 1; min-height: 0; display: flex; gap: 8px; overflow-x: auto; }
+.dcard { background: var(--cell-off); border: 1px solid color-mix(in srgb, var(--c) 55%, var(--edge)); border-radius: 8px; display: flex; flex-direction: column; min-width: 150px; flex: 1 1 0; }
+.dcard.dwide { flex-grow: 2.2; }
+.dcard.off { opacity: .5; }
+.dcard h4 { margin: 0; padding: 0 10px 0 4px; min-height: 40px; cursor: pointer; font-size: 13px; display: flex; gap: 7px; align-items: center; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.dcard h4 button { width: 32px; height: 40px; display: grid; place-items: center; flex: none; }
+.dcard h4 button i { width: 10px; height: 10px; border-radius: 50%; background: var(--c); } .dcard.off h4 button i { background: none; box-shadow: inset 0 0 0 1.5px #888; }
+.dcard h4 small { font-size: 10px; font-weight: 800; background: var(--raised); padding: 1px 5px; border-radius: 3px; color: var(--dim); }
+.dcard h4 span { overflow: hidden; text-overflow: ellipsis; }
+.dknobs { display: grid; gap: 4px; padding: 8px; flex: 1; grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); align-content: stretch; }
+.dkn { background: var(--knob); border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 11px; color: var(--dim); padding: 4px 2px; min-width: 0; touch-action: none; }
+.dkn .k { width: 38px; height: 38px; border-radius: 50%; background: conic-gradient(from 225deg, var(--lilac) 0 calc(var(--v) * 270deg), #44444b calc(var(--v) * 270deg) 270deg, transparent 270deg); -webkit-mask: radial-gradient(circle, transparent 13px, #000 14px); mask: radial-gradient(circle, transparent 13px, #000 14px); }
+.dkn.sw .k { border-radius: 6px; width: 34px; height: 22px; -webkit-mask: none; mask: none; background: color-mix(in srgb, var(--lilac) calc(var(--v) * 100%), #44444b); }
+.dkn > span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dkn b { color: var(--text); font-weight: 600; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Keys */
+.kbar2 { display: flex; align-items: center; gap: 6px; padding: 0 0 8px; flex: none; flex-wrap: wrap; }
+.kbar2 .who { color: var(--dim); font-size: 13px; margin-right: 2px; white-space: nowrap; } .kbar2 .who b { color: var(--text); }
+.kbar2 .sp { flex: 1; }
+.kplay { flex: 1; min-height: 0; position: relative; touch-action: none; }
+.pianoK { position: absolute; inset: 0; }
+.pianoK .w { position: absolute; top: 0; bottom: 0; background: #e9e9ee; border-radius: 0 0 6px 6px; border-right: 1px solid #9a9aa2; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; font-size: 11px; color: #666; font-weight: 600; }
+.pianoK .w.out { background: #8d8d94; color: #555; }
+.pianoK .w.root { box-shadow: inset 0 -6px 0 var(--lilac); color: #5b46b0; }
+.pianoK .b { position: absolute; top: 0; height: 60%; background: #1b1b1e; border-radius: 0 0 5px 5px; z-index: 2; border: 1px solid #000; }
+.pianoK .b.out { background: #6a6a72; border-color: #555; }
+.pianoK .b.root { box-shadow: inset 0 -5px 0 var(--lilac); }
+.pianoK .hold { background: color-mix(in srgb, var(--c) 80%, #fff) !important; color: #111; }
+.igrid2 { position: absolute; inset: 0; display: grid; gap: 3px; }
+.igrid2 div { border-radius: 5px; background: var(--knob); display: grid; place-items: center; font-size: 11px; color: var(--off); font-weight: 600; }
+.igrid2 div.out { background: var(--cell-off); color: var(--faint); }
+.igrid2 div.root { background: color-mix(in srgb, var(--lilac) 30%, var(--knob)); color: var(--text); }
+.igrid2 div.hold { background: var(--c); color: #111; }
+.dpads2 { position: absolute; inset: 0; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 4px; }
+.dpads2 div { border-radius: 7px; background: color-mix(in srgb, var(--c) 20%, var(--cell)); border-bottom: 3px solid color-mix(in srgb, var(--c) 70%, #000); display: flex; flex-direction: column; justify-content: space-between; padding: 7px 9px; font-size: 12px; font-weight: 600; color: var(--text); overflow: hidden; }
+.dpads2 div small { color: var(--dim); font-weight: 500; font-size: 10px; }
+.dpads2 div.hold { background: color-mix(in srgb, var(--c) 80%, #fff); color: #111; } .dpads2 div.hold small { color: #333; }
+/* XY */
+.xy2 { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: 8px; }
+.xyp2 { position: relative; border-radius: 8px; background-color: var(--cell-off); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; touch-action: none;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px); background-size: 12.5% 25%; }
+.xyp2 svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ball2 { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 40%, #fff), var(--c) 60%); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 70%, transparent); display: grid; place-items: center; font-weight: 800; color: #111; pointer-events: none; }
+.ball2.off { opacity: .35; box-shadow: none; }
+.ball2.loop::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--c) 55%, transparent); }
+.xyhint { position: absolute; left: 10px; bottom: 8px; font-size: 11px; color: var(--faint); pointer-events: none; }
+.xyl2 { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow: auto; }
+.xyr2 { background: var(--cell-off); border-radius: 8px; padding: 7px 9px; display: grid; grid-template-columns: 26px 1fr; gap: 2px 8px; align-items: center; font-size: 12px; text-align: left; }
+.xyr2.on { box-shadow: inset 0 0 0 1.5px var(--lilac); }
+.xyr2 .dot { grid-row: 1 / 3; width: 22px; height: 22px; border-radius: 50%; background: var(--c); display: grid; place-items: center; color: #111; font-weight: 800; font-size: 12px; font-style: normal; }
+.xyr2 span { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .xyr2 span b { color: var(--text); font-weight: 600; }
+.xyb2 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; flex: none; }
+.xyb2 button { height: 34px; border-radius: 6px; background: var(--knob); font-weight: 600; font-size: 12px; }
+.xyb2 button.rec { color: #ff6b6b; } .xyb2 button.rec.on { background: #5a1f1f; } .xyb2 button.on { background: var(--lilac); color: var(--ink); } .xyb2 button.set { box-shadow: inset 0 0 0 1.5px var(--lilac); }
+body:not(.wide) .xy2 { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) auto; }
+body:not(.wide) .xyl2 .xyr2 { display: none; }
 </style>
 </head>
 <body>
@@ -636,14 +791,16 @@ body.wide #searchView.load .row .c.mix { color: #59d98e; }
 <nav id="tabs" class="tabs hidden">
   <button data-tab="automix"><svg class="ico"><use href="#i-queue"/></svg>Automix</button>
   <button data-tab="deck"><svg class="ico"><use href="#i-disc"/></svg>Deck</button>
+  <button data-tab="session"><svg class="ico"><use href="#i-grid"/></svg>Session</button>
 </nav>
 
 <header id="topbar" class="topbar hidden">
-  <div class="tl"><button class="pagepick" id="pageBtn"><svg class="ico" id="pageIco"><use href="#i-disc"/></svg><span id="pageName">Deck</span><svg class="ico chev"><use href="#i-down"/></svg></button></div>
+  <div class="tl"><button class="pagepick" id="pageBtn"><svg class="ico" id="pageIco"><use href="#i-disc"/></svg><span id="pageName">Deck</span><svg class="ico chev"><use href="#i-down"/></svg></button><button class="spill sessonly" id="sLayout"></button></div>
   <div class="logo"><svg xmlns="http://www.w3.org/2000/svg" viewBox="316.87 223.80 1601.13 294.40" role="img" aria-label="openDJ"><defs><linearGradient id="rlink" x1=".15" y1="0" x2=".85" y2="1"><stop stop-color="#E1D5FF"/><stop offset="1" stop-color="#9972F3"/></linearGradient><clipPath id="rlko"><path clip-rule="evenodd" d="M-130-90H130V90H-130ZM39-65A65 65 0 0 0 39 65A65 65 0 0 0 39-65Z"/></clipPath></defs><g transform="translate(488.93 371.00) scale(1.7420)"><g transform="rotate(-30)"><g clip-path="url(#rlko)"><circle cx="-39" cy="0" r="56" fill="none" stroke="url(#rlink)" stroke-width="18"/><circle cx="-39" cy="0" r="29" fill="none" stroke="url(#rlink)" stroke-width="4"/><circle cx="-39" cy="0" r="7" fill="url(#rlink)"/></g><circle cx="39" cy="0" r="56" fill="none" stroke="url(#rlink)" stroke-width="18"/><circle cx="39" cy="0" r="29" fill="none" stroke="url(#rlink)" stroke-width="4"/><circle cx="39" cy="0" r="7" fill="url(#rlink)"/></g></g><g fill="#FAFAFA" fill-rule="evenodd"><path d="M836 290H898C938 290 958 315 940 359L930 383C917 417 894 435 856 435H793C754 435 736 412 750 373L761 343C772 312 800 290 836 290Z M835 323H879C902 323 910 333 901 355L891 380C885 394 873 401 853 401H809C789 401 781 392 789 374L800 348C806 332 818 323 835 323Z"/><path d="M982 289H1084C1125 289 1148 314 1134 351L1121 382C1106 417 1083 435 1040 435H970L944 499H903Z M1016 322H1072C1091 322 1101 332 1093 349L1080 379C1074 393 1060 401 1043 401H981L1007 330C1009 325 1012 322 1016 322Z"/><path d="M1222 289H1293C1323 289 1339 307 1327 335C1318 359 1297 374 1270 374H1183C1175 392 1182 401 1200 401H1295L1282 435H1186C1145 435 1128 411 1144 370L1154 343C1168 308 1192 289 1222 289Z M1193 347H1270C1280 347 1286 340 1289 331C1291 325 1287 322 1280 322H1224C1207 322 1199 331 1193 347Z"/><path d="M1364 289H1469C1508 289 1525 310 1510 347L1475 435H1435L1469 348C1476 330 1471 322 1453 322H1391L1348 435H1307Z"/><path d="M1578 243H1697C1757 243 1789 277 1770 332C1752 390 1713 435 1636 435H1499Z M1619 277H1678C1716 277 1730 296 1718 328C1701 374 1668 401 1625 401H1559L1607 285C1609 280 1613 277 1619 277Z"/><path d="M1821 315H1918L1864 426C1844 474 1804 499 1747 499H1663L1681 455H1743C1777 455 1800 443 1818 406L1844 351C1846 348 1843 347 1840 347H1807Z"/></g></svg></div>
   <div class="tr">
     <div class="decksel"><button>1</button><button>2</button><button>3</button><button>4</button></div>
     <button class="loadbtn">LOAD</button>
+    <span class="sessonly"><span class="spill" id="sTempo"></span><button class="spill" id="sQuant"></button><span class="spill"><span class="beats" id="sBeats"></span></span><button class="spill" id="sPlay" aria-label="Play or stop"></button></span>
     <span class="clock" id="clock"></span>
   </div>
 </header>
@@ -651,7 +808,7 @@ body.wide #searchView.load .row .c.mix { color: #59d98e; }
   <button data-tab="automix"><svg class="ico"><use href="#i-queue"/></svg>Automix</button>
   <button data-tab="deck"><svg class="ico"><use href="#i-disc"/></svg>Deck</button>
   <button disabled><svg class="ico"><use href="#i-fx"/></svg>FX<small>SOON</small></button>
-  <button disabled><svg class="ico"><use href="#i-grid"/></svg>Session<small>SOON</small></button>
+  <button data-tab="session"><svg class="ico"><use href="#i-grid"/></svg>Session</button>
 </div>
 
 <section id="deckView" class="hidden">
@@ -728,6 +885,11 @@ body.wide #searchView.load .row .c.mix { color: #59d98e; }
 </section>
 
 <div id="scrim" class="scrim hidden"><div class="sheet" id="sheet"></div></div>
+<section id="sessView" class="hidden">
+  <div class="sbar2 phoneonly" id="sBar2"><button class="spill" id="sLayout2"></button><span class="sp"></span><button class="spill" id="sQuant2"></button><button class="spill" id="sPlay2" aria-label="Play or stop"></button></div>
+  <div id="sHalves"></div>
+</section>
+
 <div id="toast" class="toast"></div>
 <div id="offline" class="offline hidden">Reconnecting to openDJ…</div>
 
@@ -816,10 +978,11 @@ async function login() {
 function showPair(msg) {
   $("nowView").classList.add("hidden");
   $("deckView").classList.add("hidden");
+  $("sessView").classList.add("hidden");
   $("tabs").classList.add("hidden");
   $("topbar").classList.add("hidden");
   $("pageMenu").classList.add("hidden");
-  document.body.classList.remove("tabbed", "deckpage");
+  document.body.classList.remove("tabbed", "deckpage", "sesspage");
   $("pairView").classList.remove("hidden");
   $("pairErr").textContent = msg || "";
 }
@@ -840,6 +1003,7 @@ function onEvent(name, data) {
   if (name === "revoked") { saveCreds(null); authed = false; showPair("This phone was removed in openDJ. Pair it again to carry on."); return; }
   if (name === "look") { applyLook(data); return; }
   if (deckEvent(name, data)) return;
+  if (sessEvent(name, data)) return;
   state[name] = data;
   if (name === "automix") { drawNow(); drawQueue(); drawEdit(); refreshSheet(); }
   if (name === "now") { drawNow(); drawQueue(); }
@@ -1360,12 +1524,13 @@ function layout() {
   if (!tab) tab = innerWidth >= 700 ? "deck" : "automix";
   sizeCanvases();
 }
-const PAGES = { automix: ["Automix", "i-queue"], deck: ["Deck", "i-disc"] };
+const PAGES = { automix: ["Automix", "i-queue"], deck: ["Deck", "i-disc"], session: ["Session", "i-grid"] };
 function showTab(name) {
   if (!PAGES[name]) name = "deck";
   tab = name; store(TAB_KEY, name);
   document.body.classList.add("tabbed");
   document.body.classList.toggle("deckpage", name === "deck");
+  document.body.classList.toggle("sesspage", name === "session");
   $("tabs").classList.remove("hidden");
   $("topbar").classList.remove("hidden");
   $("pageMenu").classList.add("hidden");
@@ -1374,7 +1539,9 @@ function showTab(name) {
   $("pageIco").firstElementChild.setAttribute("href", "#" + PAGES[name][1]);
   $("nowView").classList.toggle("hidden", name !== "automix");
   $("deckView").classList.toggle("hidden", name !== "deck");
+  $("sessView").classList.toggle("hidden", name !== "session");
   if (name === "deck") { sizeCanvases(); drawDeck(); }
+  if (name === "session") drawSession(null, true);
 }
 $("tabs").addEventListener("click", e => { const b = e.target.closest("button"); if (b) showTab(b.dataset.tab); });
 // The page picker in the top bar, as the app's layout picker.
@@ -2060,6 +2227,510 @@ layout();
 requestAnimationFrame(frame);
 
 connect();
+
+/* ---------- Session page ---------- */
+// The open Session's clips, mixer, devices, keys and XY. One view fills the
+// page, or two stack (top and bottom), as picked in the layout menu.
+const SESS_KEY = "opendj-remote-session";
+const VIEWS = ["Clips", "Mixer", "Devices", "Keys", "XY"];
+const sess = { st: null, live: null, liveAt: 0, menu: null, dirty: false };
+const sv = Object.assign({ top: "Clips", bottom: "Mixer", recent: ["Clips+Keys", "Devices+XY", "Clips+None"], mode: "", chrom: false, lay: "4ths", oct: 3, glide: false, fixed: false, xy: {} },
+  (() => { try { return JSON.parse(stored(SESS_KEY, "{}")) || {}; } catch (e) { return {}; } })());
+function saveSv() { const { top, bottom, recent, mode, chrom, lay, oct, glide, fixed, xy } = sv; store(SESS_KEY, JSON.stringify({ top, bottom, recent, mode, chrom, lay, oct, glide, fixed, xy })); }
+const sendSess = (method, params) => act("session." + method, params).catch(() => {});
+// Phones show one view at a time.
+const views = () => document.body.classList.contains("wide") && sv.bottom !== "None" ? [sv.top, sv.bottom] : [sv.top];
+const layoutName = () => sv.bottom === "None" || !document.body.classList.contains("wide") ? sv.top : sv.top + " + " + sv.bottom;
+
+function sessEvent(name, data) {
+  if (name === "session") {
+    const was = sess.st;
+    sess.st = data;
+    // A drag or a held key keeps its view still until the finger lifts.
+    if (tab === "session") { if (sess.busy) sess.dirty = true; else drawSession(was); }
+    return true;
+  }
+  if (name === "session_live") { sess.live = data; sess.liveAt = performance.now(); if (tab === "session") drawLive(); return true; }
+  return false;
+}
+
+/* The top bar: layout, set, tempo, launch quantize, beat, play */
+function drawSessBar() {
+  const s = sess.st;
+  $("sLayout").innerHTML = `<svg class="ico"><use href="#i-grid"/></svg>${esc(layoutName())}<svg class="ico chev2"><use href="#i-down"/></svg>`;
+  $("sTempo").textContent = s && s.open ? `${s.tempo} BPM` : "";
+  $("sQuant").innerHTML = s && s.open ? `Launch <b>${esc(s.quantize)}</b><svg class="ico chev2"><use href="#i-down"/></svg>` : "";
+  $("sQuant").classList.toggle("hidden", !(s && s.open));
+  $("sPlay").classList.toggle("hidden", !(s && s.open));
+  $("sPlay").classList.toggle("on", !!(s && s.playing));
+  $("sPlay").innerHTML = s && s.playing ? `<svg class="ico" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" stroke="none"/></svg>` : `<svg class="ico"><use href="#i-play"/></svg>`;
+  for (const id of ["sLayout2", "sQuant2", "sPlay2"]) $(id).innerHTML = $(id.slice(0, -1)).innerHTML;
+  $("sPlay2").classList.toggle("hidden", !(s && s.open));
+  $("sQuant2").classList.toggle("hidden", !(s && s.open));
+}
+function quantBeats(label) {
+  const m = /^(\d+)\s*Bars?$/i.exec(label || ""); if (m) return 4 * +m[1];
+  const f = /^1\/(\d+)(T?)/.exec(label || ""); if (f) return 4 / +f[1] * (f[2] ? 2 / 3 : 1);
+  return 0;
+}
+// Where the Session is now, in beats, moved on from the last update.
+function beatNow() {
+  const l = sess.live, s = sess.st; if (!l) return 0;
+  if (!s || !s.playing) return l.beat;
+  return l.beat + (performance.now() - sess.liveAt) / 60000 * (parseFloat(s.tempo) || 120);
+}
+
+function openMenu(html, anchor, wire) {
+  closeMenu();
+  const m = document.createElement("div");
+  m.className = "smenu"; m.innerHTML = html;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  const w = m.offsetWidth, h = m.offsetHeight;
+  m.style.left = Math.max(12, Math.min(r.left, innerWidth - w - 12)) + "px";
+  m.style.top = (r.bottom + 4 + h > innerHeight - 8 ? Math.max(8, r.top - h - 4) : r.bottom + 4) + "px";
+  sess.menu = m;
+  m.addEventListener("click", e => { const b = e.target.closest("button"); if (b && !b.disabled) wire(b, e); });
+}
+function closeMenu() { if (sess.menu) { sess.menu.remove(); sess.menu = null; } }
+document.addEventListener("pointerdown", e => { if (sess.menu && !e.target.closest(".smenu,#sLayout,#sQuant,#sLayout2,#sQuant2,.kpick")) closeMenu(); });
+
+function layoutMenu(anchor) {
+  const wide = document.body.classList.contains("wide");
+  const row = (which, list) => `<div class="r">${list.map(v => `<button data-${which}="${v}" class="${sv[which] === v ? "on" : ""}">${v}</button>`).join("")}</div>`;
+  openMenu(`<div class="h">${wide ? "Top" : "View"}</div>${row("top", VIEWS)}${wide ? `<div class="h">Bottom</div>${row("bottom", ["None", ...VIEWS])}<div class="h">Recent</div>
+    <div class="r">${sv.recent.map(r => `<button data-recent="${r}">${r.replace("+None", "").replace("+", " + ")}</button>`).join("")}</div>
+    <div class="f">Devices, Keys and XY play the track picked in Clips (tap its header).</div>` : ""}`, anchor, b => {
+    if (b.dataset.top) sv.top = b.dataset.top;
+    if (b.dataset.bottom) sv.bottom = b.dataset.bottom;
+    if (b.dataset.recent) [sv.top, sv.bottom] = b.dataset.recent.split("+");
+    const now = sv.top + "+" + sv.bottom;
+    sv.recent = [now, ...sv.recent.filter(r => r !== now)].slice(0, 3);
+    saveSv(); closeMenu(); drawSession(null, true);
+  });
+}
+function quantMenu(anchor) {
+  const s = sess.st; if (!s || !s.open) return;
+  openMenu(`<div class="h">Launch quantize · whole Session</div><div class="r wrap" style="--n:3">${s.quantizes.map((q, i) => `<button data-i="${i}" class="${q === s.quantize ? "on" : ""}">${esc(q)}</button>`).join("")}</div>
+    <div class="f">The Session's own setting: changing it here changes it in openDJ.</div>`, anchor, b => { sendSess("quantize", { i: +b.dataset.i }); closeMenu(); });
+}
+$("sLayout").onclick = e => { e.stopPropagation(); layoutMenu(e.currentTarget); };
+$("sLayout2").onclick = e => { e.stopPropagation(); layoutMenu(e.currentTarget); };
+$("sQuant").onclick = e => { e.stopPropagation(); quantMenu(e.currentTarget); };
+$("sQuant2").onclick = e => { e.stopPropagation(); quantMenu(e.currentTarget); };
+$("sPlay2").onclick = $("sPlay").onclick = () => sess.st && sendSess("play", { on: !sess.st.playing });
+
+/* Drawing */
+const DRAW = { Clips: drawClips, Mixer: drawMixer, Devices: drawDevices, Keys: drawKeys, XY: drawXY };
+function drawSession(was, force) {
+  drawSessBar();
+  const box = $("sHalves"), s = sess.st, list = views();
+  box.classList.toggle("two", list.length === 2);
+  if (!s || !s.open) {
+    box.innerHTML = `<div class="half"><div class="empty">No Session is open in openDJ.<br>Open the Jam view there to start one.</div></div>`;
+    return;
+  }
+  // Halves are built once per view and redrawn in place.
+  const halves = [...box.children];
+  if (force || halves.length !== list.length || halves.some((h, i) => h.dataset.view !== list[i])) {
+    box.innerHTML = list.map(v => `<div class="half" data-view="${v}"></div>`).join("");
+  }
+  [...box.children].forEach((h, i) => DRAW[list[i]](h, s));
+  drawLive();
+}
+function spicked() { const s = sess.st; return s && s.picked >= 0 && s.picked < s.tracks.length ? s.picked : 0; }
+
+function drawClips(el, s) {
+  const n = s.tracks.length, rows = s.scenes.length;
+  const head = s.tracks.map((t, i) => `<div class="cth${i === s.picked ? " sel" : ""}" style="--c:${t.color}" data-t="${i}"><b>${esc(t.name)}</b><small>${esc(t.devices || (t.midi ? "MIDI" : "Audio"))}</small>${t.deck ? `<span class="dk">D${t.deck}</span>` : ""}</div>`).join("");
+  let cells = "";
+  for (let r = 0; r < rows; r++) {
+    for (let t = 0; t < n; t++) {
+      const [name, state, own] = s.slots[r * n + t] || ["", 0, ""];
+      if (!state) { cells += `<div class="ccell" data-t="${t}" data-s="${r}"><i class="sq"></i></div>`; continue; }
+      const c = own || s.tracks[t].color;
+      cells += `<div class="ccell clip${state === 3 ? " play" : ""}${state === 2 ? " queued" : ""}" style="--c:${c}" data-t="${t}" data-s="${r}"><i class="tri"></i><span>${esc(name)}</span>${state === 2 ? `<em class="wait"></em>` : ""}</div>`;
+    }
+    const [sn, sc] = s.scenes[r];
+    cells += `<div class="ccell scene" data-scene="${r}"${sc ? ` style="box-shadow:inset 3px 0 0 ${sc}"` : ""}><i class="tri"></i><span>${esc(sn)}</span></div>`;
+  }
+  for (let t = 0; t < n; t++) cells += `<div class="ccell stopc" data-stop="${t}"><i></i></div>`;
+  cells += `<div class="ccell stopall" data-stopall="1"><i></i><span>Stop all</span></div>`;
+  const narrow = el.offsetWidth < 700;
+  const cols = `repeat(${n}, minmax(${n > 8 || narrow ? (narrow ? 92 : 112) : 0}px, 1fr)) minmax(${narrow ? 84 : 96}px, 128px)`;
+  const html = `<div class="cgrid${narrow ? " narrow" : ""}" style="grid-template-columns:${cols};grid-template-rows:46px repeat(${rows}, minmax(40px, 1fr)) 36px">${head}<div class="cth main"><b>Main</b><small>Scenes</small></div>${cells}</div>`;
+  if (el.dataset.html === html) return;
+  const grid = el.querySelector(".cgrid"), sx = grid ? grid.scrollLeft : 0, sy = grid ? grid.scrollTop : 0;
+  el.dataset.html = html;
+  el.innerHTML = html;
+  const g = el.querySelector(".cgrid"); g.scrollLeft = sx; g.scrollTop = sy;
+  wireClips(g);
+}
+function wireClips(g) {
+  let hold = 0, held = false;
+  g.addEventListener("pointerdown", e => {
+    const h = e.target.closest(".cth[data-t]"); if (!h) return;
+    held = false; clearTimeout(hold);
+    hold = setTimeout(() => { held = true; trackMenu(h, +h.dataset.t); }, 450);
+  });
+  for (const ev of ["pointerup", "pointercancel", "pointerleave"]) g.addEventListener(ev, () => clearTimeout(hold));
+  g.addEventListener("click", e => {
+    const h = e.target.closest(".cth[data-t]");
+    if (h) { if (!held) { sendSess("pick", { t: +h.dataset.t }); sess.st.picked = +h.dataset.t; drawSession(); } return; }
+    const c = e.target.closest(".ccell"); if (!c) return;
+    if (c.dataset.stopall) sendSess("stop_all");
+    else if (c.dataset.stop != null) sendSess("stop", { t: +c.dataset.stop });
+    else if (c.dataset.scene != null) sendSess("scene", { s: +c.dataset.scene });
+    else if (c.dataset.s != null) sendSess(c.classList.contains("clip") ? "launch" : "stop", { t: +c.dataset.t, s: +c.dataset.s });
+  });
+}
+function trackMenu(anchor, t) {
+  const tr = sess.st.tracks[t];
+  openMenu(`<div class="h">${esc(tr.name)}</div><div class="list">
+    ${[1, 2, 3, 4].map(d => `<button data-deck="${d}" class="${tr.deck === d ? "on" : ""}">${tr.deck === d ? "Shown on" : "Show on"} Deck ${d}</button>`).join("")}
+    <button data-deck="0" ${tr.deck ? "" : "disabled"}>Back to Session</button><hr><button data-stopt="1">Stop its clips</button></div>`, anchor, b => {
+    if (b.dataset.stopt) sendSess("stop", { t }); else sendSess("deck", { t, deck: +b.dataset.deck });
+    closeMenu();
+  });
+}
+
+function drawLive() {
+  const l = sess.live, s = sess.st, view = $("sHalves");
+  if (!l || !s || !s.open) return;
+  const beat = beatNow();
+  const bar = Math.floor(Math.max(0, beat) % 4);
+  $("sBeats").innerHTML = [0, 1, 2, 3].map(i => `<i class="${s.playing && i === bar ? "on" : ""}"></i>`).join("");
+  for (const c of view.querySelectorAll(".ccell.play")) c.style.setProperty("--p", Math.max(0, (l.progress[+c.dataset.t] || 0) * 100).toFixed(1) + "%");
+  const q = quantBeats(s.quantize);
+  for (const w of view.querySelectorAll(".ccell .wait")) {
+    if (!q || !s.playing) { w.textContent = ""; continue; }
+    const left = q - (((beat % q) + q) % q);
+    w.textContent = left > 4.01 ? `in ${Math.ceil(left / 4)} bars` : `in ${Math.max(1, Math.ceil(left - 0.01))} beat${Math.ceil(left - 0.01) > 1 ? "s" : ""}`;
+  }
+  for (const c of view.querySelectorAll(".ccell.stopc")) c.classList.toggle("stopping", !!l.stopping[+c.dataset.stop]);
+  for (const m of view.querySelectorAll(".mstrip[data-m]")) {
+    const k = m.dataset.m, v = k === "main" ? l.main : k[0] === "r" ? l.returns[+k.slice(1)] : l.meters[+k];
+    if (!v) continue;
+    const bars = m.querySelectorAll(".meter2 i");
+    bars[0].style.setProperty("--h", v[0]); bars[1].style.setProperty("--h", v[1]);
+    const db = m.querySelector(".db");
+    db.textContent = v[2] <= -119 ? "-inf" : v[2].toFixed(1);
+    db.classList.toggle("hot", v[2] > -1);
+  }
+}
+setInterval(() => { if (tab === "session" && sess.st && sess.st.playing) drawLive(); }, 100);
+
+// A drag on a fader, bar or knob: values from 0 to 1, sent a few times a
+// second while it moves and once more where it stops.
+function sdrag(el, { dir, rel, get, set, send }) {
+  el.addEventListener("pointerdown", e => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId);
+    sess.busy = (sess.busy || 0) + 1;
+    const r = el.getBoundingClientRect(), x0 = e.clientX, y0 = e.clientY, v0 = get();
+    let last = 0, val = v0;
+    const at = ev => {
+      if (rel) return v0 + (dir === "y" ? (y0 - ev.clientY) / 220 : (ev.clientX - x0) / 220);
+      return dir === "y" ? 1 - (ev.clientY - r.top) / r.height : (ev.clientX - r.left) / r.width;
+    };
+    const move = ev => {
+      val = Math.min(1, Math.max(0, at(ev))); set(val);
+      const now = performance.now(); if (now - last > 60) { last = now; send(val); }
+    };
+    if (!rel) move(e);
+    const up = () => {
+      send(val);
+      el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up);
+      sess.busy--; if (!sess.busy && sess.dirty) { sess.dirty = false; drawSession(); }
+    };
+    el.addEventListener("pointermove", move); el.addEventListener("pointerup", up); el.addEventListener("pointercancel", up);
+  });
+}
+
+function drawMixer(el, s) {
+  const strip = (t, key, c, opts = {}) => `<div class="mstrip" style="--c:${c}" data-m="${key}">
+    <div class="nm">${esc(t.name)}</div>
+    ${opts.main ? "" : `<button class="cue${t.cue ? " on" : ""}" data-tg="cue" aria-label="Headphones"><svg class="ico"><use href="#i-phones"/></svg></button>`}
+    ${opts.track ? `<div class="r3"><button class="arm${t.armed ? " on" : ""}" data-tg="arm" ${t.can_arm ? "" : "disabled"} aria-label="Arm"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6" fill="currentColor" stroke="none"/></svg></button><button class="s${t.solo ? " on" : ""}" data-tg="solo">S</button><button class="m${t.mute ? " on" : ""}" data-tg="mute">M</button></div>`
+      : opts.ret ? `<button class="m${t.mute ? " on" : ""}" data-tg="return_mute">M</button>` : ""}
+    ${opts.track ? `<div class="hbar" data-mix="a" style="--v:${t.a};--c2:#8c72d9"><span>A</span><span class="pct">${Math.round(t.a * 100)}%</span></div><div class="hbar" data-mix="b" style="--v:${t.b};--c2:#c06a9a"><span>B</span><span class="pct">${Math.round(t.b * 100)}%</span></div>
+      <div class="pbar2" data-mix="pan" style="--v:${t.pan}"><span>${esc(t.pan_text)}</span></div>` : ""}
+    <div class="db">-inf</div>
+    <div class="lvl"><div class="meter2"><i></i><i></i></div><div class="vfader" data-mix="${opts.main ? "main" : opts.ret ? "return" : "vol"}" style="--v:${t.vol}"></div></div></div>`;
+  const RET = ["#8c72d9", "#c06a9a"];
+  const sig = JSON.stringify([s.tracks, s.returns, s.main]);
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  el.innerHTML = `<div class="strips">${s.tracks.map((t, i) => strip(t, i, t.color, { track: true })).join("")}${s.returns.map((r, i) => strip(r, "r" + i, RET[i] || "#8a8a92", { ret: true })).join("")}${strip({ name: "Main", vol: s.main.vol }, "main", "#8a8a92", { main: true })}</div>`;
+  for (const m of el.querySelectorAll(".mstrip")) {
+    const key = m.dataset.m, t = key === "main" || key[0] === "r" ? null : +key, r = key[0] === "r" ? +key.slice(1) : null;
+    for (const b of m.querySelectorAll("[data-tg]")) b.onclick = () => sendSess("toggle", r != null ? { what: "return_mute", r } : { what: b.dataset.tg, t });
+    for (const d of m.querySelectorAll("[data-mix]")) {
+      const what = d.dataset.mix, dir = d.classList.contains("vfader") ? "y" : "x";
+      sdrag(d, { dir, get: () => +d.style.getPropertyValue("--v"),
+        set: v => { d.style.setProperty("--v", v); const p = d.querySelector(".pct"); if (p) p.textContent = Math.round(v * 100) + "%"; },
+        send: v => sendSess("mix", { what, t, r, v: what === "pan" && Math.abs(v - 0.5) < 0.03 ? 0.5 : v }) });
+    }
+  }
+  drawLive();
+}
+
+function drawDevices(el, s) {
+  const t = spicked(), tr = s.tracks[t];
+  const sig = JSON.stringify([t, s.devices, tr && tr.color]);
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  if (!s.devices.length) { el.innerHTML = `<div class="empty">${esc(tr ? tr.name : "This track")} has no devices.<br>Pick another track in Clips.</div>`; return; }
+  el.innerHTML = `<div class="devs2">${s.devices.map((d, i) => `<div class="dcard${d.on ? "" : " off"}${d.knobs.length > 4 ? " dwide" : ""}" style="--c:${tr.color}" data-d="${i}">
+    <h4 data-on="${i}"><button aria-label="On or off"><i></i></button><span>${esc(d.name)}</span>${d.kind && d.kind !== "Built-in" ? `<small>${esc(d.kind)}</small>` : ""}</h4>
+    <div class="dknobs" style="--cols:${d.knobs.length > 4 ? 4 : Math.min(2, Math.max(1, d.knobs.length))}">${d.knobs.map(([n, txt, v, , sw], k) => `<div class="dkn${sw ? " sw" : ""}" data-k="${k}" style="--v:${v}"><div class="k"></div><span>${esc(n)}</span><b>${esc(txt)}</b></div>`).join("") || `<div class="dkn" style="grid-column:1/-1"><span>No knobs</span></div>`}</div></div>`).join("")}</div>`;
+  for (const b of el.querySelectorAll("h4[data-on]")) b.onclick = () => sendSess("device_on", { d: +b.dataset.on, on: !s.devices[+b.dataset.on].on });
+  for (const k of el.querySelectorAll(".dkn[data-k]")) {
+    const d = +k.closest(".dcard").dataset.d, i = +k.dataset.k;
+    if (k.classList.contains("sw")) { k.onclick = () => sendSess("switch", { d, k: i }); continue; }
+    sdrag(k, { dir: "y", rel: true, get: () => +k.style.getPropertyValue("--v"), set: v => k.style.setProperty("--v", v),
+      send: v => sendSess("knobs", { list: [[t, d, i, v]] }) });
+  }
+}
+
+/* Keys: a piano, drum pads, or a grid of notes as Push and Launchpad lay
+   them out. Each finger plays its own note, and its moves bend that note
+   and change its timbre. */
+const NOTE_NAMES = ["C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B"];
+function keysMode(s) { return sv.mode || (s.drums ? "Pads" : "Grid"); }
+// The note at the bottom left: C at the octave picked (C3 is middle C, as in Live).
+const baseNote = () => 60 + (sv.oct - 3) * 12;
+function drawKeys(el, s) {
+  const t = spicked(), tr = s.tracks[t];
+  if (!tr || !tr.midi) { el.dataset.sig = ""; el.innerHTML = `<div class="empty">${esc(tr ? tr.name : "This track")} is an audio track.<br>Pick a MIDI track in Clips to play it.</div>`; return; }
+  const mode = keysMode(s), grid = mode === "Grid";
+  const sig = JSON.stringify([t, tr.color, tr.name, mode, sv.chrom, sv.lay, sv.oct, sv.glide, sv.fixed, s.key_root, s.key_scale, s.drums, el.offsetWidth > 900, el.offsetHeight > 500]);
+  if (el.dataset.sig === sig) return;
+  el.dataset.sig = sig;
+  const seg = (list, on, key) => `<div class="sseg">${list.map(([v, l]) => `<button data-${key}="${v}" class="${on === v ? "on" : ""}">${l}</button>`).join("")}</div>`;
+  el.innerHTML = `<div class="kbar2"><span class="who">Plays <b>${esc(tr.name)}</b></span>
+    ${seg([["Piano", "Piano"], ["Pads", "Pads"], ["Grid", "Grid"]], mode, "mode")}
+    ${mode === "Pads" && s.drums ? "" : `<button class="spill on kpick">Scale: ${esc(NOTE_NAMES[s.key_root] + " " + s.scales[s.key_scale])}<svg class="ico chev2"><use href="#i-down"/></svg></button>`}
+    ${mode === "Pads" && s.drums ? "" : `<div class="sseg"><button data-oct="-1">−</button><button disabled style="color:var(--text)">Oct ${sv.oct}</button><button data-oct="1">+</button></div>`}
+    ${grid ? seg([["key", "In key"], ["chrom", "Chromatic"]], sv.chrom ? "chrom" : "key", "chrom") + seg([["4ths", "Fourths"], ["3rds", "Thirds"], ["seq", "Sequential"]], sv.lay, "lay") : ""}
+    <span class="sp"></span>
+    <span class="who">Velocity</span>${seg([["0", "Touch"], ["1", "Fixed"]], sv.fixed ? "1" : "0", "fixed")}
+    ${mode === "Pads" ? "" : `<button class="spill${sv.glide ? " on" : ""}" data-glide="1">Glide</button>`}
+  </div><div class="kplay" style="--c:${tr.color}"></div>`;
+  const bar = el.querySelector(".kbar2");
+  bar.onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.mode) sv.mode = b.dataset.mode;
+    else if (b.dataset.oct) sv.oct = Math.max(-1, Math.min(8, sv.oct + +b.dataset.oct));
+    else if (b.dataset.chrom) sv.chrom = b.dataset.chrom === "chrom";
+    else if (b.dataset.lay) sv.lay = b.dataset.lay;
+    else if (b.dataset.fixed) sv.fixed = b.dataset.fixed === "1";
+    else if (b.dataset.glide) sv.glide = !sv.glide;
+    else if (b.classList.contains("kpick")) { scaleMenu(b); return; }
+    else return;
+    saveSv(); el.dataset.sig = ""; drawKeys(el, sess.st);
+  };
+  const play = el.querySelector(".kplay");
+  const cells = mode === "Piano" ? pianoCells(play, s, el.offsetWidth > 900 ? 3 : 2) : mode === "Pads" ? padCells(play, s, t) : gridCells(play, s, el.offsetWidth > 900 || el.offsetHeight > 420 ? 8 : 4);
+  playable(play, cells, t, mode);
+}
+function scaleMenu(anchor) {
+  const s = sess.st;
+  openMenu(`<div class="h">Root</div><div class="r wrap" style="--n:6">${NOTE_NAMES.map((n, i) => `<button data-root="${i}" class="${i === s.key_root ? "on" : ""}">${n}</button>`).join("")}</div>
+    <div class="h">Scale · the Session's key</div><div class="list">${s.scales.map((n, i) => `<button data-scale="${i}" class="${i === s.key_scale ? "on" : ""}">${esc(n)}</button>`).join("")}</div>`, anchor, b => {
+    if (b.dataset.root) sendSess("key", { root: +b.dataset.root });
+    if (b.dataset.scale) { sendSess("key", { scale: +b.dataset.scale }); closeMenu(); }
+  });
+}
+const inScale = (s, m) => s.scale_steps.includes((((m - s.key_root) % 12) + 12) % 12);
+// Cells hold their note and are found by where a finger is.
+function pianoCells(play, s, octs) {
+  const whites = [0, 2, 4, 5, 7, 9, 11], blacks = { 1: 0, 3: 1, 6: 3, 8: 4, 10: 5 };
+  const n = octs * 7 + 1, w = 100 / n, base = baseNote();
+  let h = `<div class="pianoK">`;
+  for (let i = 0; i < n; i++) { const m = base + Math.floor(i / 7) * 12 + whites[i % 7];
+    h += `<div class="w${inScale(s, m) ? "" : " out"}${(m - s.key_root) % 12 === 0 ? " root" : ""}" data-p="${m}" style="left:${i * w}%;width:${w}%">${m % 12 === 0 ? "C" + (Math.floor(m / 12) - 2) : ""}</div>`; }
+  for (let o = 0; o < octs; o++) for (const [pc, wi] of Object.entries(blacks)) { const m = base + o * 12 + +pc;
+    h += `<div class="b${inScale(s, m) ? "" : " out"}${(m - s.key_root) % 12 === 0 ? " root" : ""}" data-p="${m}" style="left:${(o * 7 + wi + 1) * w - w * 0.3}%;width:${w * 0.6}%"></div>`; }
+  play.innerHTML = h + `</div>`;
+  return { step: () => w / 100 * play.offsetWidth };
+}
+function padCells(play, s, t) {
+  const pads = s.drums || Array.from({ length: 16 }, (_, i) => [NOTE_NAMES[(baseNote() + i) % 12], baseNote() + i]);
+  let h = `<div class="dpads2">`;
+  [12, 13, 14, 15, 8, 9, 10, 11, 4, 5, 6, 7, 0, 1, 2, 3].forEach(i => { const p = pads[i]; if (!p) { h += "<div></div>"; return; }
+    h += `<div data-p="${p[1]}">${esc(p[0])}<small>${NOTE_NAMES[p[1] % 12]}${Math.floor(p[1] / 12) - 2}</small></div>`; });
+  play.innerHTML = h + `</div>`;
+  return { step: () => play.offsetWidth / 4 };
+}
+function gridCells(play, s, rows) {
+  const cols = 8, steps = s.scale_steps, k = steps.length, base = baseNote() + s.key_root;
+  const rowStep = sv.chrom ? (sv.lay === "3rds" ? 4 : sv.lay === "seq" ? cols : 5) : (sv.lay === "3rds" ? Math.max(1, Math.round(k * 2 / 7)) : sv.lay === "seq" ? cols : Math.max(1, Math.round(k * 3 / 7)));
+  let h = `<div class="igrid2" style="grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${rows},1fr)">`;
+  for (let r = rows - 1; r >= 0; r--) for (let x = 0; x < cols; x++) {
+    let m;
+    if (sv.chrom) m = base + r * rowStep + x;
+    else { const d = r * rowStep + x; m = base + 12 * Math.floor(d / k) + steps[d % k]; }
+    if (m > 127) { h += `<div class="out"></div>`; continue; }
+    const root = (m - s.key_root) % 12 === 0;
+    h += `<div class="${root ? "root" : ""}${inScale(s, m) ? "" : " out"}" data-p="${m}">${NOTE_NAMES[m % 12]}${root ? Math.floor(m / 12) - 2 : ""}</div>`;
+  }
+  play.innerHTML = h + `</div>`;
+  return { step: () => play.offsetWidth / cols };
+}
+let fingerSeq = 1;
+function note(method, params) { if (ws && ws.readyState === 1) ws.send(JSON.stringify({ method: "note." + method, params })); }
+function playable(play, cells, t, mode) {
+  const fingers = new Map();
+  const cellAt = (x, y) => { const e = document.elementFromPoint(x, y); return e && e.closest("[data-p]") && play.contains(e) ? e.closest("[data-p]") : null; };
+  const light = () => {
+    const on = new Set([...fingers.values()].map(f => f.p));
+    for (const c of play.querySelectorAll("[data-p]")) c.classList.toggle("hold", on.has(+c.dataset.p));
+  };
+  const velocity = (c, y) => { if (sv.fixed) return 0.8; const r = c.getBoundingClientRect(); return Math.min(1, Math.max(0.15, mode === "Piano" ? (y - r.top) / r.height : 1 - (y - r.top) / r.height * 0.85)); };
+  play.addEventListener("pointerdown", e => {
+    const c = cellAt(e.clientX, e.clientY); if (!c) return;
+    e.preventDefault(); play.setPointerCapture(e.pointerId);
+    sess.busy = (sess.busy || 0) + 1;
+    const f = { id: fingerSeq++, p: +c.dataset.p, x0: e.clientX, y0: e.clientY, h: c.getBoundingClientRect().height, last: 0, sent: "" };
+    fingers.set(e.pointerId, f);
+    note("on", { f: f.id, t, p: f.p, v: velocity(c, e.clientY) });
+    light();
+  });
+  play.addEventListener("pointermove", e => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    if (!sv.glide || mode === "Pads") {
+      // Off its key or pad onto another: that one plays instead.
+      const c = cellAt(e.clientX, e.clientY);
+      if (c && +c.dataset.p !== f.p) {
+        note("off", { f: f.id }); f.id = fingerSeq++; f.p = +c.dataset.p; f.x0 = e.clientX; f.y0 = e.clientY;
+        note("on", { f: f.id, t, p: f.p, v: velocity(c, e.clientY) }); light();
+      }
+    }
+    const now = performance.now(); if (now - f.last < 16) return;
+    const dx = e.clientX - f.x0, dy = f.y0 - e.clientY;
+    const params = { f: f.id, slide: Math.min(1, Math.max(0, 0.5 + dy / (f.h * 1.5))) };
+    if (sv.glide && mode !== "Pads") params.bend = Math.abs(dx) < 6 ? 0 : dx / cells.step();
+    if (e.pointerType === "pen" && e.pressure > 0) params.press = e.pressure;
+    // Small moves of a resting finger aren't sent.
+    if (Math.abs(dy) < 6 && params.bend === undefined && params.press === undefined) return;
+    const key = JSON.stringify(params); if (key === f.sent) return;
+    f.sent = key; f.last = now;
+    note("move", params);
+  });
+  const up = e => {
+    const f = fingers.get(e.pointerId); if (!f) return;
+    fingers.delete(e.pointerId); note("off", { f: f.id }); light();
+    sess.busy--; if (!sess.busy && sess.dirty) { sess.dirty = false; drawSession(); }
+  };
+  play.addEventListener("pointerup", up); play.addEventListener("pointercancel", up);
+}
+
+/* XY: four balls, each moving two knobs of the picked track's devices.
+   A gesture recorded in time loops with the Session; snapshots recall
+   where the balls were. */
+const BALLS = [["A", "#b69cff"], ["B", "#43b0e0"], ["C", "#e0a030"], ["D", "#e05a8c"]];
+const xy = { rec: false, len: 8, loops: {}, assign: -1, axis: "x", raf: 0, lastSend: 0, pending: new Map() };
+function xyTrack() { const s = sess.st, t = spicked(); const key = s.tracks[t] ? s.tracks[t].name : String(t);
+  return sv.xy[key] || (sv.xy[key] = { balls: BALLS.map((_, i) => ({ x: 0.2 + 0.2 * i, y: 0.5, ax: null, ay: null })), snaps: [null, null, null, null] }); }
+function knobName(a) { const s = sess.st; const d = a && s.devices[a[0]]; const k = d && d.knobs[a[1]]; return k ? `${d.name} · ${k[0]}` : "—"; }
+function drawXY(el, s) {
+  const t = spicked(), tr = s.tracks[t], st = xyTrack();
+  const sig = JSON.stringify([t, s.devices.map(d => [d.name, d.knobs.map(k => k[0])]), xy.assign, xy.axis, xy.rec, xy.len, Object.keys(xy.loops), st.snaps.map(Boolean)]);
+  if (el.dataset.sig === sig) { placeBalls(el); return; }
+  el.dataset.sig = sig;
+  el.innerHTML = `<div class="xy2"><div class="xyp2"><svg viewBox="0 0 100 100" preserveAspectRatio="none"></svg>${BALLS.map(([n, c], i) => `<div class="ball2" data-b="${i}" style="--c:${c}">${n}</div>`).join("")}
+      <span class="xyhint">${xy.assign >= 0 ? "Pick a knob for ball " + BALLS[xy.assign][0] + " " + xy.axis.toUpperCase() + " on the right" : xy.rec ? "Move a ball: its path loops in time with the Session" : "Drag a ball · Assign picks its knobs"}</span></div>
+    <div class="xyl2">${xy.assign >= 0 ? knobList(s, st) : st.balls.map((b, i) => `<button class="xyr2" data-row="${i}" style="--c:${BALLS[i][1]}"><i class="dot">${BALLS[i][0]}</i><span>X <b>${esc(knobName(b.ax))}</b></span><span>Y <b>${esc(knobName(b.ay))}</b></span></button>`).join("")}
+      <div class="xyb2"><button class="rec${xy.rec ? " on" : ""}" data-x="rec">● Rec</button>${[4, 8, 16].map(l => `<button data-len="${l}" class="${xy.len === l ? "on" : ""}">${l / 4} bar${l > 4 ? "s" : ""}</button>`).join("")}</div>
+      <div class="xyb2"><button data-x="assign" class="${xy.assign >= 0 ? "on" : ""}">${xy.assign >= 0 ? "Done" : "Assign"}</button><button data-x="clear">Clear loops</button><span></span><span></span></div>
+      <div class="xyb2">${st.snaps.map((sn, i) => `<button data-snap="${i}" class="${sn ? "set" : ""}">Snap ${i + 1}</button>`).join("")}</div></div></div>`;
+  el.querySelector(".xyl2").onclick = e => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.row) { xy.assign = +b.dataset.row; xy.axis = "x"; }
+    else if (b.dataset.knob) { const [d, k] = b.dataset.knob.split(",").map(Number); const ball = st.balls[xy.assign];
+      ball[xy.axis === "x" ? "ax" : "ay"] = d < 0 ? null : [d, k]; if (xy.axis === "x") xy.axis = "y"; else xy.assign = -1; saveSv(); }
+    else if (b.dataset.x === "assign") xy.assign = xy.assign >= 0 ? -1 : 0, xy.axis = "x";
+    else if (b.dataset.x === "rec") xy.rec = !xy.rec;
+    else if (b.dataset.x === "clear") xy.loops = {};
+    else if (b.dataset.len) xy.len = +b.dataset.len;
+    else if (b.dataset.snap) { const i = +b.dataset.snap;
+      if (st.snaps[i]) { st.snaps[i].forEach((p, j) => Object.assign(st.balls[j], p)); xy.loops = {}; st.balls.forEach((_, j) => queueBall(st, j)); }
+      else st.snaps[i] = st.balls.map(b => ({ x: b.x, y: b.y }));
+      saveSv(); }
+    el.dataset.sig = ""; drawXY(el, sess.st);
+  };
+  // A long press on a snapshot clears it.
+  for (const b of el.querySelectorAll("[data-snap]")) { let h = 0;
+    b.addEventListener("pointerdown", () => { h = setTimeout(() => { st.snaps[+b.dataset.snap] = null; saveSv(); el.dataset.sig = ""; drawXY(el, sess.st); }, 600); });
+    b.addEventListener("pointerup", () => clearTimeout(h)); b.addEventListener("pointerleave", () => clearTimeout(h)); }
+  const pad = el.querySelector(".xyp2"), held = new Map();
+  pad.addEventListener("pointerdown", e => {
+    const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+    // The nearest ball not already held.
+    let best = -1, dist = 1e9;
+    st.balls.forEach((b, i) => { if ([...held.values()].includes(i)) return; const d = Math.hypot((b.x - x) * r.width, (b.y - y) * r.height); if (d < dist) { dist = d; best = i; } });
+    if (best < 0 || dist > 90) return;
+    e.preventDefault(); pad.setPointerCapture(e.pointerId); held.set(e.pointerId, best);
+    delete xy.loops[best];
+    if (xy.rec) xy.loops[best] = { start: beatNow(), pts: [], recording: true };
+    sess.busy = (sess.busy || 0) + 1;
+    moveBall(e);
+  });
+  const moveBall = e => {
+    const i = held.get(e.pointerId); if (i == null) return;
+    const r = pad.getBoundingClientRect(), b = st.balls[i];
+    b.x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); b.y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    const loop = xy.loops[i]; if (loop && loop.recording) loop.pts.push([beatNow() - loop.start, b.x, b.y]);
+    queueBall(st, i); placeBalls(el);
+  };
+  pad.addEventListener("pointermove", moveBall);
+  const up = e => {
+    const i = held.get(e.pointerId); if (i == null) return; held.delete(e.pointerId);
+    const loop = xy.loops[i];
+    if (loop && loop.recording) { loop.recording = false; if (loop.pts.length < 3) delete xy.loops[i]; else { loop.len = Math.max(1, Math.ceil(loop.pts[loop.pts.length - 1][0] / xy.len) * xy.len); loop.start = Math.floor(loop.start / 4) * 4; } }
+    saveSv(); sess.busy--; if (!sess.busy && sess.dirty) { sess.dirty = false; drawSession(); }
+    el.dataset.sig = ""; drawXY(el, sess.st);
+  };
+  pad.addEventListener("pointerup", up); pad.addEventListener("pointercancel", up);
+  placeBalls(el);
+  if (!xy.raf) xy.raf = requestAnimationFrame(xyLoop);
+}
+function knobList(s, st) {
+  const ball = st.balls[xy.assign];
+  return `<div class="xyr2" style="--c:${BALLS[xy.assign][1]};grid-template-columns:26px 1fr"><i class="dot">${BALLS[xy.assign][0]}</i><span>Pick its <b>${xy.axis.toUpperCase()}</b> knob</span><span>${xy.axis === "x" ? "Y next" : ""}</span></div>
+    <div class="smenu" style="position:static;box-shadow:none;min-width:0"><div class="list"><button data-knob="-1,0">None</button>${s.devices.map((d, i) => d.knobs.map((k, j) => k[4] ? "" : `<button data-knob="${i},${j}" class="${(xy.axis === "x" ? ball.ax : ball.ay) + "" === [i, j] + "" ? "on" : ""}">${esc(d.name)} · ${esc(k[0])}</button>`).join("")).join("")}</div></div>`;
+}
+function placeBalls(el) {
+  const st = xyTrack();
+  for (const b of el.querySelectorAll(".ball2")) { const i = +b.dataset.b, p = st.balls[i];
+    b.style.left = p.x * 100 + "%"; b.style.top = p.y * 100 + "%";
+    b.classList.toggle("off", !p.ax && !p.ay); b.classList.toggle("loop", !!xy.loops[i] && !xy.loops[i].recording); }
+  const svg = el.querySelector(".xyp2 svg");
+  if (svg) svg.innerHTML = Object.entries(xy.loops).map(([i, l]) => `<polyline points="${l.pts.map(p => `${(p[1] * 100).toFixed(1)},${(p[2] * 100).toFixed(1)}`).join(" ")}" fill="none" stroke="${BALLS[i][1]}" stroke-width=".6" stroke-dasharray="1.2 1" vector-effect="non-scaling-stroke" opacity=".8"/>`).join("");
+}
+function queueBall(st, i) {
+  const b = st.balls[i], t = spicked();
+  if (b.ax) xy.pending.set(`${b.ax}`, [t, b.ax[0], b.ax[1], +b.x.toFixed(3)]);
+  if (b.ay) xy.pending.set(`${b.ay}`, [t, b.ay[0], b.ay[1], +(1 - b.y).toFixed(3)]);
+}
+// Plays recorded loops and sends what moved, about 25 times a second.
+function xyLoop() {
+  xy.raf = 0;
+  const el = document.querySelector('#sHalves .half[data-view="XY"]');
+  if (!el || tab !== "session") return;
+  const st = xyTrack(), beat = beatNow();
+  let moved = false;
+  for (const [i, l] of Object.entries(xy.loops)) {
+    if (l.recording || !sess.st.playing) continue;
+    const ph = (((beat - l.start) % l.len) + l.len) % l.len;
+    let p = l.pts[0]; for (const q of l.pts) { if (q[0] > ph) break; p = q; }
+    Object.assign(st.balls[i], { x: p[1], y: p[2] }); queueBall(st, +i); moved = true;
+  }
+  if (moved) placeBalls(el);
+  const now = performance.now();
+  if (xy.pending.size && now - xy.lastSend > 40) { xy.lastSend = now; sendSess("knobs", { list: [...xy.pending.values()] }); xy.pending.clear(); }
+  xy.raf = requestAnimationFrame(xyLoop);
+}
 </script>
 </body>
 </html>
