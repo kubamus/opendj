@@ -222,8 +222,13 @@ jobs:
     # and notarized like the full app, so it opens from the nightly page.
     # Not on release tags: those send Lite to App Store Connect instead
     # (macos-appstore). A failure here doesn't hold back the nightly.
-    needs: version
-    if: needs.version.outputs.skip != 'true' && github.ref_type != 'tag'
+    # After the full app, not beside it: GitHub hands the project few Apple
+    # Silicon runners at a time, and two Mac jobs asking at once usually left
+    # one without a runner ("not acquired"), which failed the run. It still
+    # builds when the full app's job failed.
+    needs: [version, macos]
+    if: >-
+      !cancelled() && needs.version.outputs.skip != 'true' && github.ref_type != 'tag'
     runs-on: macos-15
     env:
       # The splash screen's Nightly badge (crates/app/src/splash.rs).

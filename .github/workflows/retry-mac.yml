@@ -1,0 +1,57 @@
+name: Retry Mac jobs
+
+# GitHub is short of Apple Silicon runners: a Mac job that waits 15 minutes
+# without one is cancelled with "The job was not acquired by Runner of type
+# hosted even after multiple attempts", and the whole run fails. That cost
+# most nightlies in late December. When a CI or Release run ends that way,
+# this asks for its failed jobs again, up to three more times, a few minutes
+# apart. A run where every job found a runner is left alone, however it ended.
+#
+# It runs from main with no checkout, so a pull request can't change what it
+# does, and it only ever re-runs jobs of this repository's own workflows.
+
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.conclusion != 'success'
+      && github.event.workflow_run.conclusion != 'skipped'
+      && github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Find Mac jobs that never got a runner
+        id: find
+        run: |
+          # Cancelled jobs of this attempt that no runner ever took.
+          jobs=$(gh api "repos/$REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            --jq '.jobs[] | select(.conclusion == "cancelled" and (.runner_id // 0) == 0) | .id')
+          dropped=0
+          for job in $jobs; do
+            # Told apart from a run someone cancelled by GitHub's own note.
+            if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' \
+              | grep -q 'was not acquired by Runner'; then
+              dropped=$((dropped + 1))
+            fi
+          done
+          echo "$dropped job(s) of run $RUN (attempt $ATTEMPT) never got a runner."
+          echo "dropped=$dropped" >> "$GITHUB_OUTPUT"
+      - name: Ask for the failed jobs again
+        if: steps.find.outputs.dropped != '0'
+        run: |
+          # Not at once: the shortage that dropped the job is likely still on.
+          sleep $((ATTEMPT * 300))
+          gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs"
