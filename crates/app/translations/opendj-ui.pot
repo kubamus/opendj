@@ -9,6 +9,10 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #: crates/app/ui/accent.slint
+msgid "Skin's accent"
+msgstr ""
+
+#: crates/app/ui/accent.slint
 msgid "Pick a color"
 msgstr ""
 
@@ -2291,6 +2295,7 @@ msgstr ""
 
 #: crates/app/ui/info.slint
 #: crates/app/src/app_menu.rs
+#: crates/app/src/browser/cleanup.rs
 msgid "File"
 msgstr ""
 
@@ -5266,6 +5271,10 @@ msgid "Empty decks"
 msgstr ""
 
 #: crates/app/ui/skins.slint
+msgid "Window outline"
+msgstr ""
+
+#: crates/app/ui/skins.slint
 msgid "Default"
 msgstr ""
 
@@ -6612,6 +6621,18 @@ msgid "Every album already shares one album tag."
 msgstr ""
 
 #: crates/app/src/browser/cleanup.rs
+msgid "File name"
+msgstr ""
+
+#: crates/app/src/browser/cleanup.rs
+msgid "Renamed {}."
+msgstr ""
+
+#: crates/app/src/browser/cleanup.rs
+msgid "{} couldn't be renamed."
+msgstr ""
+
+#: crates/app/src/browser/cleanup.rs
 msgid "Nothing changed."
 msgstr ""
 
@@ -6650,10 +6671,6 @@ msgstr ""
 
 #: crates/app/src/browser/cleanup.rs
 msgid "Looking up {} online…"
-msgstr ""
-
-#: crates/app/src/browser/cleanup.rs
-msgid "File name"
 msgstr ""
 
 #: crates/app/src/browser/cleanup.rs
@@ -10620,6 +10637,10 @@ msgid "What Library Health's \"Junk in names\" looks for. Clean up shows every c
 msgstr ""
 
 #: crates/app/src/prefs/library.rs
+msgid "When applying Clean up, also rename files to \"Artist - Title (Remix).ext\" from the cleaned tags. Off by default, so filenames with an external ID or suffix keep them. Shown in the review table; collisions and tracks without artist and title are skipped. Separate from the stage-move Rename files setting under Stages."
+msgstr ""
+
+#: crates/app/src/prefs/library.rs
 msgid "Imports"
 msgstr ""
 
@@ -11215,6 +11236,14 @@ msgstr ""
 
 #: crates/app/src/prefs/pages.rs
 msgid "A deck's gain knob makes its large waveform taller or shorter."
+msgstr ""
+
+#: crates/app/src/prefs/pages.rs
+msgid "Grid before first beat"
+msgstr ""
+
+#: crates/app/src/prefs/pages.rs
+msgid "How the large waveforms draw the beat and bar lines before the first beat of a track that opens with a quiet intro. Dimmed shows where the beat starts and keeps the bars for setting cues in the intro. Other tracks, and a grid being edited, always draw every line."
 msgstr ""
 
 #: crates/app/src/prefs/pages.rs
@@ -13228,6 +13257,21 @@ msgstr ""
 
 #: crates/app/src/vinyl.rs
 msgid "No signal"
+msgstr ""
+
+#: crates/app/src/wave_lead_in.rs
+msgctxt "lead-in"
+msgid "Full"
+msgstr ""
+
+#: crates/app/src/wave_lead_in.rs
+msgctxt "lead-in"
+msgid "Dimmed"
+msgstr ""
+
+#: crates/app/src/wave_lead_in.rs
+msgctxt "lead-in"
+msgid "Hidden"
 msgstr ""
 
 #: crates/app/src/wave_look.rs

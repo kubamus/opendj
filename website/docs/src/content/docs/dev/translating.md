@@ -12,6 +12,9 @@ Spanish is the first language and is being checked by native speakers in
 line reads wrong to you, a comment there with a screenshot and the wording
 you'd use is as welcome as a pull request.
 
+Brazilian Portuguese (`pt_BR`) is the second, checked the same way in
+[issue #1959](https://github.com/openwave-studio/opendj/issues/1959).
+
 ## Where the text lives
 
 | What | Where |

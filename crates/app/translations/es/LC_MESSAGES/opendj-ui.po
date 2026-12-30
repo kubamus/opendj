@@ -13,6 +13,10 @@ msgstr ""
 "X-Language-Status: beta\n"
 
 #: crates/app/ui/accent.slint
+msgid "Skin's accent"
+msgstr "Acento del skin"
+
+#: crates/app/ui/accent.slint
 msgid "Pick a color"
 msgstr "Elige un color"
 
@@ -2300,6 +2304,7 @@ msgstr "Pista"
 
 #: crates/app/ui/info.slint
 #: crates/app/src/app_menu.rs
+#: crates/app/src/browser/cleanup.rs
 msgid "File"
 msgstr "Archivo"
 
@@ -5275,6 +5280,10 @@ msgid "Empty decks"
 msgstr "Decks vacíos"
 
 #: crates/app/ui/skins.slint
+msgid "Window outline"
+msgstr "Contorno de la ventana"
+
+#: crates/app/ui/skins.slint
 msgid "Default"
 msgstr "Predeterminado"
 
@@ -6621,6 +6630,18 @@ msgid "Every album already shares one album tag."
 msgstr "Todos los álbumes ya comparten una etiqueta de álbum."
 
 #: crates/app/src/browser/cleanup.rs
+msgid "File name"
+msgstr "Nombre de archivo"
+
+#: crates/app/src/browser/cleanup.rs
+msgid "Renamed {}."
+msgstr "Se renombró {}."
+
+#: crates/app/src/browser/cleanup.rs
+msgid "{} couldn't be renamed."
+msgstr "No se pudo renombrar {}."
+
+#: crates/app/src/browser/cleanup.rs
 msgid "Nothing changed."
 msgstr "No cambió nada."
 
@@ -6660,10 +6681,6 @@ msgstr "Ninguno de estos archivos está en este equipo, y no tienen artista ni t
 #: crates/app/src/browser/cleanup.rs
 msgid "Looking up {} online…"
 msgstr "Buscando {} en línea…"
-
-#: crates/app/src/browser/cleanup.rs
-msgid "File name"
-msgstr "Nombre de archivo"
 
 #: crates/app/src/browser/cleanup.rs
 msgid "None of these has an \"Artist - Title\" file name for an artist or title it lacks."
@@ -10633,6 +10650,10 @@ msgid "What Library Health's \"Junk in names\" looks for. Clean up shows every c
 msgstr "Qué busca \"Basura en los nombres\" de Salud de la biblioteca. Limpiar muestra cada cambio antes de hacerlo."
 
 #: crates/app/src/prefs/library.rs
+msgid "When applying Clean up, also rename files to \"Artist - Title (Remix).ext\" from the cleaned tags. Off by default, so filenames with an external ID or suffix keep them. Shown in the review table; collisions and tracks without artist and title are skipped. Separate from the stage-move Rename files setting under Stages."
+msgstr "Al aplicar Limpiar, también renombra los archivos a \"Artista - Título (Remix).ext\" a partir de las etiquetas limpias. Desactivado por defecto, para que los nombres con un ID externo o un sufijo los conserven. Se muestra en la tabla de revisión; se omiten las colisiones y las pistas sin artista y título. Es aparte del ajuste Renombrar archivos de Etapas."
+
+#: crates/app/src/prefs/library.rs
 msgid "Imports"
 msgstr "Importaciones"
 
@@ -11229,6 +11250,14 @@ msgstr "El tamaño sigue al gain"
 #: crates/app/src/prefs/pages.rs
 msgid "A deck's gain knob makes its large waveform taller or shorter."
 msgstr "La perilla de gain de un deck hace su forma de onda grande más alta o más baja."
+
+#: crates/app/src/prefs/pages.rs
+msgid "Grid before first beat"
+msgstr "Grid antes del primer beat"
+
+#: crates/app/src/prefs/pages.rs
+msgid "How the large waveforms draw the beat and bar lines before the first beat of a track that opens with a quiet intro. Dimmed shows where the beat starts and keeps the bars for setting cues in the intro. Other tracks, and a grid being edited, always draw every line."
+msgstr "Cómo las formas de onda grandes dibujan las líneas de beat y de compás antes del primer beat de una pista que abre con una intro tranquila. Atenuado muestra dónde empieza el beat y conserva los compases para poner cues en la intro. Las demás pistas, y un grid en edición, siempre dibujan todas las líneas."
 
 #: crates/app/src/prefs/pages.rs
 msgid "Low draws less, for computers that stutter: no close-up wave or white attacks, the large waveforms at standard resolution and at most 60 frames a second. Auto switches to Low when frames come too slowly while a deck first plays. {}"
@@ -13242,6 +13271,21 @@ msgstr "Pon cada entrada en Phono o Line en el panel de control de Traktor Audio
 #: crates/app/src/vinyl.rs
 msgid "No signal"
 msgstr "Sin señal"
+
+#: crates/app/src/wave_lead_in.rs
+msgctxt "lead-in"
+msgid "Full"
+msgstr "Completo"
+
+#: crates/app/src/wave_lead_in.rs
+msgctxt "lead-in"
+msgid "Dimmed"
+msgstr "Atenuado"
+
+#: crates/app/src/wave_lead_in.rs
+msgctxt "lead-in"
+msgid "Hidden"
+msgstr "Oculto"
 
 #: crates/app/src/wave_look.rs
 msgid "Type"

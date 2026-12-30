@@ -36,6 +36,11 @@
 - [x] 6.2 Introduction, Install and the getting-started pages in Spanish
 - [x] 6.3 The app's Help links open the page in the app's language where it exists
 
+## 7. Brazilian Portuguese
+
+- [x] 7.1 Glossary (`translations/pt_BR/GLOSSARY.md`) and full translation, marked Beta in Settings
+- [ ] 7.2 Native-speaker findings from issue #1959 worked in; Beta mark dropped
+
 ## Workflow follow-up
 
 - Archive the change once its last PR is merged, so the main specs take its requirements.
