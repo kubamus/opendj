@@ -1471,7 +1471,7 @@ impl Browser {
         };
         let ignored = db.health_ignored().unwrap_or_default();
         let saved = db.covers().unwrap_or_default();
-        let saved_sounds = db.sounds().unwrap_or_default();
+        let mut saved_sounds = db.sounds().unwrap_or_default();
         let mut cutoffs = Vec::new();
         let tracks: Vec<&Track> = self
             .library
@@ -1538,11 +1538,11 @@ impl Browser {
             .filter(|t| self.in_collection(t) && !t.info.missing)
         {
             let Some(path) = file_path(t) else { continue };
-            match saved_sounds.get(&t.id) {
+            match saved_sounds.get_mut(&t.id) {
                 // Listened to before cutoffs were measured: listen again.
                 Some(s) if s.mtime == cover_scan::mtime(path) && s.cutoff.is_some() => {
                     if !s.print.is_empty() {
-                        sounds.insert(t.id, s.print.clone());
+                        sounds.insert(t.id, std::mem::take(&mut s.print));
                     }
                     cutoffs.extend(s.cutoff.map(|hz| (t.id, hz)));
                 }
@@ -1557,38 +1557,40 @@ impl Browser {
                 self.sound_scan.add(id, &path);
             }
         }
-        if sounds != self.sounds {
-            self.sounds = sounds;
-            self.alike = dupes::same_sound(&self.sounds);
-        }
+        // Compared on their own thread; the pairs come in at poll_sounds.
+        self.sound_match.set_all(sounds);
     }
 
-    /// Takes in the fingerprints made since last time. Copies are looked
-    /// for again every so often, and once the last file is done.
+    /// Takes in the fingerprints made since last time, and the copies found
+    /// by their sound. They are compared again on their own thread every so
+    /// often, and once the last file is done.
     pub fn poll_sounds(&mut self) {
         let found = self.sound_scan.take();
-        if found.is_empty() {
+        if !found.is_empty() {
+            if let Some(db) = &mut self.db {
+                if let Err(e) = db.save_sounds(&found) {
+                    eprintln!("can't save fingerprints: {e}");
+                }
+            }
+            let mut prints = Vec::new();
+            for (id, sound) in found {
+                if let Some(hz) = sound.cutoff {
+                    self.health.set_cutoff(id, hz);
+                }
+                if !sound.print.is_empty() {
+                    prints.push((id, sound.print));
+                }
+            }
+            self.sounds_new += prints.len();
+            self.sound_match.add(prints);
+            if self.sounds_new > 0 && (!self.sound_scan.busy() || self.sounds_new >= 50) {
+                self.sounds_new = 0;
+                self.sound_match.compare();
+            }
+        }
+        let Some(alike) = self.sound_match.take() else {
             return;
-        }
-        if let Some(db) = &mut self.db {
-            if let Err(e) = db.save_sounds(&found) {
-                eprintln!("can't save fingerprints: {e}");
-            }
-        }
-        for (id, sound) in found {
-            if let Some(hz) = sound.cutoff {
-                self.health.set_cutoff(id, hz);
-            }
-            if !sound.print.is_empty() {
-                self.sounds.insert(id, sound.print);
-                self.sounds_new += 1;
-            }
-        }
-        if self.sounds_new == 0 || (self.sound_scan.busy() && self.sounds_new < 50) {
-            return;
-        }
-        self.sounds_new = 0;
-        let alike = dupes::same_sound(&self.sounds);
+        };
         if alike == self.alike {
             return;
         }

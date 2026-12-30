@@ -314,6 +314,9 @@ const SOUND_SKIP: usize = 20;
 const SOUND_ITEMS: usize = 400;
 /// Items shared by more tracks than this say nothing (silence, a tone).
 const SOUND_COMMON: usize = 12;
+/// How much of a fingerprint [`same_sound`] looks at: the rest can be
+/// dropped before it is kept for comparing.
+pub const SOUND_KEPT: usize = SOUND_SKIP + SOUND_ITEMS;
 
 /// Pairs of tracks that sound the same, from their Chromaprint
 /// fingerprints (by track id): many of their fingerprint items are equal,
@@ -348,9 +351,18 @@ pub fn same_sound(prints: &HashMap<usize, Vec<u32>>) -> Vec<(usize, usize)> {
     let mut out: Vec<(usize, usize)> = shared
         .into_iter()
         .filter(|&((a, b), n)| {
-            let (pa, pb) = (sample(&prints[&a]), sample(&prints[&b]));
-            let fewer = pa.len().min(pb.len());
-            fewer >= 50 && n * 5 >= fewer && close_prints(&pa, &pb)
+            // Most pairs share an item or two by chance: count first, and
+            // only line up the prints of pairs that share enough.
+            let len = |id: usize| {
+                prints[&id]
+                    .len()
+                    .saturating_sub(SOUND_SKIP)
+                    .min(SOUND_ITEMS)
+            };
+            let fewer = len(a).min(len(b));
+            fewer >= 50
+                && n * 5 >= fewer
+                && close_prints(&sample(&prints[&a]), &sample(&prints[&b]))
         })
         .map(|(pair, _)| pair)
         .collect();

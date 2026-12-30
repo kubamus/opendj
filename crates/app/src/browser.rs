@@ -960,11 +960,11 @@ pub struct Browser {
     covers_shown: std::time::Instant,
     /// Makes audio fingerprints, for copies found by their sound.
     sound_scan: crate::sound_scan::SoundScan,
-    /// Each track's audio fingerprint, by id.
-    sounds: HashMap<usize, Vec<u32>>,
+    /// Compares the fingerprints, for tracks that sound the same.
+    sound_match: crate::sound_match::SoundMatch,
     /// Pairs of tracks (ids, smaller first) that sound the same.
     alike: Vec<(usize, usize)>,
-    /// Fingerprints taken in since `alike` was worked out.
+    /// Fingerprints taken in since they were last compared.
     sounds_new: usize,
     /// What the last Library Health fix did.
     health_status: String,
