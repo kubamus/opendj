@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use opendj_control::ConfigKey;
+use opendj_control::{ConfigKey, ControlHandle};
 
 /// Closer than this, a knob counts as where the hardware is (3 of 128 steps,
 /// as in Mixxx).
@@ -28,6 +28,9 @@ const MOVED: f64 = 1e-6;
 struct Position {
     parameter: f64,
     port: String,
+    /// The control itself, which carries the position too: the engine reads
+    /// it there when a track loads (Settings › Decks › Controller Mode).
+    control: ControlHandle,
 }
 
 static POSITIONS: Mutex<Option<HashMap<ConfigKey, Position>>> = Mutex::new(None);
@@ -72,18 +75,21 @@ pub fn set_scale(device: &str, on: bool) {
     }
 }
 
-pub(crate) fn note(key: &ConfigKey, parameter: f64, port: &str) {
+pub(crate) fn note(control: &ControlHandle, parameter: f64, port: &str) {
+    let key = control.key();
     let mut p = POSITIONS.lock().unwrap();
     let p = p.get_or_insert_with(HashMap::new);
     let changed = p
         .get(key)
         .is_none_or(|old| old.parameter != parameter || old.port != port);
     if changed {
+        control.set_hardware_parameter(Some(parameter));
         p.insert(
             key.clone(),
             Position {
                 parameter,
                 port: port.to_string(),
+                control: control.clone(),
             },
         );
         VERSION.fetch_add(1, Ordering::Relaxed);
@@ -95,7 +101,9 @@ pub(crate) fn forget(key: &ConfigKey, port: &str) {
     let mut p = POSITIONS.lock().unwrap();
     if let Some(p) = p.as_mut() {
         if p.get(key).is_some_and(|old| old.port == port) {
-            p.remove(key);
+            if let Some(old) = p.remove(key) {
+                old.control.set_hardware_parameter(None);
+            }
             VERSION.fetch_add(1, Ordering::Relaxed);
         }
     }
@@ -106,7 +114,13 @@ pub(crate) fn forget_port(port: &str) {
     let mut p = POSITIONS.lock().unwrap();
     if let Some(p) = p.as_mut() {
         let before = p.len();
-        p.retain(|_, old| old.port != port);
+        p.retain(|_, old| {
+            let keep = old.port != port;
+            if !keep {
+                old.control.set_hardware_parameter(None);
+            }
+            keep
+        });
         if p.len() != before {
             VERSION.fetch_add(1, Ordering::Relaxed);
         }

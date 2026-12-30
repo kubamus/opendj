@@ -495,6 +495,16 @@ impl Prefs {
                             settings::flag(id, true),
                         )
                     }));
+                    items.push(PrefItem {
+                        choices: strings(&[tr!("Reset"), tr!("Follow")]),
+                        chosen: settings::flag("auto_reset_follow", true) as i32,
+                        ..item(
+                            "auto_reset_follow",
+                            SEGMENTED,
+                            &tr!("Controller Mode"),
+                            &tr!("What a reset does to gain, EQ, filter and tempo when your controller has a knob or fader for them. Follow takes the knob's position, so it works at once. Reset goes back to normal on screen, and the knob waits until you turn it through that point."),
+                        )
+                    });
                 }
                 if shows(1) {
                     let camelot = app.global::<KeyNotation>().get_camelot();

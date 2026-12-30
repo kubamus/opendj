@@ -905,16 +905,27 @@ impl Host {
         let publish = self.publish;
         let scale = pickup::scale(&crate::device_key(&self.name));
         let followed = input.is_some_and(|i| self.followed.contains(&i));
-        let st = self.soft.get_mut(&(group.to_string(), key.to_string()))?;
-        let out = st.take(t.parameter(), p, scale);
+        let name = (group.to_string(), key.to_string());
+        let out = self.soft.get_mut(&name)?.take(t.parameter(), p, scale);
         if let (Some(i), Target::Control(h)) = (input, t) {
-            st.source = Some(i);
             let k = h.key().clone();
+            // A script that switches decks itself sends the same knob to
+            // the same control of another deck: the knob has left the deck
+            // it moved before, so that position goes.
+            for (other, st) in self.soft.iter_mut() {
+                if *other != name && st.source == Some(i) {
+                    if let Some(old) = st.moved.take_if(|old| old.item == k.item) {
+                        pickup::forget(&old, &self.name);
+                    }
+                }
+            }
+            let st = self.soft.get_mut(&name)?;
+            st.source = Some(i);
             if publish && !followed {
                 if let Some(old) = st.moved.as_ref().filter(|old| **old != k) {
                     pickup::forget(old, &self.name);
                 }
-                pickup::note(&k, p, &self.name);
+                pickup::note(h, p, &self.name);
             }
             st.moved = Some(k);
         }
@@ -997,7 +1008,7 @@ impl Host {
                 continue;
             }
             pickup::forget(&old, &self.name);
-            pickup::note(&k, p, &self.name);
+            pickup::note(&h, p, &self.name);
             st.moved = Some(k);
         }
     }
@@ -1790,6 +1801,46 @@ mod tests {
         h.control(1, "rate").set(0.401);
         h.set_parameter("[Channel1]", "rate", 0.9);
         assert!((h.control(1, "rate").get() - 0.8).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_knob_a_script_sends_to_another_deck_leaves_the_first() {
+        let mut h = named_host("deck-switch");
+        h.registry.create(
+            "[Channel3]",
+            "pregain",
+            1.0,
+            0.0,
+            4.0,
+            Behavior::CenteredOnDefault,
+        );
+        h.publish = true;
+        h.input = Some((0xB0, 0x04));
+        h.soft_takeover("[Channel1]", "pregain", true);
+        h.soft_takeover("[Channel3]", "pregain", true);
+        h.set_parameter("[Channel1]", "pregain", 0.2);
+        let Target::Control(deck1) = h.resolve("[Channel1]", "pregain") else {
+            panic!("deck 1's gain is a control");
+        };
+        assert_eq!(deck1.hardware_parameter(), Some(0.2));
+        // The script's own deck switch: the same knob now moves deck 3. A
+        // track loaded on deck 1 must not follow where it was left.
+        h.set_parameter("[Channel3]", "pregain", 0.8);
+        assert_eq!(deck1.hardware_parameter(), None);
+        let Target::Control(deck3) = h.resolve("[Channel3]", "pregain") else {
+            panic!("deck 3's gain is a control");
+        };
+        assert_eq!(deck3.hardware_parameter(), Some(0.8));
+        // Another control of the first deck on another knob stays known.
+        h.input = Some((0xB0, 0x00));
+        h.soft_takeover("[Channel1]", "rate", true);
+        h.set_parameter("[Channel1]", "rate", 0.3);
+        h.input = Some((0xB0, 0x04));
+        h.set_parameter("[Channel3]", "pregain", 0.7);
+        let Target::Control(rate) = h.resolve("[Channel1]", "rate") else {
+            panic!("deck 1's rate is a control");
+        };
+        assert_eq!(rate.hardware_parameter(), Some(0.3));
     }
 
     #[test]

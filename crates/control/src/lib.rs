@@ -66,6 +66,9 @@ pub struct Control {
     /// (0 = never), so a reader that polls it (the audio thread, once a
     /// buffer) still knows when the press really came.
     pressed_at: AtomicU64,
+    /// Where a controller's knob or fader for this control sits, as the
+    /// bits of a 0..1 parameter; [`NO_HARDWARE`] while none is known.
+    hardware: AtomicU64,
     default: f64,
     min: f64,
     max: f64,
@@ -80,6 +83,7 @@ impl Control {
             version: AtomicU32::new(0),
             locked: AtomicBool::new(false),
             pressed_at: AtomicU64::new(0),
+            hardware: AtomicU64::new(NO_HARDWARE),
             default,
             min,
             max,
@@ -87,6 +91,9 @@ impl Control {
         }
     }
 }
+
+/// [`Control::hardware`] while no hardware position is known (a NaN).
+const NO_HARDWARE: u64 = u64::MAX;
 
 /// Nanoseconds on a monotonic clock, from 1 at the first call.
 fn now_nanos() -> u64 {
@@ -178,6 +185,33 @@ impl ControlHandle {
     /// Increments every time the value changes; lets pollers skip unchanged controls.
     pub fn version(&self) -> u32 {
         self.0.version.load(Ordering::Acquire)
+    }
+
+    /// Where a controller's knob or fader for this control sits, as a 0..1
+    /// parameter, while a controller has told: what loading a track can
+    /// follow instead of resetting the control.
+    pub fn hardware_parameter(&self) -> Option<f64> {
+        let bits = self.0.hardware.load(Ordering::Relaxed);
+        (bits != NO_HARDWARE).then(|| f64::from_bits(bits))
+    }
+
+    /// Notes where the hardware for this control sits, or `None` once it
+    /// is no longer known (the controller left, or moved to another deck).
+    pub fn set_hardware_parameter(&self, parameter: Option<f64>) {
+        // A script can write anything, a NaN included: that is no position.
+        let bits = parameter
+            .filter(|p| p.is_finite())
+            .map_or(NO_HARDWARE, |p| p.clamp(0.0, 1.0).to_bits());
+        self.0.hardware.store(bits, Ordering::Relaxed);
+    }
+
+    /// Sets the value from the hardware's position when one is known, and
+    /// to `value` otherwise.
+    pub fn set_or_follow_hardware(&self, value: f64, follow: bool) {
+        match self.hardware_parameter().filter(|_| follow) {
+            Some(p) => self.set_parameter(p),
+            None => self.set(value),
+        }
     }
 
     /// The value as a 0..1 widget position.
@@ -391,6 +425,27 @@ mod tests {
         xf.lock(false);
         xf.set(-1.0);
         assert_eq!(xf.get(), -1.0);
+    }
+
+    #[test]
+    fn a_control_follows_its_hardware_only_while_one_is_known() {
+        let reg = ControlRegistry::new();
+        let c = reg.create("[Channel1]", "filter", 0.5, 0.0, 1.0, Behavior::Linear);
+        c.set(0.9);
+        c.set_or_follow_hardware(0.5, true);
+        assert_eq!(c.get(), 0.5);
+        c.set_hardware_parameter(Some(0.25));
+        c.set_or_follow_hardware(0.5, false);
+        assert_eq!(c.get(), 0.5);
+        c.set_or_follow_hardware(0.5, true);
+        assert_eq!(c.get(), 0.25);
+        c.set_hardware_parameter(Some(f64::NAN));
+        assert_eq!(c.hardware_parameter(), None);
+        c.set_hardware_parameter(Some(0.25));
+        c.set_hardware_parameter(None);
+        assert_eq!(c.hardware_parameter(), None);
+        c.set_or_follow_hardware(0.5, true);
+        assert_eq!(c.get(), 0.5);
     }
 
     #[test]

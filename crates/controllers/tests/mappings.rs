@@ -1371,6 +1371,10 @@ fn pickup_shows_where_the_hardware_is() {
     c.receive(&[0xB1, 0x33, 0x00]);
     assert_eq!(get(&reg, "[Channel2]", "volume"), 1.0);
     assert!(pickup::hardware_position(&key).unwrap() < 0.6);
+    // The control carries the position too, for the engine to follow when
+    // a track loads (Settings › Decks › Controller Mode).
+    let volume = reg.get("[Channel2]", "volume").unwrap();
+    assert_eq!(volume.hardware_parameter(), pickup::hardware_position(&key));
     // The crossfader always follows the hardware, and needs no marker.
     c.receive(&[0xB6, 0x1F, 0x00]);
     c.receive(&[0xB6, 0x3F, 0x00]);
@@ -1379,6 +1383,7 @@ fn pickup_shows_where_the_hardware_is() {
     // Unplugged: its positions go.
     c.shutdown();
     assert!(pickup::hardware_position(&key).is_none());
+    assert!(volume.hardware_parameter().is_none());
 }
 
 #[test]

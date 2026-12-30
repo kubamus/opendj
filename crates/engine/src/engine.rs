@@ -1305,6 +1305,10 @@ impl Engine {
                     d.c.hotcue_focus.set(-1.0);
                     let [reset_fx, reset_eq, reset_gain, reset_tempo] =
                         self.master.auto_reset.each_ref().map(|c| c.get_bool());
+                    // What is reset takes its knob's or fader's position
+                    // where a controller has one, so the hardware and the
+                    // screen agree and nothing waits to be picked up.
+                    let follow = self.master.auto_reset_follow.get_bool();
                     // The track's own gain, set in its info; auto gain levels
                     // it on top.
                     if let Some(db) = track.info.gain_db {
@@ -1312,17 +1316,17 @@ impl Engine {
                             .set(10f64.powf(db as f64 / 20.0).clamp(0.0, 4.0));
                         d.track_gain = true;
                     } else if d.track_gain || reset_gain {
-                        d.c.pregain.set(1.0);
+                        d.c.pregain.set_or_follow_hardware(1.0, follow);
                         d.track_gain = false;
                     }
                     if reset_eq {
                         for (eq, kill) in d.c.eq.iter().zip(&d.c.eq_kill) {
-                            eq.set(1.0);
+                            eq.set_or_follow_hardware(1.0, follow);
                             kill.set_bool(false);
                         }
-                        d.c.filter.set(0.5);
+                        d.c.filter.set_or_follow_hardware(0.5, follow);
                         for (c, v) in d.c.sculpt.iter().zip(SCULPT_DEFAULTS) {
-                            c.set(v);
+                            c.set_or_follow_hardware(v, follow);
                         }
                     }
                     // The stems pads belong to the track they were pressed
@@ -1338,7 +1342,7 @@ impl Engine {
                         s.mute.set_bool(false);
                         s.fx.set_bool(false);
                         if reset_eq {
-                            s.volume.set(1.0);
+                            s.volume.set_or_follow_hardware(1.0, follow);
                         }
                     }
                     d.stem_fx.clear();
@@ -1395,7 +1399,7 @@ impl Engine {
                     // playing deck follows (below).
                     if reset_tempo && !d.c.rate.is_locked() {
                         d.c.rate_reset.set_bool(false);
-                        d.c.rate.set(0.0);
+                        d.c.rate.set_or_follow_hardware(0.0, follow);
                     }
                     if let Some(held) = held_bpm.filter(|_| track.bpm > 0.0) {
                         // At the held tempo, or half or double it, whichever

@@ -573,6 +573,11 @@ pub fn apply_saved(registry: &ControlRegistry) {
     }
     set(
         "[Controls]",
+        "auto_reset_follow",
+        f(settings::flag("auto_reset_follow", true)),
+    );
+    set(
+        "[Controls]",
         "pfl_on_load",
         f(settings::flag("pfl_on_load", true)),
     );

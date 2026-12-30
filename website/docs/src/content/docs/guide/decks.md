@@ -500,6 +500,20 @@ of these can be switched off (all are on to start):
 - **Tempo**: the tempo fader goes back to 0%, so the track starts at its own
   BPM. A synced deck still takes the tempo it follows.
 
+A knob or fader on a controller can't move back by itself. **Controller
+Mode**, in the same place, says what a reset does to gain, EQ, filter and
+tempo when your controller has one for them:
+
+- **Follow** (to start): the control takes the knob's or fader's position, so
+  it works the moment you touch it and the screen shows what your hands set.
+  Controls your controller doesn't have still reset.
+- **Reset**: the control goes back to normal on screen, and the knob does
+  nothing until you turn it through that point. A small mark on the screen
+  shows where the knob sits meanwhile.
+
+openDJ knows where a knob sits once it has moved since the controller was
+plugged in; until then it resets.
+
 ## Asking before quitting
 
 Closing openDJ's window, or picking **Quit** from the menu or with its key,

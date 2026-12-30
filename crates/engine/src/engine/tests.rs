@@ -1196,6 +1196,58 @@ fn loading_a_track_resets_fx_eq_gain_and_tempo() {
 }
 
 #[test]
+fn a_reset_on_load_follows_the_controllers_knobs() {
+    let (reg, mut engine, mut input) = setup();
+    load(&mut input, 0, short_track(120.0, 4.0));
+    run(&mut engine, 0.02);
+    let c = |g: &str, k: &str| reg.get(g, k).unwrap();
+    let gain = c("[Channel1]", "pregain");
+    let rate = c("[Channel1]", "rate");
+    let high = c("[EqualizerRack1_[Channel1]_Effect1]", "parameter3");
+    let low = c("[EqualizerRack1_[Channel1]_Effect1]", "parameter1");
+    let filter = c("[QuickEffectRack1_[Channel1]]", "super1");
+    // A controller's trim, tempo fader, HI and filter knobs sit off centre;
+    // it has no LOW knob. The mouse then moved everything somewhere else.
+    gain.set_hardware_parameter(Some(0.75));
+    rate.set_hardware_parameter(Some(0.25));
+    high.set_hardware_parameter(Some(0.25));
+    filter.set_hardware_parameter(Some(0.8));
+    let at_hardware = [&gain, &rate, &high, &filter].map(|c| {
+        c.set_parameter(c.hardware_parameter().unwrap());
+        c.get()
+    });
+    assert_ne!(at_hardware[0], 1.0);
+    for c in [&gain, &rate, &high, &low, &filter] {
+        c.set_parameter(0.1);
+    }
+
+    // Follow (the default): each takes its knob's position at once, and
+    // the one without hardware resets.
+    load(&mut input, 0, short_track(124.0, 4.0));
+    run(&mut engine, 0.02);
+    assert_eq!([&gain, &rate, &high, &filter].map(|c| c.get()), at_hardware);
+    assert_eq!(low.get(), 1.0);
+
+    // Reset: all go back to normal, whatever the hardware says.
+    c("[Controls]", "auto_reset_follow").set_bool(false);
+    load(&mut input, 0, short_track(126.0, 4.0));
+    run(&mut engine, 0.02);
+    assert_eq!(gain.get(), 1.0);
+    assert_eq!(rate.get(), 0.0);
+    assert_eq!(high.get(), 1.0);
+    assert_eq!(filter.get(), 0.5);
+
+    // Follow again, with a switch off: that control is left alone.
+    c("[Controls]", "auto_reset_follow").set_bool(true);
+    c("[Controls]", "auto_reset_gain").set_bool(false);
+    gain.set(1.5);
+    load(&mut input, 0, short_track(128.0, 4.0));
+    run(&mut engine, 0.02);
+    assert_eq!(gain.get(), 1.5);
+    assert_eq!(filter.get(), at_hardware[3]);
+}
+
+#[test]
 fn loading_a_track_brings_back_its_stems_and_lets_go_of_pad_fx() {
     let (reg, mut engine, mut input) = setup();
     load(&mut input, 0, short_track(120.0, 4.0));

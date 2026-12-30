@@ -585,6 +585,10 @@ impl Prefs {
                 settings::set("hotcue_mode", json!(mode));
                 self.each_deck("hotcue_mode", mode);
             }
+            "auto_reset_follow" => {
+                settings::set("auto_reset_follow", json!(index == 1));
+                self.set("[Controls]", "auto_reset_follow", f(index == 1));
+            }
             "tempo_direction" => {
                 settings::set("tempo_up_faster", json!(index == 1));
                 self.each_deck("rate_dir", rate_dir());

@@ -910,6 +910,10 @@ pub(crate) struct MasterControls {
     /// sculpt), auto_reset_gain (the gain knob) and auto_reset_tempo (the
     /// tempo fader back to 0%). All on to start.
     pub(crate) auto_reset: [ControlHandle; 4],
+    /// `[Controls] auto_reset_follow`: a control with a knob or fader on a
+    /// controller takes the hardware's position on load instead of the
+    /// reset value, so the hardware never has to pick it up. On to start.
+    pub(crate) auto_reset_follow: ControlHandle,
     /// `[Controls] pfl_on_load`: loading a track cues its deck in the
     /// headphones and takes the other decks out of the cue. On to start;
     /// automix loads leave the cue alone.
@@ -1069,6 +1073,11 @@ pub(crate) fn create_global_controls(reg: &ControlRegistry) -> MasterControls {
             c.set_bool(true);
             c
         }),
+        auto_reset_follow: {
+            let c = reg.toggle("[Controls]", "auto_reset_follow");
+            c.set_bool(true);
+            c
+        },
         pfl_on_load: {
             let c = reg.toggle("[Controls]", "pfl_on_load");
             c.set_bool(true);

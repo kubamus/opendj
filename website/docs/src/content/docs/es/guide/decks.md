@@ -540,6 +540,20 @@ cargar**, cada uno de estos se puede desactivar (todos empiezan activados):
 - **Tempo**: el fader de tempo vuelve a 0%, así la pista empieza a su propio
   BPM. Un deck sincronizado igual toma el tempo que sigue.
 
+Una perilla o un fader de un controlador no puede volver solo. **Controller
+Mode**, en el mismo lugar, dice qué hace el restablecimiento con la ganancia,
+el EQ, el filtro y el tempo cuando tu controlador tiene uno para ellos:
+
+- **Follow** (al empezar): el control toma la posición de la perilla o del
+  fader, así responde en cuanto lo tocas y la pantalla muestra lo que pusieron
+  tus manos. Los controles que tu controlador no tiene se restablecen igual.
+- **Reset**: el control vuelve a lo normal en pantalla, y la perilla no hace
+  nada hasta que la giras pasando por ese punto. Una marca pequeña en la
+  pantalla muestra dónde está la perilla mientras tanto.
+
+openDJ sabe dónde está una perilla una vez que se movió desde que conectaste
+el controlador; hasta entonces se restablece.
+
 ## Preguntar antes de salir
 
 Cerrar la ventana de openDJ, o elegir **Salir** en el menú o con su tecla,

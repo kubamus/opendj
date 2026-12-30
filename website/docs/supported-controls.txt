@@ -1959,6 +1959,7 @@
 [Controls],AllowTrackLoadToPlayingDeck
 [Controls],PrepDeck
 [Controls],auto_reset_eq
+[Controls],auto_reset_follow
 [Controls],auto_reset_fx
 [Controls],auto_reset_gain
 [Controls],auto_reset_tempo
