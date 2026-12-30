@@ -172,6 +172,13 @@ pub(super) struct Deck {
     /// deck plays; a jump from it fades over, see [`Declick`].
     pub(super) expected_pos: Option<f64>,
     pub(super) declick: Option<Declick>,
+    /// What a deck that just stopped fades out (see `fade_tail`): the mix,
+    /// and what it sent into the stem effect; each lane keeps its own.
+    pub(super) stop_tail: Vec<[f32; 2]>,
+    pub(super) stop_send: Vec<[f32; 2]>,
+    /// The fade's length in frames, and how many of them are still to play.
+    pub(super) tail_len: usize,
+    pub(super) tail_left: usize,
     /// Stem gains reached at the end of the last buffer.
     pub(super) stem_gains: [f32; MAX_STEMS],
     /// How far the crossfade from the stems made on load to high-quality
@@ -1482,6 +1489,8 @@ pub(super) struct StemLane {
     /// or shifted, and this buffer's audio from it.
     pub(super) shifter: KeyShifter,
     pub(super) shifted: Vec<[f32; 2]>,
+    /// The lane's part of a stop's fade-out (see `fade_tail`).
+    pub(super) stop_tail: Vec<[f32; 2]>,
     /// The deck's EQ, filter and sculpt again, for the lane alone.
     pub(super) chain: DryChain,
 }
@@ -1492,6 +1501,7 @@ impl StemLane {
             gains: [0.0; MAX_STEMS],
             shifter: KeyShifter::new(sample_rate),
             shifted: vec![[0.0; 2]; 4096],
+            stop_tail: vec![[0.0; 2]; 4096],
             chain: DryChain::new(sample_rate),
         }
     }

@@ -547,6 +547,42 @@ pub(crate) fn crossfade(old: [f32; 2], new: [f32; 2], t: f32) -> [f32; 2] {
     ]
 }
 
+/// The time-stretcher a stop's fade-out goes through: the deck's, while it
+/// was running; else the fade reads the audio as a record plays.
+#[inline]
+fn running(shifting: bool, sh: &mut KeyShifter) -> Option<&mut KeyShifter> {
+    (shifting && sh.is_active()).then_some(sh)
+}
+
+/// Fills `out` with the `n` frames a deck that just stopped would have played
+/// on from `pos`, through `shifter` or at `step` source frames per frame,
+/// fading them out so a stop doesn't click.
+fn fade_tail<F: Frames + ?Sized>(
+    out: &mut Vec<[f32; 2]>,
+    n: usize,
+    shifter: Option<&mut KeyShifter>,
+    audio: &F,
+    pos: f64,
+    step: f64,
+    looping: Option<(f64, f64)>,
+) {
+    if out.len() < n {
+        out.resize(n, [0.0; 2]);
+    }
+    let out = &mut out[..n];
+    match shifter {
+        Some(sh) => sh.render_on(audio, pos, looping, out),
+        None => {
+            for (k, x) in out.iter_mut().enumerate() {
+                *x = read(audio, pos + step * k as f64);
+            }
+        }
+    }
+    for (k, x) in out.iter_mut().enumerate() {
+        *x = crossfade(*x, [0.0; 2], (k + 1) as f32 / n as f32);
+    }
+}
+
 /// Reads a stereo frame at a fractional position with 4-point Hermite
 /// interpolation. Works the same in either direction; outside the track it
 /// reads silence.
@@ -986,6 +1022,10 @@ impl Engine {
             scrub_tone: [0.0; 2],
             expected_pos: None,
             declick: None,
+            stop_tail: vec![[0.0; 2]; 4096],
+            stop_send: vec![[0.0; 2]; 4096],
+            tail_len: 0,
+            tail_left: 0,
             stem_gains: [1.0; MAX_STEMS],
             stem_upgrade: 0.0,
             stems_shown: 0,
@@ -2681,6 +2721,9 @@ impl Engine {
             shifted: bool,
             /// The deck goes into or out of the time-stretcher this buffer.
             shift_fade: Option<ShiftFade>,
+            /// The deck just stopped: where in its `stop_tail` this buffer
+            /// starts, and for how many frames it fades out what it played.
+            stop_tail: (usize, usize),
             /// Dragging a scrolling waveform: fast passes are softened.
             scrub: bool,
             /// Stem gains at the start and end of the buffer, when the deck
@@ -2757,6 +2800,13 @@ impl Engine {
             } else {
                 d.velocity
             };
+            // Stopped with PLAY or CUE: the sound fades out below instead of
+            // being cut mid-wave, which clicks.
+            let stopping = d.was_playing
+                && !playing
+                && !held
+                && !d.c.seek_hold.get_bool()
+                && d.velocity != 0.0;
             d.was_playing = playing;
             // Key lock and key shifts go through the time-stretcher while
             // playing forwards, nudges and pitch bends included; scratching,
@@ -2892,6 +2942,75 @@ impl Engine {
                 && d.audio.is_some()
                 && send_from.iter().chain(&send_to).any(|&g| g > 0.0);
             let stem_send = sending.then_some((send_from, send_to));
+            // The few milliseconds the deck would have played on had it not
+            // stopped, from where it was heard last (a CUE has already moved
+            // the play position back to the cue point), fading out over the
+            // next buffers: the whole mix, each stem lane and the stem send.
+            if playing {
+                d.tail_left = 0;
+            }
+            if let (true, Some(audio), Some(heard)) = (stopping, &d.audio, d.expected_pos) {
+                let n = shift_fade_frames;
+                let step = d.velocity * ratio;
+                let gains = stem_gains.map(|(_, to)| to);
+                match (stems, gains) {
+                    (Some(s), Some(g)) => {
+                        let mix = StemMix::blending(s, audio, g, g, upgrade, 1.0);
+                        fade_tail(
+                            &mut d.stop_tail,
+                            n,
+                            running(was_shifting, &mut d.shifter),
+                            &mix,
+                            heard,
+                            step,
+                            loop_frames,
+                        );
+                    }
+                    _ => {
+                        let mix = joined(audio, &joins[i]);
+                        fade_tail(
+                            &mut d.stop_tail,
+                            n,
+                            running(was_shifting, &mut d.shifter),
+                            &mix,
+                            heard,
+                            step,
+                            loop_frames,
+                        );
+                    }
+                }
+                if let (Some(s), Some((_, to))) = (stems, stem_send) {
+                    let mix = StemMix::solo(s, audio, to, to, upgrade, 1.0);
+                    fade_tail(
+                        &mut d.stop_send,
+                        n,
+                        running(was_shifting, &mut d.stem_shifter),
+                        &mix,
+                        heard,
+                        step,
+                        loop_frames,
+                    );
+                }
+                for (l, lane) in d.lanes.iter_mut().enumerate() {
+                    if let (Some(s), Some((_, to))) = (stems, lanes[l]) {
+                        let mix = StemMix::solo(s, audio, to, to, upgrade, 1.0);
+                        fade_tail(
+                            &mut lane.stop_tail,
+                            n,
+                            running(was_shifting, &mut lane.shifter),
+                            &mix,
+                            heard,
+                            step,
+                            loop_frames,
+                        );
+                    }
+                }
+                d.tail_len = n;
+                d.tail_left = n;
+            }
+            let tail_at = d.tail_len - d.tail_left;
+            let tail_frames = d.tail_left.min(frames);
+            d.tail_left -= tail_frames;
             match &d.audio {
                 Some(audio) if shifting => {
                     // The average of the speed ramp the frame loop below takes.
@@ -3041,6 +3160,7 @@ impl Engine {
                 lanes,
                 shifted: shifting && d.audio.is_some(),
                 shift_fade,
+                stop_tail: (tail_at, tail_frames),
                 scrub: d.c.scrub_enable.get_bool(),
                 moving: d.audio.is_some() && (from != 0.0 || target != 0.0),
                 velocity: (from, target),
@@ -3401,8 +3521,25 @@ impl Engine {
                         d.pos = 0.0;
                     }
                 }
+                let tail = f < p.stop_tail.1;
+                if tail {
+                    let k = p.stop_tail.0 + f;
+                    let x = d.stop_tail[k];
+                    s = [s[0] + x[0], s[1] + x[1]];
+                    for (l, lane) in p.lanes.iter().enumerate() {
+                        if lane.is_some() {
+                            lane_v[l] = d.lanes[l].stop_tail[k];
+                            s = [s[0] + lane_v[l][0], s[1] + lane_v[l][1]];
+                        }
+                    }
+                    if p.stem_send.is_some() {
+                        send = d.stop_send[k];
+                    }
+                    from_track = true;
+                }
                 if p.stem_fx {
-                    let wet = d.stem_fx.process(send, p.stem_send.is_some() && p.moving);
+                    let sending = p.stem_send.is_some() && (p.moving || tail);
+                    let wet = d.stem_fx.process(send, sending);
                     s[0] += wet[0];
                     s[1] += wet[1];
                 }

@@ -5506,7 +5506,13 @@ fn roughness(out: &[f32]) -> f32 {
 }
 
 /// Plays a 150 Hz tone on deck 1 and calls `each` before every buffer.
-fn play_tone(
+fn play_tone(keylock: bool, buffers: usize, each: impl FnMut(&ControlRegistry, usize)) -> Vec<f32> {
+    play_tone_in(512, keylock, buffers, each)
+}
+
+/// [`play_tone`] in buffers of `frames`.
+fn play_tone_in(
+    frames: usize,
     keylock: bool,
     buffers: usize,
     mut each: impl FnMut(&ControlRegistry, usize),
@@ -5520,7 +5526,7 @@ fn play_tone(
     ctl("play").set_bool(true);
     run(&mut engine, 0.3);
     let mut out = Vec::new();
-    let mut buf = vec![0.0f32; 512 * 2];
+    let mut buf = vec![0.0f32; frames * 2];
     for n in 0..buffers {
         each(&reg, n);
         engine.process(&mut buf, 2);
@@ -5604,6 +5610,75 @@ fn jumps_and_loops_do_not_click() {
         }));
         assert!(looped < 4.0 * steady, "key lock {keylock}: {looped}");
     }
+}
+
+#[test]
+fn stopping_does_not_click() {
+    let steady = roughness(&play_tone(false, 40, |_, _| {}));
+    let ctl = |reg: &ControlRegistry, k: &str| reg.get("[Channel1]", k).unwrap();
+    for (keylock, rate) in [(false, 0.0), (true, 0.0), (false, 0.04), (true, 0.04)] {
+        // PLAY pressed while playing, then again to start.
+        let stop = play_tone(keylock, 40, |reg, n| match n {
+            0 => ctl(reg, "rate").set(rate),
+            20 => ctl(reg, "play").set_bool(false),
+            _ => {}
+        });
+        let r = roughness(&stop);
+        assert!(r < 4.0 * steady, "key lock {keylock}, rate {rate}: {r}");
+        // CUE while playing: back to the cue point, stopped.
+        let cue = play_tone(keylock, 40, |reg, n| match n {
+            0 => ctl(reg, "rate").set(rate),
+            20 => ctl(reg, "cue_default").set_bool(true),
+            21 => ctl(reg, "cue_default").set_bool(false),
+            _ => {}
+        });
+        let r = roughness(&cue);
+        assert!(
+            r < 4.0 * steady,
+            "CUE, key lock {keylock}, rate {rate}: {r}"
+        );
+        assert!(!ctl_on(&cue[24 * 1024..]), "CUE stays stopped");
+        // In small buffers the fade runs on over several of them.
+        let small = play_tone_in(64, keylock, 320, |reg, n| match n {
+            0 => ctl(reg, "rate").set(rate),
+            160 => ctl(reg, "play").set_bool(false),
+            _ => {}
+        });
+        let r = roughness(&small);
+        assert!(
+            r < 4.0 * steady,
+            "64 frames, key lock {keylock}, rate {rate}: {r}"
+        );
+    }
+}
+
+#[test]
+fn stopping_with_a_stem_echo_does_not_click() {
+    let (reg, mut engine, mut input) = setup();
+    load(&mut input, 0, vocal_tone_track(6.0));
+    run(&mut engine, 0.01);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    ctl("stem_fx").set(1.0);
+    ctl("stem_fx_beats").set(0.25);
+    ctl("play").set_bool(true);
+    record(&mut engine, 0.5);
+    reg.get("[QuickEffectRack1_[Channel1_Stem4]]", "enabled")
+        .unwrap()
+        .set_bool(true);
+    let steady = roughness(&record(&mut engine, 0.5));
+    ctl("play").set_bool(false);
+    // The vocals stop, and their echoes ring on, without a click in either.
+    let after = record(&mut engine, 1.0);
+    assert!(
+        ctl_on(&after[(SR * 0.4) as usize * 2..]),
+        "the echo rings on"
+    );
+    let r = roughness(&after);
+    assert!(r < 4.0 * steady, "{r} against {steady}");
+}
+
+fn ctl_on(out: &[f32]) -> bool {
+    out.iter().any(|x| x.abs() > 1e-4)
 }
 
 #[test]
