@@ -1239,6 +1239,26 @@ impl Library {
         Ok(())
     }
 
+    /// Stores the energy, loudness and loudness range analysis measured
+    /// for a track, and nothing else of it: its tempo, grid and key stay
+    /// as the library has them. One not measured keeps the stored one.
+    pub fn save_measures(&self, id: usize, track: &Track) -> Result<(), Error> {
+        let Some(row) = row_id(id) else { return Ok(()) };
+        self.db.execute(
+            "UPDATE tracks SET energy = COALESCE(?2, energy),
+                    lufs = COALESCE(?3, lufs),
+                    loudness_range = COALESCE(?4, loudness_range)
+             WHERE id = ?1",
+            params![
+                row,
+                track.info.energy,
+                track.info.lufs,
+                track.info.loudness_range
+            ],
+        )?;
+        Ok(())
+    }
+
     /// Replaces the phrases analysis found for a track (markers of kind
     /// phrase from [`ANALYSIS`]); markers from imports are left alone.
     pub fn save_phrases(&self, id: usize, phrases: &[Marker]) -> Result<(), Error> {
@@ -4037,6 +4057,33 @@ mod tests {
                 ("Drop", 60.0, true)
             ]
         );
+    }
+
+    #[test]
+    fn measures_are_saved_without_touching_the_grid() {
+        let mut lib = Library::in_memory().unwrap();
+        lib.sync(&[file_track("/m/a.mp3", "A")]).unwrap();
+        let mut a = lib.tracks(|_| true).unwrap().remove(0);
+        a.set_grid(BeatGrid::constant(126.0, 0.1));
+        lib.save_analysis(a.id, &a).unwrap();
+        // A result queued before that grid was found: an older grid, and
+        // the energy measured since.
+        let mut stale = a.clone();
+        stale.set_grid(BeatGrid::constant(126.0, 0.3));
+        stale.key = "1A".into();
+        stale.info.energy = Some(0.6);
+        stale.info.lufs = Some(-9.5);
+        stale.info.loudness_range = Some(4.0);
+        lib.save_measures(stale.id, &stale).unwrap();
+        let t = lib.tracks(|_| true).unwrap().remove(0);
+        assert_eq!(t.info.energy, Some(0.6));
+        assert_eq!(t.info.lufs, Some(-9.5));
+        assert_eq!(t.info.loudness_range, Some(4.0));
+        assert_eq!(t.grid, BeatGrid::constant(126.0, 0.1));
+        assert_eq!(t.key, a.key);
+        // Nothing measured takes nothing away.
+        lib.save_measures(a.id, &a).unwrap();
+        assert_eq!(lib.tracks(|_| true).unwrap()[0].info.energy, Some(0.6));
     }
 
     #[test]

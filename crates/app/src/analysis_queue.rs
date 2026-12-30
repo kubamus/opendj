@@ -80,6 +80,8 @@ impl Waiting {
 pub struct AnalysisQueue {
     waiting: Arc<Waiting>,
     done: Receiver<Track>,
+    /// See [`Self::take_unmeasured`].
+    unmeasured: Receiver<usize>,
     /// Covers found online: the track's id and the image file's bytes.
     covers: Receiver<(usize, Vec<u8>)>,
     /// Tracks whose lyrics were found online and saved, by id.
@@ -162,6 +164,7 @@ impl AnalysisQueue {
                 }
             })
             .expect("spawn lyrics lookup thread");
+        let (no_energy, unmeasured) = channel();
         for slot in 0..running.len() {
             let worker = Worker {
                 slot,
@@ -172,6 +175,7 @@ impl AnalysisQueue {
                 took: took.clone(),
                 pace: pace.clone(),
                 done: tx.clone(),
+                unmeasured: no_energy.clone(),
                 covers: lookups.clone(),
                 lyrics: lyric_lookups.clone(),
             };
@@ -183,6 +187,7 @@ impl AnalysisQueue {
         Self {
             waiting,
             done,
+            unmeasured,
             covers,
             lyrics,
             queued: HashMap::new(),
@@ -291,6 +296,13 @@ impl AnalysisQueue {
             self.finished = 0;
         }
         done
+    }
+
+    /// Tracks (by id) analysed since the last call that have no energy to
+    /// measure (silence): asking again at the next start would find the
+    /// same.
+    pub fn take_unmeasured(&mut self) -> Vec<usize> {
+        self.unmeasured.try_iter().collect()
     }
 
     /// Covers found online since the last call, by track id.
@@ -524,6 +536,7 @@ struct Worker {
     took: Arc<AtomicU64>,
     pace: Arc<AtomicU64>,
     done: Sender<Track>,
+    unmeasured: Sender<usize>,
     covers: Sender<(usize, coverart::Wanted)>,
     lyrics: Sender<(usize, std::path::PathBuf, lrclib::Query)>,
 }
@@ -590,6 +603,7 @@ impl Worker {
             rest(worked, current, r.generation);
             self.running[self.slot].store(IDLE, Ordering::Relaxed);
             self.changes.fetch_add(1, Ordering::Relaxed);
+            let failed = result.is_err();
             let t = match result {
                 Ok(t) => {
                     if r.cover {
@@ -610,11 +624,24 @@ impl Worker {
                     (*r.track).clone()
                 }
             };
+            if !failed && no_energy(&t) {
+                let _ = self.unmeasured.send(t.id);
+            }
             if self.done.send(t).is_err() {
                 break;
             }
         }
     }
+}
+
+/// Whether analysing the file `t` went through and yet gave no energy:
+/// there is none to measure (silence), so the next time would end the
+/// same. A file that couldn't be analysed isn't one: a drive that is away
+/// comes back, and a file half copied gets whole.
+fn no_energy(t: &Track) -> bool {
+    opendj_engine::energy::enabled()
+        && t.info.energy.is_none()
+        && matches!(t.source, Source::File(_))
 }
 
 /// The least time between two lyrics look-ups (each is up to two requests).

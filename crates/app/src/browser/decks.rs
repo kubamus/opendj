@@ -794,6 +794,7 @@ impl Browser {
     /// Mixxx stores analysis results. The list shows them too.
     pub fn learn_analysis(&mut self, loaded: &[Option<Arc<Track>>]) {
         let mut changed = HashSet::new();
+        let mut more_than_measures = false;
         let saved = self.saved();
         // Forget tracks no deck holds any more.
         self.learned.retain(|s| Arc::strong_count(s) > 1);
@@ -844,15 +845,20 @@ impl Browser {
             let locked = t.info.grid_locked || (analysed && self.lock_when_analysed.remove(&t.id));
             let lock_changed = entry.info.grid_locked != locked;
             let mode_changed = entry.info.grid_mode != t.info.grid_mode;
-            if !(analysed
+            // An energy or loudness measured for a track whose tempo and
+            // key stay as they are is news too: left out, the track would
+            // be queued for it again at every start.
+            let measured = super::staging::newly_measured(entry, t);
+            let other_news = analysed
                 || edited
                 || lock_changed
                 || mode_changed
                 || entry.bpm != t.bpm
-                || key_changed)
-            {
+                || key_changed;
+            if !(other_news || measured) {
                 continue;
             }
+            more_than_measures |= other_news;
             // An analysed grid replacing one the DJ edited or an import
             // brought: the DJ went back to the analysed grid.
             let reset = analysed && !matches!(entry.info.grid_from.as_str(), "" | "analysis");
@@ -862,6 +868,7 @@ impl Browser {
             e.info.key_detected = t.info.key_detected;
             e.info.grid_locked = locked;
             e.info.grid_mode = t.info.grid_mode;
+            super::staging::keep_measures(&mut e, t);
             if analysed || edited {
                 e.set_grid(t.grid.clone());
                 e.info.fixed_grid = true;
@@ -884,8 +891,12 @@ impl Browser {
                 result = result.and_then(|()| {
                     if edited {
                         db.save_grid(t.id, &t.grid, t.bpm)
-                    } else {
+                    } else if other_news {
                         db.save_analysis(t.id, t)
+                    } else {
+                        // Only its energy is new: the grid and key it was
+                        // queued with may be older than the library's.
+                        db.save_measures(t.id, t)
                     }
                 });
                 if let Err(err) = result {
@@ -899,7 +910,10 @@ impl Browser {
         if changed.is_empty() {
             return;
         }
-        if self.rows_stay_put() {
+        if self.rows_stay_put(!more_than_measures) {
+            if !more_than_measures {
+                self.update_places();
+            }
             self.refresh_track_rows(&changed);
             crate::ui_load::lap("browser.learn_analysis (rows)");
         } else {
@@ -911,16 +925,22 @@ impl Browser {
     /// Whether the list shown keeps the same rows, in the same order, when
     /// tracks get a new tempo, key or grid: nothing searched or filtered,
     /// sorted by something analysis doesn't change, and a view that
-    /// doesn't pick its tracks by what analysis finds.
-    pub(super) fn rows_stay_put(&self) -> bool {
+    /// doesn't pick its tracks by what analysis finds. With
+    /// `measures_only`, the tracks only got an energy or loudness, which
+    /// just the Energy and Set stage columns sort by.
+    pub(super) fn rows_stay_put(&self, measures_only: bool) -> bool {
         use columns::*;
+        let sort_stays = if measures_only {
+            ![ENERGY, SET_STAGE].contains(&self.sort_column)
+        } else {
+            [
+                ARTIST, TITLE_ID, ALBUM, GENRE, LENGTH, RATING_ID, ORDER, PLAYED_AT, CRATES,
+            ]
+            .contains(&self.sort_column)
+        };
         !self.shows_store_rows()
             && Query::parse(&self.full_search()).is_empty()
-            && (self.sort_column < 0
-                || [
-                    ARTIST, TITLE_ID, ALBUM, GENRE, LENGTH, RATING_ID, ORDER, PLAYED_AT, CRATES,
-                ]
-                .contains(&self.sort_column))
+            && (self.sort_column < 0 || sort_stays)
             && !matches!(
                 self.current_shown(),
                 Some(

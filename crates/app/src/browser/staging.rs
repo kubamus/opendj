@@ -21,9 +21,62 @@ use crate::{settings, LibraryEdit};
 /// last queued to be found with (see [`Browser::queue_key_redetection`]).
 pub(crate) const REDETECTED: &str = "keys_redetected_with";
 
+/// The settings key listing the files whose analysis gave no energy (see
+/// [`unmeasurable`]).
+const UNMEASURABLE: &str = "energy_unmeasurable";
+
 /// An analysed track whose energy hasn't been measured.
 fn needs_energy(t: &Track) -> bool {
     !t.info.missing && t.bpm > 0.0 && t.info.energy.is_none()
+}
+
+/// Whether analysing `t` measured an energy, loudness or loudness range
+/// the library's `entry` doesn't hold yet. One not measured this time
+/// never takes a stored one away.
+pub(super) fn newly_measured(entry: &Track, t: &Track) -> bool {
+    let (had, now) = (&entry.info, &t.info);
+    [
+        (had.energy, now.energy),
+        (had.lufs, now.lufs),
+        (had.loudness_range, now.loudness_range),
+    ]
+    .iter()
+    .any(|(had, now)| now.is_some() && had != now)
+}
+
+/// Copies what analysing `t` measured into the library's entry `e`.
+pub(super) fn keep_measures(e: &mut Track, t: &Track) {
+    e.info.energy = t.info.energy.or(e.info.energy);
+    e.info.lufs = t.info.lufs.or(e.info.lufs);
+    e.info.loudness_range = t.info.loudness_range.or(e.info.loudness_range);
+}
+
+/// The files (their paths as text) whose analysis found no energy to
+/// measure (silence): they aren't queued for it again at every start.
+/// Analyzing one by hand still tries again.
+fn unmeasurable() -> HashSet<String> {
+    settings::read(|v| {
+        v[UNMEASURABLE]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|p| p.as_str().map(String::from))
+            .collect()
+    })
+}
+
+/// The tracks the quiet pass at start should measure the energy of: those
+/// that need it, but for the files it was tried on without a result.
+fn to_measure<'a>(
+    tracks: impl Iterator<Item = &'a Arc<Track>>,
+    tried: &HashSet<String>,
+) -> Vec<&'a Arc<Track>> {
+    tracks
+        .filter(|t| {
+            needs_energy(t)
+                && !file_path(t).is_some_and(|p| tried.contains(p.to_string_lossy().as_ref()))
+        })
+        .collect()
 }
 
 /// Whether a track's key came from analysis, or it was analysed and has
@@ -358,19 +411,52 @@ impl Browser {
         let redetect = before as u8 != detector;
         // Tracks analysed before energy was measured get it in the same
         // quiet pass, from their cached analysis and their audio.
+        let measure: HashSet<usize> = if opendj_engine::energy::enabled() {
+            to_measure(self.library.iter(), &unmeasurable())
+                .iter()
+                .map(|t| t.id)
+                .collect()
+        } else {
+            HashSet::new()
+        };
         let tracks: Vec<Arc<Track>> = self
             .library
             .iter()
             .filter(|t| matches!(t.source, Source::File(_)) && !is_browsed(t))
-            .filter(|t| {
-                (redetect && key_from_analysis(t))
-                    || (opendj_engine::energy::enabled() && needs_energy(t))
-            })
+            .filter(|t| (redetect && key_from_analysis(t)) || measure.contains(&t.id))
             .cloned()
             .collect();
         self.analysis.add_quietly(&tracks);
         if redetect {
             settings::set(REDETECTED, serde_json::json!(detector));
+        }
+    }
+
+    /// Remembers the files background analysis couldn't measure the energy
+    /// of, so [`Self::queue_key_redetection`] leaves them be from now on.
+    /// They are written down in one go once the queue is empty, and not
+    /// while a deck plays: each write saves the whole settings file.
+    fn note_unmeasurable(&mut self) {
+        self.unmeasured.extend(self.analysis.take_unmeasured());
+        if self.unmeasured.is_empty()
+            || self.analysis.progress().is_some()
+            || opendj_engine::background::playing()
+        {
+            return;
+        }
+        let mut tried = unmeasurable();
+        let before = tried.len();
+        let ids = std::mem::take(&mut self.unmeasured);
+        tried.extend(
+            ids.iter()
+                .filter_map(|id| self.index_of.get(id))
+                .filter_map(|&i| file_path(&self.library[i]))
+                .map(|p| p.to_string_lossy().into_owned()),
+        );
+        if tried.len() != before {
+            let mut paths: Vec<String> = tried.into_iter().collect();
+            paths.sort();
+            settings::set(UNMEASURABLE, serde_json::json!(paths));
         }
     }
 
@@ -390,6 +476,7 @@ impl Browser {
             }
         }
         let finished = self.analysis.take();
+        self.note_unmeasurable();
         let due = self
             .analysis_shown
             .due(finished, self.analysis.progress().is_none());
@@ -445,6 +532,48 @@ mod tests {
             grid: Default::default(),
             info: Default::default(),
         }
+    }
+
+    #[test]
+    fn a_track_whose_only_news_is_its_energy_is_kept_and_not_queued_again() {
+        // Its grid came from an import, so analysis changes neither its
+        // tempo nor its key: only the energy and loudness are new.
+        let mut entry = analysed(120.0);
+        entry.info.fixed_grid = true;
+        entry.info.grid_from = "rekordbox".into();
+        assert!(needs_energy(&entry));
+        let mut found = entry.clone();
+        found.info.energy = Some(0.6);
+        found.info.lufs = Some(-9.5);
+        found.info.loudness_range = Some(4.0);
+        assert!(newly_measured(&entry, &found));
+        keep_measures(&mut entry, &found);
+        assert_eq!(entry.info.energy, Some(0.6));
+        assert_eq!(entry.info.lufs, Some(-9.5));
+        assert_eq!(entry.info.loudness_range, Some(4.0));
+        // Kept: the next start has nothing to queue it for, and the same
+        // result again is no news.
+        assert!(!needs_energy(&entry));
+        assert!(!newly_measured(&entry, &found));
+        // An analysis that measured nothing takes nothing away.
+        let bare = analysed(120.0);
+        assert!(!newly_measured(&entry, &bare));
+        keep_measures(&mut entry, &bare);
+        assert_eq!(entry.info.energy, Some(0.6));
+    }
+
+    #[test]
+    fn files_with_no_energy_to_measure_are_tried_once() {
+        let silent = Arc::new(analysed(120.0));
+        let mut other = analysed(124.0);
+        other.id = 2;
+        other.source = Source::File(PathBuf::from("/music/b.flac"));
+        let tracks = [silent, Arc::new(other)];
+        assert_eq!(to_measure(tracks.iter(), &HashSet::new()).len(), 2);
+        let tried = HashSet::from(["/music/a.flac".to_string()]);
+        let left = to_measure(tracks.iter(), &tried);
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, 2);
     }
 
     #[test]

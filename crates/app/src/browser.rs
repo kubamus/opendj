@@ -807,6 +807,9 @@ pub struct Browser {
     db: Option<Library>,
     /// Where each track id is in `library`.
     index_of: HashMap<usize, usize>,
+    /// Tracks (by id) background analysis found no energy to measure in,
+    /// until they are written down (see `staging::unmeasurable`).
+    unmeasured: Vec<usize>,
     /// The decks' tracks as [`Browser::learn_analysis`] last saw them: one
     /// still here unchanged holds nothing new, even if the library's copy
     /// has moved on since (an import, a sync), so it isn't saved back.

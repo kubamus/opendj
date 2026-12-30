@@ -219,6 +219,7 @@ impl Browser {
             health: Facts::default(),
             places: Default::default(),
             places_from: 0,
+            unmeasured: Vec::new(),
             places_scale: Default::default(),
             cover_scan: CoverScan::start(),
             covers_found: Vec::new(),
