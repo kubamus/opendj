@@ -86,6 +86,19 @@ pub(super) struct Deck {
     /// Whether play was on last buffer: starting and stopping are instant,
     /// other speed changes ramp.
     pub(super) was_playing: bool,
+    /// How far up to speed the deck is, 0 to 1, while PLAY brakes it to a
+    /// stop or spins it up (see `brake_time`); 1 otherwise.
+    pub(super) ramp: f64,
+    /// PLAY stopped the deck and it is still slowing down.
+    pub(super) braking: bool,
+    /// Where the deck was at the end of the last buffer's `ramp_step`.
+    pub(super) rest_pos: f64,
+    /// This buffer's start ramps from the deck's speed instead of jumping
+    /// to it: a spin-up, or PLAY during a brake.
+    pub(super) smooth_start: bool,
+    /// Start at full speed whatever `spinup_time` says: the deck is synced
+    /// or `sync_on_play` lines it up, so a spin-up would leave it behind.
+    pub(super) instant_start: bool,
     pub(super) cue_edge: Edge,
     pub(super) cup_edge: Edge,
     pub(super) zero_edge: Edge,
@@ -615,7 +628,9 @@ impl Deck {
         }
 
         self.check_hotcue_hold();
-        let playing = self.c.play.get_bool();
+        // A deck slowing to a stop under a PLAY brake is still moving: CUE
+        // and hot cues act on it as on a playing deck.
+        let playing = self.c.play.get_bool() || self.braking;
         if self.cue_edge.pressed(&self.c.cue_default) {
             self.hotcue_hold = None;
             if playing {
@@ -1301,6 +1316,15 @@ impl Deck {
             self.jog_in = 0.0;
             self.jog_rate = 0.0;
         }
+        // Anything taking the deck in hand ends a brake or a spin-up.
+        if held
+            || self.c.scratch2_enable.get_bool()
+            || self.c.rate_search.get() != 0.0
+            || self.vinyl.active()
+        {
+            self.braking = false;
+            self.ramp = 1.0;
+        }
         if self.audio.is_none() || self.c.seek_hold.get_bool() {
             return 0.0;
         }
@@ -1324,10 +1348,11 @@ impl Deck {
             return search;
         }
         let playing = self.c.play.get_bool();
-        let mut v = if playing {
+        let ramp = self.ramp_step(playing, dt);
+        let mut v = if playing || self.braking {
             // Turning the rim bends the speed: faster clockwise, slower
             // counterclockwise, but never backwards.
-            (self.forward_speed() + bend).max(0.0)
+            (self.forward_speed() + bend).max(0.0) * ramp
         } else {
             0.0
         };
@@ -1338,6 +1363,63 @@ impl Deck {
         // search moves the position.
         let jog = self.jog_rate_step(dt, if playing { 1.0 } else { JOG_PAUSED });
         v + jog + self.jog_step(dt)
+    }
+
+    /// How far up to speed the deck is by the end of this buffer, as PLAY
+    /// brakes it to a stop or spins it up over `brake_time` and
+    /// `spinup_time`. Only PLAY brakes: a stop that comes with a jump (CUE,
+    /// a hot cue) or at the track's end is at once, and so is anything that
+    /// takes the deck in hand meanwhile.
+    pub(super) fn ramp_step(&mut self, playing: bool, dt: f64) -> f64 {
+        let in_place = self
+            .expected_pos
+            .is_some_and(|e| (self.pos - e).abs() <= 0.5);
+        let len = self.audio.as_ref().map_or(0.0, |a| a.len() as f64);
+        if !in_place || self.pos >= len {
+            self.braking = false;
+        }
+        let stop = self.c.brake_time.get();
+        let start = self.c.spinup_time.get();
+        // Where the deck rested since the last buffer: a start somewhere
+        // else (a hot cue, a CUE preview, a jump) is at full speed.
+        let rested = std::mem::replace(&mut self.rest_pos, self.pos);
+        self.smooth_start = false;
+        if playing {
+            if !self.was_playing {
+                let spins = start > 0.0
+                    && !self.instant_start
+                    && (in_place || (self.pos - rested).abs() <= 0.5)
+                    && self.previewing.is_none()
+                    && self.hotcue_hold.is_none();
+                if self.braking || spins {
+                    // From the speed it has, so the start doesn't click.
+                    self.smooth_start = true;
+                }
+                if !self.braking {
+                    self.ramp = if spins { 0.0 } else { 1.0 };
+                }
+                if !spins {
+                    self.ramp = 1.0;
+                }
+            }
+            self.braking = false;
+            self.ramp = if start > 0.0 && self.ramp < 1.0 {
+                (self.ramp + dt / start).min(1.0)
+            } else {
+                1.0
+            };
+        } else {
+            if self.was_playing && stop > 0.0 && in_place && self.pos < len {
+                self.braking = true;
+            }
+            if self.braking {
+                self.ramp = (self.ramp - dt / stop.max(1e-3)).max(0.0);
+                self.braking = self.ramp > 0.0;
+            } else {
+                self.ramp = 1.0;
+            }
+        }
+        self.ramp
     }
 
     /// The speed the timecode record sets, if it drives the deck: it also

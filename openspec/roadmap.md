@@ -220,6 +220,7 @@ Released so far: v0.1.0 and v0.2.0 (2026-10-15, 2026-10-20) and v0.3.0 (prepared
 - [move-mappings-to-v2](changes/move-mappings-to-v2/proposal.md) (the bundled controller mappings on version 2: a converter that lifts script handlers which only set one control into plain bindings, checked by running the original and the converted mapping side by side, names from device files, folders in one run; then the mappings moved in batches; issue #1559, a user request 2026-12-09)
 - [add-assignable-controller-feedback](changes/add-assignable-controller-feedback/proposal.md) (assignable controllers in the mapping spec: set-up messages on connect, screen text with the touched parameter and pickup hints, `[InstrumentN],macro1..8` following the Map Macros page with value lights in the page colour; Launchpad X and Launch Control XL 3 mappings; issue #1613, a user request 2026-12-11)
 - [add-mapping-spec-2-1](changes/add-mapping-spec-2-1/proposal.md) (mapping spec 2.1: repeat while held, encoder acceleration, pad velocity and pressure, beat-synced blink, `wait` in scripts, fader curves, pixel screens with app-drawn deck/jog/waveform views, MIDI clock to controllers that ask for it; issue #1709, a user request 2026-12-15)
+- [add-play-brake](changes/add-play-brake/proposal.md) (PLAY slows the deck to a stop and spins it up over a set time, as a turntable's motor does, pitch following; Settings › Decks rows, off by default; CUE and jumps stay instant; per-deck `brake_time` and `spinup_time` controls; a user request, issue #1962, 2026-12-30)
 
 ## v1.x · after 1.0
 

@@ -378,6 +378,11 @@ const STAGE_ICON_INBOX: i32 = 10;
 const STAGE_ICON_PREP: i32 = 11;
 const STAGE_ICON_READY: i32 = 19;
 
+/// "PLAY brake" and "PLAY spin-up" times in seconds, 0 (off) first: the
+/// `brake_time` and `spinup_time` of every deck.
+pub(crate) const BRAKE_TIMES: [f64; 4] = [0.0, 0.5, 1.0, 2.0];
+pub(crate) const SPINUP_TIMES: [f64; 4] = [0.0, 0.25, 0.5, 1.0];
+
 /// Tempo fader ranges, as fractions of normal speed.
 pub(crate) const RATE_RANGES: [f64; 8] = [0.04, 0.06, 0.08, 0.10, 0.16, 0.24, 0.50, 1.00];
 const DEFAULT_RATE_RANGE: f64 = 0.08;
@@ -471,6 +476,8 @@ pub fn apply_saved(registry: &ControlRegistry) {
             settings::number("rate_range", DEFAULT_RATE_RANGE),
         );
         set(&g, "rate_dir", rate_dir());
+        set(&g, "brake_time", settings::number("brake_time", 0.0));
+        set(&g, "spinup_time", settings::number("spinup_time", 0.0));
         set(&g, "quantize", f(settings::flag("quantize", true)));
         set(&g, "vinyl_mode", f(settings::flag("vinyl_mode", true)));
         if settings::flag("keylock_default", true) {

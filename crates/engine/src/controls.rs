@@ -139,6 +139,12 @@ pub(crate) struct DeckControls {
     /// keeps playing; 1 (`HOTCUE_MODE_HOLD`) plays only while held, then goes
     /// back to the cue and stops. A playing deck always jumps.
     pub(crate) hotcue_mode: ControlHandle,
+    /// Seconds PLAY takes to stop the deck, slowing it like a record whose
+    /// motor is switched off (`brake_time`), and to bring it up to speed
+    /// (`spinup_time`). 0, the default, stops and starts at once. CUE, a
+    /// jump and the track's end always stop at once.
+    pub(crate) brake_time: ControlHandle,
+    pub(crate) spinup_time: ControlHandle,
     pub(crate) sync_enabled: ControlHandle,
     pub(crate) rate: ControlHandle,
     pub(crate) rate_range: ControlHandle,
@@ -492,6 +498,8 @@ impl DeckControls {
             cue_point: reg.indicator(g, "cue_point", 3600.0),
             cue_mode: reg.create(g, "cue_mode", 1.0, 0.0, 5.0, Behavior::Free),
             hotcue_mode: reg.create(g, "hotcue_mode", 0.0, 0.0, 1.0, Behavior::Free),
+            brake_time: reg.create(g, "brake_time", 0.0, 0.0, 10.0, Behavior::Free),
+            spinup_time: reg.create(g, "spinup_time", 0.0, 0.0, 10.0, Behavior::Free),
             sync_enabled: reg.toggle(g, "sync_enabled"),
             rate: reg.create(g, "rate", 0.0, -1.0, 1.0, Behavior::Linear),
             rate_range: reg.create(g, "rateRange", 0.08, 0.01, 1.0, Behavior::Linear),

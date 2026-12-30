@@ -5729,6 +5729,185 @@ fn stopping_with_a_stem_echo_does_not_click() {
     assert!(r < 4.0 * steady, "{r} against {steady}");
 }
 
+/// A deck playing a 30 s tone from 9 s in, with `brake_time` and
+/// `spinup_time` set, and a way to read where it is in seconds.
+fn braking_deck(brake: f64, spinup: f64) -> (Arc<ControlRegistry>, Box<Engine>) {
+    let (reg, mut engine, mut input) = setup();
+    load(&mut input, 0, long_tone_track(150.0, "", 30.0));
+    run(&mut engine, 0.01);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    ctl("brake_time").set(brake);
+    ctl("spinup_time").set(spinup);
+    ctl("playposition").set(0.3);
+    ctl("play").set_bool(true);
+    run(&mut engine, 1.0);
+    (reg, engine)
+}
+
+fn seconds_in(reg: &ControlRegistry) -> f64 {
+    reg.get("[Channel1]", "playposition").unwrap().get() * 30.0
+}
+
+#[test]
+fn play_brake_slows_the_deck_to_a_stop() {
+    for keylock in [false, true] {
+        let (reg, mut engine) = braking_deck(0.5, 0.0);
+        let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+        ctl("keylock").set_bool(keylock);
+        let steady = roughness(&record(&mut engine, 0.3));
+        let at = seconds_in(&reg);
+        ctl("play").set_bool(false);
+        let out = record(&mut engine, 1.0);
+        // Slowing evenly over 0.5 s covers 0.25 s of the track.
+        let moved = seconds_in(&reg) - at;
+        assert!(
+            (moved - 0.25).abs() < 0.03,
+            "key lock {keylock}: moved {moved}"
+        );
+        let half = (SR * 0.25) as usize * 2;
+        assert!(ctl_on(&out[half..half + 1024]), "still heard halfway");
+        assert!(
+            !ctl_on(&out[(SR * 0.6) as usize * 2..]),
+            "stopped by the end"
+        );
+        let r = roughness(&out);
+        assert!(r < 4.0 * steady, "key lock {keylock}: {r} against {steady}");
+        assert_eq!(ctl("play").get(), 0.0);
+    }
+}
+
+#[test]
+fn cue_stops_at_once_with_a_play_brake() {
+    let (reg, mut engine) = braking_deck(2.0, 0.0);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    ctl("cue_default").set_bool(true);
+    record(&mut engine, 0.02);
+    ctl("cue_default").set_bool(false);
+    let at = seconds_in(&reg);
+    let out = record(&mut engine, 0.5);
+    assert!((seconds_in(&reg) - at).abs() < 1e-6, "CUE stays put");
+    assert!(!ctl_on(&out[(SR * 0.1) as usize * 2..]), "CUE is silent");
+}
+
+#[test]
+fn play_spins_up_and_play_during_a_brake_picks_up_speed() {
+    let (reg, mut engine) = braking_deck(1.0, 0.5);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    ctl("play").set_bool(false);
+    record(&mut engine, 2.0);
+    let at = seconds_in(&reg);
+    ctl("play").set_bool(true);
+    record(&mut engine, 0.5);
+    // Speeding up evenly over 0.5 s covers 0.25 s of the track.
+    let moved = seconds_in(&reg) - at;
+    assert!((moved - 0.25).abs() < 0.03, "spin-up moved {moved}");
+    record(&mut engine, 0.5);
+    ctl("play").set_bool(false);
+    record(&mut engine, 0.5);
+    // Halfway down, PLAY spins it back up from half speed, not from zero.
+    ctl("play").set_bool(true);
+    let at = seconds_in(&reg);
+    record(&mut engine, 0.25);
+    let moved = seconds_in(&reg) - at;
+    assert!(
+        (moved - 0.1875).abs() < 0.03,
+        "picked up from half speed: {moved}"
+    );
+}
+
+#[test]
+fn scratching_ends_a_play_brake() {
+    let (reg, mut engine) = braking_deck(2.0, 0.0);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    ctl("play").set_bool(false);
+    record(&mut engine, 0.2);
+    ctl("scratch2_enable").set_bool(true);
+    record(&mut engine, 0.05);
+    ctl("scratch2_enable").set_bool(false);
+    let at = seconds_in(&reg);
+    record(&mut engine, 0.5);
+    assert!((seconds_in(&reg) - at).abs() < 1e-3, "the brake is over");
+}
+
+#[test]
+fn cue_during_a_play_brake_keeps_the_cue_point() {
+    let (reg, mut engine) = braking_deck(2.0, 0.0);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    let cue = ctl("cue_point").get();
+    ctl("play").set_bool(false);
+    record(&mut engine, 0.3);
+    ctl("cue_default").set_bool(true);
+    record(&mut engine, 0.02);
+    ctl("cue_default").set_bool(false);
+    record(&mut engine, 0.3);
+    assert_eq!(ctl("cue_point").get(), cue, "the cue point stays");
+    assert_eq!(ctl("play").get(), 0.0);
+    let out = record(&mut engine, 0.3);
+    assert!(!ctl_on(&out), "stopped at the cue");
+}
+
+#[test]
+fn only_play_spins_up() {
+    // A hot cue on a paused deck starts at full speed.
+    let (reg, mut engine) = braking_deck(0.0, 1.0);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    press(&reg, "[Channel1]", "hotcue_1_activate");
+    ctl("play").set_bool(false);
+    record(&mut engine, 0.5);
+    ctl("playposition").set(0.6);
+    record(&mut engine, 0.05);
+    press(&reg, "[Channel1]", "hotcue_1_activate");
+    record(&mut engine, 0.02);
+    let at = seconds_in(&reg);
+    record(&mut engine, 0.5);
+    let moved = seconds_in(&reg) - at;
+    assert!((moved - 0.5).abs() < 0.03, "hot cue at full speed: {moved}");
+    // A synced deck starts at full speed, to land on the beat.
+    let (reg, mut engine) = braking_deck(0.0, 1.0);
+    let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+    ctl("play").set_bool(false);
+    record(&mut engine, 0.2);
+    ctl("sync_enabled").set_bool(true);
+    record(&mut engine, 0.02);
+    let at = seconds_in(&reg);
+    ctl("play").set_bool(true);
+    record(&mut engine, 0.5);
+    let moved = seconds_in(&reg) - at;
+    assert!(moved > 0.45, "synced deck at full speed: {moved}");
+}
+
+#[test]
+fn spinning_up_and_playing_during_a_brake_do_not_click() {
+    let steady = roughness(&play_tone(false, 40, |_, _| {}));
+    for keylock in [false, true] {
+        // A spin-up from a stop.
+        let (reg, mut engine) = braking_deck(1.0, 0.5);
+        let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+        ctl("keylock").set_bool(keylock);
+        ctl("play").set_bool(false);
+        record(&mut engine, 1.5);
+        ctl("play").set_bool(true);
+        let r = roughness(&record(&mut engine, 1.0));
+        assert!(r < 4.0 * steady, "spin-up, key lock {keylock}: {r}");
+        // PLAY halfway through a brake, with no spin-up.
+        let (reg, mut engine) = braking_deck(1.0, 0.0);
+        let ctl = |k: &str| reg.get("[Channel1]", k).unwrap();
+        ctl("keylock").set_bool(keylock);
+        record(&mut engine, 0.2);
+        ctl("play").set_bool(false);
+        record(&mut engine, 0.5);
+        ctl("play").set_bool(true);
+        let r = roughness(&record(&mut engine, 0.5));
+        // With key lock the deck goes back into the time-stretcher here,
+        // whose crossfade is as rough as any key-locked start (about 5x).
+        let limit = if keylock { 8.0 } else { 4.0 };
+        assert!(
+            r < limit * steady,
+            "PLAY mid-brake, key lock {keylock}: {r}"
+        );
+    }
+}
+
 fn ctl_on(out: &[f32]) -> bool {
     out.iter().any(|x| x.abs() > 1e-4)
 }

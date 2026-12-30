@@ -585,6 +585,18 @@ impl Prefs {
                 settings::set("hotcue_mode", json!(mode));
                 self.each_deck("hotcue_mode", mode);
             }
+            "brake_time" | "spinup_time" => {
+                let times = if id == "brake_time" {
+                    &BRAKE_TIMES
+                } else {
+                    &SPINUP_TIMES
+                };
+                let Some(&time) = times.get(index) else {
+                    return;
+                };
+                settings::set(id, json!(time));
+                self.each_deck(id, time);
+            }
             "auto_reset_follow" => {
                 settings::set("auto_reset_follow", json!(index == 1));
                 self.set("[Controls]", "auto_reset_follow", f(index == 1));

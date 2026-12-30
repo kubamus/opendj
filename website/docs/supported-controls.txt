@@ -331,6 +331,7 @@
 [Channel1],bpm
 [Channel1],bpm_tap
 [Channel1],bpmlock
+[Channel1],brake_time
 [Channel1],cue_default
 [Channel1],cue_gotoandplay
 [Channel1],cue_gotoandstop
@@ -619,6 +620,7 @@
 [Channel1],slip_enabled
 [Channel1],slip_position
 [Channel1],speed
+[Channel1],spinup_time
 [Channel1],stars_down
 [Channel1],stars_up
 [Channel1],start
@@ -763,6 +765,7 @@
 [Channel2],bpm
 [Channel2],bpm_tap
 [Channel2],bpmlock
+[Channel2],brake_time
 [Channel2],cue_default
 [Channel2],cue_gotoandplay
 [Channel2],cue_gotoandstop
@@ -1051,6 +1054,7 @@
 [Channel2],slip_enabled
 [Channel2],slip_position
 [Channel2],speed
+[Channel2],spinup_time
 [Channel2],stars_down
 [Channel2],stars_up
 [Channel2],start
@@ -1195,6 +1199,7 @@
 [Channel3],bpm
 [Channel3],bpm_tap
 [Channel3],bpmlock
+[Channel3],brake_time
 [Channel3],cue_default
 [Channel3],cue_gotoandplay
 [Channel3],cue_gotoandstop
@@ -1483,6 +1488,7 @@
 [Channel3],slip_enabled
 [Channel3],slip_position
 [Channel3],speed
+[Channel3],spinup_time
 [Channel3],stars_down
 [Channel3],stars_up
 [Channel3],start
@@ -1627,6 +1633,7 @@
 [Channel4],bpm
 [Channel4],bpm_tap
 [Channel4],bpmlock
+[Channel4],brake_time
 [Channel4],cue_default
 [Channel4],cue_gotoandplay
 [Channel4],cue_gotoandstop
@@ -1915,6 +1922,7 @@
 [Channel4],slip_enabled
 [Channel4],slip_position
 [Channel4],speed
+[Channel4],spinup_time
 [Channel4],stars_down
 [Channel4],stars_up
 [Channel4],start
