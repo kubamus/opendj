@@ -243,6 +243,9 @@ export component SwitchPill inherits Rectangle {
     in property <length> font-size: 12px;
     in property <string> map-key;
     callback clicked();
+    // For a tooltip beside it.
+    out property <bool> hovered: ta.has-hover;
+    out property <bool> pressed: ta.pressed;
     height: 24px;
     min-width: label.preferred-width + 20px;
     // A button that lights up: filled lilac while on, plain grey while off

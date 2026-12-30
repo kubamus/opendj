@@ -21,7 +21,7 @@
 
 ## 4. App
 
-- [ ] 4.1 The MPE pill on the instrument's device card and on the Session deck face's title
+- [x] 4.1 The MPE pill on the instrument's device card (switches it) and an MPE badge on the Session deck face's title
 
 ## 5. Built-in instruments
 

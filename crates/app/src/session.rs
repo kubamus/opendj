@@ -703,6 +703,9 @@ pub(crate) struct DevRow {
     kind: String,
     on: bool,
     plugin: bool,
+    /// A plug-in instrument: whether it plays in MPE (`None` for other
+    /// devices).
+    mpe: Option<bool>,
     /// The file an Amp or Cab plays (empty for other devices).
     file: String,
     note: String,
@@ -850,6 +853,11 @@ pub(crate) fn device_rows(
                 kind: info.kind.clone(),
                 on: info.on,
                 plugin: info.plugin.is_some(),
+                mpe: info
+                    .plugin
+                    .as_ref()
+                    .is_some_and(|p| p.instrument)
+                    .then_some(info.mpe),
                 file,
                 note,
                 knobs,
@@ -920,6 +928,8 @@ pub(crate) fn show_rows(
         kind: r.kind.as_str().into(),
         on: r.on,
         plugin: r.plugin,
+        mpe_able: r.mpe.is_some(),
+        mpe: r.mpe == Some(true),
         file: r.file.as_str().into(),
         note: r.note.as_str().into(),
         knobs: ModelRc::from(m.knobs.clone()),
@@ -963,6 +973,7 @@ pub(crate) fn show_rows(
                 r.kind.clone(),
                 r.on,
                 r.plugin,
+                r.mpe,
                 r.file.clone(),
                 r.note.clone(),
                 r.rack,
@@ -1112,6 +1123,7 @@ fn pick_device_file(t: usize, d: usize, settings: Settings) {
 /// Hooks the device bar up.
 fn install_device_bar(ui: &SessionUi) {
     ui.on_device_on(|d, on| on_device(d, |r, t, d| r.controls.set_device_on(t, d, on)));
+    ui.on_device_mpe(|d, on| on_device(d, |r, t, d| r.controls.set_device_mpe(t, d, on)));
     ui.on_device_remove(|d| {
         on_device(d, |r, t, d| {
             r.plugins.remove(t, d);

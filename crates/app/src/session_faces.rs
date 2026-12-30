@@ -80,6 +80,8 @@ struct Face {
     track: Option<usize>,
     /// The instrument's place in the track's chain.
     device: Option<usize>,
+    /// Whether the instrument plays in MPE (its title says so).
+    mpe: bool,
     /// Each knob's value as last written to the face or taken from it.
     written: Vec<f64>,
     names: Vec<String>,
@@ -163,6 +165,11 @@ impl Faces {
             };
             let chain = c.devices(t);
             let device = instrument_of(&chain);
+            let mpe = device.is_some_and(|i| chain.get(i).is_some_and(|x| x.mpe));
+            if mpe != face.mpe {
+                face.mpe = mpe;
+                titles_changed = true;
+            }
             if device != face.device {
                 face.device = device;
                 face.written.clear();
@@ -202,7 +209,15 @@ impl Faces {
                 (None, Some(t)) => t.name.clone(),
                 _ => String::new(),
             }));
-            formats.push(SharedString::from(device.as_ref().map_or("", format_of)));
+            // An instrument in MPE says so beside its format.
+            let format = device.as_ref().map_or("", format_of);
+            formats.push(SharedString::from(
+                match device.as_ref().is_some_and(|d| d.mpe) {
+                    true if !format.is_empty() => format!("{format} · MPE"),
+                    true => "MPE".to_string(),
+                    false => format.to_string(),
+                },
+            ));
             // The instrument face's own colour, as for a plug-in with none.
             colors.push(13);
         }

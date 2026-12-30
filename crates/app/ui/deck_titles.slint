@@ -503,6 +503,11 @@ export component InstrumentTitle inherits Rectangle {
             alignment: center;
             FormatChip { text: root.guitar ? "GTR" : root.hardware ? "HW" : InstrumentsUi.format(root.inst); tint: root.tint; compact: true; }
         }
+        // Each note on its own channel (switched on the Session's device bar).
+        if InstrumentsUi.mpe(root.inst): VerticalLayout {
+            alignment: center;
+            FormatChip { text: "MPE"; tint: root.tint; compact: true; }
+        }
         Rectangle { horizontal-stretch: 1; }
         // How long the guitar takes from the input to the outputs.
         if root.guitar && root.latency > 0: Text {

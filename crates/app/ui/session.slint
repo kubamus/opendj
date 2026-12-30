@@ -91,6 +91,10 @@ export struct SessionDevice {
     on: bool,
     // A plug-in: it has a window of its own.
     plugin: bool,
+    // A plug-in instrument, which can play in MPE (each note on its own
+    // MIDI channel), and whether it does.
+    mpe-able: bool,
+    mpe: bool,
     // The file an Amp or Cab plays, or what to pick ("" for other devices).
     file: string,
     // Loading, missing, failed: why it doesn't play as saved.
@@ -283,6 +287,8 @@ export global SessionUi {
     in property <int> device-track: -1;
     in property <[SessionDevice]> devices;
     callback device-on(device: int, on: bool);
+    // Plays the device bar's plug-in instrument in MPE or not.
+    callback device-mpe(device: int, on: bool);
     callback device-remove(device: int);
     callback device-window(device: int);
     // Knob `knob` of device `device` to `value` (0..1); a switch steps.
@@ -2587,6 +2593,19 @@ component DeviceCard inherits Rectangle {
                             vertical-alignment: center;
                         }
                     }
+                }
+            }
+            // MPE: each note on its own channel, so pads and keys that
+            // move per finger bend each note alone. Lit when on.
+            if device.mpe-able: VerticalLayout {
+                alignment: center;
+                mpe-pill := SwitchPill {
+                    text: "MPE";
+                    on: device.mpe;
+                    height: 14px;
+                    font-size: 9px;
+                    clicked => { SessionUi.device-mpe(index, !device.mpe); }
+                    TipWatch { hovered: mpe-pill.hovered; pressed: mpe-pill.pressed; title: @tr("Bend each note alone"); }
                 }
             }
             // An Amp's capture or a Cab's impulse response: click to pick

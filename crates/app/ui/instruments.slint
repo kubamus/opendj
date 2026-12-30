@@ -615,6 +615,8 @@ export global InstrumentsUi {
     // palette, set by the app.
     in property <[string]> session-names;
     in property <[string]> session-formats;
+    // Whether each deck's Session instrument plays in MPE.
+    in property <[bool]> session-mpe;
     in property <[int]> session-colors;
     // The name slot `inst`'s deck title shows.
     public pure function name-of(inst: int) -> string {
@@ -846,6 +848,10 @@ export global InstrumentsUi {
         instrument-in(inst) > 0 && instrument-in(inst) <= plugin-colors.length ? plugin-colors[instrument-in(inst) - 1] : 13
     }
 
+    // Slot `inst` is a Session instrument playing in MPE.
+    public pure function mpe(inst: int) -> bool {
+        inst >= 4 && inst - 4 < session-mpe.length && session-mpe[inst - 4]
+    }
     // Slot `inst`'s plugin's format (CLAP, VST3, AU); empty for none.
     public pure function format(inst: int) -> string {
         inst >= 4 ? (inst - 4 < session-formats.length ? session-formats[inst - 4] : "") :
