@@ -5,7 +5,8 @@
 // along the bottom edge that fills as the steps go by.
 //
 // About openDJ opens the same card (`about`): credits instead of a step,
-// no progress line, and a click, Esc or its close cross closes it.
+// no progress line, and a click, Esc or its close cross closes it. A click
+// also closes the splash once the main window is up.
 //
 // It is its own window, opened before the main one exists, so it shares
 // no globals with it: splash.rs sets its properties.
@@ -18,6 +19,9 @@ export component SplashWindow inherits Window {
     // "0.9.8", and the badge beside it ("" for none).
     in property <string> version;
     in property <string> badge;
+    // About, on a nightly: which one ("Build 2026-12-29 · abc1234"), shown
+    // small under the version. "" for none.
+    in property <string> build;
     // How far startup has got, 0 to 1.
     in property <float> progress;
     // Shown as About openDJ rather than at start.
@@ -106,6 +110,19 @@ export component SplashWindow inherits Window {
         }
     }
 
+    if root.about && root.build != "": Text {
+        x: 32px;
+        y: parent.height - 27px;
+        width: parent.width - 64px;
+        height: 14px;
+        text: root.build;
+        color: #9c97b3;
+        font-size: 11px;
+        font-weight: 500;
+        horizontal-alignment: right;
+        vertical-alignment: center;
+    }
+
     // The progress line along the bottom edge.
     if !root.about: Rectangle {
         x: 0;
@@ -122,12 +139,14 @@ export component SplashWindow inherits Window {
         }
     }
 
-    // About: a click anywhere closes it; a close cross shows under the pointer.
-    if root.about: close-area := TouchArea {
+    // A click anywhere closes it: About at any time, the splash once
+    // openDJ is ready (splash.rs handles `dismiss` only from then). About
+    // also shows a close cross under the pointer.
+    close-area := TouchArea {
         clicked => { root.dismiss(); }
         // Drawn, not a ✕ character: this window has no font with that
         // glyph on macOS, where it showed as an empty box.
-        if close-area.has-hover: Path {
+        if root.about && close-area.has-hover: Path {
             x: parent.width - 30px;
             y: 18px;
             width: 12px;

@@ -119,6 +119,8 @@ jobs:
     env:
       # The splash screen's Nightly badge (crates/app/src/splash.rs).
       OPENDJ_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      # Named in About openDJ on a nightly (its date and commit).
+      OPENDJ_BUILD: ${{ needs.version.outputs.version }}
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
       APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -226,6 +228,8 @@ jobs:
     env:
       # The splash screen's Nightly badge (crates/app/src/splash.rs).
       OPENDJ_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      # Named in About openDJ on a nightly (its date and commit).
+      OPENDJ_BUILD: ${{ needs.version.outputs.version }}
       MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
       MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
       APPLE_ID: ${{ secrets.APPLE_ID }}
@@ -308,6 +312,8 @@ jobs:
     env:
       # The splash screen's Nightly badge (crates/app/src/splash.rs).
       OPENDJ_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      # Named in About openDJ on a nightly (its date and commit).
+      OPENDJ_BUILD: ${{ needs.version.outputs.version }}
       APPSTORE_CERTIFICATES: ${{ secrets.APPSTORE_CERTIFICATES }}
       APPSTORE_CERTIFICATES_PASSWORD: ${{ secrets.APPSTORE_CERTIFICATES_PASSWORD }}
       APPSTORE_PROFILE_BASE64: ${{ secrets.APPSTORE_PROFILE }}
@@ -424,6 +430,8 @@ jobs:
     env:
       # The splash screen's Nightly badge (crates/app/src/splash.rs).
       OPENDJ_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      # Named in About openDJ on a nightly (its date and commit).
+      OPENDJ_BUILD: ${{ needs.version.outputs.version }}
     continue-on-error: ${{ matrix.experimental }}
     steps:
       - uses: actions/checkout@v7
@@ -461,7 +469,7 @@ jobs:
         # assembler doesn't know, which failed the arm64 build.
         run: |
           docker run --rm --memory 12g --memory-swap -1 -v "$PWD:/src" -w /src \
-            -e CARGO_HOME=/src/.cargo-home -e RUSTUP_HOME=/src/.rustup -e OPENDJ_NIGHTLY \
+            -e CARGO_HOME=/src/.cargo-home -e RUSTUP_HOME=/src/.rustup -e OPENDJ_NIGHTLY -e OPENDJ_BUILD \
             -e GGML_NATIVE=OFF \
             -e HOST_UID="$(id -u)" -e HOST_GID="$(id -g)" \
             debian:12 bash -euc '
@@ -505,6 +513,8 @@ jobs:
     env:
       # The splash screen's Nightly badge (crates/app/src/splash.rs).
       OPENDJ_NIGHTLY: ${{ needs.version.outputs.nightly }}
+      # Named in About openDJ on a nightly (its date and commit).
+      OPENDJ_BUILD: ${{ needs.version.outputs.version }}
       SIGN: ${{ github.event_name != 'pull_request' && secrets.SIGNPATH_API_TOKEN != '' }}
       # The project's ids in SignPath. test-signing uses SignPath's
       # self-signed test certificate and signs at once. Tagged releases use

@@ -31,7 +31,7 @@ const PAINT_WAIT: Duration = Duration::from_millis(150);
 
 /// The shortest time the splash stays up, so a quick start still shows it
 /// long enough to read rather than as a flash.
-const MIN_SHOWN: Duration = Duration::from_millis(3500);
+const MIN_SHOWN: Duration = Duration::from_millis(7000);
 
 /// How long the splash waits to close after the main window's event loop
 /// starts: `delay` for the main window to draw, longer if the splash has
@@ -60,6 +60,27 @@ fn version_and_badge(version: &str, nightly: bool, lite: bool) -> (String, &'sta
         ""
     };
     (number.to_string(), badge)
+}
+
+/// Which nightly this is, for About openDJ: "0.9.9-nightly.20261229.abc1234"
+/// (the nightly's name, from release.yml) is "Build 2026-12-29 · abc1234".
+/// Empty for any other build.
+fn nightly_build(name: &str) -> String {
+    let Some((_, rest)) = name.split_once("-nightly.") else {
+        return String::new();
+    };
+    let Some((date, commit)) = rest.split_once('.') else {
+        return String::new();
+    };
+    if date.len() != 8 || !date.bytes().all(|b| b.is_ascii_digit()) || commit.is_empty() {
+        return String::new();
+    }
+    format!(
+        "Build {}-{}-{} · {commit}",
+        &date[..4],
+        &date[4..6],
+        &date[6..]
+    )
 }
 
 /// Bottom left of About openDJ.
@@ -98,6 +119,7 @@ pub fn show_about() {
             };
             window.set_about(true);
             window.set_status(CREDITS.into());
+            window.set_build(nightly_build(option_env!("OPENDJ_BUILD").unwrap_or("")).into());
             window.on_dismiss(|| {
                 // Dropped after this callback returns, not inside it.
                 slint::Timer::single_shot(Duration::ZERO, || {
@@ -201,12 +223,21 @@ impl Splash {
 
     /// Closes the splash `delay` after the main window's event loop starts,
     /// so the main window has drawn by then, and not before it has been up
-    /// for [`MIN_SHOWN`]. Keep the timer returned until it has fired.
+    /// for [`MIN_SHOWN`]; a click on it closes it sooner. Keep the timer
+    /// returned until it has fired.
     pub fn close_after(self, delay: Duration) -> Timer {
         self.window.set_progress(1.0);
         self.window
             .set_status(opendj_i18n::tr_in!("state", "Ready").into());
         self.window.set_detail("".into());
+        // The main window is up from here, so a click closes the splash
+        // rather than leaving it over the window for the rest of MIN_SHOWN.
+        let weak = self.window.as_weak();
+        self.window.on_dismiss(move || {
+            if let Some(w) = weak.upgrade() {
+                let _ = w.hide();
+            }
+        });
         let delay = close_delay(self.opened.elapsed(), delay);
         let timer = Timer::default();
         let mut splash = Some(self);
@@ -255,7 +286,7 @@ fn center(window: &SplashWindow) {
 
 #[cfg(test)]
 mod tests {
-    use super::{close_delay, tracks, version_and_badge, MIN_SHOWN};
+    use super::{close_delay, nightly_build, tracks, version_and_badge, MIN_SHOWN};
     use std::time::Duration;
 
     #[test]
@@ -265,7 +296,7 @@ mod tests {
             close_delay(Duration::from_millis(300), draw),
             MIN_SHOWN - Duration::from_millis(300)
         );
-        assert_eq!(close_delay(Duration::from_secs(5), draw), draw);
+        assert_eq!(close_delay(MIN_SHOWN + Duration::from_secs(1), draw), draw);
         assert_eq!(
             close_delay(MIN_SHOWN - Duration::from_millis(100), draw),
             draw
@@ -286,6 +317,18 @@ mod tests {
             version_and_badge("0.9.8-dev", true, false),
             ("0.9.8".into(), "Nightly")
         );
+    }
+
+    #[test]
+    fn about_names_the_nightly_by_date_and_commit() {
+        assert_eq!(
+            nightly_build("0.9.9-nightly.20261229.abc1234"),
+            "Build 2026-12-29 · abc1234"
+        );
+        assert_eq!(nightly_build("0.9.9"), "");
+        assert_eq!(nightly_build("0.9.9-dev"), "");
+        assert_eq!(nightly_build(""), "");
+        assert_eq!(nightly_build("0.9.9-nightly.1229.abc1234"), "");
     }
 
     #[test]
