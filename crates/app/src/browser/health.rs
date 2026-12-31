@@ -456,6 +456,46 @@ impl QuarantineFix {
     }
 }
 
+/// What the checks find in a set of tracks, counted in one go.
+#[derive(Debug, Default, PartialEq)]
+pub(super) struct Counts {
+    pub(super) total: usize,
+    /// Tracks no check that finds problems flags.
+    pub(super) clean: usize,
+    /// Tracks each check finds, by `Check as usize`.
+    pub(super) found: [usize; Check::ALL.len()],
+    /// Those of them it alone keeps from clean.
+    pub(super) only: [usize; Check::ALL.len()],
+}
+
+impl Counts {
+    fn new<'a>(
+        tracks: impl Iterator<Item = &'a Track>,
+        facts: &Facts,
+        duplicates: &HashSet<usize>,
+    ) -> Self {
+        let mut counts = Counts::default();
+        for t in tracks {
+            let (mut problems, mut last) = (0, 0);
+            for c in Check::ALL {
+                if facts.finds(c, t, duplicates) {
+                    counts.found[c as usize] += 1;
+                    if c.area().problem() {
+                        (problems, last) = (problems + 1, c as usize);
+                    }
+                }
+            }
+            counts.total += 1;
+            match problems {
+                0 => counts.clean += 1,
+                1 => counts.only[last] += 1,
+                _ => {}
+            }
+        }
+        counts
+    }
+}
+
 /// "86%" of `part` in `whole`, rounded down so 99.6% isn't "100%".
 fn percent(part: usize, whole: usize) -> i32 {
     (part * 100).checked_div(whole).map_or(100, |p| p as i32)
@@ -639,11 +679,6 @@ impl Browser {
         self.nodes
             .get(self.current_node)
             .map(|n| self.resolved(&n.contents))
-    }
-
-    /// How a check stands (see [`CheckState`]).
-    pub(super) fn check_state(&self, check: Check) -> CheckState {
-        check_state(check, self.health_count(check))
     }
 
     /// Selects a check's node, with all its tracks listed.
@@ -1602,6 +1637,12 @@ impl Browser {
         }
     }
 
+    /// What every check finds in the collection.
+    pub(super) fn health_counts(&self) -> Counts {
+        let tracks = self.library.iter().filter(|t| self.in_collection(t));
+        Counts::new(tracks.map(|t| &**t), &self.health, &self.duplicates)
+    }
+
     /// How many tracks `check` finds.
     pub(super) fn health_count(&self, check: Check) -> usize {
         self.library
@@ -1682,7 +1723,11 @@ impl Browser {
         let ui = app.global::<HealthUi>();
         let current = self.nodes.get(self.current_node).map(|n| &n.contents);
         let on = self.saved() && self.tree == super::COLLECTION && !self.history_tab;
-        ui.set_overview(on && matches!(current, Some(Contents::Health(None))));
+        // Counting takes long in a large library, so only what is shown is
+        // counted: the Overview's numbers and the listed check's card. Both
+        // are only put on screen here, together with their numbers.
+        let overview = on && matches!(current, Some(Contents::Health(None)));
+        ui.set_overview(overview);
         let listed = self.listed_check().filter(|_| on);
         let check = listed.and_then(|c| Check::ALL.iter().position(|&x| x == c));
         // The Ignored node's bar is the card after the checks'.
@@ -1717,14 +1762,20 @@ impl Browser {
                 let fixes: Vec<SharedString> =
                     offered.into_iter().map(|f| f.label().into()).collect();
                 let case = case.filter(|_| c == Check::Duplicate);
+                let (count, detail) = if Some(c) == listed {
+                    let count = case.map_or_else(
+                        || self.health_count(c),
+                        |case| self.dupe_tracks(Some(case)).len(),
+                    );
+                    (count, self.health_detail(c))
+                } else {
+                    Default::default()
+                };
                 HealthCard {
                     title: c.title().into(),
                     about: case.map_or(c.about(), Case::about).into(),
-                    count: case.map_or_else(
-                        || self.health_count(c),
-                        |case| self.dupe_tracks(Some(case)).len(),
-                    ) as i32,
-                    detail: self.health_detail(c).into(),
+                    count: count as i32,
+                    detail: detail.into(),
                     fixes: ModelRc::new(VecModel::from(fixes)),
                     counts: ModelRc::new(VecModel::from(counts)),
                     menu_fixes: ModelRc::new(VecModel::from(menu)),
@@ -1796,7 +1847,12 @@ impl Browser {
         ui.set_lists(self.list_health_text().into());
         ui.set_quarantine_exists(self.quarantine_root().is_some_and(|d| d.is_dir()));
         ui.set_can_quarantine(self.saved() && self.quarantine_root().is_some());
-        self.refresh_dashboard(&ui);
+        if overview {
+            // Its copies' files are read from here on, before Duplicates is
+            // opened.
+            self.dupe_groups();
+            self.refresh_dashboard(&ui);
+        }
         self.refresh_health_page(&ui);
         self.refresh_review(&ui);
         self.refresh_cleanup_ui();
@@ -1808,35 +1864,16 @@ impl Browser {
     fn refresh_dashboard(&self, ui: &HealthUi) {
         let stages = [Stage::Inbox, Stage::Triage, Stage::Collection];
         let order = checks_in_order();
-        let mut by_stage = [0usize; 3];
-        let (mut total, mut clean) = (0, 0);
-        // Tracks each check finds, and those it alone keeps from clean.
-        let mut found = vec![0usize; order.len()];
-        let mut only = vec![0usize; order.len()];
-        for t in self.library.iter().filter(|t| self.in_collection(t)) {
-            let finds: Vec<bool> = order
-                .iter()
-                .map(|&c| self.health.finds(c, t, &self.duplicates))
-                .collect();
-            let problems: Vec<usize> = order
-                .iter()
-                .zip(&finds)
-                .enumerate()
-                .filter(|(_, (c, &f))| f && c.area().problem())
-                .map(|(i, _)| i)
-                .collect();
-            for (n, &f) in found.iter_mut().zip(&finds) {
-                *n += usize::from(f);
-            }
-            if let [one] = problems[..] {
-                only[one] += 1;
-            }
-            total += 1;
-            clean += usize::from(problems.is_empty());
-            if let Some(s) = stages.iter().position(|s| t.info.stage == s.name()) {
-                by_stage[s] += 1;
-            }
-        }
+        let Counts {
+            total,
+            clean,
+            found,
+            only,
+        } = self.health_counts();
+        let by_stage = stages.map(|s| {
+            let at = |t: &&Arc<Track>| self.in_collection(t) && t.info.stage == s.name();
+            self.library.iter().filter(at).count()
+        });
         ui.set_total(total as i32);
         ui.set_clean(clean as i32);
         let now = percent(clean, total);
@@ -1862,9 +1899,9 @@ impl Browser {
         // What holds the score back, the biggest first.
         let mut holds: Vec<HealthHold> = order
             .iter()
-            .enumerate()
+            .map(|&c| (c as usize, c))
             .filter(|(i, c)| c.area().problem() && found[*i] > 0)
-            .map(|(i, &c)| HealthHold {
+            .map(|(i, c)| HealthHold {
                 title: c.title().into(),
                 count: found[i] as i32,
                 gain: (percent(clean + only[i], total) - now).max(0),
@@ -1874,8 +1911,7 @@ impl Browser {
             .collect();
         holds.sort_by_key(|h| std::cmp::Reverse(h.count));
         ui.set_holds(ModelRc::new(VecModel::from(holds)));
-        let counts: Vec<(Check, usize)> =
-            order.iter().copied().zip(found.iter().copied()).collect();
+        let counts: Vec<(Check, usize)> = order.iter().map(|&c| (c, found[c as usize])).collect();
         let start = start_check(&counts);
         let sections: Vec<HealthArea> = Area::ALL
             .iter()
@@ -2234,22 +2270,13 @@ impl Browser {
                 }
             }
             Check::Duplicate => {
-                // Grouping reads the files, so only once it's looked at.
-                let on_page = matches!(
-                    self.nodes.get(self.current_node).map(|n| &n.contents),
-                    Some(Contents::Health(None))
-                ) || self.dupe_view().is_some();
-                let groups = if on_page {
-                    Some(self.dupe_groups())
-                } else {
-                    self.dupe_groups.get().map(Vec::as_slice)
-                };
+                let groups = self.dupe_groups();
                 if self.dupe_scan.busy() {
                     return tr!("Reading the copies' files…");
                 }
-                let Some(groups) = groups.filter(|g| !g.is_empty()) else {
+                if groups.is_empty() {
                     return String::new();
-                };
+                }
                 let count = |m: Match| groups.iter().filter(|g| g.matched == m).count();
                 let (sure, likely, versions) = (
                     count(Match::Sure),
@@ -2936,7 +2963,80 @@ fn styled(markdown: &str, plain: &str) -> slint::StyledText {
 
 #[cfg(test)]
 mod tests {
+    use super::super::BROWSED_BASE;
     use super::*;
+
+    #[test]
+    fn counting_at_once_finds_what_each_check_finds() {
+        // Tracks with nothing wrong, then one to trip each check, then some
+        // that several checks, or none for good reason, find.
+        let mut library: Vec<Track> = (0..20)
+            .map(|n| {
+                let mut t = (*opendj_engine::synth::sample_library()[0]).clone();
+                t.id = opendj_library::ID_BASE + n;
+                t.source = opendj_engine::Source::File(format!("/m/a{n}/{n}.mp3").into());
+                (t.title, t.artist) = (format!("Song {n}"), "Someone".into());
+                (t.album, t.genre) = ("Nights".into(), "House".into());
+                (t.bpm, t.key, t.rating, t.duration) = (124.0, "Am".into(), 3, 300.0);
+                (t.info.year, t.info.stage) = ("2020".into(), "collection".into());
+                t
+            })
+            .collect();
+        let id = |n: usize| opendj_library::ID_BASE + n;
+        library[1].genre = "Audiobook".into();
+        library[2].info.stage = String::new();
+        library[3].source = opendj_engine::Source::File("/other/3.mp3".into());
+        library[5].bpm = 0.0;
+        library[6].artist = String::new();
+        library[9].title = "Song (Official Video)".into();
+        library[10].source = opendj_engine::Source::File("/m/albums/Real/10.mp3".into());
+        // The album's other track has another tag, first in name order.
+        library[0].source = opendj_engine::Source::File("/m/albums/Real/0.mp3".into());
+        library[0].album = "Aaa".into();
+        library[12].rating = 0;
+        library[13].info.missing = true;
+        library[14].duration = 3000.0;
+        // Several at once, ignored, only shown in Files, missing and junk.
+        (library[15].rating, library[15].bpm) = (0, 0.0);
+        library[15].title = "Song (Official Video)".into();
+        library[16].title = "Song (Official Video)".into();
+        library[17].id = BROWSED_BASE;
+        library[17].bpm = 0.0;
+        library[18].info.missing = true;
+        library[18].title = "Song (Official Video)".into();
+        library[19].genre = "Audiobook".into();
+        library[19].rating = 0;
+        let ignored = HashMap::from([
+            (Check::Junk, HashSet::from([id(16)])),
+            (Check::NotMusic, HashSet::from([id(19)])),
+        ]);
+        let mut facts = Facts::new(&library, ignored, HashMap::from([(id(11), false)]), true)
+            .with_folders(vec!["/m".into()])
+            .with_rules(Default::default())
+            .with_albums(Path::new("/m/albums"), &library);
+        facts.set_bitrate(id(7), 96);
+        facts.set_bitrate(id(8), 320);
+        facts.set_cutoff(id(8), 15_000.0);
+        let duplicates = HashSet::from([id(0), id(4), id(15), BROWSED_BASE]);
+
+        let collection = || library.iter().filter(|t| !is_browsed(t));
+        let counts = Counts::new(collection(), &facts, &duplicates);
+        // As they were counted before: check by check, and track by track.
+        let finds = |c: Check, t: &Track| facts.finds(c, t, &duplicates);
+        for c in Check::ALL {
+            let found = collection().filter(|t| finds(c, t)).count();
+            assert!(found > 0, "no track for {c:?}");
+            assert_eq!(counts.found[c as usize], found, "{c:?}");
+            let only = collection().filter(|t| {
+                let mut problems = Check::ALL.into_iter().filter(|c| c.area().problem());
+                finds(c, t) && c.area().problem() && problems.all(|o| o == c || !finds(o, t))
+            });
+            assert_eq!(counts.only[c as usize], only.count(), "{c:?} alone");
+        }
+        let clean = collection().filter(|t| !facts.has_problem(t, &duplicates));
+        assert_eq!((counts.total, counts.clean), (19, clean.count()));
+        assert!(counts.clean > 0 && counts.only.iter().any(|&n| n > 0));
+    }
 
     #[test]
     fn a_file_name_survives_as_markdown_with_its_shared_words_colored() {

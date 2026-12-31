@@ -487,6 +487,13 @@ impl Browser {
         } else {
             0
         };
+        // Every check's count at once, while the checks are shown.
+        let is_check = |&i: &usize| matches!(self.nodes[i].contents, Contents::Health(Some(_)));
+        let found = if self.visible_nodes.iter().any(is_check) {
+            self.health_counts().found
+        } else {
+            Default::default()
+        };
         let folders: Vec<Folder> = self
             .visible_nodes
             .iter()
@@ -515,7 +522,7 @@ impl Browser {
                     },
                     icon: match n.contents {
                         Contents::Health(Some(c)) if n.kind == KIND_AREA => {
-                            self.check_state(c) as i32
+                            health::check_state(c, found[c as usize]) as i32
                         }
                         Contents::Lists => {
                             (if self.list_report.issues.is_empty() {
@@ -548,7 +555,7 @@ impl Browser {
                             .iter()
                             .filter(|t| !t.info.missing && self.at_stage(t, *stage))
                             .count() as i32,
-                        Contents::Health(Some(check)) => self.health_count(*check) as i32,
+                        Contents::Health(Some(check)) => found[*check as usize] as i32,
                         Contents::Dupes(case) => self.dupe_tracks(Some(*case)).len() as i32,
                         Contents::Ignored => self.ignored_tracks().len() as i32,
                         Contents::Quarantine => self.removed as i32,

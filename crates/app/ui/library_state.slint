@@ -745,7 +745,7 @@ export global FilesUi {
 export struct HealthCard {
     title: string,
     about: string,
-    // Tracks it finds; -1 while it is still looking.
+    // Tracks it finds; only counted for the check listed.
     count: int,
     // More on what it found, e.g. "29 without artist or title".
     detail: string,
