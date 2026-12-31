@@ -99,6 +99,20 @@ impl Browser {
         if let Ok(mut known) = self.files.reader.collection.write() {
             *known = paths;
         }
+        // Nothing is known yet about the file of a new or relinked track.
+        let new: HashSet<usize> = library
+            .iter()
+            .filter(|t| {
+                let before = self.index_of.get(&t.id).map(|&i| &self.library[i]);
+                before.is_none_or(|b| file_path(b) != file_path(t))
+            })
+            .map(|t| t.id)
+            .collect();
+        for &id in &new {
+            self.health.set_file(id, None, None);
+        }
+        self.alike
+            .retain(|(a, b)| !new.contains(a) && !new.contains(b));
         self.path_index = library
             .iter()
             .enumerate()
@@ -114,6 +128,7 @@ impl Browser {
         self.read_pending_moves();
         self.queue_triage_analysis();
         self.queue_key_redetection();
+        self.file_reader_retried = false;
         self.refresh_health();
         self.refresh_dupes();
         if let Some(db) = &self.db {

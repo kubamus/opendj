@@ -960,6 +960,12 @@ pub struct Browser {
     places: opendj_library::set_stage::Places,
     places_from: u64,
     places_scale: Option<opendj_library::set_stage::EnergyScale>,
+    /// Reads which files are still as they were when the checks looked, and
+    /// the library it reads.
+    file_reader: Option<crate::file_facts::FileReader>,
+    library_path: Option<PathBuf>,
+    /// Whether it was started again since the library was loaded.
+    file_reader_retried: bool,
     /// Looks for covers in the background, for the "No cover" check.
     cover_scan: CoverScan,
     /// Covers and bitrates found and not yet saved or shown.

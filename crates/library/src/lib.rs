@@ -528,11 +528,7 @@ pub fn default_path(dir: &Path) -> PathBuf {
 /// not exist yet), while other connections may be using it: WAL mode lets
 /// this read a snapshot. The copy is a single file, without a WAL.
 pub fn snapshot(from: &Path, to: &Path) -> Result<(), Error> {
-    let db = Connection::open_with_flags(
-        from,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
-    db.busy_timeout(std::time::Duration::from_secs(5))?;
+    let db = Library::open_read_only(from)?.db;
     db.execute("VACUUM INTO ?1", [to.to_string_lossy()])?;
     Ok(())
 }
@@ -547,6 +543,18 @@ impl Library {
             let _ = std::fs::create_dir_all(dir);
         }
         Self::setup(Connection::open(path)?)
+    }
+
+    /// Opens the library at `path`, which must be there and up to date, only
+    /// to read it: unlike [`Library::open`] this writes and migrates nothing,
+    /// and in WAL mode it neither waits for a writer nor holds one up.
+    pub fn open_read_only(path: &Path) -> Result<Self, Error> {
+        let db = Connection::open_with_flags(
+            path,
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        db.busy_timeout(std::time::Duration::from_secs(5))?;
+        Ok(Library { db })
     }
 
     /// A library that lives only in memory, for tests.
@@ -4203,6 +4211,25 @@ mod tests {
         .unwrap();
         tx.commit().unwrap();
         assert_eq!(found(&lib), [Some(false), Some(false)]);
+    }
+
+    #[test]
+    fn a_read_only_library_reads_while_another_connection_writes() {
+        let path = std::env::temp_dir().join(format!("opendj-read-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        assert!(Library::open_read_only(&path).is_err() && !path.exists());
+        let app = Library::open(&path).unwrap();
+        app.db.execute_batch("BEGIN IMMEDIATE").unwrap();
+        app.set_meta("a", "1").unwrap();
+        let reader = Library::open_read_only(&path).unwrap();
+        assert!(reader.covers().unwrap().is_empty() && reader.meta("a").is_none());
+        // A read under way doesn't keep the app from saving.
+        reader.db.execute_batch("BEGIN").unwrap();
+        reader.covers().unwrap();
+        app.db.execute_batch("COMMIT").unwrap();
+        assert!(reader.set_meta("a", "2").is_err());
+        drop((reader, app));
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

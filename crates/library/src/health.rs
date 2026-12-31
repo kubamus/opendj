@@ -615,6 +615,26 @@ impl Facts {
         self.covers.get(&id).copied()
     }
 
+    /// Takes over what `from` knows about the files.
+    pub fn with_files_of(mut self, from: Facts) -> Self {
+        (self.covers, self.bitrates, self.cutoffs) = (from.covers, from.bitrates, from.cutoffs);
+        self
+    }
+
+    /// Notes all that is known about a track's file, if anything. Returns
+    /// whether that is news.
+    pub fn set_file(&mut self, id: usize, look: Option<FileLook>, cutoff: Option<f32>) -> bool {
+        fn put<T: PartialEq>(m: &mut HashMap<usize, T>, id: usize, v: Option<T>) -> bool {
+            let news = m.get(&id) != v.as_ref();
+            m.remove(&id);
+            m.extend(v.map(|v| (id, v)));
+            news
+        }
+        let cover = put(&mut self.covers, id, look.map(|l| l.cover));
+        let bitrate = put(&mut self.bitrates, id, look.and_then(|l| l.bitrate));
+        put(&mut self.cutoffs, id, cutoff) || cover || bitrate
+    }
+
     /// Notes whether a track has a cover.
     pub fn set_cover(&mut self, id: usize, has: bool) {
         self.covers.insert(id, has);
@@ -1322,5 +1342,27 @@ mod tests {
         let tracks = [gone];
         let facts = Facts::new(&tracks, HashMap::new(), HashMap::new(), false);
         assert!(facts.has_problem(&tracks[0], &HashSet::new()));
+    }
+
+    #[test]
+    fn nothing_is_known_about_a_file_until_it_is_read() {
+        let mut facts = Facts::default();
+        assert!(!facts.set_file(1, None, None));
+        assert_eq!((facts.has_cover(1), facts.cutoff(1)), (None, None));
+        let look = FileLook {
+            mtime: 9,
+            cover: false,
+            bitrate: Some(96),
+        };
+        assert!(facts.set_file(1, Some(look), Some(16_000.0)));
+        assert!(!facts.set_file(1, Some(look), Some(16_000.0)));
+        // Loaded again: known still, until the file is another one.
+        let mut facts = Facts::default().with_files_of(facts);
+        assert_eq!(
+            (facts.has_cover(1), facts.cutoff(1)),
+            (Some(false), Some(16_000.0))
+        );
+        assert!(facts.set_file(1, None, None));
+        assert!(!facts.cover_known(1) && facts.cutoff(1).is_none());
     }
 }

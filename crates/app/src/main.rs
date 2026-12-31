@@ -63,6 +63,7 @@ mod diagnostics;
 mod dupe_scan;
 mod edition;
 mod file_drop;
+mod file_facts;
 mod files;
 mod fm_algo;
 mod frame_pace;
@@ -2567,6 +2568,8 @@ fn run(graphics: Rc<graphics::Choice>) -> Result<(), Box<dyn std::error::Error>>
             ui_load::lap("browser.poll_inbox_albums");
             browser.borrow_mut().poll_rekordbox_xml();
             ui_load::lap("browser.poll_rekordbox_xml");
+            browser.borrow_mut().poll_file_facts();
+            ui_load::lap("browser.poll_file_facts");
             browser.borrow_mut().poll_covers();
             ui_load::lap("browser.poll_covers");
             browser.borrow_mut().poll_sounds();

@@ -19,6 +19,7 @@ impl Browser {
         let nodes = sample_tree(library.len());
         let b = Rc::new(RefCell::new(Self {
             app: app.as_weak(),
+            library_path: library_path.clone(),
             library: Vec::new(),
             nodes,
             visible_nodes: Vec::new(),
@@ -221,6 +222,8 @@ impl Browser {
             places_from: 0,
             unmeasured: Vec::new(),
             places_scale: Default::default(),
+            file_reader: None,
+            file_reader_retried: false,
             cover_scan: CoverScan::start(),
             covers_found: Vec::new(),
             covers_shown: std::time::Instant::now(),
