@@ -1638,12 +1638,14 @@ impl Browser {
                 self.sound_match.compare();
             }
         }
-        // Pairs wait for the files' facts: until then they may rest on the
-        // fingerprint of a file its track no longer has.
+        let alike = self.sound_match.take();
+        // Pairs found before the files' facts are in are let go: they may
+        // rest on the fingerprint of a file its track no longer has, and all
+        // are sent again once the facts are.
         if self.reading_files() {
             return;
         }
-        let Some(alike) = self.sound_match.take() else {
+        let Some(alike) = alike else {
             return;
         };
         if alike == self.alike {

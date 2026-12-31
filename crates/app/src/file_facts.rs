@@ -112,12 +112,12 @@ impl FileReader {
             Ok((n, mut files)) => {
                 for f in &mut files {
                     if let Some((path, look)) = self.looks.get(&f.id) {
-                        if *path == f.path && look.mtime >= f.time {
+                        if *path == f.path && look.mtime == f.time {
                             f.look = Some(*look);
                         }
                     }
                     if let Some((path, sound)) = self.sounds.get(&f.id) {
-                        if *path == f.path && sound.mtime >= f.time {
+                        if *path == f.path && sound.mtime == f.time {
                             f.sound = Some(sound.clone());
                         }
                     }
@@ -290,11 +290,11 @@ mod tests {
     #[test]
     fn what_a_scan_finds_during_a_pass_wins_over_the_saved_record() {
         let (mut r, _begun, step) = stepped();
-        let files: Vec<_> = (0..4).map(|id| (id, "a".into())).collect();
+        let files: Vec<_> = (0..5).map(|id| (id, "a".into())).collect();
         r.ask(files.clone());
-        // Found in the same file, in one the track had before, and before
-        // the file changed.
-        for (id, path, time) in [(1, "a", 9), (2, "before", 9), (3, "a", 8)] {
+        // Found in the same file, in one the track had before, before the
+        // file changed, and before an older one took its place.
+        for (id, path, time) in [(1, "a", 9), (2, "before", 9), (3, "a", 8), (4, "a", 10)] {
             r.found_look(id, Path::new(path), look(time, true));
             r.found_sound(id, Path::new(path), &sound(time, 7));
         }
