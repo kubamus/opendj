@@ -456,6 +456,9 @@ impl QuarantineFix {
     }
 }
 
+/// The stages the Overview counts, in order.
+const STAGES: [Stage; 3] = [Stage::Inbox, Stage::Triage, Stage::Collection];
+
 /// What the checks find in a set of tracks, counted in one go.
 #[derive(Debug, Default, PartialEq)]
 pub(super) struct Counts {
@@ -466,6 +469,8 @@ pub(super) struct Counts {
     pub(super) found: [usize; Check::ALL.len()],
     /// Those of them it alone keeps from clean.
     pub(super) only: [usize; Check::ALL.len()],
+    /// Tracks at each of `STAGES`.
+    by_stage: [usize; STAGES.len()],
 }
 
 impl Counts {
@@ -486,6 +491,9 @@ impl Counts {
                 }
             }
             counts.total += 1;
+            if let Some(s) = STAGES.iter().position(|s| t.info.stage == s.name()) {
+                counts.by_stage[s] += 1;
+            }
             match problems {
                 0 => counts.clean += 1,
                 1 => counts.only[last] += 1,
@@ -1724,7 +1732,7 @@ impl Browser {
         let current = self.nodes.get(self.current_node).map(|n| &n.contents);
         let on = self.saved() && self.tree == super::COLLECTION && !self.history_tab;
         // Counting takes long in a large library, so only what is shown is
-        // counted: the Overview's numbers and the listed check's card. Both
+        // counted: the Overview's numbers and the listed check's detail. Both
         // are only put on screen here, together with their numbers.
         let overview = on && matches!(current, Some(Contents::Health(None)));
         ui.set_overview(overview);
@@ -1762,19 +1770,14 @@ impl Browser {
                 let fixes: Vec<SharedString> =
                     offered.into_iter().map(|f| f.label().into()).collect();
                 let case = case.filter(|_| c == Check::Duplicate);
-                let (count, detail) = if Some(c) == listed {
-                    let count = case.map_or_else(
-                        || self.health_count(c),
-                        |case| self.dupe_tracks(Some(case)).len(),
-                    );
-                    (count, self.health_detail(c))
+                let detail = if Some(c) == listed {
+                    self.health_detail(c)
                 } else {
-                    Default::default()
+                    String::new()
                 };
                 HealthCard {
                     title: c.title().into(),
                     about: case.map_or(c.about(), Case::about).into(),
-                    count: count as i32,
                     detail: detail.into(),
                     fixes: ModelRc::new(VecModel::from(fixes)),
                     counts: ModelRc::new(VecModel::from(counts)),
@@ -1787,7 +1790,6 @@ impl Browser {
         cards.push(HealthCard {
             title: "Ignored".into(),
             about: tr!("Tracks you pressed I on in a review: each check leaves them alone. Bring back any that should be flagged again.").into(),
-            count: self.ignored_tracks().len() as i32,
             detail: SharedString::new(),
             fixes: ModelRc::new(VecModel::from(fixes)),
             counts: ModelRc::default(),
@@ -1811,7 +1813,6 @@ impl Browser {
         cards.push(HealthCard {
             title: "Quarantine".into(),
             about: tr!("Tracks taken out of your library: merged copies, quarantined and removed tracks. Bring back puts one back; a file in quarantine goes to In Prep. Files still in your folders can move to quarantine, out of the way.").into(),
-            count: self.removed as i32,
             detail: SharedString::new(),
             fixes: ModelRc::new(VecModel::from(fixes)),
             counts: ModelRc::new(VecModel::from(counts)),
@@ -1825,11 +1826,6 @@ impl Browser {
             cards.push(HealthCard {
                 title: stage.title().into(),
                 about: intake_about(stage).into(),
-                count: self
-                    .library
-                    .iter()
-                    .filter(|t| !t.info.missing && self.at_stage(t, stage))
-                    .count() as i32,
                 detail: SharedString::new(),
                 fixes: ModelRc::new(VecModel::from(fixes)),
                 counts: ModelRc::default(),
@@ -1862,25 +1858,21 @@ impl Browser {
     /// The Overview's numbers: the stages, how much is clean and what
     /// holds it back, and a tile per check.
     fn refresh_dashboard(&self, ui: &HealthUi) {
-        let stages = [Stage::Inbox, Stage::Triage, Stage::Collection];
         let order = checks_in_order();
         let Counts {
             total,
             clean,
             found,
             only,
+            by_stage,
         } = self.health_counts();
-        let by_stage = stages.map(|s| {
-            let at = |t: &&Arc<Track>| self.in_collection(t) && t.info.stage == s.name();
-            self.library.iter().filter(at).count()
-        });
         ui.set_total(total as i32);
         ui.set_clean(clean as i32);
         let now = percent(clean, total);
         ui.set_clean_percent(now);
         let staged: usize = by_stage.iter().sum();
         let stage_rows: Vec<HealthStage> = if self.folders.is_set() {
-            stages
+            STAGES
                 .iter()
                 .zip(by_stage)
                 .map(|(stage, n)| HealthStage {
@@ -3035,6 +3027,8 @@ mod tests {
         }
         let clean = collection().filter(|t| !facts.has_problem(t, &duplicates));
         assert_eq!((counts.total, counts.clean), (19, clean.count()));
+        // All but the one without a stage.
+        assert_eq!(counts.by_stage, [0, 0, 18]);
         assert!(counts.clean > 0 && counts.only.iter().any(|&n| n > 0));
     }
 
