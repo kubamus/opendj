@@ -840,7 +840,9 @@ export global HealthUi {
     // the stages, and each section's checks.
     in property <int> total;
     in property <int> clean;
+    // -1 while the files are still being read; `looking` says so then.
     in property <int> clean-percent: 100;
+    in property <string> looking;
     in property <[HealthHold]> holds;
     in property <[HealthStage]> stages;
     // Tracks in a stage, and on the Wanted list (drawn to the same scale).

@@ -113,6 +113,7 @@ impl Browser {
         }
         self.alike
             .retain(|(a, b)| !new.contains(a) && !new.contains(b));
+        self.covers_found.retain(|(id, _)| !new.contains(id));
         self.path_index = library
             .iter()
             .enumerate()

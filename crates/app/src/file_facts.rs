@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use opendj_engine::background;
@@ -17,6 +18,8 @@ use crate::cover_scan::{mtime, offloaded};
 pub struct KeptFacts {
     pub id: usize,
     pub path: PathBuf,
+    /// The file's modification time.
+    pub time: i64,
     pub look: Option<FileLook>,
     pub sound: Option<Sound>,
     /// See [`offloaded`]; asked only when something is missing.
@@ -27,11 +30,17 @@ type Request = (u64, Vec<(usize, PathBuf)>);
 type Kept = (HashMap<usize, FileLook>, HashMap<usize, Sound>);
 
 pub struct FileReader {
-    requests: Sender<Request>,
+    /// The request waiting, if any; a newer one takes its place.
+    waiting: Arc<Mutex<Option<Request>>>,
+    wake: Sender<()>,
     done: Receiver<(u64, Vec<KeptFacts>)>,
     /// Numbers of the last request, and of the last one answered.
     asked: u64,
     answered: u64,
+    /// What the scans found since the open requests were made, by track id:
+    /// newer than what the thread may have read in the library.
+    looks: HashMap<usize, (PathBuf, FileLook)>,
+    sounds: HashMap<usize, (PathBuf, Sound)>,
 }
 
 impl FileReader {
@@ -40,16 +49,20 @@ impl FileReader {
     }
 
     fn start_with(read: impl Fn(Vec<(usize, PathBuf)>) -> Vec<KeptFacts> + Send + 'static) -> Self {
-        let (requests, rx) = channel::<Request>();
+        let waiting = Arc::new(Mutex::new(None::<Request>));
+        let (wake, rx) = channel();
+        let next = waiting.clone();
         let (tx, done) = channel();
         std::thread::Builder::new()
             .name("file-facts".into())
             .spawn(move || {
                 background::lower_priority();
-                while let Ok(first) = rx.recv() {
-                    // The latest of those waiting. One begun is finished, so
-                    // quick reloads can't keep it from getting on.
-                    let (n, files) = rx.try_iter().last().unwrap_or(first);
+                while let Ok(()) = rx.recv() {
+                    // A request begun is finished, so quick reloads can't
+                    // keep it from getting on.
+                    let Some((n, files)) = next.lock().unwrap().take() else {
+                        continue;
+                    };
                     if tx.send((n, read(files))).is_err() {
                         break;
                     }
@@ -57,16 +70,34 @@ impl FileReader {
             })
             .expect("spawn file facts thread");
         Self {
-            requests,
+            waiting,
+            wake,
             done,
             asked: 0,
             answered: 0,
+            looks: HashMap::new(),
+            sounds: HashMap::new(),
         }
     }
 
     pub fn ask(&mut self, files: Vec<(usize, PathBuf)>) {
         self.asked += 1;
-        let _ = self.requests.send((self.asked, files));
+        *self.waiting.lock().unwrap() = Some((self.asked, files));
+        let _ = self.wake.send(());
+    }
+
+    /// Notes what a scan found in a file while a question is open.
+    pub fn found_look(&mut self, id: usize, path: &Path, look: FileLook) {
+        if self.busy() {
+            self.looks.insert(id, (path.to_path_buf(), look));
+        }
+    }
+
+    /// See [`Self::found_look`].
+    pub fn found_sound(&mut self, id: usize, path: &Path, sound: &Sound) {
+        if self.busy() {
+            self.sounds.insert(id, (path.to_path_buf(), sound.clone()));
+        }
     }
 
     /// Whether the last question is still open.
@@ -74,11 +105,28 @@ impl FileReader {
         self.answered < self.asked
     }
 
-    /// The next answer, if one is in; Err once the thread has died.
+    /// The next answer, if one is in, with what the scans found meanwhile in
+    /// files that didn't change since; Err once the thread has died.
     pub fn take(&mut self) -> Result<Option<Vec<KeptFacts>>, ()> {
         match self.done.try_recv() {
-            Ok((n, files)) => {
+            Ok((n, mut files)) => {
+                for f in &mut files {
+                    if let Some((path, look)) = self.looks.get(&f.id) {
+                        if *path == f.path && look.mtime >= f.time {
+                            f.look = Some(*look);
+                        }
+                    }
+                    if let Some((path, sound)) = self.sounds.get(&f.id) {
+                        if *path == f.path && sound.mtime >= f.time {
+                            f.sound = Some(sound.clone());
+                        }
+                    }
+                }
                 self.answered = n;
+                if !self.busy() {
+                    self.looks.clear();
+                    self.sounds.clear();
+                }
                 Ok(Some(files))
             }
             Err(TryRecvError::Empty) => Ok(None),
@@ -126,6 +174,7 @@ fn read(
             id,
             offloaded: (look.is_none() || sound.is_none()) && offloaded(&path),
             path,
+            time: now,
             look,
             sound,
         }
@@ -191,29 +240,88 @@ mod tests {
         assert_eq!(now, before);
     }
 
-    #[test]
-    fn quick_reloads_still_get_answers() {
+    /// A reader that says when it begins a request, and answers at each step
+    /// that every file has time 9 and an old record.
+    fn stepped() -> (FileReader, Receiver<()>, Sender<()>) {
         let (step, steps) = channel::<()>();
-        let mut r = FileReader::start_with(move |files| {
+        let (begin, begun) = channel();
+        let reader = FileReader::start_with(move |files| {
+            let _ = begin.send(());
             steps.recv().unwrap();
             let fact = |(id, path)| KeptFacts {
                 id,
                 path,
-                look: None,
-                sound: None,
+                time: 9,
+                look: Some(look(9, false)),
+                sound: Some(sound(9, 1)),
                 offloaded: false,
             };
             files.into_iter().map(fact).collect()
         });
-        let next = |r: &mut FileReader| loop {
+        (reader, begun, step)
+    }
+
+    fn look(mtime: i64, cover: bool) -> FileLook {
+        FileLook {
+            mtime,
+            cover,
+            bitrate: Some(320),
+        }
+    }
+
+    fn sound(mtime: i64, print: u32) -> Sound {
+        Sound {
+            mtime,
+            print: vec![print],
+            cutoff: Some(0.0),
+        }
+    }
+
+    fn answer(r: &mut FileReader) -> Vec<KeptFacts> {
+        loop {
             match r.take() {
-                Ok(Some(files)) => return files[0].id,
+                Ok(Some(files)) => return files,
                 Ok(None) => std::thread::sleep(Duration::from_millis(2)),
                 Err(()) => panic!("the thread died"),
             }
-        };
+        }
+    }
+
+    #[test]
+    fn what_a_scan_finds_during_a_pass_wins_over_the_saved_record() {
+        let (mut r, _begun, step) = stepped();
+        let files: Vec<_> = (0..4).map(|id| (id, "a".into())).collect();
+        r.ask(files.clone());
+        // Found in the same file, in one the track had before, and before
+        // the file changed.
+        for (id, path, time) in [(1, "a", 9), (2, "before", 9), (3, "a", 8)] {
+            r.found_look(id, Path::new(path), look(time, true));
+            r.found_sound(id, Path::new(path), &sound(time, 7));
+        }
+        // Reloaded again and again: still there for the last answer.
+        for _ in 0..20 {
+            r.ask(files.clone());
+        }
+        while r.busy() {
+            step.send(()).unwrap();
+            for f in answer(&mut r) {
+                let new = f.id == 1;
+                assert_eq!(f.look, Some(look(9, new)));
+                assert_eq!(f.sound, Some(sound(9, if new { 7 } else { 1 })));
+            }
+        }
+        // Saved by then, so the next pass reads it.
+        r.ask(files);
+        step.send(()).unwrap();
+        assert_eq!(answer(&mut r)[1].look, Some(look(9, false)));
+    }
+
+    #[test]
+    fn quick_reloads_still_get_answers() {
+        let (mut r, begun, step) = stepped();
+        let next = |r: &mut FileReader| answer(r)[0].id;
         r.ask(vec![(0, "a".into())]);
-        std::thread::sleep(Duration::from_millis(50));
+        begun.recv().unwrap();
         for id in 1..20 {
             r.ask(vec![(id, "a".into())]);
         }

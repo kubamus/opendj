@@ -17,6 +17,7 @@ use opendj_library::relocate::{self, Lookup};
 use opendj_library::stages::Stage;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 
+use super::columns::{COVER, FIX, PROBLEM, READY};
 use super::{
     file_path, is_browsed, staging, Browser, Contents, Node, Undo, KIND_AREA, KIND_HEALTH,
     KIND_HEALTH_SECTION, KIND_IGNORED,
@@ -39,6 +40,15 @@ fn still_its_file<'a>(
 ) -> Option<&'a Arc<Track>> {
     let t = &library[*index_of.get(&f.id)?];
     (!t.info.missing && file_path(t) == Some(f.path.as_path())).then_some(t)
+}
+
+/// The file of the track with id `id`.
+fn file_of<'a>(
+    library: &'a [Arc<Track>],
+    index_of: &HashMap<usize, usize>,
+    id: usize,
+) -> Option<&'a Path> {
+    index_of.get(&id).and_then(|&i| file_path(&library[i]))
 }
 
 /// A fix a check offers.
@@ -1514,16 +1524,32 @@ impl Browser {
         self.health = facts;
         self.removed = db.removed_count().unwrap_or(0);
         if let Some(path) = &self.library_path {
-            self.file_reader
-                .get_or_insert_with(|| FileReader::start(path.clone()))
-                .ask(files);
+            let reader = self
+                .file_reader
+                .get_or_insert_with(|| FileReader::start(path.clone()));
+            reader.ask(files);
+            for (id, look) in &self.covers_found {
+                if let Some(path) = file_of(&self.library, &self.index_of, *id) {
+                    reader.found_look(*id, path, *look);
+                }
+            }
         }
     }
 
-    /// Whether the files' facts are still on their way. What the scans find
-    /// meanwhile is taken in after them: it is newer.
+    /// Whether the files' facts are still on their way.
     fn reading_files(&self) -> bool {
         self.file_reader.as_ref().is_some_and(FileReader::busy)
+    }
+
+    /// How many tracks' files nothing is known about.
+    fn unknown_files(&self) -> usize {
+        let unknown = |t: &&Arc<Track>| {
+            self.in_collection(t)
+                && !t.info.missing
+                && file_path(t).is_some()
+                && !self.health.cover_known(t.id)
+        };
+        self.library.iter().filter(unknown).count()
     }
 
     /// Takes in which files are still as they were when they were looked at
@@ -1533,8 +1559,7 @@ impl Browser {
             None | Some(Ok(None)) => return,
             Some(Ok(Some(files))) => files,
             Some(Err(())) => {
-                // Once per library load. After that the facts stay as they
-                // are, and what the scans find is taken in again.
+                // Once per library load. After that the facts stay as they are.
                 self.file_reader = None;
                 if std::mem::replace(&mut self.file_reader_retried, true) {
                     eprintln!("reading the files' facts stopped again: left until the next load");
@@ -1566,9 +1591,16 @@ impl Browser {
         self.sound_match.set_all(prints);
         if news {
             self.refresh_tree();
-            if matches!(self.current_shown(), Some(Contents::Health(Some(_)))) {
+            // Other lists only for a column that shows these facts.
+            let ids = self.columns.ids();
+            if matches!(self.current_shown(), Some(Contents::Health(Some(_))))
+                || (!self.shows_store_rows()
+                    && [COVER, READY, PROBLEM, FIX].iter().any(|c| ids.contains(c)))
+            {
                 self.refresh_rows_keeping_current();
             }
+        } else if self.health_view {
+            self.refresh_health_ui();
         }
     }
 
@@ -1576,11 +1608,15 @@ impl Browser {
     /// by their sound. They are compared again on their own thread every so
     /// often, and once the last file is done.
     pub fn poll_sounds(&mut self) {
-        if self.reading_files() {
-            return;
-        }
         let found = self.sound_scan.take();
         if !found.is_empty() {
+            if let Some(reader) = &mut self.file_reader {
+                for (id, sound) in &found {
+                    if let Some(path) = file_of(&self.library, &self.index_of, *id) {
+                        reader.found_sound(*id, path, sound);
+                    }
+                }
+            }
             if let Some(db) = &mut self.db {
                 if let Err(e) = db.save_sounds(&found) {
                     eprintln!("can't save fingerprints: {e}");
@@ -1601,6 +1637,11 @@ impl Browser {
                 self.sounds_new = 0;
                 self.sound_match.compare();
             }
+        }
+        // Pairs wait for the files' facts: until then they may rest on the
+        // fingerprint of a file its track no longer has.
+        if self.reading_files() {
+            return;
         }
         let Some(alike) = self.sound_match.take() else {
             return;
@@ -1636,11 +1677,12 @@ impl Browser {
 
     /// Takes in what the cover scan found since last time.
     pub fn poll_covers(&mut self) {
-        if self.reading_files() {
-            return;
-        }
         let found = self.cover_scan.take();
         for (id, look) in &found {
+            let path = file_of(&self.library, &self.index_of, *id);
+            if let (Some(reader), Some(path)) = (&mut self.file_reader, path) {
+                reader.found_look(*id, path, *look);
+            }
             self.health.set_cover(*id, look.cover);
             if let Some(kbps) = look.bitrate {
                 self.health.set_bitrate(*id, kbps);
@@ -1857,7 +1899,18 @@ impl Browser {
         ui.set_total(total as i32);
         ui.set_clean(clean as i32);
         let now = percent(clean, total);
-        ui.set_clean_percent(now);
+        // Nothing is called clean before the files have been read, or if
+        // that failed.
+        let unknown = match &self.file_reader {
+            Some(reader) if !reader.busy() => 0,
+            _ => self.unknown_files(),
+        };
+        ui.set_looking(if unknown > 0 {
+            tr!("Still looking in {}.", tracks(unknown)).into()
+        } else {
+            SharedString::new()
+        });
+        ui.set_clean_percent(if unknown > 0 { -1 } else { now });
         let staged: usize = by_stage.iter().sum();
         let stage_rows: Vec<HealthStage> = if self.folders.is_set() {
             stages
@@ -2234,16 +2287,7 @@ impl Browser {
                 }
             }
             Check::NoCover => {
-                let unknown = self
-                    .library
-                    .iter()
-                    .filter(|t| {
-                        self.in_collection(t)
-                            && !t.info.missing
-                            && file_path(t).is_some()
-                            && !self.health.cover_known(t.id)
-                    })
-                    .count();
+                let unknown = self.unknown_files();
                 if unknown > 0 {
                     tr!("Still looking in {}.", tracks(unknown))
                 } else {
@@ -3042,6 +3086,7 @@ mod tests {
             let f = KeptFacts {
                 id,
                 path: path.into(),
+                time: 0,
                 look: None,
                 sound: None,
                 offloaded: false,
