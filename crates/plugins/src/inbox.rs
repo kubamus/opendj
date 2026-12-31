@@ -86,7 +86,26 @@ pub struct Watcher {
     /// Size and modification time last seen, and since when unchanged.
     pending: HashMap<PathBuf, (u64, SystemTime, Instant)>,
     done: HashSet<PathBuf>,
+    /// Each folder's entries when last listed, kept while its modification
+    /// time stays the same: a big Downloads folder isn't read every poll.
+    listings: HashMap<PathBuf, Listing>,
+    /// Folders listed, for the tests.
+    listed: usize,
 }
+
+/// A folder's entries, as listed at `read_at`.
+struct Listing {
+    modified: SystemTime,
+    read_at: SystemTime,
+    /// Each entry, and whether it's a folder worth looking into.
+    entries: Vec<(PathBuf, bool)>,
+}
+
+/// A listing is reused only when the folder's modification time is at
+/// least this much older than the listing: some file systems keep times in
+/// steps of a second or two, and a file added within the same step as the
+/// listing would leave the time as it was.
+const LISTING_TRUSTED_AFTER: Duration = Duration::from_secs(3);
 
 impl Watcher {
     pub fn new(dir: PathBuf, since: SystemTime) -> Self {
@@ -96,6 +115,8 @@ impl Watcher {
             since,
             pending: HashMap::new(),
             done: HashSet::new(),
+            listings: HashMap::new(),
+            listed: 0,
         }
     }
 
@@ -108,29 +129,76 @@ impl Watcher {
     }
 
     /// The files to look at: the top level's, and those of changed
-    /// subfolders down to `depth`.
-    fn candidates(&self) -> Vec<(PathBuf, std::fs::Metadata)> {
+    /// subfolders down to `depth`. Files already taken or left alone are
+    /// not looked at again, and a folder is listed again only when its
+    /// modification time changes (a file added, removed or renamed).
+    fn candidates(&mut self) -> Vec<(PathBuf, std::fs::Metadata)> {
         let mut out = Vec::new();
-        let mut dirs = vec![(self.dir.clone(), 0, true)];
-        while let Some((dir, level, changed)) = dirs.pop() {
-            let Ok(entries) = std::fs::read_dir(&dir) else {
+        let mut live = HashSet::new();
+        let mut dirs = vec![(self.dir.clone(), 0)];
+        while let Some((dir, level)) = dirs.pop() {
+            let Some(modified) = std::fs::metadata(&dir).and_then(|m| m.modified()).ok() else {
                 continue;
             };
-            for e in entries.flatten() {
-                let Ok(meta) = e.metadata() else { continue };
-                let path = e.path();
-                if meta.is_dir() {
-                    let hidden = e.file_name().to_string_lossy().starts_with('.');
-                    if level < self.depth && !hidden {
-                        let sub_changed = meta.modified().is_ok_and(|m| m >= self.since);
-                        dirs.push((path, level + 1, sub_changed));
+            // Only folders changed since the watch began are looked into
+            // for files; the top one always is.
+            let changed = level == 0 || modified >= self.since;
+            let fresh = self.listings.get(&dir).is_some_and(|l| {
+                l.modified == modified
+                    && l.read_at
+                        .duration_since(modified)
+                        .is_ok_and(|d| d >= LISTING_TRUSTED_AFTER)
+            });
+            if !fresh {
+                let Some(entries) = self.list(&dir, level) else {
+                    continue;
+                };
+                self.listings.insert(
+                    dir.clone(),
+                    Listing {
+                        modified,
+                        read_at: SystemTime::now(),
+                        entries,
+                    },
+                );
+            }
+            let Some(listing) = self.listings.get(&dir) else {
+                continue;
+            };
+            for (path, is_dir) in &listing.entries {
+                if *is_dir {
+                    dirs.push((path.clone(), level + 1));
+                } else if changed && !self.done.contains(path) && wanted(path) {
+                    if let Ok(meta) = std::fs::symlink_metadata(path) {
+                        if meta.is_file() {
+                            out.push((path.clone(), meta));
+                        }
                     }
-                } else if meta.is_file() && changed {
-                    out.push((path, meta));
                 }
             }
+            live.insert(dir);
         }
+        self.listings.retain(|d, _| live.contains(d));
         out
+    }
+
+    /// A folder's files, and the subfolders to look into at `level`.
+    fn list(&mut self, dir: &Path, level: usize) -> Option<Vec<(PathBuf, bool)>> {
+        self.listed += 1;
+        let entries = std::fs::read_dir(dir).ok()?;
+        let mut out = Vec::new();
+        for e in entries.flatten() {
+            let Ok(kind) = e.file_type() else { continue };
+            if kind.is_dir() {
+                let hidden = e.file_name().to_string_lossy().starts_with('.');
+                if level < self.depth && !hidden {
+                    out.push((e.path(), true));
+                }
+            } else if kind.is_file() {
+                out.push((e.path(), false));
+            }
+        }
+        Some(out)
     }
 
     /// Files that have finished arriving since the last call.
@@ -360,6 +428,34 @@ mod tests {
             Watcher::new(dir.clone(), SystemTime::now() + Duration::from_secs(60)).deep(2);
         after.poll(t0);
         assert!(after.poll(later).is_empty());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn lists_a_folder_again_only_when_it_changes() {
+        let dir = temp("listing");
+        std::fs::write(dir.join("notes.pdf"), b"abc").unwrap();
+        std::fs::write(dir.join("old.mp3"), b"abc").unwrap();
+        let an_hour_ago = SystemTime::now() - Duration::from_secs(3600);
+        for p in [dir.join("old.mp3"), dir.clone()] {
+            std::fs::File::open(&p)
+                .unwrap()
+                .set_modified(an_hour_ago)
+                .unwrap();
+        }
+        let mut w = Watcher::new(dir.clone(), SystemTime::now() - Duration::from_secs(60));
+        let t0 = Instant::now();
+        assert!(w.poll(t0).is_empty());
+        assert!(w.poll(t0 + Duration::from_secs(1)).is_empty());
+        assert_eq!(w.listed, 1, "an unchanged folder is listed once");
+        assert!(w.done.contains(&dir.join("old.mp3")));
+        // A new file changes the folder: it's listed again and found.
+        let f = dir.join("new.mp3");
+        std::fs::write(&f, b"abc").unwrap();
+        assert!(w.poll(t0 + Duration::from_secs(2)).is_empty());
+        assert_eq!(w.listed, 2);
+        let later = t0 + Duration::from_secs(3) + SETTLE;
+        assert_eq!(w.poll(later), vec![f]);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

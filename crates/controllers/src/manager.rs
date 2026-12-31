@@ -22,6 +22,11 @@ use crate::mapping::Mapping;
 
 const CLIENT: &str = "openDJ";
 const RESCAN: Duration = Duration::from_secs(1);
+/// How long a port keeps the mapping picked for it before the mapping
+/// files are looked at again: picking checks every mapping file (several
+/// hundred), which each second cost a tenth of a core. A change of choice,
+/// an added mapping or a reconnect picks again at once.
+const PICK_AGAIN: Duration = Duration::from_secs(10);
 /// LEDs and connection callbacks are refreshed at least this often.
 const POLL: Duration = Duration::from_millis(10);
 
@@ -764,6 +769,7 @@ fn watch_devices(
     let mut devices: HashMap<String, Device> = HashMap::new();
     let mut keyboards: HashMap<String, Keyboard> = HashMap::new();
     let mut last_scan: Option<Instant> = None;
+    let mut picks: HashMap<String, (Instant, Option<PathBuf>)> = HashMap::new();
     while !stop.load(Ordering::Relaxed) {
         let mut rescan = shared.rescan.swap(false, Ordering::Relaxed);
         if shared.reconnect.swap(false, Ordering::Relaxed) {
@@ -796,12 +802,22 @@ fn watch_devices(
                 .filter(|n| !n.contains(CLIENT) && !n.contains("Midi Through"))
                 .collect();
             ports.extend(stand_ins.iter().map(|s| s.name.clone()));
+            if rescan {
+                picks.clear();
+            }
+            let now = Instant::now();
+            picks.retain(|p, (at, _)| ports.contains(p) && now.duration_since(*at) < PICK_AGAIN);
             let mut picked: Vec<(String, Option<PathBuf>)> = {
                 let choices = shared.choices.lock().unwrap();
                 let mappings = shared.mappings.lock().unwrap();
                 ports
                     .iter()
-                    .map(|p| (p.clone(), pick_mapping(p, &dir, &mappings, &choices)))
+                    .map(|p| {
+                        let (_, m) = picks
+                            .entry(p.clone())
+                            .or_insert_with(|| (now, pick_mapping(p, &dir, &mappings, &choices)));
+                        (p.clone(), m.clone())
+                    })
                     .collect()
             };
             let mapped: Vec<String> = picked

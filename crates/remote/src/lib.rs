@@ -322,7 +322,26 @@ fn bind(port: u16) -> io::Result<TcpListener> {
 /// This computer's addresses a phone could reach, most likely first:
 /// private IPv4 addresses (home and venue networks, hotspots) before
 /// others; no loopback or self-assigned ones.
+///
+/// Kept for a few seconds: the window asks while it draws the remote's
+/// status, and listing the network interfaces is a system call per
+/// interface.
 pub fn local_addresses() -> Vec<(String, IpAddr)> {
+    type Cached = Option<(std::time::Instant, Vec<(String, IpAddr)>)>;
+    static CACHE: std::sync::Mutex<Cached> = std::sync::Mutex::new(None);
+    const FOR: std::time::Duration = std::time::Duration::from_secs(5);
+    let mut cache = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some((at, found)) = cache.as_ref() {
+        if at.elapsed() < FOR {
+            return found.clone();
+        }
+    }
+    let found = list_local_addresses();
+    *cache = Some((std::time::Instant::now(), found.clone()));
+    found
+}
+
+fn list_local_addresses() -> Vec<(String, IpAddr)> {
     let mut found: Vec<(String, IpAddr)> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
