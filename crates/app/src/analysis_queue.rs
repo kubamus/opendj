@@ -25,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use opendj_engine::background::{self, Task};
 use opendj_engine::loader::analyse_file;
-use opendj_engine::{cover, vocals, Source, Track};
+use opendj_engine::{cover, tags, vocals, Source, Track};
 
 use crate::{coverart, lrclib};
 
@@ -124,7 +124,9 @@ impl AnalysisQueue {
                 background::lower_priority();
                 for (id, w) in wanted {
                     let Some(path) = &w.path else { continue };
-                    if cover::has_cover(path, &w.album) {
+                    // A picture that can't be shown is still the DJ's.
+                    if cover::has_cover(path, &w.album) || tags::hides_picture(path).unwrap_or(true)
+                    {
                         continue;
                     }
                     if let Some(data) = coverart::first_online(&w, coverart::AUTO_MIN) {

@@ -6,9 +6,11 @@
 //! the file has none. The rating goes in as a popularimeter, MusicBee's
 //! scale, which rekordbox, VirtualDJ and Mixxx read too.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 use lofty::config::WriteOptions;
+use lofty::file::TaggedFile;
 use lofty::picture::{Picture, PictureType};
 use lofty::prelude::*;
 use lofty::tag::items::popularimeter::{Popularimeter, StarRating};
@@ -146,7 +148,20 @@ fn star(rating: u8) -> Option<StarRating> {
 /// Opens `path` and hands `change` its main tag, made if it has none, then
 /// saves the file.
 fn edit(path: &Path, change: impl FnOnce(&mut Tag)) -> Result<(), String> {
+    edit_if(path, |_| true, change).map(|_| ())
+}
+
+/// Like [`edit`], but leaves the file alone unless `wanted` of what was just
+/// read from it. Returns whether it was saved.
+fn edit_if(
+    path: &Path,
+    wanted: impl FnOnce(&TaggedFile) -> bool,
+    change: impl FnOnce(&mut Tag),
+) -> Result<bool, String> {
     let mut file = lofty::read_from_path(path).map_err(|e| e.to_string())?;
+    if !wanted(&file) {
+        return Ok(false);
+    }
     let tag_type = file.primary_tag_type();
     if file.tag(tag_type).is_none() {
         file.insert_tag(Tag::new(tag_type));
@@ -158,7 +173,7 @@ fn edit(path: &Path, change: impl FnOnce(&mut Tag)) -> Result<(), String> {
         .save_to_path(path, WriteOptions::default())
         .map_err(|e| e.to_string());
     crate::cache::tags_rewritten(path, cached);
-    saved
+    saved.map(|()| true)
 }
 
 /// Writes `fields` into the file at `path`, replacing what its tags had
@@ -259,6 +274,94 @@ pub fn write_cover(path: &Path, image: &[u8]) -> Result<(), String> {
         }
         tag.push_picture(picture);
     })
+}
+
+/// Whether the file at `path` seems to have a picture that lofty leaves out
+/// without a word: WebP in an M4A, a damaged FLAC picture, those of APE tags.
+/// Other files than FLAC are searched whole for what pictures are kept under.
+pub fn hides_picture(path: &Path) -> std::io::Result<bool> {
+    let mut file = std::io::BufReader::new(std::fs::File::open(path)?);
+    if let Some(found) = flac_has_picture(&mut file)? {
+        return Ok(found);
+    }
+    file.rewind()?;
+    let mut held = Vec::new();
+    loop {
+        // The end of what was searched stays, for a name across the edge.
+        held.drain(..held.len().saturating_sub(PICTURE_START - 1));
+        if file.by_ref().take(1 << 20).read_to_end(&mut held)? == 0 {
+            return Ok(false);
+        }
+        if held.windows(PICTURE_START).any(starts_picture) {
+            return Ok(true);
+        }
+    }
+}
+
+/// How many bytes [`starts_picture`] looks at.
+const PICTURE_START: usize = 23;
+
+/// Whether a picture's entry in a tag starts at `b`. The short names are
+/// looked at with what follows them, as sound is full of any four bytes.
+fn starts_picture(b: &[u8]) -> bool {
+    let named = |name: &[u8]| b[..name.len()].eq_ignore_ascii_case(name);
+    match b[0] {
+        // An ID3v2 frame: its size (under 16 MB), flags and text encoding.
+        b'A' => b.starts_with(b"APIC") && b[4] == 0 && b[10] <= 3,
+        // An MP4 atom, with the picture in a data atom.
+        b'c' if b.starts_with(b"covr") => &b[8..12] == b"data",
+        b'C' | b'c' => named(b"cover art (") || named(b"coverart="),
+        b'M' | b'm' => named(b"metadata_block_picture="),
+        _ => false,
+    }
+}
+
+/// Whether the FLAC in `file` has a picture block, whatever is in it; `None`
+/// if it isn't a FLAC.
+fn flac_has_picture(file: &mut (impl Read + Seek)) -> std::io::Result<Option<bool>> {
+    let mut head = [0; 10];
+    if file.read_exact(&mut head).is_err() {
+        return Ok(None);
+    }
+    // Some have an ID3v2 tag in front.
+    let start = if head.starts_with(b"ID3") {
+        10 + head[6..]
+            .iter()
+            .fold(0, |n, &b| n << 7 | u64::from(b & 0x7f))
+    } else {
+        0
+    };
+    file.seek(SeekFrom::Start(start))?;
+    let mut head = [0; 4];
+    if file.read_exact(&mut head).is_err() || &head != b"fLaC" {
+        return Ok(None);
+    }
+    while file.read_exact(&mut head).is_ok() {
+        let [kind, a, b, c] = head;
+        if kind & 0x7f == 6 {
+            return Ok(Some(true));
+        }
+        if kind & 0x80 != 0 {
+            break;
+        }
+        file.seek_relative(i64::from(u32::from_be_bytes([0, a, b, c])))?;
+    }
+    Ok(Some(false))
+}
+
+/// Embeds `image` as the front cover of a file without any picture, for a
+/// cover the DJ didn't pick. Returns false, with the file left alone, when it
+/// has one: [`crate::cover::has_cover`] also says no of a file that couldn't
+/// be read just then, and another app may have added one since. Pictures lofty
+/// can't make out don't count here: see [`hides_picture`].
+pub fn add_cover(path: &Path, image: &[u8]) -> Result<bool, String> {
+    let mut picture = Picture::from_reader(&mut &image[..]).map_err(|e| e.to_string())?;
+    picture.set_pic_type(PictureType::CoverFront);
+    edit_if(
+        path,
+        |file| file.tags().iter().all(|t| t.picture_count() == 0),
+        |tag| tag.push_picture(picture),
+    )
 }
 
 /// The format, bitrate and size of the file at `path`.
@@ -386,6 +489,110 @@ mod tests {
         let file = lofty::read_from_path(&path).unwrap();
         let count: usize = file.tags().iter().map(|t| t.pictures().len()).sum();
         assert_eq!(count, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_cover_not_picked_never_replaces_one() {
+        let dir = std::env::temp_dir().join(format!("opendj-addcover-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("song.wav");
+        crate::decode::tests::write_wav(&path, 44_100, 2, &vec![0; 4_410]);
+        let png = |shade| {
+            let mut png = std::io::Cursor::new(Vec::new());
+            image::RgbaImage::from_pixel(8, 8, image::Rgba([shade, 0, 0, 255]))
+                .write_to(&mut png, image::ImageFormat::Png)
+                .unwrap();
+            png.into_inner()
+        };
+        let (own, found) = (png(10), png(200));
+        assert_eq!(add_cover(&path, &own), Ok(true));
+        assert_eq!(embedded_cover(&path).unwrap(), own);
+        // It has one now: the file is left as it is.
+        let before = std::fs::read(&path).unwrap();
+        assert_eq!(add_cover(&path, &found), Ok(false));
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        // A picture of another kind may be the cover too.
+        edit(&path, |tag| {
+            tag.remove_picture_type(PictureType::CoverFront);
+            let mut other = Picture::from_reader(&mut &own[..]).unwrap();
+            other.set_pic_type(PictureType::Other);
+            tag.push_picture(other);
+        })
+        .unwrap();
+        assert_eq!(add_cover(&path, &found), Ok(false));
+        assert_eq!(embedded_cover(&path).unwrap(), own);
+        // A file that can't be read is an error, not one without a cover.
+        assert!(add_cover(&dir.join("gone.wav"), &found).is_err());
+        // One the DJ picked still replaces it.
+        write_cover(&path, &found).unwrap();
+        assert_eq!(embedded_cover(&path).unwrap(), found);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn finds_covers_lofty_leaves_out() {
+        let dir = std::env::temp_dir().join(format!("opendj-oddcover-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        // A FLAC whose picture block is damaged.
+        let mut flac = b"fLaC\0\0\0\x22".to_vec();
+        flac.extend([0x10, 0, 0x10, 0, 0, 0, 0, 0, 0, 0]);
+        flac.extend([0x0a, 0xc4, 0x42, 0xf0, 0, 0, 0, 0]);
+        flac.extend([0; 16]);
+        flac.extend([0x86, 0, 0, 8, 0, 0, 0, 3, 0xff, 0xff, 0xff, 0xff]);
+        // An MP3 with its cover in an APE tag, and one with only a gain there.
+        let mp3 = |key: &str| {
+            let mut out = Vec::new();
+            for _ in 0..8 {
+                out.extend([0xff, 0xfb, 0x90, 0x64]);
+                out.extend([0; 413]);
+            }
+            let mut item = 4u32.to_le_bytes().to_vec();
+            item.extend(0u32.to_le_bytes());
+            item.extend(key.as_bytes());
+            item.extend(b"\0abcd");
+            let mark = |flags: u32| {
+                let mut m = b"APETAGEX".to_vec();
+                for v in [2000, item.len() as u32 + 32, 1, flags, 0, 0] {
+                    m.extend(v.to_le_bytes());
+                }
+                m
+            };
+            out.extend(mark(0xa000_0000));
+            out.extend(&item);
+            out.extend(mark(0x8000_0000));
+            out
+        };
+        // The name across the edge of what is read at a time.
+        let mut far = vec![0; (1 << 20) - 5];
+        far.extend(b"METADATA_BLOCK_PICTURE=AAAA");
+        // The same FLAC behind an ID3v2 tag, 200 bytes long.
+        let mut behind = b"ID3\x04\0\0\0\0\x01\x48".to_vec();
+        behind.extend([0; 200]);
+        behind.extend(&flac);
+        let path = dir.join("song");
+        let hides = |bytes: &[u8]| {
+            std::fs::write(&path, bytes).unwrap();
+            assert!(embedded_cover(&path).is_none());
+            hides_picture(&path).unwrap()
+        };
+        let atom = |inside: &[u8]| [b"\0\0\0\x20covr", inside, &[0; 20]].concat();
+        let frame = |rest: &[u8]| [b"APIC", rest, &[0; 20]].concat();
+        assert!(hides(&flac));
+        assert!(hides(&behind));
+        assert!(hides(&mp3("Cover Art (Front)")));
+        assert!(hides(&far));
+        assert!(hides(&atom(b"\0\0\0\x18data")));
+        assert!(hides(&frame(&[0, 0, 9, 9, 0, 0, 3])));
+        // Those without: another block or tag, an atom with nothing in it,
+        // and sound that has the same four bytes.
+        flac[42] = 0x81;
+        assert!(!hides(&flac));
+        assert!(!hides(&mp3("REPLAYGAIN_TRACK_GAIN")));
+        assert!(!hides(&atom(&[])));
+        assert!(!hides(&frame(&[0x52, 0x1c, 9, 9, 0, 0, 3])));
+        assert!(!hides(b"") && !hides(b"APIC"));
+        assert!(hides_picture(&dir.join("gone")).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

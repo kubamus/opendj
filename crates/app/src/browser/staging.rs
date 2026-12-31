@@ -497,7 +497,7 @@ impl Browser {
         }
         for (id, data) in self.analysis.take_covers() {
             if let Some(&i) = self.index_of.get(&id) {
-                if let Err(e) = self.keep_cover(i, &data) {
+                if let Err(e) = self.keep_found_cover(i, &data) {
                     eprintln!("can't keep the cover found: {e}");
                 }
             }

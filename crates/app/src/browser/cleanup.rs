@@ -1011,13 +1011,14 @@ impl Browser {
             return tr!("Still looking for covers for the last batch.");
         }
         let token = settings::discogs_token();
-        let jobs: Vec<(usize, Wanted)> = indices
+        let jobs: Vec<(usize, PathBuf, Wanted)> = indices
             .iter()
             .map(|&i| &self.library[i])
-            .filter(|t| writable(t).is_some_and(|p| !cover_scan::offloaded(p)))
-            .map(|t| {
+            .filter_map(|t| Some((t, writable(t).filter(|p| !cover_scan::offloaded(p))?)))
+            .map(|(t, path)| {
                 (
                     t.id,
+                    path.to_path_buf(),
                     Wanted {
                         path: None,
                         artist: t.artist.clone(),
@@ -1036,8 +1037,13 @@ impl Browser {
         std::thread::Builder::new()
             .name("cover-batch".into())
             .spawn(move || {
-                for (id, w) in jobs {
-                    let found = if w.artist.trim().is_empty() {
+                for (id, path, w) in jobs {
+                    // A picture that can't be shown is still the DJ's.
+                    let hidden = || {
+                        tags::embedded_cover(&path).is_none()
+                            && tags::hides_picture(&path).unwrap_or(true)
+                    };
+                    let found = if w.artist.trim().is_empty() || hidden() {
                         None
                     } else {
                         coverart::best_cover(&w)
@@ -1279,8 +1285,9 @@ impl Browser {
             let (Some(data), Some(&i)) = (data, self.index_of.get(&id)) else {
                 continue;
             };
-            match self.keep_cover(i, &data) {
-                Ok(()) => found += 1,
+            match self.keep_found_cover(i, &data) {
+                // Or it had one after all.
+                Ok(_) => found += 1,
                 Err(e) => eprintln!("{e}"),
             }
         }

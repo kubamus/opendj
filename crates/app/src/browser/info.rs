@@ -1766,7 +1766,23 @@ impl Browser {
 
     /// Embeds `data` (an image file) as library track `i`'s cover, and
     /// shows it everywhere the track is; Err says why it couldn't be.
-    pub(super) fn keep_cover(&mut self, i: usize, data: &[u8]) -> Result<(), String> {
+    fn keep_cover(&mut self, i: usize, data: &[u8]) -> Result<(), String> {
+        self.embed_cover(i, |path| tags::write_cover(path, data).map(|()| true), data)
+            .map(|_| ())
+    }
+
+    /// Like [`Self::keep_cover`] for a cover found without the DJ picking
+    /// it: a file that has one keeps it. Returns whether it was embedded.
+    pub(super) fn keep_found_cover(&mut self, i: usize, data: &[u8]) -> Result<bool, String> {
+        self.embed_cover(i, |path| tags::add_cover(path, data), data)
+    }
+
+    fn embed_cover(
+        &mut self,
+        i: usize,
+        write: impl FnOnce(&Path) -> Result<bool, String>,
+        data: &[u8],
+    ) -> Result<bool, String> {
         let Some(t) = self.library.get(i).cloned() else {
             return Err(tr!("The track is gone."));
         };
@@ -1775,7 +1791,12 @@ impl Browser {
                 "The file isn't on this computer, so the cover can't be saved."
             ));
         };
-        tags::write_cover(path, data).map_err(|e| tr!("Couldn't save the cover: {}", e))?;
+        if !write(path).map_err(|e| tr!("Couldn't save the cover: {}", e))? {
+            // It has a cover after all: Library Health looks again, so the
+            // track leaves No Cover.
+            self.cover_scan.add(t.id, path, &t.album);
+            return Ok(false);
+        }
         self.adopt(&[i]);
         let t = self.library[i].clone();
         if let Some(db) = &self.db {
@@ -1802,7 +1823,7 @@ impl Browser {
         }
         self.refresh_rows();
         self.refresh_side();
-        Ok(())
+        Ok(true)
     }
 
     /// Plays or pauses the track shown in the headphones.
